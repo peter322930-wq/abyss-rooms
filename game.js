@@ -544,6 +544,9 @@ function killEnemy(e) {
   for (let i = 0; i < coins; i++) pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
   if (Math.random() < 0.06 * DF().heal && !e.boss) pickups.push({ kind: "heartsmall", x: e.x, y: e.y, r: 9 });
+  // 11-29 owner: rare one-shot items - bomb (blows up every monster in the room, hurts you if you stay close) and magnet (pulls in all drops)
+  if (!e.boss && Math.random() < 0.015) pickups.push({ kind: "bombitem", x: e.x + 8, y: e.y, r: 12 });
+  if (!e.boss && Math.random() < 0.02) pickups.push({ kind: "magnetitem", x: e.x - 8, y: e.y, r: 12 });
   if (Math.random() < P.lifesteal) { P.hp = Math.min(P.maxHp, P.hp + 1); texts.push({ x: P.x, y: P.y - 20, t: "+1❤", c: "#ff7a9a", life: 0.8 }); }
   if (e.d.splitInto) for (let i = 0; i < 2; i++) { const s = addEnemy(e.d.splitInto, e.x + (i ? 10 : -10), e.y, Math.random, { instant: true, noElite: true }); s.spawn = 0; }
   if (e.deathBurst) for (let i = 0; i < e.deathBurst; i++) enemyShot(e, i / e.deathBurst * TAU, 160);
@@ -1178,14 +1181,24 @@ function updateWorld(dt) {
   for (const it of pickups) {
   if (it.kind === "safe") { it.t -= dt; if (it.t <= -0.3) it.gone = true; continue; }
     if (it.kind === "nuke") { it.t -= dt; if (it.t <= 0) { it.gone = true; shake = 20; burst(VW / 2, VH / 2, "#ff5a3a", 60); SFX.boom(); const zones = pickups.filter((q) => q.kind === "safe"); for (const p of alivePL()) if (!zones.some((z) => Math.hypot(p.x - z.x, p.y - z.y) < z.r)) withP(p, () => { p.inv = 0; hurtPlayer(2); }); } continue; }
+    if (it.kind === "fuse") {
+      it.t -= dt; if (it.t > 0) continue; it.gone = true;
+      shake = 22; burst(it.x, it.y, "#ffb04a", 60); SFX.boom(); fade = Math.max(fade, 0.12);
+      let n = 0; for (const e of enemies) { if (e.dead || e.spawn > 0) continue; burst(e.x, e.y, "#ff8a3a", 14); damageEnemy(e, e.boss ? e.maxHp * 0.08 : (e.hp + (e.shield ?? 0)) * 3 + 999, false, true); n++; }
+      for (const q of alivePL()) if (Math.hypot(q.x - it.x, q.y - it.y) < it.r + q.r) withP(q, () => hurtPlayer(2, "env"));
+      texts.push({ x: it.x, y: it.y - 30, t: `💥 炸到 ${n} 隻`, c: "#ffb04a", life: 1.2 });
+      continue;
+    }
     if (it.kind === "warn") { it.t -= dt; if (it.t <= 0) { it.gone = true; if (it.lava) { const tx = Math.floor(it.x / T), ty = Math.floor(it.y / T); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addTemp(tx + dx, ty + dy, "lava", 0, 2.5); } explode(it.x, it.y, it.r, 0, it.lava ? "lava" : true); } continue; }
     P = nearestPL(it) ?? ME; if (P.down) continue;
     const d = dist(P, it);
-    if ((it.kind === "coin" || it.kind === "crystal") && (P.magnet || d < 90 || it.kind === "crystal") && !locked()) { const a = Math.atan2(P.y - it.y, P.x - it.x), s = P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
+    if ((it.kind === "coin" || it.kind === "crystal" || (it.pull && it.kind === "heartsmall")) && (P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(P.y - it.y, P.x - it.x), s = P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
     if (d < P.r + it.r) {
       if (it.kind === "coin") { P.coins++; it.gone = true; SFX.coin(); }
       else if (it.kind === "crystal") { R.crystals += it.n * R.mult; it.gone = true; texts.push({ x: it.x, y: it.y - 20, t: `+${Math.round(it.n * R.mult)}💎`, c: "#7ae8ff", life: 1 }); SFX.pick(); }
       else if (it.kind === "heartsmall" && P.hp < P.maxHp) { P.hp++; it.gone = true; SFX.pick(); }
+      else if (it.kind === "bombitem") { it.gone = true; pickups.push({ kind: "fuse", x: it.x, y: it.y, r: 110, t: 1.6 }); banner("💣 炸彈點燃了！快離開紅圈！"); beep(300, 0.2, "square", 0.05, 400); }
+      else if (it.kind === "magnetitem") { it.gone = true; let n = 0; for (const q of pickups) if (["coin", "crystal", "heartsmall"].includes(q.kind)) { q.pull = true; n++; } texts.push({ x: P.x, y: P.y - 30, t: `🧲 吸取 ${n} 個`, c: "#7ad0ff", life: 1 }); SFX.pick(); }
     }
   }
   P = ME;
@@ -1296,6 +1309,8 @@ function drawLavaTile(px, py, k) {
   cx.beginPath(); cx.moveTo(px + 6, py + 14); cx.lineTo(px + 18, py + 22); cx.lineTo(px + 30, py + 10); cx.moveTo(px + 18, py + 22); cx.lineTo(px + 22, py + 34); cx.stroke();
 }
 function drawItem(it) {
+  if (it.kind === "bombitem" || it.kind === "magnetitem") { const bob = Math.sin(performance.now() / 200) * 2; cx.fillStyle = it.kind === "bombitem" ? "rgba(255,120,60,0.25)" : "rgba(120,200,255,0.25)"; cx.beginPath(); cx.arc(it.x, it.y, 15, 0, TAU); cx.fill(); cx.font = "20px sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "bombitem" ? "💣" : "🧲", it.x, it.y + 7 + bob); return; }
+  if (it.kind === "fuse") { const blink = Math.floor(it.t * 8) % 2; cx.fillStyle = `rgba(255,60,40,${0.12 + 0.12 * blink})`; cx.strokeStyle = "rgba(255,80,60,0.9)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "24px sans-serif"; cx.textAlign = "center"; cx.fillText("💣", it.x, it.y + 8); cx.font = "bold 13px sans-serif"; cx.fillStyle = "#fff"; cx.fillText(Math.max(0, it.t).toFixed(1), it.x, it.y - 18); return; }
   if (it.kind === "reroll") { const ok = P.coins >= REROLL.coins && R.crystals >= REROLL.crystals, t = performance.now() / 600; cx.fillStyle = "rgba(122,232,255,0.15)"; cx.strokeStyle = ok ? "#7ae8ff" : "#888"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, t, t + TAU * 0.8); cx.stroke(); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.font = "18px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText("🔄", it.x, it.y + 6); cx.font = "bold 12px sans-serif"; cx.fillStyle = ok ? "#7ae8ff" : "#ff6a6a"; cx.fillText(`💰${REROLL.coins} 💎${REROLL.crystals}`, it.x, it.y + 36); return; }
   if (it.kind === "safe") { cx.fillStyle = "rgba(90,255,140,0.22)"; cx.strokeStyle = "rgba(120,255,160,0.95)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "bold 12px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#c8ffd8"; cx.fillText("安全", it.x, it.y + 4); return; }
   if (it.kind === "nuke") { cx.fillStyle = `rgba(255,40,30,${0.08 + 0.18 * (1 - Math.max(0, it.t) / 2.2) + 0.06 * Math.sin(performance.now() / 70)})`; cx.fillRect(0, 0, VW, VH); cx.font = "bold 26px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(`☢ ${Math.max(0, it.t).toFixed(1)}`, VW / 2, 60); return; }
