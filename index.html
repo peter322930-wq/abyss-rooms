@@ -11,6 +11,8 @@
   #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
   canvas { display: block; image-rendering: pixelated; border-radius: 6px; box-shadow: 0 0 40px rgba(90,110,255,0.15); }
   .panel { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(6,7,14,0.86); padding: 18px; text-align: center; z-index: 5; overflow-y: auto; }
+  /* 11-29 phone: centered flex clipped the top of tall panels (no scroll up); auto margins center only when it fits */
+  .panel { justify-content: flex-start; } .panel > :first-child { margin-top: auto; } .panel > :last-child { margin-bottom: auto; }
   h1 { margin: 0; font-size: clamp(30px, 7vw, 56px); letter-spacing: 6px; background: linear-gradient(90deg, #7ad0ff, #b8a8ff, #ff8ab8); -webkit-background-clip: text; background-clip: text; color: transparent; }
   h2 { margin: 0; font-size: 26px; }
   p, small { color: #a8acc4; max-width: 560px; line-height: 1.6; margin: 0; }

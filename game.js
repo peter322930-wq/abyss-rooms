@@ -295,6 +295,7 @@ function slash(w) {
   let cut = 0; for (const b of bullets) if (b.own === "e" && inArc(b.x, b.y)) { b.life = 0; cut++; }
   for (let ty = Math.floor((P.y - R2) / T); ty <= Math.floor((P.y + R2) / T); ty++) for (let tx = Math.floor((P.x - R2) / T); tx <= Math.floor((P.x + R2) / T); tx++) if (room.grid[ty]?.[tx] === 2 && inArc(tx * T + 20, ty * T + 20)) breakCrate(tx, ty);
   for (let i = 0; i <= 10; i++) { const a = P.aim - w.arc / 2 + w.arc * i / 10; parts.push({ x: P.x + Math.cos(a) * R2 * 0.85, y: P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
+  P.swingN = (P.swingN || 0) + 1; P.swingAt = performance.now();   // 11-29 swing animation (render only; guests see it via snapshot sn)
   if (cut) texts.push({ x: P.x, y: P.y - 26, t: `斬斷 ${cut} 發`, c: "#7affff", life: 0.6 });
   beep(820, 0.06, "sawtooth", 0.03, -500);
 }
@@ -494,7 +495,11 @@ function interact() {
   if (it.price) P.coins -= it.price;
   if (it.kind === "weapon") {
     if (P.weapons.length < 2) { P.weapons.push(it.id); P.wi = P.weapons.length - 1; pickups.splice(pickups.indexOf(it), 1); }
-    else { const old = P.weapons[P.wi]; P.weapons[P.wi] = it.id; if (it.price) pickups.splice(pickups.indexOf(it), 1); else { it.id = old; it.price = 0; } }
+    else {   // 11-29 swap: the old weapon always stays on the floor (bought ones used to be deleted)
+      const old = P.weapons[P.wi]; P.weapons[P.wi] = it.id;
+      if (it.price) { pickups.splice(pickups.indexOf(it), 1); pickups.push({ kind: "weapon", id: old, x: clamp(P.x, 40, VW - 40), y: clamp(P.y + 34, 40, VH - 40), r: 16 }); }
+      else { it.id = old; it.price = 0; }
+    }
     texts.push({ x: P.x, y: P.y - 24, t: "取得 " + weapon().name, c: weapon().color, life: 1.2 }); SFX.pick();
   } else if (it.kind === "relic") { giveRelic(it.id); pickups.splice(pickups.indexOf(it), 1); }
   else if (it.kind === "heart") { P.hp = Math.min(P.maxHp, P.hp + 2); pickups.splice(pickups.indexOf(it), 1); SFX.pick(); }
@@ -509,7 +514,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${ME?.name ?? "P1"} 選遺物…` : s === "extract" ? "等待房主決定：撤離，還是繼續深入…" : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
 function openChoice() {
   const r = R.rng, ids = []; for (let i = 0; i < 3; i++) { const k = R.relicDeck.draw(r, R.endless ? ids : [...P.relics, ...ids]); if (k) ids.push(k); }
   const sr = stageRelic(); if (sr && !hasRelic(sr) && Math.random() < 0.6) ids[0] = sr;
@@ -662,7 +667,7 @@ function makeSnap() {
   const s = { t: "s", lk: locked() ? 1 : 0, wt: NET.wait, wf: NET.waitFor,
     R: { f: R.floor, d: R.depth, l: R.loop, e: R.endless ? 1 : 0, m: R.mult, c: R.crystals, t: rd(R.t), k: R.kills, df: R.diff, cw: room.curse ? room.wave : 0 },
     rm: GEN.key(room.x, room.y),
-    P: PL.map((p) => ({ id: p.id, n: p.name, c: p.col, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, cs: rd(p.curseT || 0) })),
+    P: PL.map((p) => ({ id: p.id, n: p.name, c: p.col, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, cs: rd(p.curseT || 0), sn: p.swingN || 0 })),
     E: enemies.map((e) => ({ i: e.id, ty: e.type, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), b: e.boss ? 1 : 0, n: e.name, c: e.boss ? e.d.color : undefined, st: e.st, sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, el: e.elite, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 })),
     B: bullets.map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), b.own === "e" ? 1 : 0, b.color, b.slow ? 1 : 0]),
     I: pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n })),
@@ -710,7 +715,7 @@ function applySnap(s) {
   room.cleared = !s.lk; NET.lk = !!s.lk;
   // players (keep objects so the position can be smoothed)
   const oldP = new Map(PL.map((p) => [p.id, p]));
-  PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, curseT: q.cs }); if (!oldP.has(q.id)) { p.x = q.x; p.y = q.y; } return p; });
+  PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, curseT: q.cs }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; } if (!oldP.has(q.id)) { p.x = q.x; p.y = q.y; } return p; });
   ME = PL.find((p) => p.id === NET.myId) ?? PL[0]; P = ME;
   const oldE = new Map(enemies.map((e) => [e.id, e]));
   enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; Object.assign(e, { type: q.ty, tx: q.x, ty: q.y, r: q.r, hp: q.hp, maxHp: q.mh, boss: !!q.b, name: q.n, st: q.st, stT: q.sT, t: q.tt, flash: q.fl ? 0.05 : 0, elite: q.el, spawn: q.sp, frozenT: q.fz, slowT: q.sw, burn: q.bu, aimA: q.aa, shield: q.sd, maxShield: q.msd, bz: q.bz, hasteT: q.hs ? 1 : 0, curse: q.cu, d: q.b ? { name: q.n, color: q.c } : DATA.enemies[q.ty] }); if (Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; } return e; });
@@ -1013,6 +1018,22 @@ function drawEnemy(e) {
   if (supIc && !e.boss) { cx.font = "bold 16px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(supIc, e.x + 1, e.y + 6); cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, e.x, e.y + 5); }
   if (e.boss && (e.inv ?? 0) > 0) { cx.strokeStyle = "rgba(255,255,255,0.8)"; cx.lineWidth = 4; cx.beginPath(); cx.arc(e.x, e.y, e.r + 10, 0, TAU); cx.stroke(); }
 }
+// 11-29 光劍 swing: blade sweeps across the arc over 160 ms (alternating direction) and leaves a crescent trail
+function swingPose(w) {
+  if (!w.melee || !P.swingAt) return { off: 0, t: 1 };
+  const t = (performance.now() - P.swingAt) / 160, dir = (P.swingN & 1) ? 1 : -1;
+  if (t >= 1 || t < 0) return { off: 0, t: 1, dir };
+  const e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease-out
+  return { off: dir * (-w.arc / 2 + w.arc * e) * 0.9, t, dir };
+}
+function drawSwingTrail(w, sw) {
+  if (sw.t >= 1) return;
+  const R2 = w.melee * Math.sqrt(P.sizeMul || 1), a0 = P.aim - sw.dir * w.arc / 2 * 0.9, a1 = P.aim + sw.off;
+  cx.save(); cx.globalAlpha = 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 14;
+  cx.beginPath(); cx.arc(P.x, P.y, R2, Math.min(a0, a1), Math.max(a0, a1)); cx.arc(P.x, P.y, R2 * 0.55, Math.max(a0, a1), Math.min(a0, a1), true); cx.closePath(); cx.fill();
+  cx.globalAlpha = 0.9 * (1 - sw.t); cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.beginPath(); cx.arc(P.x, P.y, R2 * 0.95, Math.min(a0, a1), Math.max(a0, a1)); cx.stroke();
+  cx.restore();
+}
 function drawPlayer() {
   if (PL.length > 1) {   // co-op marker: colored ring + name; downed players are a grey ghost
     cx.strokeStyle = P.col; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(P.x, P.y + 13, 15, 6, 0, 0, TAU); cx.stroke();
@@ -1026,8 +1047,9 @@ function drawPlayer() {
     const dw = 46, dh = dw * ps.h / ps.w;
     cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(P.x, P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
     blit(ps, P.x, P.y + 12 - dh * (21 / ps.h) + dh / 2, P.rollT > 0 ? Math.floor((0.24 - P.rollT) / 0.24 * ps.frames) : animF(moving ? 10 : 3), dw, P.face < 0);
-    const ws = spr("weapons/" + P.weapons[P.wi]);
-    if (ws) { cx.save(); cx.translate(P.x, P.y + 2); cx.rotate(P.aim); if (Math.cos(P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4, -wh / 2, ww, wh); cx.restore(); cx.shadowBlur = 0; }
+    const ws = spr("weapons/" + P.weapons[P.wi]), sw = swingPose(w);
+    drawSwingTrail(w, sw);
+    if (ws) { cx.save(); cx.translate(P.x, P.y + 2); cx.rotate(P.aim + sw.off); if (Math.cos(P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4, -wh / 2, ww, wh); cx.restore(); cx.shadowBlur = 0; }
     if (P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(P.x, P.y, P.r + 7, 0, TAU); cx.stroke(); }
     if (P.buffT > 0) { cx.strokeStyle = "rgba(184,168,255,0.7)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(P.x, P.y, P.r + 10, 0, TAU); cx.stroke(); }
     return;
@@ -1037,7 +1059,8 @@ function drawPlayer() {
   cx.fillStyle = P.buffT > 0 ? "#b8a8ff" : "#4a8aff"; cx.beginPath(); cx.arc(0, 0, P.r, 0, TAU); cx.fill();   // body
   cx.fillStyle = "#e8eeff"; cx.beginPath(); cx.arc(P.face * 3, -3, 7, 0, TAU); cx.fill();                    // helmet visor
   cx.fillStyle = "#1a2a4a"; cx.fillRect(P.face * 3 - 1, -6, 6 * P.face, 4);
-  cx.rotate(P.aim); cx.fillStyle = w.color; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; cx.fillRect(8, -2, 34, 4); cx.shadowBlur = 0; cx.fillStyle = "#888"; cx.fillRect(4, -4, 6, 8); } else cx.fillRect(8, -3, 18, 6);   // gun / blade
+  const sw0 = swingPose(w); if (w.melee) { cx.translate(-P.x, -P.y); drawSwingTrail(w, sw0); cx.translate(P.x, P.y); }
+  cx.rotate(P.aim + sw0.off); cx.fillStyle = w.color; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; cx.fillRect(8, -2, 34, 4); cx.shadowBlur = 0; cx.fillStyle = "#888"; cx.fillRect(4, -4, 6, 8); } else cx.fillRect(8, -3, 18, 6);   // gun / blade
   cx.restore();
   if (P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(P.x, P.y, P.r + 5, 0, TAU); cx.stroke(); }
 }
