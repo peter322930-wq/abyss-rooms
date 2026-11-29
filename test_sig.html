@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bot</title></head>
+<body>
+<!-- automated smoke test: loads the real game page in an iframe-free way (same DOM), plays with an invincible bot, records errors -->
+<script>
+// staged test across reloads (sessionStorage keeps the stage)
+const ST = +(sessionStorage.getItem("st") || 0), RES = JSON.parse(sessionStorage.getItem("res") || "{}");
+const next = (k, v) => { RES[k] = v; sessionStorage.setItem("res", JSON.stringify(RES)); sessionStorage.setItem("st", ST + 1); location.reload(); };
+if (ST === 0) { localStorage.clear(); localStorage.setItem("abyss_rooms_v1", JSON.stringify({ crystals: 9999, up: {}, best: 0, runs: 0, wins: 0 })); sessionStorage.setItem("st", 1); location.reload(); }
+</script><pre id="out">running</pre>
+<script>
+const errors = []; window.onerror = (m, s, l, c, e) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const log = []; const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bContinue"></button><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="charRow"></div><small id="charInfo"></small><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bSaveQuit"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bSkill"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+setTimeout(() => {
+  const cr = () => +document.getElementById("lobbyStats").textContent.match(/結晶 (\d+)/)[1];
+  const raw = () => JSON.parse(localStorage.getItem("abyss_rooms_v1"));
+  if (ST === 1) { next("legacyKept", cr() === 9999 && !!raw()._c); return; }   // old unsigned save accepted once and signed
+  if (ST === 2) {   // the owner's console snippet
+    for (const k of Object.keys(localStorage)) { const val = localStorage.getItem(k); if (val && val.includes('"crystals"')) { const data = JSON.parse(val); data.crystals = 123456; localStorage.setItem(k, JSON.stringify(data)); break; } }
+    next("edited", true); return; }
+  if (ST === 3) { RES.afterEditCrystals = cr(); RES.warn = document.getElementById("lobbyStats").textContent.slice(0, 20);
+    const o = raw(); delete o._c; o.crystals = 777; localStorage.setItem("abyss_rooms_v1", JSON.stringify(o)); next("stripped", true); return; }
+  if (ST === 4) { RES.stripCodeCrystals = cr();
+    // run save: make one, then edit it
+    const A = window.__abyss; A.startRun(false); A.clearRoom(); for (let i = 0; i < 140; i++) { A.P.inv = 5; A.step(1 / 30); }
+    RES.runSaved = !!localStorage.getItem("abyss_rooms_run_v1"); A.setState("lobby");
+    const r = JSON.parse(localStorage.getItem("abyss_rooms_run_v1")); r.P.coins = 99999; localStorage.setItem("abyss_rooms_run_v1", JSON.stringify(r)); next("runEdited", true); return; }
+  if (ST === 5) { RES.continueShown = document.getElementById("bContinue").style.display !== "none"; RES.runSaveGone = localStorage.getItem("abyss_rooms_run_v1") === null; RES.warn2 = document.getElementById("lobbyStats").textContent.slice(0, 24);
+    document.getElementById("out").textContent = JSON.stringify(RES); sessionStorage.clear(); }
+}, 300);
+</script></body></html>

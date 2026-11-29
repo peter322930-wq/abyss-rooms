@@ -44,9 +44,27 @@ const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off)
 
 // ---------------------------------------------------------------- save (meta progression, localStorage, debounced like abyssal-walker's autosave)
 const SAVE_KEY = "abyss_rooms_v1";
-const meta = Object.assign({ crystals: 0, up: {}, best: 0, runs: 0, wins: 0 }, JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"));
+// 11-29 save check code: every save carries "_c" = hash(contents + salt). A save edited by hand (e.g. crystals typed in from the
+// console) no longer matches and is reset. Only stops casual editing - anything that matters must be checked by a server later.
+// Saves from before the check code are accepted once and signed; after that a missing code also counts as edited.
+const SIG_KEY = "abyss_rooms_signed";
+function saveHash(str) { let h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); }
+function signSave(obj) { const o = { ...obj }; delete o._c; const body = JSON.stringify(o); return JSON.stringify({ ...o, _c: saveHash("abyss\u2766" + body + "\u2766rooms") }); }
+function readSigned(key) {   // -> { data, status: "ok" | "legacy" | "tampered" | "none" }
+  let raw = null; try { raw = localStorage.getItem(key); } catch { }
+  if (!raw) return { data: null, status: "none" };
+  let o; try { o = JSON.parse(raw); } catch { return { data: null, status: "tampered" }; }
+  if (!o || typeof o !== "object") return { data: null, status: "tampered" };
+  const c = o._c; delete o._c;
+  if (c === undefined) { let signed = false; try { signed = !!localStorage.getItem(SIG_KEY); } catch { } return signed ? { data: null, status: "tampered" } : { data: o, status: "legacy" }; }
+  return c === saveHash("abyss\u2766" + JSON.stringify(o) + "\u2766rooms") ? { data: o, status: "ok" } : { data: null, status: "tampered" };
+}
+const metaRead = readSigned(SAVE_KEY);
+const meta = Object.assign({ crystals: 0, up: {}, best: 0, runs: 0, wins: 0 }, metaRead.data || {});
+let saveWarn = metaRead.status === "tampered" ? "⚠ 存檔被手動修改過（檢查碼不符），已重置成新存檔。" : "";
 let saveT = 0; const saveSoon = () => { saveT = 0.8; };
-const saveNow = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(meta)); } catch { } };
+const saveNow = () => { try { localStorage.setItem(SAVE_KEY, signSave(meta)); localStorage.setItem(SIG_KEY, "1"); } catch { } };
+if (metaRead.status !== "ok") saveNow();   // sign legacy saves / overwrite an edited one
 const lv = (id) => meta.up[id] ?? 0;
 
 // ---------------------------------------------------------------- audio (tiny synth)
@@ -141,9 +159,9 @@ function saveRun() {
   const pl = { ...ME }; delete pl.inp; delete pl.link; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
   const r = { ...R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
   const data = { v: 1, at: Date.now(), R: r, rd: R.relicDeck.state(), wd: R.weaponDeck.state(), P: pl, room: GEN.key(room.x, room.y), rooms: [...floorMap.values()] };
-  try { localStorage.setItem(RUN_KEY, JSON.stringify(data)); return true; } catch { return false; }
+  try { localStorage.setItem(RUN_KEY, signSave(data)); return true; } catch { return false; }
 }
-function loadRunSave() { try { const s = JSON.parse(localStorage.getItem(RUN_KEY) || "null"); return s && s.v === 1 && s.R && s.P && s.rooms ? s : null; } catch { return null; } }
+function loadRunSave() { const r = readSigned(RUN_KEY); if (r.status === "tampered") { clearRunSave(); saveWarn = "⚠ 「繼續上一局」的存檔被手動修改過，已刪除。"; return null; } const s = r.data; return s && s.v === 1 && s.R && s.P && s.rooms ? s : null; }
 function clearRunSave() { try { localStorage.removeItem(RUN_KEY); } catch { } }
 function resumeRun() {
   const s = loadRunSave(); if (!s) return false;
@@ -693,7 +711,7 @@ function renderDiff() {
 function renderLobby() {
   renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
-  $("lobbyStats").textContent = `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`;
+  $("lobbyStats").textContent = saveWarn + `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`;
   const box = $("metaShop"); box.innerHTML = "";
   for (const u of DATA.meta) {
     const l = lv(u.id), maxed = l >= u.max, cost = u.cost[l], b = document.createElement("button");
