@@ -31,6 +31,25 @@ def _tier(base, growth, n):   # same as data.js tier(): Math.round(base * growth
 # 11-29 fix: data.js got 20x the levels (owner) but this table was still the old one, so the website refused level 4+
 UPGRADES = {"hp": _tier(10, 1.1, 60), "dmg": _tier(15, 1.1, 60), "relic": _tier(40, 1.25, 20), "revive": _tier(80, 1.25, 20), "coins": _tier(12, 1.12, 40)}
 LORE_N = 12
+# 11-29 outfits (keep in sync with rogue_web/skins.js): id -> (price, "c" crystals | "r" rubies)
+SKINS = {"explorer": (0, "c"), "ranger": (40, "c"), "frost": (60, "c"), "ember": (60, "c"), "ninja": (80, "c"), "engineer": (80, "c"), "astral": (100, "c"),
+         "lantern": (3, "r"), "prism": (5, "r"), "abyss": (8, "r")}
+# rubies = achievements reached (achieve.js, read by the server itself) - rubies already spent
+_HERE = os.path.dirname(os.path.abspath(__file__))
+ACH_FILE = os.environ.get("ABYSS_ACH", "/root/wujie-site/rogue/achieve.js" if os.path.exists("/root/wujie-site/rogue/achieve.js") else os.path.join(_HERE, "..", "achieve.js"))
+def _ach_defs():
+    try:
+        import re as _re
+        return [(k, float(v)) for k, v in _re.findall(r"stat:\s*\"(\w+)\",\s*n:\s*([\d.e]+)", open(ACH_FILE, encoding="utf-8").read())]
+    except Exception:
+        return []
+def rubies_of(m):
+    st = dict(m.get("stats") or {})
+    st.update(runs=m.get("runs", 0), wins=m.get("wins", 0), best=m.get("best", 0), bestEndless=m.get("bestEndless", 0), lore=len(m.get("lore") or []),
+              chars=sum(1 for k, v in (m.get("chars") or {}).items() if v and CHARS.get(k)), upTotal=sum(int(v) for v in (m.get("up") or {}).values()),
+              gossip=bin(int(st.get("gmask", 0))).count("1"))
+    got = sum(1 for stat, need in _ach_defs() if st.get(stat, 0) >= need)
+    return max(0, got - int(m.get("rubySpent", 0)))
 # per-run stat caps: lambda took_seconds, depth -> max the run can add (generous - only stops nonsense; rubies are not spent on anything yet)
 STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elites": lambda t, d: t * 2 + 10, "bosses": lambda t, d: d + 1,
             "dmg": lambda t, d: t * 500000 + 1000, "chests": lambda t, d: d * 8 + 5, "crates": lambda t, d: t * 3 + 20, "coins": lambda t, d: t * 20 + 100,
@@ -84,14 +103,15 @@ def _norm_acct(s):
 
 def _new_meta():
     return {"crystals": 0, "up": {}, "chars": {}, "char": "rookie", "diff": "normal",
-            "best": 0, "bestEndless": 0, "runs": 0, "wins": 0, "lore": [], "stats": {}}
+            "best": 0, "bestEndless": 0, "runs": 0, "wins": 0, "lore": [], "stats": {}, "skins": {}, "skin": "explorer", "rubySpent": 0}
 
 
 def _public(a):
     m = a["meta"]
     m.setdefault("lore", [])
     m.setdefault("stats", {})
-    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats")}
+    m.setdefault("skins", {}); m.setdefault("skin", "explorer"); m.setdefault("rubySpent", 0)
+    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent")}
 
 
 def run_cap(depth, diff, endless):
@@ -186,6 +206,19 @@ def handle(h, path):
                     m["crystals"] -= CHARS[k]
                     m["chars"][k] = True
                 m["char"] = k
+            elif kind == "skin" and k in SKINS:
+                cost, cur = SKINS[k]; sk = m.setdefault("skins", {})
+                if not sk.get(k) and cost:
+                    if cur == "r":
+                        if rubies_of(m) < cost:
+                            return h.json_out(400, {"error": "紅寶石不足", "meta": _public(a)})
+                        m["rubySpent"] = int(m.get("rubySpent", 0)) + cost
+                    else:
+                        if m["crystals"] < cost:
+                            return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
+                        m["crystals"] -= cost
+                    sk[k] = True
+                m["skin"] = k
             else:
                 return h.json_out(400, {"error": "不認得的項目"})
             _save()
@@ -197,6 +230,8 @@ def handle(h, path):
                 m["char"] = d["char"]
             if d.get("diff") in DIFF_MUL:
                 m["diff"] = d["diff"]
+            if d.get("skin") in SKINS and (SKINS[d["skin"]][0] == 0 or (m.get("skins") or {}).get(d["skin"])):
+                m["skin"] = d["skin"]
             _save()
             return h.json_out(200, {"ok": True, "meta": _public(a)})
 

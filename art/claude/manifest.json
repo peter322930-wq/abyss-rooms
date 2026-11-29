@@ -658,5 +658,185 @@
   "w": 16,
   "h": 16,
   "frames": 1
+ },
+ "player/skin_ranger_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_ranger_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_ranger_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_ranger_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_frost_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_frost_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_frost_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_frost_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_ember_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_ember_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_ember_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_ember_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_ninja_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_ninja_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_ninja_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_ninja_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_engineer_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_engineer_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_engineer_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_engineer_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_astral_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_astral_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_astral_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_astral_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_lantern_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_lantern_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_lantern_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_lantern_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_prism_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_prism_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_prism_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_prism_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_abyss_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_abyss_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_abyss_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_abyss_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
  }
 }

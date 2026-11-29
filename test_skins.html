@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>lore test</title></head>
+<body>
+<!-- 11-29 side story 〈螢火與骰子〉 + achievements: headless test (file://, uses window.__abyss) -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div><div id="toast"></div>
+<div id="lobby" class="panel"><button id="bContinue"></button><button id="bStart"></button><button id="bJournal"></button><button id="bAch"></button><button id="bSkins"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="charRow"></div><small id="charInfo"></small><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bJournal2"></button><button id="bAch2"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bSaveQuit"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="journal" class="panel"><small id="jInfo"></small><div id="jRead"></div><div id="jList"></div><button id="bJBack"></button></div>
+<div id="skins" class="panel"><small id="skinInfo"></small><div id="skinList"></div><button id="bSkinBack"></button></div><div id="ach" class="panel"><small id="achInfo"></small><div id="achList"></div><button id="bAchBack"></button></div>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bSkill"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}">
+<script>localStorage.removeItem("abyss_rooms_run_v1"); localStorage.removeItem("abyss_ach_seen"); { const S = JSON.parse(localStorage.getItem("abyss_rooms_v1") || "{}"); delete S._c; S.lore = []; S.stats = {}; localStorage.setItem("abyss_rooms_v1", JSON.stringify(S)); localStorage.removeItem("abyss_rooms_signed"); }</script>
+<script src="data.js"></script><script src="lore.js"></script><script src="achieve.js"></script><script src="skins.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+const out = { checks: {} }; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const ok = (k, v, info) => { out.checks[k] = v ? "PASS" : "FAIL " + JSON.stringify(info ?? null).slice(0, 300); };
+const run = (A, n) => { for (let i = 0; i < n; i++) { A.P.inv = 5; A.P.hp = A.P.maxHp; A.step(1 / 30); } };
+const rnd = Math.random;
+setTimeout(() => { const A = window.__abyss; try {
+  const S = window.ABYSS_SKINS;
+  ok("data: 10 outfits, 3 ruby ones", Object.keys(S).length === 10 && Object.values(S).filter((s) => s.cur === "r").length === 3);
+  A.meta.crystals = 100; A.meta.skins = {}; A.meta.skin = "explorer"; A.meta.rubySpent = 0;
+  A.setState("skins"); A.renderSkins();
+  const cards = [...document.querySelectorAll("#skinList .skin")];
+  ok("panel lists all outfits", cards.length === 10, cards.length);
+  cards[1].click();   // ranger 40 crystals
+  ok("buy with crystals", A.meta.skins.ranger && A.meta.skin === "ranger" && A.meta.crystals === 60, [A.meta.crystals, A.meta.skin]);
+  const rb = A.rubies(); [...document.querySelectorAll("#skinList .skin")][9].click();   // abyss 8 rubies
+  ok("ruby outfit refused without rubies", rb >= 8 ? A.meta.skins.abyss : !A.meta.skins.abyss && /紅寶石不足/.test(document.getElementById("skinInfo").textContent), [rb, document.getElementById("skinInfo").textContent]);
+  A.meta.stats = { kills: 20000, dmg: 2e8, time: 40000, bosses: 60, elites: 60, chests: 30, crates: 300, coins: 2000, relics: 200, buys: 40, curse: 10 };
+  const rb2 = A.rubies(); [...document.querySelectorAll("#skinList .skin")][7].click();   // lantern 3 rubies
+  ok("ruby outfit bought, rubies go down", A.meta.skins.lantern && A.rubies() === rb2 - 3, [rb2, A.rubies()]);
+  A.startRun(false); A.setAuto(); A.clearRoom();
+  ok("run uses the outfit", A.P.skin === "lantern", A.P.skin);
+  A.P.char = "walker"; A.P.skillCd = 0; const n0 = A.parts.length; A.doAct("skill");
+  const shaped = A.parts.slice(n0).filter((p) => p.sh === "firefly").length;
+  ok("skill effect: outfit particles", shaped >= 10, shaped);
+  A.NET.role = "host"; A.NET.kfx.length = 0; A.playFx("lantern", "skill", 100, 100); A.playFx("lantern", "roll", 100, 100); A.NET.role = null;
+  ok("effect queued for co-op guests", A.NET.kfx.some((k) => k[0] === "lantern" && k[1] === "skill"));
+  const snap = A.snap(); ok("snapshot carries the outfit", snap.P[0].kn === "lantern" && Array.isArray(snap.kf));
+  ok("roll trail", A.NET.kfx.some((k) => k[1] === "roll")); A.NET.kfx.length = 0; A.P.rollCdT = 0; A.doAct("roll");
+  for (let i = 0; i < 40; i++) A.step(1 / 30);
+  ok("draws without errors", !(out.errors || []).length, out.errors);
+  A.endRun(false, false);
+  const sv = JSON.parse(localStorage.getItem("abyss_rooms_v1")); ok("saved", sv.skins.lantern && sv.skin === "lantern" && sv.rubySpent === 3, [sv.skins, sv.skin, sv.rubySpent]);} catch (err) { out.err = err.message + " " + (err.stack || "").split("\n")[1]; }
+  const f = Object.entries(out.checks).filter(([, v]) => v !== "PASS");
+  document.getElementById("out").textContent = (f.length || out.err || out.errors ? "FAILED " : "ALL PASS ") + JSON.stringify(out);
+}, 50);
+</script></body></html>

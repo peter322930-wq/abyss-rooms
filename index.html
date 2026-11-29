@@ -48,6 +48,9 @@
 .ach { display: flex; gap: 10px; align-items: center; background: #141726; border: 1px solid #2e3354; border-radius: 10px; padding: 8px 10px; width: 330px; text-align: left; opacity: 0.75; }
 .ach .ic { font-size: 24px; width: 32px; text-align: center; } .ach > div:last-child { flex: 1; display: flex; flex-direction: column; gap: 2px; } .ach span { font-size: 12px; color: #9aa0bc; } .ach small { font-size: 11px; color: #7a80a0; }
 .ach i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ff5a6a var(--p), #2a2e48 var(--p)); } .ach.got { opacity: 1; border-color: #b84a5a; background: #22161c; }
+.skin { background: #141726; border: 2px solid #2e3354; border-radius: 12px; padding: 8px; width: 150px; display: flex; flex-direction: column; gap: 3px; align-items: center; color: #e8eaf4; font: inherit; font-size: 14px; cursor: pointer; }
+.skin .pv { width: 72px; height: 72px; overflow: hidden; } .skin .pv img { width: auto; height: 72px; image-rendering: pixelated; } .skin .sw { width: 48px; height: 48px; border-radius: 50%; margin: 12px; }
+.skin span { color: #ffd25a; font-size: 13px; } .skin small { color: #8a90b0; font-size: 11px; line-height: 1.35; } .skin.rare { border-color: #8a3a5a; background: #1e1420; } .skin.on { border-color: #7affc8; box-shadow: 0 0 10px #7affc866; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 4; display: none; pointer-events: none; background: rgba(14,16,28,0.92); border: 1px solid #c8f0a0; border-radius: 10px; padding: 8px 16px; text-align: center; max-width: 92vw; }
 #toast b { display: block; color: #f0ead0; font-size: 15px; } #toast span { font-size: 12px; color: #a8b0c8; }
 @media (pointer: coarse) { #toast { bottom: auto; top: 86px; } }
@@ -72,7 +75,7 @@
   <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
   <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
   <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
-  <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button></div>
+  <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
   <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
   <small>無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
   <small id="lobbyStats"></small>
@@ -106,12 +109,14 @@
 <div id="stick"><div id="knob"></div></div>
 
 <div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
+<div id="skins" class="panel"><h2>🎭 造型</h2><small id="skinInfo"></small><div id="skinList" class="jlist"></div><button class="meta" id="bSkinBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
 <script src="data.js?v=20261129i"></script>
 <script src="lore.js?v=20261129i"></script>
 <script src="achieve.js?v=20261129i"></script>
+<script src="skins.js?v=20261129k"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=20261129j"></script>
+<script src="game.js?v=20261129k"></script>
 </body>
 </html>
