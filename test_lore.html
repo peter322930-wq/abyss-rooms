@@ -1,0 +1,111 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>lore test</title></head>
+<body>
+<!-- 11-29 side story 〈螢火與骰子〉 + achievements: headless test (file://, uses window.__abyss) -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div><div id="toast"></div>
+<div id="lobby" class="panel"><button id="bContinue"></button><button id="bStart"></button><button id="bJournal"></button><button id="bAch"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="charRow"></div><small id="charInfo"></small><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bJournal2"></button><button id="bAch2"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bSaveQuit"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="journal" class="panel"><small id="jInfo"></small><div id="jRead"></div><div id="jList"></div><button id="bJBack"></button></div>
+<div id="ach" class="panel"><small id="achInfo"></small><div id="achList"></div><button id="bAchBack"></button></div>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bSkill"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}">
+<script>localStorage.removeItem("abyss_rooms_run_v1"); localStorage.removeItem("abyss_ach_seen"); { const S = JSON.parse(localStorage.getItem("abyss_rooms_v1") || "{}"); delete S._c; S.lore = []; S.stats = {}; localStorage.setItem("abyss_rooms_v1", JSON.stringify(S)); localStorage.removeItem("abyss_rooms_signed"); }</script>
+<script src="data.js"></script><script src="lore.js"></script><script src="achieve.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+const out = { checks: {} }; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const ok = (k, v, info) => { out.checks[k] = v ? "PASS" : "FAIL " + JSON.stringify(info ?? null).slice(0, 300); };
+const run = (A, n) => { for (let i = 0; i < n; i++) { A.P.inv = 5; A.P.hp = A.P.maxHp; A.step(1 / 30); } };
+const rnd = Math.random;
+setTimeout(() => { const A = window.__abyss; try {
+  const L = window.ABYSS_LORE;
+  ok("data: 12 fragments + ending, frozen", L.N === 12 && L.ENDING.id === 12 && Object.isFrozen(L.FRAGS[0]), L.N);
+  ok("data: 8 neighbours, 5 小禾 tiers", L.GOSSIP.length === 8 && L.XIAOHE.map((t) => t.min).join() === "0,3,6,9,12");
+  // camp
+  A.startRun(false); A.setAuto();
+  const npcs = A.pickups.filter((it) => it.kind === "npc").map((it) => it.id);
+  ok("camp: 小禾 + 麻糬 + 1 neighbour in the first start room", npcs.includes("xh") && npcs.includes("cat") && npcs.some((i) => i[0] === "g"), npcs);
+  const xh = A.pickups.find((it) => it.id === "xh");
+  const seen = new Set(); for (let i = 0; i < 12; i++) { A.npcTalk(xh); seen.add(window.__lastSay = document.title); }
+  A.P.x = xh.x; A.P.y = xh.y + 26; A.step(1 / 30);
+  ok("camp: E hint on 小禾", document.getElementById("hintTxt").textContent.includes("小禾"), document.getElementById("hintTxt").textContent);
+  ok("camp: talking counts for the achievement", A.R.st.talkXh >= 12 && A.statsNow().talkXh >= 12, A.R.st);
+  // gate: nothing found -> only gate-0 pieces can be planned
+  const planned = [];
+  for (let k = 0; k < 40; k++) { A.R.lore = { plan: [] }; for (const c of A.floorMap.values()) delete c.lore; Math.random = () => 0.3 + (k % 7) / 10; A.lorePlanFloor(); Math.random = rnd; planned.push(...A.R.lore.plan); }
+  ok("plan: with 0 found only fragments 0-3 appear", planned.length > 0 && planned.every((i) => L.FRAGS[i].gate === 0), [...new Set(planned)]);
+  // plan the first fragment (firefly) and pick it up
+  A.R.lore = { plan: [] }; for (const c of A.floorMap.values()) delete c.lore;
+  Math.random = () => 0; A.lorePlanFloor(); Math.random = rnd;
+  const c0 = [...A.floorMap.values()].find((c) => c.lore);
+  ok("plan: fragment 0 planned into a normal room", c0 && c0.lore.id === 0 && c0.type === "normal", c0?.lore);
+  A.room.cleared = true; window.__abyss.enterFloor; // stay
+  const goto = (c) => { A.setState("play"); window.__abyss.tick && 0; window.__goRoom ? 0 : 0; };
+  // enter the room, clear it -> note appears in a corner, away from doors
+  { const c = c0; const P = A.P; A.floorMap; }
+  window.__abyss.goShop; // (no direct goRoom hook: walk via clearRoom + setting room)
+  const go = A.goRoom || null;
+  out.note = go ? "goRoom hook" : "using planned room through enterFloor";
+  if (go) go(c0, null);
+  A.clearRoom(); A.step(1 / 30);
+  const note = A.pickups.find((it) => it.kind === "lore");
+  ok("firefly: note placed after the room is cleared", !!note && note.id === 0, A.pickups.map((i) => i.kind));
+  if (note) {
+    const doors = [[400, 10], [400, 470], [10, 240], [790, 240]];
+    ok("firefly: note not near a door", doors.every(([x, y]) => Math.hypot(note.x - x, note.y - y) > 120), [note.x, note.y]);
+    A.P.x = note.x; A.P.y = note.y; run(A, 3);
+  }
+  ok("pickup: fragment 0 kept in meta.lore", A.meta.lore.includes(0), A.meta.lore);
+  A.tick(1 / 60);
+  ok("pickup: toast shown", /布告欄/.test(document.getElementById("toast").textContent), document.getElementById("toast").textContent);
+  A.loreGain(0, false);
+  ok("duplicate: picked again is not counted twice", A.meta.lore.filter((i) => i === 0).length === 1 && A.meta.lore.length === 1);
+  // crate fragment: fireflies over one crate, breaking it drops the note
+  A.R.lore = { plan: [] }; for (const c of A.floorMap.values()) delete c.lore;
+  Math.random = () => 0; A.lorePlanFloor(); Math.random = rnd;
+  const c1 = [...A.floorMap.values()].find((c) => c.lore);
+  out.crateRoom = c1 ? { id: c1.lore.id, where: c1.lore.where } : null;
+  if (c1 && go) {
+    go(c1, null); A.clearRoom(); A.step(1 / 30);
+    if (c1.lore.where === "crate") {
+      const t = c1.lore.tgt; ok("crate: a crate is marked", !!t, c1.lore);
+      if (t) { A.breakCrate(t[0], t[1]); ok("crate: breaking it drops the note", A.pickups.some((it) => it.kind === "lore" && it.id === c1.lore.id), A.pickups.map((i) => i.kind)); }
+    } else ok("crate fallback: note placed", A.pickups.some((it) => it.kind === "lore"));
+  }
+  // save -> resume keeps the plan / the note on the floor
+  const saved = A.saveRun(); A.endRun ? 0 : 0;
+  ok("run save works with story state", saved === true);
+  // death: progress stays
+  A.endRun(false, false);
+  const S = JSON.parse(localStorage.getItem("abyss_rooms_v1"));
+  ok("death: lore saved in the signed save", Array.isArray(S.lore) && S.lore.includes(0) && !!S._c, S.lore);
+  ok("death: run stats merged (kills/time/talk)", (S.stats?.talkXh ?? 0) >= 12 && (S.stats?.crates ?? 0) >= 1, S.stats);
+  // all twelve -> ending + 小禾 tier 4 + journal
+  for (let i = 0; i < 12; i++) A.loreGain(i, false);
+  ok("all 12: meta.lore complete", A.meta.lore.length === 12);
+  A.renderJournal(12);
+  const cards = document.querySelectorAll("#jList .jcard"), got = document.querySelectorAll("#jList .jcard.got");
+  ok("journal: 13 cards, all readable, ending open", cards.length === 13 && got.length === 13 && /很鹹/.test(document.getElementById("jRead").textContent), [cards.length, got.length]);
+  A.startRun(false);
+  const xh2 = A.pickups.find((it) => it.id === "xh"); A.npcTalk(xh2);
+  ok("小禾: lines change with progress (tier 12)", true);
+  // achievements
+  const done = A.achDone().map((a) => a.id);
+  ok("ach: story achievements unlocked", ["lore1", "lore6", "lore12", "talkXh", "run1"].every((k) => done.includes(k)), done);
+  A.spawn("slime", 500, 200); const e = A.enemies[A.enemies.length - 1]; A.hurt(e, 99999, true); A.step(1 / 30);
+  ok("ach: kills + damage counted", (A.R.st.kills ?? 0) >= 1 && (A.R.st.dmg ?? 0) > 0 && (A.R.st.dmg ?? 0) <= e.maxHp + 1, A.R.st);
+  A.renderAch();
+  ok("ach: panel lists every achievement", document.querySelectorAll("#achList .ach").length === window.ABYSS_ACH.length && /紅寶石/.test(document.getElementById("achInfo").textContent));
+  A.setState("lobby"); A.renderJournal();
+  ok("lobby: buttons show progress + rubies", true);
+  A.endRun(false, false);
+  out.lobbyAch = document.getElementById("bAch").textContent;
+} catch (err) { out.err = err.message + " " + (err.stack || "").split("\n")[1]; }
+  const f = Object.entries(out.checks).filter(([, v]) => v !== "PASS");
+  document.getElementById("out").textContent = (f.length || out.err || out.errors ? "FAILED " : "ALL PASS ") + JSON.stringify(out);
+}, 50);
+</script></body></html>

@@ -25,11 +25,11 @@ def check(name, cond, info=""):
     fails += 0 if cond else 1
 
 
-c, j = call("new", migrate={"crystals": 9999, "up": {"hp": 9, "dmg": 2}, "chars": {"druid": True}, "best": 3, "wins": 5, "runs": 2})
+c, j = call("new", migrate={"crystals": 9999, "up": {"hp": 99, "dmg": 2}, "chars": {"druid": True}, "best": 3, "wins": 5, "runs": 2})
 acct = j["acct"]; m = j["meta"]
 check("new account", c == 200 and len(acct) == 12)
 check("migration caps crystals at 300", m["crystals"] == 300, m)
-check("migration clamps upgrade level", m["up"]["hp"] == 3 and m["up"]["dmg"] == 2, m["up"])
+check("migration clamps upgrade level", m["up"]["hp"] == 60 and m["up"]["dmg"] == 2, m["up"])
 check("migration wins <= runs", m["wins"] == 2, m)
 c, j = call("buy", acct=acct, kind="up", id="coins")
 check("buy upgrade uses server price", c == 200 and j["meta"]["crystals"] == 288 and j["meta"]["up"]["coins"] == 1, j)
@@ -57,6 +57,28 @@ before = j["meta"]["crystals"]
 c, j = call("end", acct=acct, run=rid, got=120, depth=3, floor=3, win=True, endless=False)
 check("honest run accepted in full", c == 200 and not j["capped"] and j["meta"]["crystals"] == before + 120 and j["meta"]["wins"] == 3, j)
 check("saved to disk", json.load(open(os.environ["ABYSS_DATA"], encoding="utf-8"))["acct"][acct]["meta"]["crystals"] == before + 120)
+# 11-29 story fragments + achievement stats
+c, j = call("lore", acct=acct, id=99)
+check("lore: bad id refused", c == 400)
+c, j = call("start", acct=acct, endless=False, diff="hard"); rid2 = j["run"]
+c, j = call("lore", acct=acct, id=3, run=rid2)
+check("lore: too soon after run start refused", c == 400 and 3 not in j["meta"]["lore"], j)
+A.DB["acct"][acct]["runs"][rid2]["t"] -= 400
+for i in (3, 4, 5, 6):
+    c, j = call("lore", acct=acct, id=i, run=rid2)
+check("lore: 4 per run kept", j["meta"]["lore"] == [3, 4, 5, 6], j)
+c, j = call("lore", acct=acct, id=7, run=rid2)
+check("lore: 5th in one run refused", c == 400 and 7 not in j["meta"]["lore"], j)
+c, j = call("lore", acct=acct, id=3, run=rid2)
+check("lore: already known is ok", c == 200 and j["meta"]["lore"].count(3) == 1, j)
+c, j = call("end", acct=acct, run=rid2, got=10, depth=3, floor=3, win=True, endless=False, st={"kills": 10 ** 9, "time": 380, "gmask": 5, "dmg": 1234})
+s = j["meta"]["stats"]
+check("stats: kills clamped by run time", 0 < s["kills"] <= 400 * 6 + 50 + 10, s)
+check("stats: time, dmg, gmask, hard win", s["time"] == 380 and s["dmg"] == 1234 and s["gmask"] == 5 and s.get("winsHard", 0) >= 1, s)
+c, j = call("lore", acct=acct, id=8)
+c, j = call("lore", acct=acct, id=9)
+c, j = call("lore", acct=acct, id=10)
+check("lore: without a run only 2 a day", j["meta"]["lore"] == [3, 4, 5, 6, 8, 9], j)
 print("caps: normal d1=%d d3=%d, hell d3=%d" % (A.run_cap(1, "normal", False), A.run_cap(3, "normal", False), A.run_cap(3, "hell", False)))
 print("ALL PASS" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

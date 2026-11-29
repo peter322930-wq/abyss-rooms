@@ -1,5 +1,7 @@
 # 深淵房間 Abyss Rooms — 製作說明與授權
 
+作者 GitHub：https://github.com/peter322930-wq　原始碼（MIT）：https://github.com/peter322930-wq/abyss-rooms
+
 全部程式碼、數值、名稱、畫面都是原創（2026-11-29，無界伺服器）。下列專案只參考了「做法」，沒有複製任何程式碼或美術：
 
 - **abyssal-walker** by EeroLai（MIT License, Copyright (c) 2026 EeroLai）— https://github.com/EeroLai/abyssal-walker
@@ -13,3 +15,4 @@
 
 - **PeerJS**（MIT License, Copyright (c) 2015 Michelle Bu and Eric Zhang）— https://github.com/peers/peerjs
   - 11-29 多人連線用它做房間代碼配對和 WebRTC 點對點連線；檔案原封不動放在 `vendor/peerjs.min.js`，授權全文 `vendor/PEERJS_LICENSE.txt`。配對用的是 PeerJS 官方免費公開伺服器（0.peerjs.com），遊戲資料走玩家之間的直連。
+- 11-29 支線故事〈螢火與骰子〉（冒險者手記、營地的小禾與鄰居）：原創故事；和無界伺服器 Minecraft 福爾圖娜居民的版本是同一個故事。

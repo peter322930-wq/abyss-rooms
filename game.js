@@ -79,7 +79,7 @@ let saveWarn = metaRead.status === "tampered" ? "⚠ 存檔被手動修改過（
 let saveT = 0; const saveSoon = () => { saveT = 0.8; };
 const saveNow = () => { if (ACC.on) return; try { localStorage.setItem(SAVE_KEY, signSave(meta)); localStorage.setItem(SIG_KEY, "1"); } catch { } };
 if (!ACC.on && metaRead.status !== "ok") saveNow();   // sign legacy saves / overwrite an edited one
-function applyMeta(m) { if (!m || typeof m !== "object") return; Object.assign(meta, m); try { localStorage.setItem(CACHE_KEY, JSON.stringify(m)); } catch { } }
+function applyMeta(m) { if (!m || typeof m !== "object") return; Object.assign(meta, m); { let p = []; try { p = JSON.parse(localStorage.getItem("abyss_lore_pending") || "[]"); } catch { } if (Array.isArray(p) && p.length) meta.lore = [...new Set([...(meta.lore || []), ...p.filter(Number.isInteger)])].sort((a, b) => a - b); } try { localStorage.setItem(CACHE_KEY, JSON.stringify(m)); } catch { } }
 async function api(op, body = {}) {
   const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acct: ACC.acct, ...body }) });
   const j = await r.json().catch(() => ({})); if (j.meta) applyMeta(j.meta);
@@ -96,7 +96,7 @@ async function accInit() {
       const j = await api("new", { migrate: mig }); ACC.acct = j.acct;
       try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
     }
-    ACC.ok = true; ACC.err = "";
+    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck();
   } catch (e) { ACC.ok = false; ACC.err = "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。"; }
   if (state === "lobby") renderLobby();
 }
@@ -117,7 +117,7 @@ function accRunEnd(res) {   // -> shows what the server actually booked under th
   if (!ACC.on) return;
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"; return; }
   const sid = run.sid; run.sid = null;
-  api("end", { run: sid, ...res }).then((j) => { if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）`; })
+  api("end", { run: sid, ...res }).then((j) => { achCheck(); if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）`; })
     .catch((e) => { if (el()) el().textContent = "⚠ 結算失敗：" + e.message; });
 }
 function accDo(op, body, okMsg) { api(op, body).then(() => { if (okMsg) SFX.pick(); }).catch((e) => { ACC.msg = "⚠ " + e.message + "　"; }).finally(() => { if (state === "lobby") renderLobby(); }); }
@@ -143,7 +143,7 @@ const keys = new Set(); const mouse = { x: VW / 2, y: VH / 2, down: false }; let
 // down as one name and up as another and stay "held" forever (S seemed to move up / sideways). Also drop every held key on blur.
 const CODE = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyQ: "q", KeyE: "e", KeyJ: "j", KeyR: "r", Space: " ", Escape: "escape", ArrowUp: "arrowup", ArrowDown: "arrowdown", ArrowLeft: "arrowleft", ArrowRight: "arrowright" };
 const keyName = (e) => CODE[e.code] ?? (e.key || "").toLowerCase();
-addEventListener("keydown", (e) => { const k = keyName(e); if (CODE[e.code] || k === " ") e.preventDefault(); if (e.repeat) return; keys.add(k); if (state === "play") { if (k === "q") doAct("swap"); if (k === "e") doAct("use"); if (k === "r") doAct("skill"); if (k === " ") doAct("roll"); if (k === "escape") togglePause(); } else if (state === "pause" && k === "escape") togglePause(); });
+addEventListener("keydown", (e) => { const k = keyName(e); if (CODE[e.code] || k === " ") e.preventDefault(); if (e.repeat) return; keys.add(k); if (state === "play") { if (k === "q") doAct("swap"); if (k === "e") doAct("use"); if (k === "r") doAct("skill"); if (k === " ") doAct("roll"); if (k === "escape") togglePause(); } else if (state === "pause" && k === "escape") togglePause(); else if ((state === "journal" || state === "ach") && k === "escape") panelBack(); });
 addEventListener("keyup", (e) => keys.delete(keyName(e)));
 const releaseAll = () => { keys.clear(); mouse.down = false; };
 addEventListener("blur", releaseAll); document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
@@ -267,6 +267,7 @@ function enterFloor(depth) {
   R.floor = n; floorMap = GEN.floor(R.seed, depth, DATA.floors[n].rooms);
   for (const c of floorMap.values()) { c.visited = false; c.cleared = c.type !== "normal" && c.type !== "boss"; c.items = []; c.grid = GEN.roomGrid(c.layout, c.doors, DATA.floors[n].trap, c.seed, c.type); c.crateHp = {}; }
   { const cr = GEN.rng(R.seed + depth * 131), cand = [...floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 2); cr.shuffle(cand); for (const c of cand.slice(0, DF().curse)) c.curse = true; }
+  lorePlanFloor();   // 11-29 side story
   const start = [...floorMap.values()].find((c) => c.type === "start");
   goRoom(start, null);
   const tr = DATA.floors[n].trap;
@@ -295,8 +296,10 @@ function goRoom(c, fromDir) {
     if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else spawnWave(c);
     if (enemies.length) SFX.door();
   }
-  if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); }
-  if (first && c.type === "shop") stockShop(c);
+  if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
+  if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
+  if (first && c.type === "start" && R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
+  if (c.cleared) loreRoomCleared(c);
   if (first && c.type === "start" && R.depth === 1 && !c.hinted) { c.hinted = true; c.items.push({ kind: "weapon", id: R.weaponDeck.draw(R.rng), x: VW / 2 + 90, y: VH / 2 - 40, r: 16 }); }
 }
 function locked() { if (NET.role === "guest") return !!NET.lk; return !room.cleared && enemies.some((e) => !e.dead); }
@@ -533,13 +536,13 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src && P.freezeHit && (e.freezeCd ?? 0) <= 0) { e.frozenT = e.boss ? 0.3 : 0.8; e.freezeCd = e.boss ? 3 : 1.6; }
   if (e.shield > 0) { const a = Math.min(e.shield, dmg); e.shield -= a; dmg -= a; if (e.shield <= 0) { burst(e.x, e.y, "#7ad0ff", 14); texts.push({ x: e.x, y: e.y - e.r - 10, t: "護盾破了！", c: "#7ad0ff", life: 0.8 }); } }
   if (src && e.reflect && (e.reflT ?? 0) <= 0 && Math.random() < e.reflect) { e.reflT = 0.35; enemyShot(e, Math.atan2(P.y - e.y, P.x - e.x), 260, 1, 6, "#ffffff"); }
-  e.hp -= dmg; e.flash = 0.08;
+  if (dmg > 0) stAdd("dmg", Math.min(dmg, Math.max(0, e.hp))); e.hp -= dmg; e.flash = 0.08;
   texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + Math.round(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
   if (src && (P.burn || b?.ignite)) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
-  e.dead = true; R.kills++; burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); shake = Math.max(shake, e.boss ? 14 : 3); SFX.hit();
+  e.dead = true; R.kills++; stAdd("kills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); shake = Math.max(shake, e.boss ? 14 : 3); SFX.hit();
   const coins = Math.round((e.d.coins ?? 1) * P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
@@ -560,7 +563,8 @@ function explode(x, y, rad, dmgE, hurtsPlayer) {
   for (let ty = Math.floor((y - rad) / T); ty <= Math.floor((y + rad) / T); ty++) for (let tx = Math.floor((x - rad) / T); tx <= Math.floor((x + rad) / T); tx++) if (room.grid[ty]?.[tx] === 2) breakCrate(tx, ty);
 }
 function breakCrate(tx, ty) {
-  room.grid[ty][tx] = 0; burst(tx * T + 20, ty * T + 20, "#a07a4a", 10);
+  room.grid[ty][tx] = 0; burst(tx * T + 20, ty * T + 20, "#a07a4a", 10); stAdd("crates");
+  { const L = room.lore; if (L && L.where === "crate" && !L.placed && (!L.tgt || (L.tgt[0] === tx && L.tgt[1] === ty))) lorePlace(room, tx * T + 20, ty * T + 20); }
   const r = Math.random();
   if (r < 0.35) pickups.push({ kind: "coin", x: tx * T + 20, y: ty * T + 20, r: 7 });
   else if (r < 0.35 + 0.07 * DF().heal) pickups.push({ kind: "heartsmall", x: tx * T + 20, y: ty * T + 20, r: 9 });
@@ -679,7 +683,8 @@ function updateBoss(e, dt, toP) {
   if (e.stT <= 0) { e.st = "move"; e.stT = 1.4 / rage; }
 }
 function bossDown() {
-  room.cleared = true; const n = Math.round((3 + R.floor * 2) * R.mult * (R.endless ? 1 + 0.25 * R.loop : 1));
+  room.cleared = true; stAdd("bosses"); if (room.lore?.where === "boss") lorePlace(room, VW / 2 - 110, VH / 2 + 110);
+  const n = Math.round((3 + R.floor * 2) * R.mult * (R.endless ? 1 + 0.25 * R.loop : 1));
   R.crystals += n; texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
   pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
   pickups.push({ kind: "portal", x: VW / 2, y: VH / 2 + 110, r: 26 });
@@ -695,16 +700,17 @@ function bossDown() {
 }
 
 // ---------------------------------------------------------------- player actions
-function doAct(a) { if (NET.role === "guest") { netSend({ t: "act", a }); return; } withP(ME, { roll, swap: swapWeapon, use: interact, skill: useSkill }[a]); }
-function simOn() { return state === "play" || (NET.role === "host" && state === "pause"); }   // co-op: the host's pause menu does not stop the game
+function doAct(a) { if (a === "use" && ME && !ME.down && state === "play") { const it = withP(ME, nearItem); if (it?.kind === "npc") { npcTalk(it); return; } } if (NET.role === "guest") { netSend({ t: "act", a }); return; } withP(ME, { roll, swap: swapWeapon, use: interact, skill: useSkill }[a]); }
+function simOn() { return state === "play" || (NET.role === "host" && ["pause", "journal", "ach"].includes(state)); }   // co-op: the host's pause menu does not stop the game
 function roll() { if (!simOn() || P.down || P.rollCdT > 0) return; let dx = P.mx, dy = P.my; if (!dx && !dy) { dx = Math.cos(P.aim); dy = Math.sin(P.aim); } const m = Math.hypot(dx, dy); P.rx = dx / m; P.ry = dy / m; P.rollT = P.char === "walker" && P.skillT > 0 ? 0.48 : 0.24; if (P.char === "walker" && P.skillT > 0) P.rollDmgT = P.rollT + 2; P.rollCdT = 0.9 * P.rollCd; if (P.rollBuff) P.buffT = 1.2; beep(400, 0.08, "triangle", 0.04, -200); }
 function swapWeapon() { if (!simOn() || P.down || P.weapons.length < 2) return; P.wi = (P.wi + 1) % P.weapons.length; P.fireT = 0.15; texts.push({ x: P.x, y: P.y - 24, t: weapon().name, c: weapon().color, life: 0.9 }); }
-function nearItem() { let best = null, bd = 60; for (const it of pickups) { if (!["weapon", "relic", "heart", "chest", "portal", "reroll"].includes(it.kind)) continue; const d = dist(P, it); if (d < bd) { bd = d; best = it; } } return best; }
+function nearItem() { let best = null, bd = 60; for (const it of pickups) { if (!["weapon", "relic", "heart", "chest", "portal", "reroll", "npc"].includes(it.kind)) continue; const d = dist(P, it); if (d < bd) { bd = d; best = it; } } return best; }
 function interact() {
   if (!simOn() || P.down) return; const it = nearItem(); if (!it) return;
+  if (it.kind === "npc") { if (P === ME) npcTalk(it); return; }
   if (it.kind === "reroll") { rerollShop(it); return; }
   if (it.price && P.coins < it.price) { texts.push({ x: it.x, y: it.y - 26, t: "金幣不足", c: "#ff6a6a", life: 0.8 }); beep(120, 0.1); return; }
-  if (it.price) P.coins -= it.price;
+  if (it.price) { P.coins -= it.price; stAdd("buys"); }
   if (it.kind === "weapon") {
     if (P.weapons.length < 2) { P.weapons.push(it.id); P.wi = P.weapons.length - 1; pickups.splice(pickups.indexOf(it), 1); }
     else {   // 11-29 swap: the old weapon always stays on the floor (bought ones used to be deleted)
@@ -715,7 +721,7 @@ function interact() {
     texts.push({ x: P.x, y: P.y - 24, t: "取得 " + weapon().name, c: weapon().color, life: 1.2 }); SFX.pick();
   } else if (it.kind === "relic") { giveRelic(it.id); pickups.splice(pickups.indexOf(it), 1); }
   else if (it.kind === "heart") { P.hp = Math.min(P.maxHp, P.hp + 2); pickups.splice(pickups.indexOf(it), 1); SFX.pick(); }
-  else if (it.kind === "chest") { pickups.splice(pickups.indexOf(it), 1); openChoice(); }
+  else if (it.kind === "chest") { pickups.splice(pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
   else if (it.kind === "portal") { floorDone(); }
 }
 // ---------------------------------------------------------------- 11-29 characters: skill key (R / touch) and the druid's forest spirit
@@ -808,7 +814,131 @@ function renderChars() {
   }
   $("charInfo").textContent = `${DATA.chars[cur].icon} ${DATA.chars[cur].name}：${DATA.chars[cur].desc}`;
 }
-function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && PL.length > 1 ? PL : [P])) { q.relics.push(id); DATA.relics[id].apply(q); } /* 11-29 co-op: relics are shared by the whole team */ if (!silent) { banner(`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); SFX.pick(); } }
+function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && PL.length > 1 ? PL : [P])) { q.relics.push(id); DATA.relics[id].apply(q); } /* 11-29 co-op: relics are shared by the whole team */ if (!silent) { stAdd("relics"); banner(`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); SFX.pick(); } }
+
+// ---------------------------------------------------------------- 11-29 side story 〈螢火與骰子〉 (lore.js)
+// Fragments turn up now and then during normal runs (at most 1 per floor, 2 per run / 3 in endless, planned when a floor is made)
+// in a room that suits them: a cleared room's corner (fireflies), a crate, next to a treasure chest, under the shop counter, after a
+// curse room, where a boss fell. Walking over one keeps it for good in meta.lore (server-side on the website), death or not; a
+// missed one can come back in a later run. 小禾, his cat and one neighbour sit at the camp (start room of depth 1).
+const LORE = window.ABYSS_LORE, ACH = window.ABYSS_ACH ?? [];
+const LORE_PENDING = "abyss_lore_pending";
+const loreHave = () => new Set((Array.isArray(meta.lore) ? meta.lore : []).filter((i) => Number.isInteger(i) && i >= 0 && i < (LORE?.N ?? 0)));
+let loreToast = null, npcSay = null; const npcLast = {};
+function lorePlanFloor() {
+  if (!LORE || NET.role === "guest" || !R) return;
+  R.lore = R.lore || { plan: [] };
+  if (R.lore.plan.length >= (R.endless ? 3 : 2) || Math.random() > (R.endless ? 0.5 : 0.6)) return;
+  const have = loreHave(), planned = new Set(R.lore.plan);
+  const ok = LORE.FRAGS.filter((f) => !have.has(f.id) && !planned.has(f.id) && f.gate <= have.size && f.minDepth <= R.depth);
+  if (!ok.length) return;
+  const f = ok[Math.floor(Math.random() * Math.random() * ok.length)];   // earlier pieces are likelier, so the story mostly comes in order
+  const rooms = [...floorMap.values()], pick = (a) => (a.length ? a[Math.floor(Math.random() * a.length)] : null);
+  const normals = rooms.filter((c) => c.type === "normal" && !c.curse);
+  let where = f.where, c = null;
+  if (where === "chest") c = pick(rooms.filter((q) => q.type === "treasure"));
+  else if (where === "shop") c = pick(rooms.filter((q) => q.type === "shop"));
+  else if (where === "curse") c = pick(rooms.filter((q) => q.curse));
+  else if (where === "boss") c = pick(rooms.filter((q) => q.type === "boss"));
+  else if (where === "crate") c = pick(normals.filter((q) => q.grid.some((row) => row.includes(2))));
+  if (!c) { where = "firefly"; c = pick(normals); }
+  if (!c) return;
+  c.lore = { id: f.id, where, placed: false };
+  R.lore.plan.push(f.id);
+}
+function loreFreeSpot(c) {   // a free tile in a corner, away from doors (never in the way of a fight)
+  const out = [];
+  for (let ty = 1; ty < RH - 1; ty++) for (let tx = 1; tx < RW - 1; tx++) {
+    if (c.grid[ty][tx] !== 0 || isDoorTile(tx, ty)) continue;
+    if (Math.min(tx, RW - 1 - tx) > 3 || RH - 1 - ty > 3) continue;   // bottom corners only: the HUD and the minimap cover the top ones
+    const x = tx * T + T / 2, y = ty * T + T / 2;
+    if (Object.values(DOOR).some((d) => Math.hypot(d.x - x, d.y - y) < T * 4)) continue;
+    out.push([x, y]);
+  }
+  return out.length ? out[Math.floor(Math.random() * out.length)] : [T * 2.5, T * 2.5];
+}
+function freeAt(c, x, y) { const v = c.grid[Math.floor(y / T)]?.[Math.floor(x / T)]; return v === 0; }
+function lorePlace(c, x, y) {
+  if (!c?.lore || c.lore.placed) return;
+  if (x === undefined || !freeAt(c, x, y)) [x, y] = loreFreeSpot(c);
+  c.lore.placed = true; c.items.push({ kind: "lore", id: c.lore.id, x, y, r: 14 });
+}
+function loreRoomCleared(c) {   // called when a room is cleared (and when entering an already-cleared one)
+  const L = c.lore; if (!L || L.placed) return;
+  if (L.where === "firefly") lorePlace(c);
+  else if (L.where === "curse" && c.cleared) lorePlace(c, VW / 2 + 56, VH / 2 - 30);
+  else if (L.where === "crate" && !L.tgt) {   // fireflies gather over one of the crates left; no crate left -> it lies in a corner
+    const cr = []; c.grid.forEach((row, ty) => row.forEach((v, tx) => { if (v === 2) cr.push([tx, ty]); }));
+    if (cr.length) L.tgt = cr[Math.floor(Math.random() * cr.length)]; else lorePlace(c);
+  }
+}
+function loreGain(id, bc) {
+  const f = LORE?.FRAGS[id]; if (!f) return;
+  if (bc && NET.role === "host") netBroadcast({ t: "lore", id });
+  const have = loreHave(), fresh = !have.has(id);
+  if (fresh) {
+    have.add(id); meta.lore = [...have].sort((a, b) => a - b);
+    if (ACC.on) loreSync(id); else saveNow();
+  }
+  loreToast = { t: `📜 ${fresh ? "撿到" : "又看到了"}〈${f.t}〉`, sub: fresh ? `收進「冒險者手記」（${meta.lore.length} / ${LORE.N}）　大廳或暫停選單可以閱讀` : "這張已經在冒險者手記裡了", until: performance.now() + 5200 };
+  SFX.pick();
+  if (fresh && meta.lore.length === LORE.N) setTimeout(() => banner("🏮 冒險者手記的最後一頁，多了一張〈一張很鹹的紙〉"), 2200);
+  achCheck();
+}
+function lorePendingGet() { try { const a = JSON.parse(localStorage.getItem(LORE_PENDING) || "[]"); return Array.isArray(a) ? a.filter((i) => Number.isInteger(i)) : []; } catch { return []; } }
+function lorePendingSet(a) { try { if (a.length) localStorage.setItem(LORE_PENDING, JSON.stringify([...new Set(a)])); else localStorage.removeItem(LORE_PENDING); } catch { } }
+function loreSync(id) {   // website: the server keeps it (checks the run is open); if it fails, try again next visit
+  if (!ACC.ok) { lorePendingSet([...lorePendingGet(), id]); return; }
+  api("lore", { id, run: R?.sid }).then(() => lorePendingSet(lorePendingGet().filter((i) => i !== id))).catch(() => lorePendingSet([...lorePendingGet(), id]));
+}
+function loreFlush() { for (const id of lorePendingGet()) loreSync(id); }
+// camp at the abyss mouth: 小禾 with his firefly lamp and 麻糬, plus one neighbour per run
+function campSetup(c) {
+  const spot = (x, y) => (freeAt(c, x, y) ? [x, y] : loreFreeSpot(c));
+  const [xx, xy] = spot(T * 3.5, T * 5.5), [gx, gy] = spot(VW - T * 3.5, T * 5.5);   // below the HUD and the minimap
+  c.items.push({ kind: "npc", id: "xh", x: xx, y: xy, r: 16 }, { kind: "npc", id: "cat", x: xx + 46, y: xy + 22, r: 12 },
+    { kind: "npc", id: "g" + (R.seed % LORE.GOSSIP.length), x: gx, y: gy, r: 16 });
+}
+function npcLines(id) {
+  const n = loreHave().size;
+  if (id === "xh") { let tier = LORE.XIAOHE[0]; for (const t of LORE.XIAOHE) if (n >= t.min) tier = t; return { who: "鎖匠學徒 小禾", lines: tier.lines }; }
+  if (id === "cat") return { who: "麻糬", lines: ["麻糬瞇起眼睛，沒有理你。", "麻糬把頭轉開，看著那盞螢火蟲燈。", "麻糬打了個呵欠。", ...(n >= LORE.N ? ["麻糬讓你摸了一下。小禾看起來有點驚訝。"] : [])] };
+  const g = LORE.GOSSIP[+String(id).slice(1)]; return g ? { who: g.who, lines: g.lines } : null;
+}
+function npcTalk(it) {
+  const L = npcLines(it.id); if (!L) return;
+  let i; do { i = Math.floor(Math.random() * L.lines.length); } while (L.lines.length > 1 && i === npcLast[it.id]);
+  npcLast[it.id] = i; npcSay = { x: it.x, y: it.y, who: L.who, t: L.lines[i], until: performance.now() + 5500 };
+  if (R) { R.st = R.st || {}; if (it.id === "xh") R.st.talkXh = (R.st.talkXh || 0) + 1; else if (it.id[0] === "g") R.st.gmask = (R.st.gmask || 0) | (1 << +it.id.slice(1)); }
+  beep(520, 0.05, "triangle", 0.03); achCheck();
+}
+// ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
+const ACH_SEEN = "abyss_ach_seen";
+const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell"];
+function stAdd(k, n = 1) { if (!R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; R.st = R.st || {}; R.st[k] = (R.st[k] || 0) + n; }
+function statsNow(withRun = true) {   // kept totals (+ the run going on) and the derived numbers
+  const s = { ...(meta.stats || {}) };
+  if (withRun && R?.st) for (const [k, v] of Object.entries(R.st)) s[k] = k === "gmask" ? (s.gmask || 0) | v : (s[k] || 0) + v;
+  if (withRun && R && !R.st?.time) s.time = (s.time || 0) + (R.t || 0);
+  let gm = s.gmask || 0, g = 0; while (gm) { g += gm & 1; gm >>>= 1; }
+  return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size,
+    chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g };
+}
+function achDone(s = statsNow()) { return ACH.filter((a) => (s[a.stat] || 0) >= a.n); }
+let achT = 2, achQueue = [];
+function achCheck() {
+  const done = achDone(); let seen; try { seen = new Set(JSON.parse(localStorage.getItem(ACH_SEEN) || "[]")); } catch { seen = new Set(); }
+  const fresh = done.filter((a) => !seen.has(a.id));
+  if (!fresh.length) return;
+  for (const a of fresh) { seen.add(a.id); achQueue.push(a); }
+  try { localStorage.setItem(ACH_SEEN, JSON.stringify([...seen])); } catch { }
+}
+function runStats() {   // what this run adds to meta.stats (time is the run clock)
+  const st = { ...(R?.st || {}) }; st.time = Math.round(R?.t || 0);
+  if (R && !R.endless && R.win) { if (R.diff === "hard") st.winsHard = 1; if (R.diff === "hell") st.winsHell = 1; }
+  return st;
+}
+function statsMerge(st) { meta.stats = meta.stats || {}; for (const [k, v] of Object.entries(st)) { if (!(+v > 0)) continue; meta.stats[k] = k === "gmask" ? (meta.stats.gmask || 0) | v : (meta.stats[k] || 0) + +v; } }
 
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
@@ -816,7 +946,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${ME?.name ?? "P1"} 選遺物…` : s === "extract" ? "等待房主決定：撤離，還是繼續深入…" : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
 function openChoice() {
   const r = R.rng, ids = []; for (let i = 0; i < 3; i++) { const k = R.relicDeck.draw(r, [...(R.endless ? ids : [...P.relics, ...ids]), ...relicBan()]); if (k) ids.push(k); }
   const sr = stageRelic(); if (sr && !hasRelic(sr) && Math.random() < 0.6) ids[0] = sr;
@@ -845,12 +975,14 @@ function teamRelics() { return PL.length > 1 ? PL.map((p) => `${p.name}：${p.re
 function endRun(win, extracted) {
   if (!NET.role) clearRunSave();
   const got = Math.floor(R.crystals * (win || extracted ? 1 : 0.3));
-  if (!ACC.on) { meta.crystals += got; if (R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, R.depth); else meta.best = Math.max(meta.best, R.floor); if (win) meta.wins++; saveNow(); }
+  R.win = !!win; const st = runStats(); R.statsDone = true;   // 11-29 achievements
+  if (!ACC.on) { statsMerge(st); meta.crystals += got; if (R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, R.depth); else meta.best = Math.max(meta.best, R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? "🏆 通關！" : extracted ? (R.endless ? `⇧ 結束無盡模式（第 ${R.depth} 層）` : "⇧ 成功撤離") : R.endless ? `☠ 無盡模式止步第 ${R.depth} 層` : "☠ 倒下了";
   $("overBody").innerHTML = `${R.endless ? "∞ 無盡模式　" : ""}到達第 ${R.depth} 層${R.endless ? `（最佳 ${meta.bestEndless ?? R.depth} 層）` : ""}　擊殺 ${R.kills}　時間 ${Math.floor(R.t / 60)}:${String(Math.floor(R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? "（死亡只留下 30%）" : ""}<br>遺物：${teamRelics()}${R.mods.length ? "<br>修飾：" + R.mods.join("、") : ""}<br><small>種子 ${R.seed}</small>`;
   setState("over");
-  if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", got, win: !!win, endless: !!R.endless, depth: R.depth, floor: R.floor, title: $("overTitle").textContent, body: $("overBody").innerHTML.replace(/<br>遺物：[\s\S]*?(?=<br>修飾|<br><small>)/, "") });
-  if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: R.depth, floor: R.floor, win: !!win, endless: !!R.endless }); }
+  if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!R.endless, depth: R.depth, floor: R.floor, title: $("overTitle").textContent, body: $("overBody").innerHTML.replace(/<br>遺物：[\s\S]*?(?=<br>修飾|<br><small>)/, "") });
+  if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: R.depth, floor: R.floor, win: !!win, endless: !!R.endless, st }); }
+  achCheck();
 }
 function togglePause() { if (state === "play") { setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (state === "pause") setState("play"); }
 function renderDiff() {
@@ -862,6 +994,8 @@ function renderLobby() {
   renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
   { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { a.append(ACC.ok ? `☁ 進度存在伺服器　帳號碼 ${acctFmt(ACC.acct)}（換裝置時輸入，別給別人看）　` : ACC.err || "☁ 連線到進度伺服器中…　"); const b = document.createElement("button"); b.textContent = "換裝置／輸入帳號碼"; b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
+  if ($("bJournal")) $("bJournal").textContent = `📖 冒險者手記（${loreHave().size} / ${LORE?.N ?? 12}）`;
+  if ($("bAch")) $("bAch").textContent = `🏆 成就（${achDone().length} / ${ACH.length}）　🔴 紅寶石 ${achDone().length}`;
   $("lobbyStats").textContent = (ACC.msg || "") + saveWarn + `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`; ACC.msg = "";
   const box = $("metaShop"); box.innerHTML = "";
   for (const u of DATA.meta) {
@@ -871,7 +1005,60 @@ function renderLobby() {
     box.appendChild(b);
   }
 }
-const confirmNew = () => !loadRunSave() || confirm("開新的一局會蓋掉「繼續上一局」的存檔，確定嗎？");
+// ---------------------------------------------------------------- 11-29 冒險者手記 / 成就 panels
+let panelFrom = "lobby";
+function openPanel(id) { panelFrom = state === "pause" ? "pause" : "lobby"; if (id === "journal") renderJournal(); else renderAch(); setState(id); }
+function panelBack() { if (panelFrom === "pause" && R) setState("pause"); else { renderLobby(); setState("lobby"); } }
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function renderJournal(readId) {
+  const have = loreHave(), box = $("jList"), rd = $("jRead"); if (!box || !LORE) return;
+  $("jInfo").textContent = have.size ? `〈螢火與骰子〉已找到 ${have.size} / ${LORE.N}　點一張重新閱讀` : "冒險途中，偶爾會撿到一些不屬於你的紙條。撿到的會留在這裡，死掉也不會弄丟。";
+  box.innerHTML = "";
+  LORE.CHAPTERS.forEach((chName, ch) => {
+    const list = ch < 4 ? LORE.FRAGS.filter((f) => f.ch === ch) : [LORE.ENDING];
+    const h = document.createElement("div"); h.className = "jch"; h.textContent = chName; box.appendChild(h);
+    for (const f of list) {
+      const got = ch < 4 ? have.has(f.id) : have.size >= LORE.N, b = document.createElement("button");
+      b.className = "jcard" + (got ? " got" : "") + (readId === f.id ? " on" : "");
+      b.innerHTML = got ? `<b>${esc(f.t)}</b>` : `<b>？？？</b><span>${ch === 4 ? `集齊 ${LORE.N} 張後解鎖` : f.gate > have.size ? "還不是時候" : esc(LORE.HINT[f.where] ?? "")}</span>`;
+      if (got) b.onclick = () => renderJournal(f.id);
+      box.appendChild(b);
+    }
+  });
+  const f = readId === LORE.ENDING.id ? LORE.ENDING : LORE.FRAGS[readId];
+  if (f && (readId === LORE.ENDING.id ? have.size >= LORE.N : have.has(f.id))) {
+    rd.style.display = ""; rd.innerHTML = `<b>${esc(f.t)}</b><small>${esc(LORE.CHAPTERS[f.ch])}・${esc(f.place)}</small><p>${esc(f.b)}</p>`;
+    rd.scrollIntoView?.({ block: "nearest" });
+  } else rd.style.display = "none";
+}
+function renderAch() {
+  const s = statsNow(), box = $("achList"); if (!box) return;
+  const done = achDone(s); $("achInfo").textContent = `已達成 ${done.length} / ${ACH.length}　🔴 紅寶石 ${done.length} 顆（每個成就 1 顆，用途之後公布）`;
+  box.innerHTML = ""; let g = "";
+  const fmt = (v) => (v >= 1e8 ? (v / 1e8).toFixed(1) + " 億" : v >= 1e4 ? (v / 1e4).toFixed(1) + " 萬" : v >= 1000 ? Math.floor(v).toLocaleString() : String(Math.floor(v))).replace(".0 ", " ");
+  for (const a of ACH) {
+    if (a.g !== g) { g = a.g; const h = document.createElement("div"); h.className = "jch"; h.textContent = g; box.appendChild(h); }
+    const v = Math.min(s[a.stat] || 0, a.n), ok = v >= a.n, d = document.createElement("div");
+    const val = a.stat === "time" ? `${Math.floor(v / 60)} / ${a.n / 60} 分鐘` : `${fmt(v)} / ${fmt(a.n)}`;
+    d.className = "ach" + (ok ? " got" : "");
+    d.innerHTML = `<div class="ic">${a.icon}</div><div><b>${esc(a.name)}${ok ? "　🔴" : ""}</b><span>${esc(a.desc)}</span><i style="--p:${Math.round(v / a.n * 100)}%"></i><small>${ok ? "已達成" : val}</small></div>`;
+    box.appendChild(d);
+  }
+}
+onClick("bJournal", () => openPanel("journal")); onClick("bJournal2", () => openPanel("journal"));
+onClick("bAch", () => openPanel("ach")); onClick("bAch2", () => openPanel("ach"));
+onClick("bJBack", panelBack); onClick("bAchBack", panelBack);
+// toasts (story fragment / achievement): bottom of the screen, never over the boss bar or the buttons
+let toastUntil = 0;
+function toastTick(dt) {
+  achT -= dt; if (achT <= 0) { achT = 2; if (R && state === "play") achCheck(); }
+  const el = $("toast"); if (!el) return; const now = performance.now();
+  if (now < toastUntil) return;
+  if (loreToast && now < loreToast.until) { el.innerHTML = `<b>${esc(loreToast.t)}</b><span>${esc(loreToast.sub)}</span>`; el.style.display = "block"; toastUntil = loreToast.until; loreToast = null; return; }
+  const a = achQueue.shift();
+  if (a) { el.innerHTML = `<b>🏆 成就達成：${esc(a.name)}</b><span>${esc(a.desc)}　+1 🔴 紅寶石</span>`; el.style.display = "block"; toastUntil = now + 3800; SFX.pick(); return; }
+  el.style.display = "none";
+}const confirmNew = () => !loadRunSave() || confirm("開新的一局會蓋掉「繼續上一局」的存檔，確定嗎？");
 $("bStart").onclick = () => { if (confirmNew()) startRun(false); };
 if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderLobby(); } };
 if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const ok = saveRun(); R = null; PL = []; ME = null; P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? "💾 已存檔，" : "💾 戰鬥中，保留上一個清完房間的存檔，") + "按「繼續上一局」就能回來。　" + $("lobbyStats").textContent; };
@@ -1008,12 +1195,16 @@ function guestOnData(m) {
     for (const id of m.ids) { const d = DATA.relics[id]; if (!d) continue; const b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${d.icon}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { netSend({ t: "pick", id }); $("netwaitTxt").textContent = "已選擇，回到戰鬥…"; setState("netwait"); }; box.appendChild(b); }
     setState("choice"); return;
   }
+  if (m.t === "lore") { if (Number.isInteger(m.id)) loreGain(m.id, false); return; }
   if (m.t === "over") {
+    const st = {}; for (const k of ST_KEYS) if (+m.st?.[k] > 0 && k !== "talkXh") st[k] = +m.st[k];   // the run as the host counted it + my own chats
+    if (R?.st?.talkXh) st.talkXh = R.st.talkXh; if (R?.st?.gmask) st.gmask = R.st.gmask; st.time = Math.round(R?.t || 0); if (R) R.statsDone = true;
+    if (!ACC.on) statsMerge(st);
     if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = m.title; $("overBody").innerHTML = m.body + `<br>你的遺物：${(ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
     setState("over");
-    if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless }); }
-    return;
+    if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st }); }
+    achCheck(); return;
   }
 }
 function applySnap(s) {
@@ -1142,7 +1333,7 @@ function updateWorld(dt) {
   enemies = enemies.filter((e) => !e.dead);
   if (!room.cleared && !enemies.length && room.curse && room.wave < 3) { room.wave++; spawnWave(room, room.wave); banner(`☠ 第 ${room.wave} / 3 波`); SFX.door(); }
   if (!room.cleared && !enemies.length) {
-    room.cleared = true; SFX.door();
+    room.cleared = true; SFX.door(); loreRoomCleared(room); if (room.curse) stAdd("curse");
     for (const q of PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (room.curse) { const n = Math.round(3 * R.mult); R.crystals += n; pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
     if (room.type === "normal" && Math.random() < 0.3) pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
@@ -1194,7 +1385,8 @@ function updateWorld(dt) {
     const d = dist(P, it);
     if ((it.kind === "coin" || it.kind === "crystal" || (it.pull && it.kind === "heartsmall")) && (P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(P.y - it.y, P.x - it.x), s = P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
     if (d < P.r + it.r) {
-      if (it.kind === "coin") { P.coins++; it.gone = true; SFX.coin(); }
+      if (it.kind === "coin") { P.coins++; it.gone = true; SFX.coin(); stAdd("coins"); }
+      else if (it.kind === "lore") { it.gone = true; loreGain(it.id, true); }
       else if (it.kind === "crystal") { R.crystals += it.n * R.mult; it.gone = true; texts.push({ x: it.x, y: it.y - 20, t: `+${Math.round(it.n * R.mult)}💎`, c: "#7ae8ff", life: 1 }); SFX.pick(); }
       else if (it.kind === "heartsmall" && P.hp < P.maxHp) { P.hp++; it.gone = true; SFX.pick(); }
       else if (it.kind === "bombitem") { it.gone = true; pickups.push({ kind: "fuse", x: it.x, y: it.y, r: 110, t: 1.6 }); banner("💣 炸彈點燃了！快離開紅圈！"); beep(300, 0.2, "square", 0.05, 400); }
@@ -1203,6 +1395,7 @@ function updateWorld(dt) {
   }
   P = ME;
   tickDrones(dt);
+  if (room.cleared && room.lore && !room.lore.placed && !room.lore.tgt) loreRoomCleared(room);   // story note for a room cleared any way
   room.items = pickups = pickups.filter((it) => !it.gone);
   // fx
   for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
@@ -1219,6 +1412,7 @@ function itemLabel(it) {
   if (it.kind === "heart") return `回復 2 點生命${pr}`;
   if (it.kind === "chest") return "寶箱：三選一遺物";
   if (it.kind === "reroll") return `🔄 刷新商店商品：花 ${REROLL.coins} 金幣＋${REROLL.crystals} 結晶（目前 💰${P.coins}、💎${Math.floor(R.crystals)}）`;
+  if (it.kind === "npc") { const L = npcLines(it.id); return it.id === "xh" ? "🔒 鎖匠學徒 小禾：說話" : it.id === "cat" ? "🐱 麻糬：摸摸看" : `${L?.who ?? "鄰居"}：聊天`; }
   if (it.kind === "portal") return !R.endless && R.floor >= 3 ? "離開深淵（通關）" : "傳送門：撤離或繼續深入";
   return "";
 }
@@ -1244,6 +1438,7 @@ function draw() {
   for (const t of temps) { const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   // pickups
   for (const it of pickups) drawItem(it);
+  drawStoryFx();
   // enemies
   for (const e of enemies) drawEnemy(e);
   // players (co-op: everyone; the local player last so it is on top)
@@ -1308,8 +1503,57 @@ function drawLavaTile(px, py, k) {
   cx.strokeStyle = k === "warn" ? `rgba(255,${120 + Math.floor(Math.sin(performance.now() / 60) * 60)},40,0.95)` : "rgba(255,110,40,0.35)"; cx.lineWidth = k === "warn" ? 3 : 1.5;
   cx.beginPath(); cx.moveTo(px + 6, py + 14); cx.lineTo(px + 18, py + 22); cx.lineTo(px + 30, py + 10); cx.moveTo(px + 18, py + 22); cx.lineTo(px + 22, py + 34); cx.stroke();
 }
+// 11-29 side story drawing: fireflies, the note, 小禾 / 麻糬 / the neighbour, speech bubble
+function fireflies(x, y, n = 4, rad = 16) {
+  const t = performance.now() / 1000;
+  for (let i = 0; i < n; i++) { const a = t * (0.9 + i * 0.23) + i * 1.7, px = x + Math.cos(a) * rad * (0.7 + 0.3 * Math.sin(t * 1.3 + i)), py = y - 8 + Math.sin(a * 1.4) * rad * 0.6;
+    const g = 0.5 + 0.5 * Math.sin(t * 4 + i * 2); cx.fillStyle = `rgba(200,255,120,${0.15 + 0.2 * g})`; cx.beginPath(); cx.arc(px, py, 5, 0, TAU); cx.fill(); cx.fillStyle = `rgba(235,255,170,${0.6 + 0.4 * g})`; cx.fillRect(px - 1, py - 1, 2, 2); }
+}
+function drawLoreItem(it) {
+  const bob = Math.sin(performance.now() / 500 + it.x) * 2;
+  cx.fillStyle = "rgba(220,255,150,0.13)"; cx.beginPath(); cx.arc(it.x, it.y, 20, 0, TAU); cx.fill();
+  cx.save(); cx.translate(it.x, it.y + bob); cx.rotate(-0.18);
+  cx.fillStyle = "#e9dcb8"; cx.fillRect(-8, -10, 16, 20); cx.fillStyle = "#c9b88e"; cx.fillRect(-8, 6, 16, 4);
+  cx.fillStyle = "#8a7a5a"; for (let i = 0; i < 4; i++) cx.fillRect(-5, -6 + i * 4, i === 3 ? 6 : 10, 1);
+  cx.restore(); fireflies(it.x, it.y, 3, 18);
+}
+function drawNpc(it) {
+  const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
+  cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(x, y + 14, 13, 4, 0, 0, TAU); cx.fill();
+  if (it.id === "cat") {   // 麻糬: a round fat cat, tail swinging
+    const sw = Math.sin(t * 2) * 3; cx.fillStyle = "#f2ede4"; cx.fillRect(x - 9, y + 2, 18, 11); cx.fillRect(x - 7, y - 4, 12, 8);
+    cx.fillRect(x - 7, y - 7, 3, 3); cx.fillRect(x + 2, y - 7, 3, 3); cx.fillStyle = "#c9b8a0"; cx.fillRect(x + 9, y + 4 + sw * 0.3, 5, 3); cx.fillRect(x + 12, y + 1 + sw * 0.5, 3, 4);
+    cx.fillStyle = "#3a2f2a"; cx.fillRect(x - 4, y - 1, 2, 1); cx.fillRect(x + 1, y - 1, 2, 1); return;
+  }
+  const xh = it.id === "xh", gi = +String(it.id).slice(1) || 0;
+  const coat = xh ? "#3a4a6a" : ["#8a5a3a", "#5a3a7a", "#a0607a", "#d0c8a0", "#7a6a5a", "#4a7a5a", "#6a6a6a", "#e0e0e8"][gi % 8];
+  cx.fillStyle = coat; cx.fillRect(x - 8, y - 6, 16, 18); cx.fillStyle = "#2a2a3a"; cx.fillRect(x - 6, y + 12, 5, 3); cx.fillRect(x + 1, y + 12, 5, 3);
+  if (xh) { cx.fillStyle = "#8a6a4a"; cx.fillRect(x - 6, y, 12, 10); cx.fillStyle = "#c8c8d0"; cx.fillRect(x + 3, y + 3, 2, 5); }   // leather apron + a key
+  cx.fillStyle = "#f0c8a0"; cx.fillRect(x - 6, y - 18, 12, 12);
+  cx.fillStyle = xh ? "#3a2a1a" : ["#e8c070", "#2a2a2a", "#c05a3a", "#f0f0f0", "#b0b0b0", "#5a3a2a", "#6a4a2a", "#3a3a4a"][gi % 8]; cx.fillRect(x - 7, y - 20, 14, 5); cx.fillRect(x - 7, y - 17, 3, 6);
+  cx.fillStyle = "#2a1a1a"; cx.fillRect(x - 3, y - 13, 2, 2); cx.fillRect(x + 2, y - 13, 2, 2);
+  if (xh) {   // the firefly lamp beside him, always lit
+    const lx = x - 22, ly = y - 2, g = 0.75 + 0.25 * Math.sin(t * 2.3);
+    const gr = cx.createRadialGradient(lx, ly, 2, lx, ly, 46); gr.addColorStop(0, `rgba(210,255,140,${0.35 * g})`); gr.addColorStop(1, "rgba(210,255,140,0)"); cx.fillStyle = gr; cx.beginPath(); cx.arc(lx, ly, 46, 0, TAU); cx.fill();
+    cx.fillStyle = "#4a3a2a"; cx.fillRect(lx - 1, ly - 14, 2, 4); cx.fillRect(lx - 6, ly + 8, 12, 3); cx.fillStyle = `rgba(220,255,150,${g})`; cx.fillRect(lx - 5, ly - 10, 10, 18);
+    cx.strokeStyle = "#4a3a2a"; cx.lineWidth = 1; cx.strokeRect(lx - 5.5, ly - 10.5, 11, 19); fireflies(lx, ly - 4, 3, 22);
+  }
+  if (dist(P, it) < 140) { const L = npcLines(it.id); cx.font = "bold 11px sans-serif"; cx.textAlign = "center"; cx.fillStyle = xh ? "#c8f0a0" : "#e8e0c8"; cx.fillText(L?.who ?? "", x, y - 26); }
+}
+function drawStoryFx() {
+  const L = room?.lore; if (L && L.where === "crate" && L.tgt && !L.placed && room.grid[L.tgt[1]]?.[L.tgt[0]] === 2) fireflies(L.tgt[0] * T + 20, L.tgt[1] * T + 14, 4, 18);
+  if (!npcSay || performance.now() > npcSay.until) { npcSay = null; return; }
+  cx.font = "13px sans-serif"; const maxW = 230, words = [...npcSay.t], rows = []; let cur = "";
+  for (const ch of words) { if (cx.measureText(cur + ch).width > maxW) { rows.push(cur); cur = ch; } else cur += ch; } if (cur) rows.push(cur);
+  const w = Math.max(...rows.map((r) => cx.measureText(r).width), cx.measureText(npcSay.who).width) + 20, h = rows.length * 17 + 26;
+  const bx = clamp(npcSay.x - w / 2, 6, VW - w - 6), by = npcSay.y - 40 - h < 120 ? Math.min(npcSay.y + 26, VH - h - 6) : npcSay.y - 40 - h;   // under the speaker when the HUD is above
+  cx.fillStyle = "rgba(14,16,28,0.92)"; cx.strokeStyle = "#c8f0a0"; cx.lineWidth = 1.5; cx.beginPath(); cx.roundRect ? cx.roundRect(bx, by, w, h, 8) : cx.rect(bx, by, w, h); cx.fill(); cx.stroke();
+  cx.textAlign = "left"; cx.font = "bold 12px sans-serif"; cx.fillStyle = "#c8f0a0"; cx.fillText(npcSay.who, bx + 10, by + 16);
+  cx.font = "13px sans-serif"; cx.fillStyle = "#f0f0f4"; rows.forEach((r, i) => cx.fillText(r, bx + 10, by + 34 + i * 17));
+}
 function drawItem(it) {
-  if (it.kind === "bombitem" || it.kind === "magnetitem") { const bob = Math.sin(performance.now() / 200) * 2; cx.fillStyle = it.kind === "bombitem" ? "rgba(255,120,60,0.25)" : "rgba(120,200,255,0.25)"; cx.beginPath(); cx.arc(it.x, it.y, 15, 0, TAU); cx.fill(); cx.font = "20px sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "bombitem" ? "💣" : "🧲", it.x, it.y + 7 + bob); return; }
+  if (it.kind === "lore") { drawLoreItem(it); return; }
+  if (it.kind === "npc") { drawNpc(it); return; }  if (it.kind === "bombitem" || it.kind === "magnetitem") { const bob = Math.sin(performance.now() / 200) * 2; cx.fillStyle = it.kind === "bombitem" ? "rgba(255,120,60,0.25)" : "rgba(120,200,255,0.25)"; cx.beginPath(); cx.arc(it.x, it.y, 15, 0, TAU); cx.fill(); cx.font = "20px sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "bombitem" ? "💣" : "🧲", it.x, it.y + 7 + bob); return; }
   if (it.kind === "fuse") { const blink = Math.floor(it.t * 8) % 2; cx.fillStyle = `rgba(255,60,40,${0.12 + 0.12 * blink})`; cx.strokeStyle = "rgba(255,80,60,0.9)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "24px sans-serif"; cx.textAlign = "center"; cx.fillText("💣", it.x, it.y + 8); cx.font = "bold 13px sans-serif"; cx.fillStyle = "#fff"; cx.fillText(Math.max(0, it.t).toFixed(1), it.x, it.y - 18); return; }
   if (it.kind === "reroll") { const ok = P.coins >= REROLL.coins && R.crystals >= REROLL.crystals, t = performance.now() / 600; cx.fillStyle = "rgba(122,232,255,0.15)"; cx.strokeStyle = ok ? "#7ae8ff" : "#888"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, t, t + TAU * 0.8); cx.stroke(); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.font = "18px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText("🔄", it.x, it.y + 6); cx.font = "bold 12px sans-serif"; cx.fillStyle = ok ? "#7ae8ff" : "#ff6a6a"; cx.fillText(`💰${REROLL.coins} 💎${REROLL.crystals}`, it.x, it.y + 36); return; }
   if (it.kind === "safe") { cx.fillStyle = "rgba(90,255,140,0.22)"; cx.strokeStyle = "rgba(120,255,160,0.95)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "bold 12px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#c8ffd8"; cx.fillText("安全", it.x, it.y + 4); return; }
@@ -1479,11 +1723,12 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function tick(dt) {
+  toastTick(dt);
   if (NET.role === "guest") { if (R && !["lobby", "mp", "over"].includes(state)) guestTick(dt); }
-  else if (state === "play" || (NET.role === "host" && state === "pause")) { if (hitstop > 0) { hitstop -= dt; dt *= 0.2; } update(dt); }
+  else if (simOn()) { if (hitstop > 0) { hitstop -= dt; dt *= 0.2; } update(dt); }
   if (NET.role === "host") hostNet(dt);
   if (R && room?.grid && floorMap && ME && !["lobby", "mp"].includes(state)) { P = ME; draw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); }
 }
 renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit();
-if (location.protocol === "file:") window.__abyss = { goCurse() { const c = [...floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); enemies[enemies.length - 1].spawn = 0; room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return temps; }, step(dt) { if (state === "play") update(dt); if (R && room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { enemies.length = 0; room.cleared = true; bullets = []; }, setT(t) { R.t = t; }, setAuto() { usingMouse = false; }, get floorMap() { return floorMap; }, get pickups() { return pickups; }, get P() { return P; }, get R() { return R; }, get enemies() { return enemies; }, get room() { return room; }, startRun, setState, interact, floorDone, get state() { return state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return PL; }, get ME() { return ME; }, get bullets() { return bullets; }, get drones() { return drones; }, get lines() { return lines; }, snap() { return makeSnap(); }, goShop() { const c = [...floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; } };   // test hook
+if (location.protocol === "file:") window.__abyss = { goCurse() { const c = [...floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); enemies[enemies.length - 1].spawn = 0; room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return temps; }, step(dt) { if (state === "play") update(dt); if (R && room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { enemies.length = 0; room.cleared = true; bullets = []; }, setT(t) { R.t = t; }, setAuto() { usingMouse = false; }, get floorMap() { return floorMap; }, get pickups() { return pickups; }, get P() { return P; }, get R() { return R; }, get enemies() { return enemies; }, get room() { return room; }, startRun, setState, interact, floorDone, get state() { return state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return PL; }, get ME() { return ME; }, get bullets() { return bullets; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return drones; }, get lines() { return lines; }, snap() { return makeSnap(); }, goShop() { const c = [...floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; } };   // test hook
 })();

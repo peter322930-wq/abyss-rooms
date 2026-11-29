@@ -9,18 +9,32 @@ All endpoints are POST, JSON in / JSON out, mounted by the host web server under
   buy    {acct, kind, id}      -> {meta}           kind = "up" | "char"; prices come from the tables below, not the client
   set    {acct, char?, diff?}  -> {meta}           preferences
   start  {acct, endless, diff} -> {run, meta}      opens a run (server remembers when it started)
-  end    {acct, run, got, depth, floor, win, endless} -> {got, meta, capped}
+  end    {acct, run, got, depth, floor, win, endless, st?} -> {got, meta, capped}
+         st = what the run added to the achievement stats (clamped by the real time the run was open, see STAT_CAP)
+  lore   {acct, id, run?}      -> {meta}           a story fragment found (0..LORE_N-1); with an open run at most 4 per run
+                                                   and the run must be 15 s old; without one (retry later) at most 2 a day
          got is clamped by a plausibility cap: the most crystals a run of that depth / difficulty can give,
          and depth is clamped by the time the run has really been open (a floor takes at least MIN_FLOOR_S seconds).
 
 Keep PRICES / DIFF_MUL in sync with rogue_web/data.js (DATA.meta, DATA.chars, DATA.difficulty).
 """
-import json, os, secrets, threading, time
+import json, math, os, secrets, threading, time
 
 DATA_FILE = os.environ.get("ABYSS_DATA", "/root/webmap/abyss_accounts.json")
 LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
 
-UPGRADES = {"hp": [10, 25, 50], "dmg": [15, 35, 70], "relic": [40], "revive": [80], "coins": [12, 30]}
+
+def _tier(base, growth, n):   # same as data.js tier(): Math.round(base * growth ** i)
+    return [int(math.floor(base * growth ** i + 0.5)) for i in range(n)]
+
+
+# 11-29 fix: data.js got 20x the levels (owner) but this table was still the old one, so the website refused level 4+
+UPGRADES = {"hp": _tier(10, 1.1, 60), "dmg": _tier(15, 1.1, 60), "relic": _tier(40, 1.25, 20), "revive": _tier(80, 1.25, 20), "coins": _tier(12, 1.12, 40)}
+LORE_N = 12
+# per-run stat caps: lambda took_seconds, depth -> max the run can add (generous - only stops nonsense; rubies are not spent on anything yet)
+STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elites": lambda t, d: t * 2 + 10, "bosses": lambda t, d: d + 1,
+            "dmg": lambda t, d: t * 500000 + 1000, "chests": lambda t, d: d * 8 + 5, "crates": lambda t, d: t * 3 + 20, "coins": lambda t, d: t * 20 + 100,
+            "relics": lambda t, d: d * 12 + 30, "buys": lambda t, d: d * 10 + 10, "curse": lambda t, d: d * 3, "talkXh": lambda t, d: 50}
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
 DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5}
 MIN_FLOOR_S = 20          # nobody clears a whole floor faster than this
@@ -70,12 +84,14 @@ def _norm_acct(s):
 
 def _new_meta():
     return {"crystals": 0, "up": {}, "chars": {}, "char": "rookie", "diff": "normal",
-            "best": 0, "bestEndless": 0, "runs": 0, "wins": 0}
+            "best": 0, "bestEndless": 0, "runs": 0, "wins": 0, "lore": [], "stats": {}}
 
 
 def _public(a):
     m = a["meta"]
-    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins")}
+    m.setdefault("lore", [])
+    m.setdefault("stats", {})
+    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats")}
 
 
 def run_cap(depth, diff, endless):
@@ -132,6 +148,8 @@ def handle(h, path):
                     m["char"] = mig["char"]
                 if mig.get("diff") in DIFF_MUL:
                     m["diff"] = mig["diff"]
+                lo = mig.get("lore") if isinstance(mig.get("lore"), list) else []
+                m["lore"] = sorted({x for x in lo if isinstance(x, int) and 0 <= x < LORE_N})
                 _log("migrate", ip, acct, json.dumps(mig, ensure_ascii=False)[:500])
             DB["acct"][acct] = a
             _save()
@@ -211,6 +229,15 @@ def handle(h, path):
             got = min(got, cap)
             m["crystals"] += got
             a["earned"] = a.get("earned", 0) + got
+            st, ms = d.get("st") if isinstance(d.get("st"), dict) else {}, m.setdefault("stats", {})
+            for k, capf in STAT_CAP.items():
+                v = _int(st.get(k), 0, 10 ** 12)
+                if v:
+                    ms[k] = ms.get(k, 0) + min(v, int(capf(took, depth_ok)))
+            ms["gmask"] = ms.get("gmask", 0) | (_int(st.get("gmask"), 0, 255))
+            if d.get("win") and not r["endless"] and depth_ok >= 3 and r["diff"] in ("hard", "hell"):
+                key = "winsHard" if r["diff"] == "hard" else "winsHell"
+                ms[key] = ms.get(key, 0) + 1
             if r["endless"]:
                 m["bestEndless"] = max(m["bestEndless"], depth_ok)
             else:
@@ -220,5 +247,24 @@ def handle(h, path):
             _save()
             _log("end", ip, acct, "took=%ds depth=%d/%d got=%s cap=%d%s" % (took, depth_ok, depth, d.get("got"), cap, " CAPPED" if capped else ""))
             return h.json_out(200, {"ok": True, "got": got, "capped": capped, "meta": _public(a)})
+
+        if op == "lore":
+            i = d.get("id")
+            if not isinstance(i, int) or not 0 <= i < LORE_N:
+                return h.json_out(400, {"error": "不認得的紙條"})
+            lo = m.setdefault("lore", [])
+            if i not in lo:
+                r = a.setdefault("runs", {}).get(str(d.get("run", "")))
+                if r:
+                    if now - r["t"] < 15 or r.get("lore", 0) >= 4:
+                        return h.json_out(400, {"error": "這一局撿到的紙條太多或太快了", "meta": _public(a)})
+                    r["lore"] = r.get("lore", 0) + 1
+                elif _limited(acct, "lore_free", 2, 86400):
+                    return h.json_out(429, {"error": "稍後再試", "meta": _public(a)})
+                lo.append(i)
+                lo.sort()
+                _save()
+                _log("lore", ip, acct, i, len(lo))
+            return h.json_out(200, {"ok": True, "meta": _public(a)})
 
     return h.json_out(404, {"error": "unknown"})

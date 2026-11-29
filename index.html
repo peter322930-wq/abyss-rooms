@@ -38,7 +38,19 @@
   #bPause { width: 40px; height: 40px; left: 50%; transform: translateX(-50%); top: 8px; font-size: 14px; }
   #stick { display: none; position: fixed; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); pointer-events: none; z-index: 3; }
   #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.35); }
-  #hint { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; z-index: 2; font-size: 14px; color: #ffd25a; text-shadow: 0 1px 2px #000; }
+  .jlist { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 720px; }
+.jch { width: 100%; color: #c8f0a0; font-weight: bold; margin-top: 6px; text-align: left; border-bottom: 1px solid #2a3050; padding-bottom: 2px; }
+.jcard { background: #141726; border: 1px solid #2e3354; border-radius: 10px; padding: 8px 10px; width: 160px; min-height: 52px; display: flex; flex-direction: column; gap: 3px; color: #9aa0bc; font: inherit; font-size: 14px; cursor: default; }
+.jcard span { font-size: 12px; color: #6a7090; } .jcard.got { border-color: #6a8a4a; color: #f0ead0; cursor: pointer; background: #1c2018; } .jcard.on { border-color: #c8f0a0; box-shadow: 0 0 8px #c8f0a066; }
+.jread { max-width: 560px; width: 100%; background: #efe6cc; color: #3a3020; border-radius: 6px; padding: 16px 18px; text-align: left; box-shadow: 0 4px 0 #a8987a; }
+.jread b { font-size: 18px; display: block; } .jread small { color: #7a6a4a; display: block; margin: 2px 0 10px; } #journal .jread p { color: #3a3020; white-space: pre-wrap; line-height: 1.75; margin: 0; font-size: 15px; }
+.ach { display: flex; gap: 10px; align-items: center; background: #141726; border: 1px solid #2e3354; border-radius: 10px; padding: 8px 10px; width: 330px; text-align: left; opacity: 0.75; }
+.ach .ic { font-size: 24px; width: 32px; text-align: center; } .ach > div:last-child { flex: 1; display: flex; flex-direction: column; gap: 2px; } .ach span { font-size: 12px; color: #9aa0bc; } .ach small { font-size: 11px; color: #7a80a0; }
+.ach i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ff5a6a var(--p), #2a2e48 var(--p)); } .ach.got { opacity: 1; border-color: #b84a5a; background: #22161c; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 4; display: none; pointer-events: none; background: rgba(14,16,28,0.92); border: 1px solid #c8f0a0; border-radius: 10px; padding: 8px 16px; text-align: center; max-width: 92vw; }
+#toast b { display: block; color: #f0ead0; font-size: 15px; } #toast span { font-size: 12px; color: #a8b0c8; }
+@media (pointer: coarse) { #toast { bottom: auto; top: 86px; } }
+#hint { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; z-index: 2; font-size: 14px; color: #ffd25a; text-shadow: 0 1px 2px #000; }
   @media (pointer: coarse) { #hint { bottom: auto; top: 54px; } }
   a { color: #7ad0ff; }
 </style>
@@ -46,6 +58,7 @@
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
 <div id="hint"><span id="hintTxt"></span></div>
+<div id="toast"></div>
 
 <div id="lobby" class="panel">
   <h1>深淵房間</h1>
@@ -58,6 +71,7 @@
   <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
   <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
   <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
+  <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button></div>
   <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
   <small>無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
   <small id="lobbyStats"></small>
@@ -83,16 +97,20 @@
 <div id="choice" class="panel"><h2>★ 選一件遺物</h2><div class="row" id="choiceCards"></div></div>
 <div id="extract" class="panel"><h2>傳送門</h2><p id="extractInfo"></p><div class="row" id="extractBody"></div></div>
 <div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button class="big" id="bAgain">回到大廳</button></div>
-<div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
+<div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
 <div id="hud-touch">
   <div class="btn" id="bFire">射擊</div><div class="btn" id="bRoll">翻滾</div><div class="btn" id="bSwap">換槍</div><div class="btn" id="bUse">互動</div><div class="btn" id="bSkill">技能</div><div class="btn" id="bPause">❚❚</div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 
-<script src="data.js"></script>
+<div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
+<div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
+<script src="data.js?v=20261129i"></script>
+<script src="lore.js?v=20261129i"></script>
+<script src="achieve.js?v=20261129i"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js"></script>
+<script src="game.js?v=20261129i"></script>
 </body>
 </html>
