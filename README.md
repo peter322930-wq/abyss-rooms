@@ -14,6 +14,9 @@
 - 14 把武器（手槍、霰彈、光劍、噴火、加特林、狙擊、雷霆法杖…）、遺物三選一、關卡天賦。
 - 打完 Boss 選擇撤離（帶走結晶）或繼續深入；結晶可以買永久升級。
 - 一般模式（3 層通關）和無盡模式（難度一直往上疊，紀錄最深層數）。
+- 難度：普通／困難／地獄（怪物血量、傷害、子彈速度、補血掉落不同，結晶獎勵 ×1／×1.6／×2.5）。
+- 菁英詞條（反射、狂暴、護盾、詛咒、閃現…）、支援怪（治療祭司、號角兵、哨兵之眼）、每層的詛咒挑戰房（撐過 3 波拿寶箱），Boss 有三個階段，最終階段會全場轟炸、要躲進安全圈。
+- 多人連線：房間代碼、最多 4 人合作（PeerJS 點對點，房主的電腦跑遊戲）。
 - 操作：WASD／方向鍵移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換槍、E 互動、Esc 暫停；手機左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人。
 
 ## 怎麼跑
@@ -34,10 +37,12 @@ python -m http.server 8000
 | `game.js` | 遊戲主程式（戰鬥、敵人 AI、繪圖、存檔） |
 | `data.js` | 數值表：武器、敵人、Boss、遺物、樓層 |
 | `gen.js` | 地城產生器 |
+| `net.js` | 多人連線（房間代碼配對、主機同步）；配對用 PeerJS 官方公開伺服器 0.peerjs.com，遊戲資料走玩家直連 |
+| `vendor/` | PeerJS（MIT，原封不動，授權在 `PEERJS_LICENSE.txt`） |
 | `art/claude/` | 像素美術（半尺寸、2 倍顯示，1 格 20px），`manifest.json` 記每張圖的寬高與格數 |
 | `art/claude_src/` | 美術產生器：`gen.py`＋`px.py`（Python＋Pillow，程式畫出全部像素圖）；`score.py` 品質評分（需要外部 quality_check 腳本，可略） |
 | `tests/gen_test.js` | `node tests/gen_test.js`：跑 6000 層檢查地城不變量 |
-| `test_*.html` | 瀏覽器自動測試（機器人通關、無盡模式、陷阱、內容、輸入法按鍵）；可用無頭 Edge/Chrome 的 `--dump-dom --virtual-time-budget` 跑 |
+| `test_*.html` | 瀏覽器自動測試（機器人通關、無盡模式、陷阱、內容、難度與菁英機制、輸入法按鍵、多人連線）；可用無頭 Edge/Chrome 的 `--dump-dom --virtual-time-budget` 跑，`test_mp.html` 要再加 `--allow-file-access-from-files` |
 
 重畫美術：`pip install pillow` 後 `python art/claude_src/gen.py`。
 
@@ -49,7 +54,7 @@ MIT，見 `LICENSE`。程式、數值、名稱和美術都是原創；參考過�
 
 ## English summary
 
-**Abyss Rooms** is a room-based dungeon shooter: clear a room to open its doors, fight a boss on each floor, then choose to extract with your crystals or dive deeper. Three themed stages (Mossy Cellar, Crystal Ice Mine with slippery frost, Lava Temple with erupting vents), 14 weapons, pick-one-of-three relics, permanent upgrades, a 3-floor normal mode and an endless mode.
+**Abyss Rooms** is a room-based dungeon shooter: clear a room to open its doors, fight a boss on each floor, then choose to extract with your crystals or dive deeper. Three themed stages (Mossy Cellar, Crystal Ice Mine with slippery frost, Lava Temple with erupting vents), 14 weapons, pick-one-of-three relics, permanent upgrades, a 3-floor normal mode and an endless mode, three difficulty levels, elite affixes, support monsters, cursed challenge rooms, three-phase bosses, and up to 4-player online co-op via room codes (PeerJS).
 
 - Run: serve the folder with any static server (`python -m http.server 8000`) and open it. Opening `index.html` via `file://` works but falls back to simple shapes because images cannot be loaded.
 - Controls: WASD/arrows to move, hold the mouse to aim and shoot, Space to roll, Q to switch weapon, E to interact, Esc to pause. On mobile, drag on the left half to move and hold Fire to auto-aim.

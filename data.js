@@ -1,6 +1,8 @@
 // 深淵房間 - game data (all original). Data-driven layout inspired by abyssal-walker (MIT, EeroLai): every weapon / relic /
 // enemy / elite affix / run modifier is a table row, the engine only reads these.
 const DATA = {
+  // 11-29 owner: "not hard enough" - every hit the player takes is multiplied by this per stage (rounded up)
+  enemyDmgMul: [1.5, 1.75, 2],
   weapons: {
     pistol:  { name: "星火手槍", color: "#ffd25a", dmg: 4, rate: 3.2, speed: 520, spread: 0.04, count: 1, size: 5, range: 520, price: 0 },
     shotgun: { name: "碎星霰彈", color: "#ff8a5a", dmg: 3, rate: 1.3, speed: 470, spread: 0.42, count: 6, size: 4, range: 300, price: 18 },
@@ -56,6 +58,10 @@ const DATA = {
     salamander:{ name: "火蜥蜴", hp: 24, speed: 62, r: 16, color: "#ff5a3a", ai: "charge", touch: 2, coins: 2 },
     cultist:   { name: "熔岩祭司", hp: 18, speed: 55, r: 13, color: "#d44a6a", ai: "kite", touch: 1, coins: 2, shot: { rate: 0.5, speed: 170, count: 5, spread: 1.0 } },
     firewisp:  { name: "火焰游魂", hp: 10, speed: 100, r: 12, color: "#ffb04a", ai: "wisp", touch: 1, coins: 1, ghost: true },
+    // 11-29 support monsters (one may join a wave; kill them first)
+    priest:    { name: "治療祭司", hp: 16, speed: 55, r: 13, color: "#7affa8", ai: "kite", touch: 1, coins: 2, support: "heal", shot: { rate: 0.35, speed: 160, count: 1 } },
+    hornblower:{ name: "號角兵", hp: 18, speed: 60, r: 14, color: "#ffb84a", ai: "kite", touch: 1, coins: 2, support: "horn", shot: { rate: 0.35, speed: 160, count: 1 } },
+    sentinel:  { name: "哨兵之眼", hp: 22, speed: 30, r: 14, color: "#d8a8ff", ai: "kite", touch: 1, coins: 2, support: "alarm", shot: { rate: 0.4, speed: 200, count: 1 } },
     bomber:  { name: "爆裂甲蟲", hp: 8, speed: 125, r: 12, color: "#ff6a4a", ai: "bomber", touch: 0, coins: 1, blast: 60 },
   },
   // elite affixes (weight, min floor, incompatible list, stat mods) - same shape as abyssal-walker's elite_affixes.json
@@ -64,6 +70,12 @@ const DATA = {
     armored: { name: "重甲", weight: 11, minFloor: 1, incompatible: ["frail"], mods: { hp: 1.8 } },
     splitter:{ name: "裂彈", weight: 8, minFloor: 2, incompatible: [], mods: { deathBurst: 8 } },
     regen:   { name: "再生", weight: 7, minFloor: 2, incompatible: [], mods: { regen: 2 } },
+    // 11-29 harder elites
+    reflect: { name: "反射", weight: 9, minFloor: 1, incompatible: [], mods: { reflect: 0.3 } },
+    berserk: { name: "狂暴", weight: 9, minFloor: 1, incompatible: [], mods: { berserk: 1 } },
+    shielded:{ name: "護盾", weight: 8, minFloor: 1, incompatible: [], mods: { shield: 0.5 } },
+    curse:   { name: "詛咒", weight: 7, minFloor: 2, incompatible: [], mods: { curse: 1 } },
+    blinker: { name: "閃現", weight: 6, minFloor: 2, incompatible: [], mods: { blink: 1 } },
     giant:   { name: "巨大", weight: 6, minFloor: 1, incompatible: ["swift"], mods: { hp: 2.2, r: 1.5, speed: 0.8 } },
   },
   bosses: {
@@ -75,6 +87,13 @@ const DATA = {
     1: { name: "苔石地窖", floor: "#232b24", wall: "#3b4a3a", accent: "#5a7a52", pool: ["slime", "slime", "archer", "sporecap", "bomber", "charger"], rooms: [8, 10] },
     2: { name: "冰晶礦坑", floor: "#1c2630", wall: "#3a5a70", accent: "#6ac0e0", pool: ["icebat", "icebat", "frostgolem", "icemage", "archer", "charger"], rooms: [10, 12], trap: "frost" },
     3: { name: "熔岩神殿", floor: "#2a1a18", wall: "#5a2a20", accent: "#ff7a3a", pool: ["magmaslime", "salamander", "cultist", "firewisp", "turret", "bomber"], rooms: [11, 13], trap: "lava" },
+  },
+  // 11-29 difficulty (chosen in the lobby). hp/dmg/bullet multiply enemies, heal multiplies heart drops, elite adds to the elite chance,
+  // support = chance a support monster joins a wave, curse = cursed challenge rooms per floor, crystals multiplies every crystal earned
+  difficulty: {
+    normal: { name: "普通", hp: 1, dmg: 1, bullet: 1, heal: 1, elite: 0, support: 0.35, curse: 1, crystals: 1, color: "#7affc8" },
+    hard:   { name: "困難", hp: 1.35, dmg: 1.25, bullet: 1.15, heal: 0.6, elite: 0.08, support: 0.55, curse: 1, crystals: 1.6, color: "#ffb84a" },
+    hell:   { name: "地獄", hp: 1.8, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 2, crystals: 2.5, color: "#ff5a5a" },
   },
   // chosen after a boss when the player decides to dive deeper (abyssal-walker "beacon modifier" idea: more risk, more reward)
   modifiers: [

@@ -10,3 +10,6 @@
   - 只參考機制：牌堆式掉落機率（抽中遞減、抽完重置）。
 
 - 11-29 新增的 7 把武器（光劍、烈焰噴槍、轟鳴加特林、鷹眼狙擊槍、雷霆法杖、彈彈球槍、寒冰法杖）參考的是《元氣騎士》這類射擊肉鴿常見的**武器類型**（近戰斬子彈、噴火、加速射擊、狙擊、連鎖閃電、反彈、冰凍）。名稱、數值、外觀和程式都是自己做的，沒有使用該遊戲的素材。
+
+- **PeerJS**（MIT License, Copyright (c) 2015 Michelle Bu and Eric Zhang）— https://github.com/peers/peerjs
+  - 11-29 多人連線用它做房間代碼配對和 WebRTC 點對點連線；檔案原封不動放在 `vendor/peerjs.min.js`，授權全文 `vendor/PEERJS_LICENSE.txt`。配對用的是 PeerJS 官方免費公開伺服器（0.peerjs.com），遊戲資料走玩家之間的直連。

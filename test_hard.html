@@ -1,0 +1,58 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bot</title></head>
+<body>
+<!-- automated smoke test: loads the real game page in an iframe-free way (same DOM), plays with an invincible bot, records errors -->
+<pre id="out">running</pre>
+<script>
+const errors = []; window.onerror = (m, s, l, c, e) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const log = []; const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+const out = {}; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const run = (A, n) => { for (let i = 0; i < n; i++) { A.P.inv = 5; A.P.hp = A.P.maxHp; A.step(1 / 30); } };
+setTimeout(() => { const A = window.__abyss; try {
+  A.startRun(false); A.setAuto();
+  // curse rooms per difficulty
+  out.curseRooms = {}; for (const k of ["normal", "hard", "hell"]) { A.R.diff = k; A.enterFloor(1); out.curseRooms[k] = [...A.floorMap.values()].filter((c) => c.curse).length; }
+  A.R.diff = "normal"; A.enterFloor(1); A.clearRoom();
+  // shield
+  let e = A.addEnemy("charger", 600, 240, { forceElite: true }); e.spawn = 0; e.shield = e.maxShield = 50; e.speed = 0; const hp0 = e.hp; A.hurt(e, 30); out.shield = { shieldLeft: e.shield, hpLost: hp0 - e.hp };
+  A.hurt(e, 30); out.shield2 = { shieldLeft: e.shield, hpLost: Math.round(hp0 - e.hp) };
+  // reflect
+  A.clearRoom(); e = A.spawn("charger", 600, 240); e.reflect = 1; e.hp = e.maxHp = 999; const nb = A.bullets.length; A.hurt(e, 1, true); out.reflectBullets = A.bullets.length - nb;
+  // berserk speed
+  A.clearRoom(); e = A.spawn("charger", 600, 240); e.berserk = 1; e.hp = e.maxHp * 0.3; run(A, 2); out.berserk = e.bz;
+  // blink
+  A.clearRoom(); e = A.spawn("archer", 650, 100); e.blink = 1; e.blinkT = 0.5; const ex = e.x; run(A, 30); out.blinkMoved = Math.round(Math.hypot(e.x - ex, 0)) > 5 || e.y !== 100;
+  // curse on player
+  A.clearRoom(); e = A.spawn("charger", A.P.x + 10, A.P.y); e.curse = 1; A.P.inv = 0; A.P.rollT = 0; A.P.hp = 99; A.step(1 / 30); out.cursed = A.P.curseT > 0;
+  // priest heal
+  A.clearRoom(); const pr = A.spawn("priest", 600, 240), hurtM = A.spawn("charger", 640, 240); hurtM.speed = 0; pr.speed = 0; hurtM.hp = 1; pr.supT = 0.1; run(A, 10); out.priestHealed = Math.round(hurtM.hp) > 1; out.priestShield = Math.round(hurtM.shield || 0);
+  // horn
+  A.clearRoom(); const hb = A.spawn("hornblower", 600, 240), m2 = A.spawn("charger", 640, 300); hb.supT = 0.1; run(A, 6); out.horn = m2.hasteT > 0;
+  // sentinel
+  A.clearRoom(); const sn = A.spawn("sentinel", 500, 240); sn.supT = 0.1; A.P.x = 300; A.P.y = 240; run(A, 6); out.sentinelCalled = A.enemies.length - 1;
+  // boss phases + nuke
+  for (const f of [1, 2, 3]) { A.enterFloor(f); A.clearRoom(); A.boss(); const b = A.enemies[A.enemies.length - 1]; run(A, 40); b.hp = b.maxHp * 0.6; run(A, 2); const p2 = b.phase, g2 = A.enemies.length - 1; b.hp = b.maxHp * 0.3; run(A, 2); const p3 = b.phase; let nuke = 0, safe = 0, hit = 0;
+    for (let i = 0; i < 900 && !nuke; i++) { A.P.inv = 5; A.P.hp = A.P.maxHp; b.hp = Math.max(b.hp, b.maxHp * 0.2); A.step(1 / 30); if (A.pickups.some((q) => q.kind === "nuke")) { nuke = 1; safe = A.pickups.filter((q) => q.kind === "safe").length; } }
+    // stand outside safe zones and let it land
+    if (nuke) { const z = A.pickups.filter((q) => q.kind === "safe"); A.P.x = 60; A.P.y = 60; if (z.some((q) => Math.hypot(q.x - 60, q.y - 60) < q.r)) { A.P.x = 740; } A.P.hp = A.P.maxHp; const h0 = A.P.hp + A.P.shield; for (let i = 0; i < 90; i++) { A.P.inv = 0.01; A.P.rollT = 0; A.step(1 / 30); if (A.P.hp + A.P.shield < h0) { hit = h0 - A.P.hp - A.P.shield; break; } } }
+    out["boss" + f] = { p2, guards: g2, p3, nuke, safe, hit };
+  }
+  // curse room waves
+  A.enterFloor(1); A.P.hp = 99; const ok = A.goCurse(); const waves = []; let chest = 0;
+  for (let w = 0; w < 6 && ok; w++) { run(A, 30); waves.push(A.room.wave + ":" + A.enemies.length); A.enemies.length = 0; run(A, 3); if (A.room.cleared) { chest = A.pickups.some((q) => q.kind === "chest") ? 1 : 0; break; } }
+  out.curseRoom = { ok, waves, cleared: A.room.cleared, chest };
+  // difficulty hp scaling
+  const hpOf = (k) => { A.R.diff = k; const q = A.spawn("charger", 600, 240); const h = q.maxHp; A.clearRoom(); return h; }; out.hpScale = [hpOf("normal"), hpOf("hard"), hpOf("hell")].map((x) => Math.round(x));
+} catch (e) { out.err = e.message + " " + (e.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

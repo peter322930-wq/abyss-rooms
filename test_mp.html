@@ -1,0 +1,83 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>co-op test</title></head>
+<body>
+<!-- co-op smoke test (needs http, not file://): two copies of the game in iframes talk over the BroadcastChannel loopback
+     (?nettest=1). Host creates a room, guest joins with the code, both play; checks movement, shooting, snapshots, relic
+     choice by the guest, downed + revive, end of run and leaving. rAF does not run headless, so everything is stepped. -->
+<pre id="out">running</pre>
+<iframe id="h" width="400" height="240"></iframe>
+<iframe id="g" width="400" height="240"></iframe>
+<script>
+const REAL = location.search.includes("real=1"), NQ = REAL ? "index.html" : "index.html?nettest=1";
+for (const id of ["h", "g"]) document.getElementById(id).src = NQ;
+const out = { steps: [], errors: [], transport: REAL ? "PeerJS/WebRTC" : "loopback" };
+const H = () => document.getElementById("h").contentWindow, G = () => document.getElementById("g").contentWindow;
+const A = (w) => w.__abyss;
+const ok = (name, cond, extra) => { out.steps.push((cond ? "PASS " : "FAIL ") + name + (extra !== undefined ? " " + JSON.stringify(extra) : "")); if (!cond) out.fail = (out.fail || 0) + 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tickBoth = async (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { A(H()).tick(dt); A(G()).tick(dt); if (i % 3 === 0) await sleep(5); } };
+const until = async (fn, n = REAL ? 2500 : 200) => { for (let i = 0; i < n; i++) { if (fn()) return true; await tickBoth(1); await sleep(10); } return false; };
+const key = (w, code, down) => w.dispatchEvent(new w.KeyboardEvent(down ? "keydown" : "keyup", { code, key: code }));
+async function run() {
+  for (const w of [H(), G()]) w.addEventListener("error", (e) => out.errors.push((w === H() ? "host: " : "guest: ") + e.message));
+  const h = A(H()), g = A(G());
+  h.mpHost();
+  ok("host got a room code", await until(() => h.NET.code), h.NET.code);
+  G().document.getElementById("mpCode").value = h.NET.code; g.mpJoin();
+  ok("guest joined (roster has 2)", await until(() => (g.NET.roster || []).length === 2 && h.NET.guests.length === 1));
+  h.mpStartRun(false);
+  ok("guest received start + first snapshot", await until(() => g.state === "play" && g.PL.length === 2 && g.ME), { st: g.state, pl: g.PL.length });
+  ok("guest is P2", g.ME?.id === "p1" && g.ME?.name === "P2", g.ME?.id);
+  const hp = h.PL; for (const p of hp) p.inv = 999;   // keep the test deterministic
+  // movement: guest holds D -> host moves player 2 to the right
+  await tickBoth(10); const x0 = h.PL[1].x;
+  key(G(), "KeyD", true); await tickBoth(20); key(G(), "KeyD", false); await tickBoth(5);
+  ok("guest input moves P2 on the host", h.PL[1].x > x0 + 20, { x0, x1: h.PL[1].x });
+  ok("guest sees its own movement", Math.abs(g.ME.x - h.PL[1].x) < 40, { g: g.ME.x, h: h.PL[1].x });
+  ok("host P1 did not move", Math.abs(h.PL[0].x - h.ME.x) < 1);
+  // shooting
+  key(G(), "KeyJ", true); await tickBoth(15);
+  ok("guest fire makes host bullets owned by P2", h.bullets.some((b) => b.pp === h.PL[1]), h.bullets.length);
+  key(G(), "KeyJ", false);
+  // snapshot content: enemies mirrored
+  h.spawn("slime", 600, 200); await tickBoth(10);
+  ok("guest sees the same enemy count", g.enemies.length === h.enemies.length && h.enemies.length > 0, { g: g.enemies.length, h: h.enemies.length });
+  // guest opens a chest -> guest picks the relic, host waits
+  h.pickups.push({ kind: "chest", x: h.PL[1].x, y: h.PL[1].y, r: 22 }); await tickBoth(3);
+  g.doAct("use");
+  ok("guest gets the relic choice", await until(() => g.state === "choice"), g.state);
+  ok("host waits while guest chooses", h.state === "netwait", h.state);
+  const before = h.PL[1].relics.length, p1r = h.PL[0].relics.length;
+  G().document.querySelector("#choiceCards button").click();
+  ok("relic went to P2, game resumes", await until(() => h.state === "play" && h.PL[1].relics.length === before + 1 && g.state === "play"), { hs: h.state, gs: g.state, r: h.PL[1].relics });
+  ok("P1 did not get the relic", h.PL[0].relics.length === p1r);
+  // downed + revive
+  for (const e of h.enemies) e.spawn = 0;
+  h.PL[1].inv = 0; h.PL[1].shield = 0; h.PL[1].hp = 1; h.PL[1].revive = false;
+  const P2 = h.PL[1]; await tickBoth(1);
+  P2.rollT = 0; P2.inv = 0; P2.shield = 0; P2.hp = 1;
+  // hit P2 directly through an enemy bullet at its position
+  h.bullets.push({ x: P2.x, y: P2.y, vx: 0, vy: 0, r: 6, dmg: 1, own: "e", life: 2, color: "#f00", hit: new Set(), pierce: 0, bounce: 0 });
+  await tickBoth(2);
+  ok("P2 goes down instead of ending the run", P2.down === true && h.state === "play", { down: P2.down, st: h.state });
+  ok("guest sees itself down", await until(() => g.ME.down === true));
+  for (const e of h.enemies) h.hurt(e, 99999);
+  ok("room clear revives P2", await until(() => P2.down === false && P2.hp > 0), { hp: P2.hp });
+  // end of run reaches the guest with crystals
+  h.R.crystals = 20; const c0 = JSON.parse(G().localStorage.getItem("abyss_rooms_v1") || "{}").crystals || 0;
+  h.endRun(false, true);
+  ok("guest gets the end screen", await until(() => g.state === "over"), g.state);
+  const c1 = JSON.parse(G().localStorage.getItem("abyss_rooms_v1") || "{}").crystals || 0;
+  ok("guest banked the crystals", c1 - c0 === 20, { c0, c1 });
+  // second run in the same room, then the guest leaves mid-run
+  G().document.getElementById("bAgain").click(); H().document.getElementById("bAgain").click();
+  h.mpStartRun(true);
+  ok("second run (endless) starts for both", await until(() => g.state === "play" && g.R?.endless && g.PL.length === 2));
+  G().document.getElementById("bQuit").click();
+  ok("host drops the guest", await until(() => h.PL.length === 1 && h.NET.guests.length === 0), { pl: h.PL.length });
+  ok("host game keeps running", h.state === "play");
+  out.errorsCount = out.errors.length;
+}
+setTimeout(() => run().catch((e) => out.errors.push("test: " + e.message + " " + (e.stack || "").split("\n")[1])).finally(() => { out.done = true; document.getElementById("out").textContent = JSON.stringify(out, null, 1); }), REAL ? 3000 : 1500);
+</script>
+</body></html>

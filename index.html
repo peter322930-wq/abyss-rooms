@@ -47,8 +47,11 @@
 <div id="lobby" class="panel">
   <h1>深淵房間</h1>
   <p>一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
+  <div class="row" id="diffRow"></div>
+  <small id="diffInfo"></small>
   <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
   <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
+  <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
   <small>無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
   <small id="lobbyStats"></small>
   <h2 style="font-size:18px;margin-top:6px">💎 永久升級</h2>
@@ -57,6 +60,18 @@
   <small><a href="CREDITS.md" target="_blank">製作說明與授權</a></small>
 </div>
 
+<div id="mp" class="panel">
+  <h2>👥 多人連線</h2>
+  <p id="mpInfo"></p>
+  <div id="mpCodeWrap" style="display:none"><small>房間代碼</small><div id="mpCodeShow" style="font-size:44px;font-weight:bold;letter-spacing:10px;color:#7affc8;user-select:text;-webkit-user-select:text"></div></div>
+  <button class="big" id="bMpHost">建立房間</button>
+  <div class="row" id="mpJoinBox" style="align-items:center"><input id="mpCode" maxlength="5" placeholder="房間代碼" autocomplete="off" autocapitalize="characters" spellcheck="false" style="font:inherit;font-size:22px;letter-spacing:6px;text-transform:uppercase;width:190px;padding:10px 12px;border-radius:10px;border:1px solid #33385a;background:#11131f;color:#fff;text-align:center;user-select:text;-webkit-user-select:text"><button class="big" id="bMpJoin" style="padding:12px 26px">加入房間</button></div>
+  <div id="mpRoster" style="font-size:15px"></div>
+  <div class="row" id="mpStart" style="display:none"><button class="big" id="bMpStart">⚔ 開始：一般模式</button><button class="big" id="bMpEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 開始：無盡模式</button></div>
+  <button class="meta" id="bMpLeave" style="align-self:center">返回大廳</button>
+  <small>點對點直連（WebRTC），房主的電腦負責跑遊戲。倒下的隊友在清完房間後復活，全員倒下才結束。每個人都帶回同樣的結晶，永久升級各算各的。</small>
+</div>
+<div id="netwait" class="panel" style="background:rgba(6,7,14,0.6)"><h2>⏳</h2><p id="netwaitTxt"></p><button class="meta" id="bWaitLeave" style="align-self:center">離開房間</button></div>
 <div id="choice" class="panel"><h2>★ 選一件遺物</h2><div class="row" id="choiceCards"></div></div>
 <div id="extract" class="panel"><h2>傳送門</h2><p id="extractInfo"></p><div class="row" id="extractBody"></div></div>
 <div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button class="big" id="bAgain">回到大廳</button></div>
@@ -69,6 +84,7 @@
 
 <script src="data.js"></script>
 <script src="gen.js"></script>
+<script src="net.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
