@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bot</title></head>
+<body>
+<!-- automated smoke test: loads the real game page in an iframe-free way (same DOM), plays with an invincible bot, records errors -->
+<pre id="out">running</pre>
+<script>
+const errors = []; window.onerror = (m, s, l, c, e) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const log = []; const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bContinue"></button><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="charRow"></div><small id="charInfo"></small><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bSaveQuit"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bSkill"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+setTimeout(() => { const out = {}; const A = window.__abyss; try {
+  A.startRun(false); A.setAuto(); A.clearRoom(); A.P.char = "druid"; A.P.skillCd = 0; A.P.x = 150; A.P.y = 380;
+  A.doAct("skill"); const pt = A.P.pet;
+  const e = A.spawn("charger", 640, 120); e.speed = 0; e.hp = e.maxHp = 300;
+  const d0 = Math.round(Math.hypot(pt.x - e.x, pt.y - e.y));
+  let minD = 1e9; for (let i = 0; i < 120; i++) { A.P.inv = 5; A.step(1 / 30); minD = Math.min(minD, Math.hypot(pt.x - e.x, pt.y - e.y)); }
+  out.startDistToEnemy = d0; out.closestToEnemy = Math.round(minD); out.distFromPlayerInFight = Math.round(Math.hypot(pt.x - A.P.x, pt.y - A.P.y)); out.enemyDamage = Math.round(300 - e.hp);
+  e.hp = 0.5; for (let i = 0; i < 90; i++) { A.P.inv = 5; A.step(1 / 30); }
+  out.enemiesLeft = A.enemies.filter((q) => !q.dead).length; out.distFromPlayerAfter = Math.round(Math.hypot(A.P.pet.x - A.P.x, A.P.pet.y - A.P.y));
+} catch (err) { out.err = err.message + " " + (err.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

@@ -138,7 +138,7 @@ let runSaveT = 3;
 function runSafe() { return R && !NET.role && ME && !ME.down && room && floorMap && (state === "play" || state === "pause") && !enemies.some((e) => !e.dead); }
 function saveRun() {
   if (!runSafe()) return false;
-  const pl = { ...ME }; delete pl.inp; delete pl.link;
+  const pl = { ...ME }; delete pl.inp; delete pl.link; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
   const r = { ...R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
   const data = { v: 1, at: Date.now(), R: r, rd: R.relicDeck.state(), wd: R.weaponDeck.state(), P: pl, room: GEN.key(room.x, room.y), rooms: [...floorMap.values()] };
   try { localStorage.setItem(RUN_KEY, JSON.stringify(data)); return true; } catch { return false; }
@@ -567,17 +567,38 @@ function summonPet(p) {
   p.pet = { x: p.x - 26, y: p.y + 10, r: 11, hp, maxHp: hp, fireT: 0.5, inv: 0, t: 0 };
 }
 function petTick(p, dt) {
+  // 11-29 owner: in a fight the spirit hunts enemies on its own (keeps ~110 px away, circles, shoots);
+  // with no enemy left (or outside combat) it comes back and follows the player.
   const pt = p.pet; pt.t += dt; pt.inv -= dt; pt.fireT -= dt;
+  const step = (tx, ty, speed) => {
+    const d = Math.hypot(tx - pt.x, ty - pt.y); if (d < 4) return;
+    const sp = Math.min(d, speed * dt), ux = (tx - pt.x) / d, uy = (ty - pt.y) / d;
+    if (move(pt, ux * sp, uy * sp, "walk")) {   // blocked: slide sideways around the obstacle
+      pt.side = pt.side || (Math.random() < 0.5 ? 1 : -1);
+      if (move(pt, -uy * sp * pt.side, ux * sp * pt.side, "walk")) pt.side = -pt.side;
+    }
+  };
+  let tgt = null, bd = 1e9;
+  for (const e of enemies) { if (e.dead || e.spawn > 0) continue; const dd = dist(pt, e) * (los(pt, e) ? 1 : 1.6); if (dd < bd) { bd = dd; tgt = e; } }
+  if (tgt) {
+    if (pt.tgt !== tgt) { pt.tgt = tgt; pt.orbit = Math.atan2(pt.y - tgt.y, pt.x - tgt.x); pt.dir = Math.random() < 0.5 ? 1 : -1; }
+    const d = dist(pt, tgt), see = los(pt, tgt);
+    if (!see || d > 170) step(tgt.x, tgt.y, 240);                                   // close in / go around walls
+    else {                                                                           // circle the target at fighting range
+      pt.orbit += pt.dir * dt * 1.1; const want = 110 + tgt.r;
+      step(tgt.x + Math.cos(pt.orbit) * want, tgt.y + Math.sin(pt.orbit) * want, 200);
+    }
+    if (pt.fireT <= 0 && see && d < 400) {
+      pt.fireT = 0.55; const a = Math.atan2(tgt.y - pt.y, tgt.x - pt.x), sp = 330;
+      bullets.push({ x: pt.x, y: pt.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 6, dmg: 5 * p.dmgMul * (1 + 0.15 * (R.depth - 1)), crit: false, own: "p", life: 1.3, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: "#9aff8a", hit: new Set(), pp: p });
+    }
+    return;
+  }
+  pt.tgt = null;
+  // no enemies: follow the owner, a little behind
   const tx = p.x - Math.cos(p.aim) * 34, ty = p.y - Math.sin(p.aim) * 34, d = Math.hypot(tx - pt.x, ty - pt.y);
-  if (d > 260) { pt.x = p.x; pt.y = p.y; }   // left behind (walls) -> hop back to the owner
-  else if (d > 6) { const sp = Math.min(d, 230 * dt); move(pt, (tx - pt.x) / d * sp, (ty - pt.y) / d * sp, "walk"); }
-  if (pt.fireT > 0) return;
-  let tgt = null, bd = 380; for (const e of enemies) { if (e.dead || e.spawn > 0) continue; const dd = dist(pt, e); if (dd < bd && los(pt, e)) { bd = dd; tgt = e; } }
-  if (!tgt) return;
-  pt.fireT = 0.55; const a = Math.atan2(tgt.y - pt.y, tgt.x - pt.x), sp = 330;
-  bullets.push({ x: pt.x, y: pt.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 6, dmg: 5 * p.dmgMul * (1 + 0.15 * (R.depth - 1)), crit: false, own: "p", life: 1.2, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: "#9aff8a", hit: new Set(), pp: p });
-}
-function petHurt(p, n) {
+  if (d > 420) { pt.x = p.x; pt.y = p.y; } else step(tx, ty, d > 120 ? 300 : 220);
+}function petHurt(p, n) {
   const pt = p.pet; if (!pt) return; pt.hp -= n; burst(pt.x, pt.y, "#9aff8a", 6);
   if (pt.hp <= 0) { burst(pt.x, pt.y, "#9aff8a", 24); texts.push({ x: pt.x, y: pt.y - 20, t: "森靈倒下了", c: "#9aff8a", life: 1.2 }); p.pet = null; }
 }
