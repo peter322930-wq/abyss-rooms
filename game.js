@@ -271,6 +271,7 @@ function enterFloor(depth) {
   goRoom(start, null);
   const tr = DATA.floors[n].trap;
   if (tr) setTimeout(() => banner(tr === "frost" ? "❄ 冰霜地板會讓你大幅減速，繞開它！（寒霜之心可以免疫）" : "♨ 發光的地板會噴出岩漿，等它退了再走！（熔心護符可以免疫）"), 2700);
+  if (R.endless && depth === 10) setTimeout(() => banner("⚠ 從這層開始：每被怪物打中一次，扣 1 金幣和 1 結晶！"), 5400);
   banner(R.endless ? `∞ 第 ${depth} 層　${DATA.floors[n].name}（第 ${R.loop + 1} 輪）` : `第 ${n} 層　${DATA.floors[n].name}`);
 }
 function banner(t) { bannerTxt = t; bannerT = 2.6; }
@@ -505,8 +506,10 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
 }
 function autoFire() { return false; }   // touch players hold the fire button (auto-aim picks the target)
 function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) { bullets.push({ slow: fx.slow ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: 0 }); }
-function hurtPlayer(n) {
+function hurtPlayer(n, src = "mob") {
   if (P.inv > 0 || P.rollT > 0 || P.down || !simOn()) return;
+  // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
+  if (src === "mob" && R.endless && R.depth >= 10) { const c = P.coins > 0, k = R.crystals >= 1; if (c) P.coins--; if (k) R.crystals = Math.max(0, R.crystals - 1); if (c || k) texts.push({ x: P.x, y: P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
   if (n > 0) n = Math.ceil(n * (DATA.enemyDmgMul?.[R.floor - 1] ?? 1) * DF().dmg) + scale().dmg;   // 11-29 owner: harder - stage damage multiplier
   P.shieldT = P.shieldDelay;
   if (P.shield > 0) { P.shield--; } else { P.hp -= n; }
@@ -549,7 +552,7 @@ function killEnemy(e) {
 function explode(x, y, rad, dmgE, hurtsPlayer) {
   burst(x, y, "#ffb04a", 30); shake = Math.max(shake, 10); SFX.boom();
   if (dmgE > 0) for (const e of enemies) if (!e.dead && Math.hypot(e.x - x, e.y - y) < rad + e.r) damageEnemy(e, dmgE, false, true);
-  if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2));
+  if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2, hurtsPlayer === "lava" ? "env" : "mob"));
   // crates in the blast break
   for (let ty = Math.floor((y - rad) / T); ty <= Math.floor((y + rad) / T); ty++) for (let tx = Math.floor((x - rad) / T); tx <= Math.floor((x + rad) / T); tx++) if (room.grid[ty]?.[tx] === 2) breakCrate(tx, ty);
 }
@@ -1100,7 +1103,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   if (P.pet) petTick(P, dt);
   { const fk = floorKind(P.x, P.y);
     if (fk === "frost" && !P.frostImmune && Math.random() < 0.3) parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
-    if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) texts.push({ x: P.x, y: P.y - 26, t: "灼燒！", c: "#ff8a3a", life: 0.7 }); hurtPlayer(1); } }
+    if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) texts.push({ x: P.x, y: P.y - 26, t: "灼燒！", c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env"); } }
   if (P.down) return;
   // aim: mouse on desktop, auto-aim on touch (or keyboard-only); guests send their own aim
   const tgt = P.inp.hasAim ? null : nearestEnemy();

@@ -1,0 +1,28 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bot</title></head>
+<body>
+<!-- automated smoke test: loads the real game page in an iframe-free way (same DOM), plays with an invincible bot, records errors -->
+<pre id="out">running</pre>
+<script>
+const errors = []; window.onerror = (m, s, l, c, e) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const log = []; const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bContinue"></button><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="charRow"></div><small id="charInfo"></small><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bSaveQuit"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bSkill"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+setTimeout(() => { const out = {}; const A = window.__abyss; try {
+  const hit = (depth) => { A.startRun(true); A.enterFloor(depth); A.clearRoom(); A.P.coins = 10; A.R.crystals = 10; A.P.inv = 0; A.P.rollT = 0; A.P.hp = 99; A.P.maxHp = 99;
+    const e = A.spawn("charger", A.P.x + 5, A.P.y); A.step(1 / 30); const r = { coins: A.P.coins, crystals: Math.round(A.R.crystals) };
+    A.clearRoom(); A.P.inv = 0; A.P.x = 20 * 40 + 20; // lava not tested here
+    A.endRun(false, false); return r; };
+  out.depth9 = hit(9); out.depth10 = hit(10); out.depth15 = hit(15);
+  A.startRun(false); A.clearRoom(); A.P.coins = 10; A.R.crystals = 10; A.P.inv = 0; A.P.hp = 99; A.spawn("charger", A.P.x + 5, A.P.y); A.step(1 / 30); out.normalMode = { coins: A.P.coins, crystals: Math.round(A.R.crystals) };
+} catch (err) { out.err = err.message + " " + (err.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>
