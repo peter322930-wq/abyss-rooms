@@ -126,15 +126,53 @@ function newPlayer(up = meta.up, slot = 0, name = "") {
   p.maxHp += L("hp"); p.hp = p.maxHp; p.dmgMul *= 1 + 0.08 * L("dmg"); p.coins += 15 * L("coins");
   return p;
 }
+function makeDecks() {
+  return { relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, 2]))),
+           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== "pistol").map((k) => [k, 2]))) };
+}
+// ---------------------------------------------------------------- 11-29 run save (single player): leave mid-run, continue later from the lobby.
+// Saved only at safe moments (no living enemy, player standing): every few seconds, when the tab is hidden, and from the pause menu.
+// Closing the page mid-fight therefore resumes from the last cleared room. Co-op runs are not saved.
+const RUN_KEY = "abyss_rooms_run_v1";
+let runSaveT = 3;
+function runSafe() { return R && !NET.role && ME && !ME.down && room && floorMap && (state === "play" || state === "pause") && !enemies.some((e) => !e.dead); }
+function saveRun() {
+  if (!runSafe()) return false;
+  const pl = { ...ME }; delete pl.inp; delete pl.link;
+  const r = { ...R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
+  const data = { v: 1, at: Date.now(), R: r, rd: R.relicDeck.state(), wd: R.weaponDeck.state(), P: pl, room: GEN.key(room.x, room.y), rooms: [...floorMap.values()] };
+  try { localStorage.setItem(RUN_KEY, JSON.stringify(data)); return true; } catch { return false; }
+}
+function loadRunSave() { try { const s = JSON.parse(localStorage.getItem(RUN_KEY) || "null"); return s && s.v === 1 && s.R && s.P && s.rooms ? s : null; } catch { return null; } }
+function clearRunSave() { try { localStorage.removeItem(RUN_KEY); } catch { } }
+function resumeRun() {
+  const s = loadRunSave(); if (!s) return false;
+  try {
+    R = Object.assign({}, s.R, makeDecks()); R.relicDeck.load(s.rd); R.weaponDeck.load(s.wd);
+    R.rng = GEN.rng(((R.seed ^ s.at) >>> 0) || 1);
+    const p = Object.assign(newPlayer(meta.up, 0, ""), s.P);
+    p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.fireT = 0.3;
+    PL = [p]; P = ME = p;
+    floorMap = new Map(s.rooms.map((c) => [GEN.key(c.x, c.y), c]));
+    room = floorMap.get(s.room) ?? [...floorMap.values()].find((c) => c.type === "start");
+    bullets = []; parts = []; texts = []; temps = []; lines = []; enemies = []; pickups = room.items;
+    if (!room.cleared && !["start", "shop", "treasure"].includes(room.type)) room.cleared = true;   // saves are only taken with no enemy alive
+    runSaveT = 3; setState("play");
+    banner(`▶ 繼續上一局：${R.endless ? "∞ " : ""}第 ${R.depth} 層　${DATA.floors[R.floor].name}`);
+    return true;
+  } catch (err) { console.error(err); clearRunSave(); R = null; return false; }
+}
+addEventListener("pagehide", () => saveRun());
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveRun(); });
 function DF() { return DATA.difficulty[R?.diff] ?? DATA.difficulty.normal; }
 function startRun(endless = false) {
   R = { diff: DATA.difficulty[meta.diff] ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
-    relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, 2]))),
-    weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== "pistol").map((k) => [k, 2]))) };
+    ...makeDecks() };
   R.rng = GEN.rng(R.seed); R.mult = DF().crystals;
   PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "")];
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, PL.length, g.name); p.link = g.link; g.p = p; PL.push(p); }
   P = ME = PL[0];
+  if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of PL) if (p.relicLv) withP(p, () => giveRelic(R.relicDeck.draw(R.rng), true));
   meta.runs++; saveSoon();
   enterFloor(1);
@@ -547,6 +585,7 @@ function applyMod(m) { R.mods.push(m.name); R.mult *= m.crystals; if (m.hp) R.hp
 function die() { endRun(false, false); }
 function teamRelics() { return PL.length > 1 ? PL.map((p) => `${p.name}：${p.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join("、") || "無"}`).join("<br>") : P.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join("、") || "無"; }
 function endRun(win, extracted) {
+  if (!NET.role) clearRunSave();
   const got = Math.floor(R.crystals * (win || extracted ? 1 : 0.3));
   meta.crystals += got; if (R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, R.depth); else meta.best = Math.max(meta.best, R.floor); if (win) meta.wins++; saveNow();
   $("overTitle").textContent = win ? "🏆 通關！" : extracted ? (R.endless ? `⇧ 結束無盡模式（第 ${R.depth} 層）` : "⇧ 成功撤離") : R.endless ? `☠ 無盡模式止步第 ${R.depth} 層` : "☠ 倒下了";
@@ -554,7 +593,7 @@ function endRun(win, extracted) {
   setState("over");
   if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", got, win: !!win, endless: !!R.endless, depth: R.depth, floor: R.floor, title: $("overTitle").textContent, body: $("overBody").innerHTML.replace(/<br>遺物：[\s\S]*?(?=<br>修飾|<br><small>)/, "") });
 }
-function togglePause() { if (state === "play") { setState("pause"); $("bEndOff").style.display = R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (state === "pause") setState("play"); }
+function togglePause() { if (state === "play") { setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (state === "pause") setState("play"); }
 function renderDiff() {
   const box = $("diffRow"); if (!box) return; box.innerHTML = "";
   for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; b.innerHTML = `<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; b.onclick = () => { meta.diff = k; saveNow(); renderDiff(); }; box.appendChild(b); }
@@ -562,6 +601,7 @@ function renderDiff() {
 }
 function renderLobby() {
   renderDiff();
+  { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
   $("lobbyStats").textContent = `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`;
   const box = $("metaShop"); box.innerHTML = "";
   for (const u of DATA.meta) {
@@ -571,8 +611,11 @@ function renderLobby() {
     box.appendChild(b);
   }
 }
-$("bStart").onclick = () => { startRun(false); };
-$("bEndless").onclick = () => { startRun(true); };
+const confirmNew = () => !loadRunSave() || confirm("開新的一局會蓋掉「繼續上一局」的存檔，確定嗎？");
+$("bStart").onclick = () => { if (confirmNew()) startRun(false); };
+if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderLobby(); } };
+if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const ok = saveRun(); R = null; PL = []; ME = null; P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? "💾 已存檔，" : "💾 戰鬥中，保留上一個清完房間的存檔，") + "按「繼續上一局」就能回來。　" + $("lobbyStats").textContent; };
+$("bEndless").onclick = () => { if (confirmNew()) startRun(true); };
 $("bAgain").onclick = () => { renderLobby(); if (NET.role && NET.alive) { setState("mp"); mpRender(); mpMsg(NET.role === "host" ? "同一個房間，按開始再來一局（房間代碼不變）。" : "等房主開下一局…"); } else { mpReset(); setState("lobby"); } };
 function onClick(id, f) { if ($(id)) $(id).onclick = f; }
 onClick("bMp", () => { setState("mp"); mpRender(); mpMsg("建立房間把代碼給朋友，或輸入朋友的代碼加入。電腦和手機都可以一起玩。"); });
@@ -767,6 +810,7 @@ function mpStartRun(endless) {
 // ---------------------------------------------------------------- update
 function update(dt) {
   R.t += dt;
+  runSaveT -= dt; if (runSaveT <= 0) { runSaveT = 4; saveRun(); }
   if (saveT > 0) { saveT -= dt; if (saveT <= 0) saveNow(); }
   readLocalInput(ME);
   for (const p of PL) { if (p.down) continue; P = p; if (updatePlayer(p, dt) === "room") { P = ME; return; } if (state !== "play" && state !== "pause") { P = ME; return; } }

@@ -51,6 +51,7 @@
   <p>一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
   <div class="row" id="diffRow"></div>
   <small id="diffInfo"></small>
+  <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
   <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
   <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
   <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
@@ -77,7 +78,7 @@
 <div id="choice" class="panel"><h2>★ 選一件遺物</h2><div class="row" id="choiceCards"></div></div>
 <div id="extract" class="panel"><h2>傳送門</h2><p id="extractInfo"></p><div class="row" id="extractBody"></div></div>
 <div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button class="big" id="bAgain">回到大廳</button></div>
-<div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
+<div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
 <div id="hud-touch">
   <div class="btn" id="bFire">射擊</div><div class="btn" id="bRoll">翻滾</div><div class="btn" id="bSwap">換槍</div><div class="btn" id="bUse">互動</div><div class="btn" id="bPause">❚❚</div>

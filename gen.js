@@ -71,6 +71,7 @@ const GEN = (() => {
         return ids[ids.length - 1];
       },
       state: () => ({ ...cur }),
+      load(c) { cur = { ...base, ...(c || {}) }; },   // 11-29 run save
     };
   }
 
