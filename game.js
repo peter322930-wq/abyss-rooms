@@ -64,12 +64,63 @@ function readSigned(key) {   // -> { data, status: "ok" | "legacy" | "tampered" 
   if (c === undefined) { let signed = false; try { signed = !!localStorage.getItem(SIG_KEY); } catch { } return signed ? { data: null, status: "tampered" } : { data: o, status: "legacy" }; }
   return c === saveHash("abyss\u2766" + JSON.stringify(o) + "\u2766rooms") ? { data: o, status: "ok" } : { data: null, status: "tampered" };
 }
-const metaRead = readSigned(SAVE_KEY);
+// 11-29 progress server (owner's engineer friend: "make an API so I can't edit it"): on the real website, crystals / upgrades /
+// characters / records live on the server (server/abyss_api.py, /api/abyss/*); this page only shows them. Every purchase and every
+// run result goes through the server, which checks prices itself and caps a run's crystals by its depth, difficulty and real time.
+// Images and data tables stay in the browser - only progress matters. Local files / localhost keep the old browser save (tests).
+const ACCT_KEY = "abyss_acct", CACHE_KEY = "abyss_meta_cache", MIGRATED_KEY = "abyss_migrated";
+const ACC = {
+  on: (() => { const q = new URLSearchParams(location.search); if (q.has("api")) return q.get("api") !== "0"; return /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname); })(),
+  ok: false, acct: null, err: "",
+};
+const metaRead = ACC.on ? { data: (() => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || null; } catch { return null; } })(), status: "ok" } : readSigned(SAVE_KEY);
 const meta = Object.assign({ crystals: 0, up: {}, best: 0, runs: 0, wins: 0 }, metaRead.data || {});
 let saveWarn = metaRead.status === "tampered" ? "⚠ 存檔被手動修改過（檢查碼不符），已重置成新存檔。" : "";
 let saveT = 0; const saveSoon = () => { saveT = 0.8; };
-const saveNow = () => { try { localStorage.setItem(SAVE_KEY, signSave(meta)); localStorage.setItem(SIG_KEY, "1"); } catch { } };
-if (metaRead.status !== "ok") saveNow();   // sign legacy saves / overwrite an edited one
+const saveNow = () => { if (ACC.on) return; try { localStorage.setItem(SAVE_KEY, signSave(meta)); localStorage.setItem(SIG_KEY, "1"); } catch { } };
+if (!ACC.on && metaRead.status !== "ok") saveNow();   // sign legacy saves / overwrite an edited one
+function applyMeta(m) { if (!m || typeof m !== "object") return; Object.assign(meta, m); try { localStorage.setItem(CACHE_KEY, JSON.stringify(m)); } catch { } }
+async function api(op, body = {}) {
+  const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acct: ACC.acct, ...body }) });
+  const j = await r.json().catch(() => ({})); if (j.meta) applyMeta(j.meta);
+  if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
+  return j;
+}
+async function accInit() {
+  if (!ACC.on) return;
+  try { ACC.acct = localStorage.getItem(ACCT_KEY); } catch { }
+  try {
+    if (ACC.acct) { try { await api("me"); } catch (e) { if (e.status === 404) ACC.acct = null; else throw e; } }
+    if (!ACC.acct) {   // first visit: create an account, bringing the old browser-only save along once (the server caps it)
+      let mig = null; try { if (!localStorage.getItem(MIGRATED_KEY)) { const o = readSigned(SAVE_KEY); if (o.status === "ok" || o.status === "legacy") mig = o.data; } } catch { }
+      const j = await api("new", { migrate: mig }); ACC.acct = j.acct;
+      try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
+    }
+    ACC.ok = true; ACC.err = "";
+  } catch (e) { ACC.ok = false; ACC.err = "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。"; }
+  if (state === "lobby") renderLobby();
+}
+const acctFmt = (a) => a ? a.replace(/(.{4})(?=.)/g, "$1-") : "";
+async function accSwitch() {
+  const s = prompt("輸入其他裝置上的帳號碼（12 碼，大廳下方看得到）：", ""); if (!s) return;
+  const old = ACC.acct; ACC.acct = s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  try { await api("me"); localStorage.setItem(ACCT_KEY, ACC.acct); ACC.ok = true; ACC.err = ""; } catch (e) { ACC.acct = old; alert(e.status === 404 ? "找不到這個帳號碼，請確認有沒有打錯。" : "現在連不到伺服器：" + e.message); if (old) api("me").catch(() => { }); }
+  renderLobby();
+}
+// buy / set through the server; on failure show the reason and re-render with the server's numbers
+function accRunStart(endless, diff) {   // the server notes when the run began (R.sid travels with the "continue" save)
+  if (!ACC.on || !ACC.ok) return; const run = R;
+  api("start", { endless: !!endless, diff }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
+}
+function accRunEnd(res) {   // -> shows what the server actually booked under the result screen
+  const el = () => $("overSrv"), run = R;
+  if (!ACC.on) return;
+  if (!ACC.ok || !run?.sid) { if (el()) el().textContent = "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"; return; }
+  const sid = run.sid; run.sid = null;
+  api("end", { run: sid, ...res }).then((j) => { if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）`; })
+    .catch((e) => { if (el()) el().textContent = "⚠ 結算失敗：" + e.message; });
+}
+function accDo(op, body, okMsg) { api(op, body).then(() => { if (okMsg) SFX.pick(); }).catch((e) => { ACC.msg = "⚠ " + e.message + "　"; }).finally(() => { if (state === "lobby") renderLobby(); }); }
 const lv = (id) => meta.up[id] ?? 0;
 
 // ---------------------------------------------------------------- audio (tiny synth)
@@ -197,7 +248,7 @@ function startRun(endless = false) {
   P = ME = PL[0];
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of PL) if (p.relicLv) withP(p, () => giveRelic(R.relicDeck.draw(R.rng), true));
-  meta.runs++; saveSoon();
+  meta.runs++; saveSoon(); accRunStart(R.endless, R.diff);
   enterFloor(1);
   setState("play");
 }
@@ -657,6 +708,7 @@ function renderChars() {
     b.style.borderColor = k === cur ? c.color : "#33385a"; if (k === cur) b.style.boxShadow = `0 0 10px ${c.color}`;
     b.innerHTML = `<b style="color:${c.color}">${c.icon} ${c.name}</b><span>${k === cur ? "✔ 使用中" : own ? "點一下選擇" : `💎${c.price} 購買`}</span>`;
     b.onclick = () => {
+      if (ACC.on) { if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買或切換。　"; renderLobby(); return; } if (!own && meta.crystals < c.price) { $("charInfo").textContent = `結晶不足：${c.name} 要 ${c.price} 結晶（你有 ${meta.crystals}）`; return; } accDo("buy", { kind: "char", id: k }, !own); return; }
       if (!own) { if (meta.crystals < c.price) { $("charInfo").textContent = `結晶不足：${c.name} 要 ${c.price} 結晶（你有 ${meta.crystals}）`; return; } meta.crystals -= c.price; meta.chars[k] = true; SFX.pick(); }
       meta.char = k; saveNow(); renderLobby();
     };
@@ -701,27 +753,29 @@ function teamRelics() { return PL.length > 1 ? PL.map((p) => `${p.name}：${p.re
 function endRun(win, extracted) {
   if (!NET.role) clearRunSave();
   const got = Math.floor(R.crystals * (win || extracted ? 1 : 0.3));
-  meta.crystals += got; if (R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, R.depth); else meta.best = Math.max(meta.best, R.floor); if (win) meta.wins++; saveNow();
+  if (!ACC.on) { meta.crystals += got; if (R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, R.depth); else meta.best = Math.max(meta.best, R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? "🏆 通關！" : extracted ? (R.endless ? `⇧ 結束無盡模式（第 ${R.depth} 層）` : "⇧ 成功撤離") : R.endless ? `☠ 無盡模式止步第 ${R.depth} 層` : "☠ 倒下了";
   $("overBody").innerHTML = `${R.endless ? "∞ 無盡模式　" : ""}到達第 ${R.depth} 層${R.endless ? `（最佳 ${meta.bestEndless ?? R.depth} 層）` : ""}　擊殺 ${R.kills}　時間 ${Math.floor(R.t / 60)}:${String(Math.floor(R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? "（死亡只留下 30%）" : ""}<br>遺物：${teamRelics()}${R.mods.length ? "<br>修飾：" + R.mods.join("、") : ""}<br><small>種子 ${R.seed}</small>`;
   setState("over");
   if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", got, win: !!win, endless: !!R.endless, depth: R.depth, floor: R.floor, title: $("overTitle").textContent, body: $("overBody").innerHTML.replace(/<br>遺物：[\s\S]*?(?=<br>修飾|<br><small>)/, "") });
+  if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: R.depth, floor: R.floor, win: !!win, endless: !!R.endless }); }
 }
 function togglePause() { if (state === "play") { setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (state === "pause") setState("play"); }
 function renderDiff() {
   const box = $("diffRow"); if (!box) return; box.innerHTML = "";
-  for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; b.innerHTML = `<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; b.onclick = () => { meta.diff = k; saveNow(); renderDiff(); }; box.appendChild(b); }
+  for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; b.innerHTML = `<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; b.onclick = () => { meta.diff = k; saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
   const v = DATA.difficulty[meta.diff ?? "normal"]; $("diffInfo").textContent = `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間`;
 }
 function renderLobby() {
   renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
-  $("lobbyStats").textContent = saveWarn + `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`;
+  { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { a.append(ACC.ok ? `☁ 進度存在伺服器　帳號碼 ${acctFmt(ACC.acct)}（換裝置時輸入，別給別人看）　` : ACC.err || "☁ 連線到進度伺服器中…　"); const b = document.createElement("button"); b.textContent = "換裝置／輸入帳號碼"; b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
+  $("lobbyStats").textContent = (ACC.msg || "") + saveWarn + `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`; ACC.msg = "";
   const box = $("metaShop"); box.innerHTML = "";
   for (const u of DATA.meta) {
     const l = lv(u.id), maxed = l >= u.max, cost = u.cost[l], b = document.createElement("button");
     b.className = "meta" + (maxed ? " maxed" : ""); b.innerHTML = `<b>${u.name}</b><span>${maxed ? "已滿" : `Lv ${l}/${u.max}　💎${cost}`}</span>`;
-    b.onclick = () => { if (maxed || meta.crystals < cost) return; meta.crystals -= cost; meta.up[u.id] = l + 1; saveNow(); renderLobby(); SFX.pick(); };
+    b.onclick = () => { if (maxed || meta.crystals < cost) return; if (ACC.on) { if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買。　"; renderLobby(); return; } accDo("buy", { kind: "up", id: u.id }, true); return; } meta.crystals -= cost; meta.up[u.id] = l + 1; saveNow(); renderLobby(); SFX.pick(); };
     box.appendChild(b);
   }
 }
@@ -852,7 +906,7 @@ function guestOnData(m) {
   if (m.t === "deny") { mpMsg("⚠ " + m.why); mpReset(); mpRender(); return; }
   if (m.t === "start") {
     meta.runs++; saveSoon(); NET.myId = m.you;
-    R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [] };
+    R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [] }; accRunStart(m.endless, m.df);
     PL = []; ME = null; P = null; enemies = []; bullets = []; pickups = []; temps = []; lines = []; texts = []; parts = []; floorMap = null; room = null; NET.gridMap = new Map();
     setState("play"); return;
   }
@@ -863,9 +917,11 @@ function guestOnData(m) {
     setState("choice"); return;
   }
   if (m.t === "over") {
-    meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow();
+    if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = m.title; $("overBody").innerHTML = m.body + `<br>你的遺物：${(ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
-    setState("over"); return;
+    setState("over");
+    if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless }); }
+    return;
   }
 }
 function applySnap(s) {
@@ -918,7 +974,7 @@ function mpStartRun(endless) {
   if (NET.role !== "host") return;
   startRun(endless);
   NET.gridSig = ""; NET.snapN = 0; NET.sendT = 0;
-  for (const g of NET.guests) g.link.send({ t: "start", endless, you: g.p.id });
+  for (const g of NET.guests) g.link.send({ t: "start", endless, df: R.diff, you: g.p.id });
 }
 
 // ---------------------------------------------------------------- update
@@ -1293,6 +1349,6 @@ function tick(dt) {
   if (NET.role === "host") hostNet(dt);
   if (R && room?.grid && floorMap && ME && !["lobby", "mp"].includes(state)) { P = ME; draw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); }
 }
-renderLobby(); setState("lobby"); requestAnimationFrame(frame);
+renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit();
 if (location.protocol === "file:") window.__abyss = { goCurse() { const c = [...floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); enemies[enemies.length - 1].spawn = 0; room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return temps; }, step(dt) { if (state === "play") update(dt); if (R && room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { enemies.length = 0; room.cleared = true; bullets = []; }, setT(t) { R.t = t; }, setAuto() { usingMouse = false; }, get floorMap() { return floorMap; }, get pickups() { return pickups; }, get P() { return P; }, get R() { return R; }, get enemies() { return enemies; }, get room() { return room; }, startRun, setState, interact, floorDone, get state() { return state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return PL; }, get ME() { return ME; }, get bullets() { return bullets; } };   // test hook
 })();

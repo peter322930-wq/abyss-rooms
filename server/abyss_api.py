@@ -1,0 +1,224 @@
+"""Abyss Rooms progress API (server-side record keeping).
+
+The browser only shows the numbers; crystals, permanent upgrades, characters and best records live here,
+so editing localStorage / DATA / game variables in the console changes nothing that is kept.
+
+All endpoints are POST, JSON in / JSON out, mounted by the host web server under /api/abyss/:
+  new    {migrate?}            -> {acct, meta}     create an account (optionally import an old local save, capped)
+  me     {acct}                -> {meta}
+  buy    {acct, kind, id}      -> {meta}           kind = "up" | "char"; prices come from the tables below, not the client
+  set    {acct, char?, diff?}  -> {meta}           preferences
+  start  {acct, endless, diff} -> {run, meta}      opens a run (server remembers when it started)
+  end    {acct, run, got, depth, floor, win, endless} -> {got, meta, capped}
+         got is clamped by a plausibility cap: the most crystals a run of that depth / difficulty can give,
+         and depth is clamped by the time the run has really been open (a floor takes at least MIN_FLOOR_S seconds).
+
+Keep PRICES / DIFF_MUL in sync with rogue_web/data.js (DATA.meta, DATA.chars, DATA.difficulty).
+"""
+import json, os, secrets, threading, time
+
+DATA_FILE = os.environ.get("ABYSS_DATA", "/root/webmap/abyss_accounts.json")
+LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
+
+UPGRADES = {"hp": [10, 25, 50], "dmg": [15, 35, 70], "relic": [40], "revive": [80], "coins": [12, 30]}
+CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
+DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5}
+MIN_FLOOR_S = 20          # nobody clears a whole floor faster than this
+RUN_TTL = 3 * 86400       # an unfinished run can be ended up to 3 days later ("continue last run")
+MIGRATE_MAX_CRYSTALS = 300
+ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/I/L
+
+lock = threading.Lock()
+RATE = {}                 # (ip, bucket) -> [times]
+DB = {"acct": {}}
+if os.path.exists(DATA_FILE):
+    try:
+        DB = json.load(open(DATA_FILE, encoding="utf-8-sig"))
+    except Exception:   # never start blank over an unreadable file: keep it aside for manual repair
+        os.replace(DATA_FILE, DATA_FILE + time.strftime(".unreadable_%Y%m%d_%H%M%S"))
+
+
+def _save():
+    tmp = DATA_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(DB, f, ensure_ascii=False)
+    os.replace(tmp, DATA_FILE)
+
+
+def _log(*a):
+    try:
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\t" + "\t".join(str(x) for x in a) + "\n")
+    except Exception:
+        pass
+
+
+def _limited(ip, bucket, n, window):
+    now = time.time()
+    q = [t for t in RATE.get((ip, bucket), []) if now - t < window]
+    RATE[(ip, bucket)] = q
+    if len(q) >= n:
+        return True
+    q.append(now)
+    return False
+
+
+def _norm_acct(s):
+    s = "".join(ch for ch in str(s or "").upper() if ch in ALPHA)
+    return s if len(s) == 12 else ""
+
+
+def _new_meta():
+    return {"crystals": 0, "up": {}, "chars": {}, "char": "rookie", "diff": "normal",
+            "best": 0, "bestEndless": 0, "runs": 0, "wins": 0}
+
+
+def _public(a):
+    m = a["meta"]
+    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins")}
+
+
+def run_cap(depth, diff, endless):
+    """Most crystals a run that reached `depth` can give (about 3x a real full-clear run: test bot got 77 on normal 3 floors): every room cleared + elite / curse drops,
+    every deeper floor with the strongest modifier (x1.4)."""
+    total, mul = 0.0, DIFF_MUL.get(diff, 2.5)
+    for d in range(1, max(1, depth) + 1):
+        f = (d - 1) % 3 + 1
+        loop = (d - 1) // 3 if endless else 0
+        rooms = 6 * (3 + 2 * f) * (1 + 0.25 * loop)
+        extra = 10 + 4 * (2 if diff == "hell" else 1)      # elite crystals + curse rooms
+        total += (rooms + extra) * mul * (1.4 ** (d - 1))
+    return int(total) + 10
+
+
+def _int(v, lo, hi):
+    try:
+        v = int(v)
+    except Exception:
+        return lo
+    return max(lo, min(hi, v))
+
+
+def handle(h, path):
+    """h = the BaseHTTPRequestHandler (needs .ip(), .body(), .json_out()). Returns what json_out returns."""
+    ip = h.ip()
+    op = path[len("/api/abyss/"):]
+    with lock:
+        if _limited(ip, "all", 240, 60):
+            return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+    d = h.body(20000)
+    if not isinstance(d, dict):
+        d = {}
+    with lock:
+        if op == "new":
+            if _limited(ip, "new", 8, 3600):
+                return h.json_out(429, {"error": "建立帳號太多次了，請一小時後再試"})
+            acct = "".join(secrets.choice(ALPHA) for _ in range(12))
+            a = {"meta": _new_meta(), "made": int(time.time()), "ip": ip, "runs": {}, "earned": 0}
+            mig = d.get("migrate")
+            if isinstance(mig, dict):   # one-time import of the old browser-only save (capped)
+                m = a["meta"]
+                m["crystals"] = _int(mig.get("crystals"), 0, MIGRATE_MAX_CRYSTALS)
+                up = mig.get("up") if isinstance(mig.get("up"), dict) else {}
+                for k, cost in UPGRADES.items():
+                    m["up"][k] = _int(up.get(k), 0, len(cost))
+                ch = mig.get("chars") if isinstance(mig.get("chars"), dict) else {}
+                m["chars"] = {k: True for k in CHARS if CHARS[k] and ch.get(k)}
+                m["best"] = _int(mig.get("best"), 0, 3)
+                m["bestEndless"] = _int(mig.get("bestEndless"), 0, 200)
+                m["runs"] = _int(mig.get("runs"), 0, 100000)
+                m["wins"] = _int(mig.get("wins"), 0, m["runs"])
+                if mig.get("char") in CHARS:
+                    m["char"] = mig["char"]
+                if mig.get("diff") in DIFF_MUL:
+                    m["diff"] = mig["diff"]
+                _log("migrate", ip, acct, json.dumps(mig, ensure_ascii=False)[:500])
+            DB["acct"][acct] = a
+            _save()
+            _log("new", ip, acct)
+            return h.json_out(200, {"ok": True, "acct": acct, "meta": _public(a)})
+
+        acct = _norm_acct(d.get("acct"))
+        a = DB["acct"].get(acct)
+        if not a:
+            if _limited(ip, "bad", 20, 600):
+                return h.json_out(429, {"error": "帳號碼錯太多次了，請 10 分鐘後再試"})
+            return h.json_out(404, {"error": "找不到這個帳號碼"})
+        m = a["meta"]
+        now = int(time.time())
+
+        if op == "me":
+            return h.json_out(200, {"ok": True, "acct": acct, "meta": _public(a)})
+
+        if op == "buy":
+            kind, k = d.get("kind"), d.get("id")
+            if kind == "up" and k in UPGRADES:
+                lv = m["up"].get(k, 0)
+                if lv >= len(UPGRADES[k]):
+                    return h.json_out(400, {"error": "已經滿級了", "meta": _public(a)})
+                cost = UPGRADES[k][lv]
+                if m["crystals"] < cost:
+                    return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
+                m["crystals"] -= cost
+                m["up"][k] = lv + 1
+            elif kind == "char" and k in CHARS:
+                if not m["chars"].get(k) and CHARS[k]:
+                    if m["crystals"] < CHARS[k]:
+                        return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
+                    m["crystals"] -= CHARS[k]
+                    m["chars"][k] = True
+                m["char"] = k
+            else:
+                return h.json_out(400, {"error": "不認得的項目"})
+            _save()
+            _log("buy", ip, acct, kind, k, m["crystals"])
+            return h.json_out(200, {"ok": True, "meta": _public(a)})
+
+        if op == "set":
+            if d.get("char") in CHARS and (CHARS[d["char"]] == 0 or m["chars"].get(d["char"])):
+                m["char"] = d["char"]
+            if d.get("diff") in DIFF_MUL:
+                m["diff"] = d["diff"]
+            _save()
+            return h.json_out(200, {"ok": True, "meta": _public(a)})
+
+        if op == "start":
+            if _limited(acct, "start", 60, 3600):
+                return h.json_out(429, {"error": "開局太頻繁了"})
+            runs = a.setdefault("runs", {})
+            for rid in [r for r, v in runs.items() if now - v["t"] > RUN_TTL]:
+                del runs[rid]
+            while len(runs) >= 20:
+                del runs[min(runs, key=lambda r: runs[r]["t"])]
+            rid = secrets.token_hex(8)
+            diff = d.get("diff") if d.get("diff") in DIFF_MUL else "hell"   # unknown (multiplayer guest) -> most generous
+            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless"))}
+            m["runs"] += 1
+            _save()
+            return h.json_out(200, {"ok": True, "run": rid, "meta": _public(a)})
+
+        if op == "end":
+            runs = a.setdefault("runs", {})
+            r = runs.pop(str(d.get("run", "")), None)
+            if not r:
+                return h.json_out(400, {"error": "這一局沒有在伺服器登記（可能已經結算過）", "meta": _public(a)})
+            took = now - r["t"]
+            depth = _int(d.get("depth"), 1, 999)
+            depth_ok = min(depth, took // MIN_FLOOR_S + 1)
+            got = _int(d.get("got"), 0, 10 ** 9)
+            cap = run_cap(depth_ok, r["diff"], r["endless"])
+            capped = got > cap or depth_ok < depth
+            got = min(got, cap)
+            m["crystals"] += got
+            a["earned"] = a.get("earned", 0) + got
+            if r["endless"]:
+                m["bestEndless"] = max(m["bestEndless"], depth_ok)
+            else:
+                m["best"] = max(m["best"], min(3, _int(d.get("floor"), 1, 3), depth_ok))
+                if d.get("win") and depth_ok >= 3:
+                    m["wins"] += 1
+            _save()
+            _log("end", ip, acct, "took=%ds depth=%d/%d got=%s cap=%d%s" % (took, depth_ok, depth, d.get("got"), cap, " CAPPED" if capped else ""))
+            return h.json_out(200, {"ok": True, "got": got, "capped": capped, "meta": _public(a)})
+
+    return h.json_out(404, {"error": "unknown"})

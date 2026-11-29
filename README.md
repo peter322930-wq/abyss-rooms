@@ -30,6 +30,14 @@ python -m http.server 8000
 
 再打開 http://localhost:8000/ 。用 `file://` 直接開 `index.html` 也能玩，但瀏覽器不讓網頁讀圖片，會變成程式畫的簡單圖形。
 
+### 進度伺服器（結晶、升級、角色）
+
+正式網站上，結晶、永久升級、角色和紀錄都存在伺服器（`server/abyss_api.py`，網址 `/api/abyss/*`），網頁只負責顯示；購買由伺服器照自己的價目表扣款，每局結晶由伺服器依層數、難度和真實經過時間設上限，所以在主控台改存檔或變數都不會被保存。圖片、數值表留在瀏覽器。
+
+- 本機測伺服器版：`python server/dev_server.py`，打開 http://127.0.0.1:8765/?api=1 （localhost 預設走瀏覽器存檔，方便跑測試）
+- API 單元測試：`python server/test_api.py`；整合測試：dev_server 開著時打開 `test_api.html?acct=<帳號碼>`
+- 改 `data.js` 的升級價格、角色價格、難度倍率時，`server/abyss_api.py` 的價目表要一起改
+
 ## 檔案
 
 | 檔案 | 內容 |
@@ -38,6 +46,7 @@ python -m http.server 8000
 | `game.js` | 遊戲主程式（戰鬥、敵人 AI、繪圖、存檔） |
 | `data.js` | 數值表：武器、敵人、Boss、遺物、樓層 |
 | `gen.js` | 地城產生器 |
+| `server/` | 進度伺服器 API（Python 標準函式庫，免安裝套件）、本機測試伺服器、測試、管理工具 |
 | `net.js` | 多人連線（房間代碼配對、主機同步）；配對用 PeerJS 官方公開伺服器 0.peerjs.com，遊戲資料走玩家直連 |
 | `vendor/` | PeerJS（MIT，原封不動，授權在 `PEERJS_LICENSE.txt`） |
 | `art/claude/` | 像素美術（半尺寸、2 倍顯示，1 格 20px），`manifest.json` 記每張圖的寬高與格數 |
