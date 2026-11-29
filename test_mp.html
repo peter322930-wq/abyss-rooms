@@ -50,7 +50,7 @@ async function run() {
   const before = h.PL[1].relics.length, p1r = h.PL[0].relics.length;
   G().document.querySelector("#choiceCards button").click();
   ok("relic went to P2, game resumes", await until(() => h.state === "play" && h.PL[1].relics.length === before + 1 && g.state === "play"), { hs: h.state, gs: g.state, r: h.PL[1].relics });
-  ok("P1 did not get the relic", h.PL[0].relics.length === p1r);
+  ok("relics are shared: P1 got it too", h.PL[0].relics.length === p1r + 1);
   // downed + revive
   for (const e of h.enemies) e.spawn = 0;
   h.PL[1].inv = 0; h.PL[1].shield = 0; h.PL[1].hp = 1; h.PL[1].revive = false;

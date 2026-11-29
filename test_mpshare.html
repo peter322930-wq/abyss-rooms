@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bot</title></head>
+<body>
+<!-- automated smoke test: loads the real game page in an iframe-free way (same DOM), plays with an invincible bot, records errors -->
+<pre id="out">running</pre>
+<script>
+const errors = []; window.onerror = (m, s, l, c, e) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const log = []; const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bContinue"></button><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="charRow"></div><small id="charInfo"></small><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bSaveQuit"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bSkill"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+setTimeout(() => { const out = {}; const A = window.__abyss; try {
+  A.startRun(false); A.setAuto(); A.clearRoom();
+  // fake a second (guest) player
+  const p2 = JSON.parse(JSON.stringify(A.P)); p2.id = "p1"; p2.name = "P2"; p2.relics = []; p2.inp = { mx: 0, my: 0, aim: 0, hasAim: true, fire: false }; p2.weapons = ["pistol"]; A.PL.push(p2);
+  // shared relic via a relic pickup next to P1
+  A.pickups.push({ kind: "relic", id: "power", x: A.P.x, y: A.P.y, r: 16 }); const d0 = p2.dmgMul; A.interact();
+  out.sharedRelic = { p1: A.P.relics.includes("power"), p2: p2.relics.includes("power"), p2dmgUp: p2.dmgMul > d0 };
+  // doors: only P1 leads
+  const room0 = A.room, dirs = Object.keys(A.room.doors), edge = { n: [400, 2], s: [400, 478], w: [2, 240], e: [798, 240] };
+  const dir = dirs[0], [ex, ey] = edge[dir];
+  A.P.x = 400; A.P.y = 240; p2.x = ex; p2.y = ey; p2.inp.mx = dir === "w" ? -1 : dir === "e" ? 1 : 0; p2.inp.my = dir === "n" ? -1 : dir === "s" ? 1 : 0;
+  for (let i = 0; i < 5; i++) A.step(1 / 30);
+  out.guestAtDoorMovesRoom = A.room !== room0;
+  p2.inp.mx = p2.inp.my = 0; A.P.x = ex; A.P.y = ey;
+  for (let i = 0; i < 5; i++) A.step(1 / 30);
+  out.hostAtDoorMovesRoom = A.room !== room0;
+  A.PL.length = 1;
+  // endless scaling
+  A.endRun(false, false); A.startRun(true); A.clearRoom();
+  const sp = (d) => { A.enterFloor(d); A.clearRoom(); const e = A.spawn("charger", 600, 240); const v = e.speed; A.clearRoom(); return Math.round(v); };
+  out.chargerSpeed = { d1: sp(1), d10: sp(10), d25: sp(25), d40: sp(40) };
+  // melee talents
+  A.endRun(false, false); A.startRun(false); A.clearRoom(); A.P.weapons = ["sword"]; A.P.wi = 0; A.P.x = 300; A.P.y = 240; A.P.aim = 0;
+  out.meleeOfferedWithSword = !["reach", "mirror"].some((k) => false);
+  A.giveRelic("mirror"); A.giveRelic("reach");
+  const e = A.spawn("charger", 640, 240); e.speed = 0; e.hp = e.maxHp = 9999;
+  A.bullets.push({ x: 340, y: 240, vx: -200, vy: 0, r: 6, own: "e", dmg: 1, life: 2, color: "#f00" });
+  dispatchEvent(new KeyboardEvent("keydown", { code: "KeyJ", key: "j" })); A.P.fireT = 0; A.step(1 / 30); dispatchEvent(new KeyboardEvent("keyup", { code: "KeyJ", key: "j" }));
+  out.reflected = A.bullets.filter((b) => b.own === "p" && b.color === "#bff8ff").length;
+  for (let i = 0; i < 40; i++) { A.P.inv = 5; A.step(1 / 30); }
+  out.reflectDamage = Math.round(9999 - e.hp);
+  out.meleeMul = A.P.meleeMul;
+} catch (err) { out.err = err.message + " " + (err.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

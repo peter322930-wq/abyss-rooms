@@ -4,21 +4,28 @@ const DATA = {
   // 11-29 owner: "not hard enough" - every hit the player takes is multiplied by this per stage (rounded up)
   enemyDmgMul: [1.5, 1.75, 2],
   weapons: {
-    pistol:  { name: "星火手槍", color: "#ffd25a", dmg: 4, rate: 3.2, speed: 520, spread: 0.04, count: 1, size: 5, range: 520, price: 0 },
-    shotgun: { name: "碎星霰彈", color: "#ff8a5a", dmg: 3, rate: 1.3, speed: 470, spread: 0.42, count: 6, size: 4, range: 300, price: 18 },
-    smg:     { name: "蜂群衝鋒槍", color: "#9dff6a", dmg: 2.2, rate: 9, speed: 560, spread: 0.16, count: 1, size: 4, range: 460, price: 20 },
-    rail:    { name: "穿刺電磁槍", color: "#6ae0ff", dmg: 11, rate: 1.1, speed: 950, spread: 0, count: 1, size: 4, range: 900, pierce: 99, price: 26 },
-    rocket:  { name: "星爆火箭", color: "#ff5a7a", dmg: 9, rate: 0.9, speed: 330, spread: 0.02, count: 1, size: 8, range: 600, blast: 70, price: 26 },
-    trident: { name: "三向光弩", color: "#c48aff", dmg: 4.5, rate: 2.2, speed: 600, spread: 0, fan: 0.28, count: 3, size: 5, range: 560, price: 22 },
+    pistol:  { name: "星火手槍", color: "#ffd25a", dmg: 4, rate: 3.2, speed: 520, spread: 0.04, count: 1, size: 5, range: 740, price: 0 },
+    shotgun: { name: "碎星霰彈", color: "#ff8a5a", dmg: 3, rate: 1.3, speed: 470, spread: 0.42, count: 6, size: 4, range: 430, price: 18 },
+    smg:     { name: "蜂群衝鋒槍", color: "#9dff6a", dmg: 2.2, rate: 9, speed: 560, spread: 0.16, count: 1, size: 4, range: 660, price: 20 },
+    rail:    { name: "穿刺電磁槍", color: "#6ae0ff", dmg: 11, rate: 1.1, speed: 950, spread: 0, count: 1, size: 4, range: 1250, pierce: 99, price: 26 },
+    rocket:  { name: "星爆火箭", color: "#ff5a7a", dmg: 9, rate: 0.9, speed: 330, spread: 0.02, count: 1, size: 8, range: 850, blast: 70, price: 26 },
+    trident: { name: "三向光弩", color: "#c48aff", dmg: 4.5, rate: 2.2, speed: 600, spread: 0, fan: 0.28, count: 3, size: 5, range: 800, price: 22 },
     // 11-29: seven more (Soul-Knight-like archetypes, our own names/numbers)
-    sword:   { name: "光劍", color: "#7affff", dmg: 9, rate: 2.4, melee: 78, arc: 1.7, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 24 },
-    flamer:  { name: "烈焰噴槍", color: "#ff9a3a", dmg: 1.2, rate: 13, speed: 320, spread: 0.38, count: 1, size: 6, range: 180, ignite: true, price: 24 },
-    gatling: { name: "轟鳴加特林", color: "#ffe066", dmg: 2.3, rate: 5, spinup: 2.4, speed: 620, spread: 0.13, count: 1, size: 4, range: 520, price: 28 },
-    sniper:  { name: "鷹眼狙擊槍", color: "#e8f0ff", dmg: 26, rate: 0.7, speed: 1400, spread: 0, count: 1, size: 4, range: 1300, pierce: 3, price: 30 },
-    thunder: { name: "雷霆法杖", color: "#a8b8ff", dmg: 5, rate: 2, speed: 720, spread: 0.05, count: 1, size: 6, range: 620, chain: 3, price: 28 },
-    bouncer: { name: "彈彈球槍", color: "#ff7ad8", dmg: 3.6, rate: 3, speed: 430, spread: 0.12, count: 2, size: 6, range: 1000, bounceW: 4, price: 22 },
-    frost:   { name: "寒冰法杖", color: "#9adfff", dmg: 4, rate: 2.6, speed: 500, spread: 0.05, count: 1, size: 7, range: 620, chill: 1.2, price: 24 },
-    orb:     { name: "追跡星核", color: "#5affc8", dmg: 3.5, rate: 2.6, speed: 300, spread: 0.1, count: 1, size: 7, range: 700, homing: 3.2, price: 24 },
+    sword:   { name: "光劍", color: "#7affff", dmg: 9, rate: 2.4, melee: 96, arc: 1.7, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 24 },
+    flamer:  { name: "烈焰噴槍", color: "#ff9a3a", dmg: 1.2, rate: 13, speed: 320, spread: 0.38, count: 1, size: 6, range: 270, ignite: true, price: 24 },
+    gatling: { name: "轟鳴加特林", color: "#ffe066", dmg: 2.3, rate: 5, spinup: 2.4, speed: 620, spread: 0.13, count: 1, size: 4, range: 740, price: 28 },
+    sniper:  { name: "鷹眼狙擊槍", color: "#e8f0ff", dmg: 26, rate: 0.7, speed: 1400, spread: 0, count: 1, size: 4, range: 1700, pierce: 3, price: 30 },
+    thunder: { name: "雷霆法杖", color: "#a8b8ff", dmg: 5, rate: 2, speed: 720, spread: 0.05, count: 1, size: 6, range: 880, chain: 3, price: 28 },
+    bouncer: { name: "彈彈球槍", color: "#ff7ad8", dmg: 3.6, rate: 3, speed: 430, spread: 0.12, count: 2, size: 6, range: 1350, bounceW: 4, price: 22 },
+    frost:   { name: "寒冰法杖", color: "#9adfff", dmg: 4, rate: 2.6, speed: 500, spread: 0.05, count: 1, size: 7, range: 880, chill: 1.2, price: 24 },
+    orb:     { name: "追跡星核", color: "#5affc8", dmg: 3.5, rate: 2.6, speed: 300, spread: 0.1, count: 1, size: 7, range: 980, homing: 3.2, price: 24 },
+    // 11-29 owner: three new weapon types
+    // laser: instant beam from the gun to the wall, hits every enemy on the line (width grows with the 聚能透鏡 relic)
+    laser:    { name: "裂空激光", color: "#ff4ad8", dmg: 7, rate: 1.5, laser: true, width: 10, speed: 0, spread: 0, count: 1, size: 0, range: 1600, price: 28 },
+    // shuriken: thrown, flies through walls, no hit damage; for dur s it zaps the zapN nearest enemies every zap s (through walls too)
+    shuriken: { name: "電子手裡劍", color: "#5ad8ff", dmg: 6, rate: 0.9, shuriken: true, dur: 10, zap: 2, zapN: 2, zapR: 320, maxOut: 3, speed: 460, spread: 0, count: 1, size: 0, range: 0, price: 26 },
+    // orbit staff: summons orbs that circle the player for dur s; they keep going after you switch to the other weapon
+    orbstaff: { name: "光球法杖", color: "#fff27a", dmg: 9, rate: 0.5, orbit: true, dur: 12, orbs: 2, orbR: 70, spin: 5, orbSize: 11, hitCd: 0.35, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 26 },
   },
   // passive relics (pick 1 of 3 in treasure rooms; shop sells them too)
   relics: {
@@ -39,6 +46,11 @@ const DATA = {
     // 11-29: stage relics (not in the normal relic deck; drop on their own stage, see game.js stageRelic)
     frostheart: { name: "寒霜之心", desc: "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人", icon: "❄", stage: 2, apply: (p) => { p.frostImmune = true; p.freezeHit = true; } },
     lavaheart:  { name: "熔心護符", desc: "免疫岩漿灼燒；命中點燃敵人，灼燒傷害 ×2", icon: "♨", stage: 3, apply: (p) => { p.lavaImmune = true; p.burn = Math.max(p.burn, 1); p.burnMul = (p.burnMul ?? 1) * 2; } },
+    // 11-29 laser talent: only offered while the player carries 裂空激光 (needW)
+    beam:    { name: "聚能透鏡", desc: "激光光束加粗 ×2、激光傷害 +20%", icon: "▮", needW: "laser", apply: (p) => { p.beamMul = (p.beamMul ?? 1) * 2; p.beamDmg = (p.beamDmg ?? 1) * 1.2; } },
+    // 11-29 melee talents: only offered while the player carries a melee weapon (needMelee)
+    reach:   { name: "斬域擴展", desc: "近戰武器攻擊範圍與斬彈範圍 +50%", icon: "◠", needMelee: true, apply: (p) => { p.meleeMul = (p.meleeMul ?? 1) * 1.5; } },
+    mirror:  { name: "鏡面劍刃", desc: "近戰斬到的敵方子彈會反彈回去打敵人", icon: "⟲", needMelee: true, apply: (p) => { p.reflectCut = true; } },
     roll:    { name: "幻影披風", desc: "翻滾冷卻 -40%，翻滾後 1 秒傷害 +50%", icon: "☾", apply: (p) => { p.rollCd *= 0.6; p.rollBuff = true; } },
   },
   enemies: {
@@ -109,12 +121,16 @@ const DATA = {
     { id: "fury", name: "狂怒", desc: "敵人子彈 +30% 速度，結晶 ×1.4", bullet: 1.3, crystals: 1.4 },
   ],
   // permanent upgrades bought with crystals in the lobby
-  meta: [
-    { id: "hp", name: "生命上限 +1", cost: [10, 25, 50], max: 3 },
-    { id: "dmg", name: "基礎傷害 +8%", cost: [15, 35, 70], max: 3 },
-    { id: "relic", name: "開局隨機遺物 1 個", cost: [40], max: 1 },
-    { id: "revive", name: "每局復活 1 次", cost: [80], max: 1 },
-    { id: "coins", name: "開局金幣 +15", cost: [12, 30], max: 2 },
-  ],
+  // 11-29 owner: every permanent upgrade goes 20x higher (max level x20); each level costs a bit more than the last
+  meta: (() => {
+    const tier = (base, growth, n) => Array.from({ length: n }, (_, i) => Math.round(base * Math.pow(growth, i)));
+    return [
+      { id: "hp", name: "生命上限 +1", cost: tier(10, 1.1, 60), max: 60 },
+      { id: "dmg", name: "基礎傷害 +8%", cost: tier(15, 1.1, 60), max: 60 },
+      { id: "relic", name: "開局隨機遺物 +1 個", cost: tier(40, 1.25, 20), max: 20 },
+      { id: "revive", name: "每局復活 +1 次", cost: tier(80, 1.25, 20), max: 20 },
+      { id: "coins", name: "開局金幣 +15", cost: tier(12, 1.12, 40), max: 40 },
+    ];
+  })(),
 };
 if (typeof module !== "undefined") module.exports = DATA;
