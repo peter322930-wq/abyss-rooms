@@ -74,8 +74,14 @@ addEventListener("keyup", (e) => keys.delete(keyName(e)));
 const releaseAll = () => { keys.clear(); mouse.down = false; };
 addEventListener("blur", releaseAll); document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
 function toView(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * VW, y: (e.clientY - r.top) / r.height * VH }; }
-cv.addEventListener("mousemove", (e) => { const p = toView(e); mouse.x = p.x; mouse.y = p.y; usingMouse = true; });
-cv.addEventListener("mousedown", () => { mouse.down = true; usingMouse = true; });
+// 11-29 fix: after tapping a panel button (relic / extract after the boss) the browser fires a fake "mouse" event at the tap point
+// once the panel closes; that switched a phone to mouse-aim and the player kept facing that spot (top-right). Mouse events within
+// 1 s of a touch are ignored and any touch goes back to auto-aim. The mouse position is tracked over the whole page so it is never stale.
+let lastTouch = -1e9; const fakeMouse = () => performance.now() - lastTouch < 1000;
+addEventListener("touchstart", () => { lastTouch = performance.now(); usingMouse = false; mouse.down = false; }, { capture: true, passive: true });
+addEventListener("touchend", () => { lastTouch = performance.now(); }, { capture: true, passive: true });
+addEventListener("mousemove", (e) => { if (fakeMouse()) return; const p = toView(e); mouse.x = p.x; mouse.y = p.y; usingMouse = true; });
+cv.addEventListener("mousedown", (e) => { if (fakeMouse()) return; const p = toView(e); mouse.x = p.x; mouse.y = p.y; mouse.down = true; usingMouse = true; });
 addEventListener("mouseup", () => { mouse.down = false; });
 // touch: left half = floating joystick, buttons on the right
 const stick = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }; const touchBtn = { fire: false };
