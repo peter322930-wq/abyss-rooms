@@ -1,0 +1,532 @@
+{
+ "tiles/s1_floor_0.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_floor_1.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_floor_2.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_floor_3.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_wall_top.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_wall_front.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_door_open.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_door_locked.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_crate.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s1_pit.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_floor_0.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_floor_1.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_floor_2.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_floor_3.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_wall_top.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_wall_front.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_door_open.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_door_locked.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_crate.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_pit.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_floor_0.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_floor_1.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_floor_2.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_floor_3.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_wall_top.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_wall_front.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_door_open.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_door_locked.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_crate.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_pit.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s2_ice.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_vent_idle.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s3_vent_warn.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 2
+ },
+ "tiles/s3_lava.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 4
+ },
+ "player/player_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/player_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/player_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/player_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "weapons/pistol.png": {
+  "w": 16,
+  "h": 10,
+  "frames": 1
+ },
+ "weapons/shotgun.png": {
+  "w": 22,
+  "h": 10,
+  "frames": 1
+ },
+ "weapons/smg.png": {
+  "w": 20,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/rail.png": {
+  "w": 24,
+  "h": 10,
+  "frames": 1
+ },
+ "weapons/rocket.png": {
+  "w": 24,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/trident.png": {
+  "w": 20,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/sword.png": {
+  "w": 32,
+  "h": 8,
+  "frames": 1
+ },
+ "weapons/flamer.png": {
+  "w": 22,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/gatling.png": {
+  "w": 24,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/sniper.png": {
+  "w": 30,
+  "h": 10,
+  "frames": 1
+ },
+ "weapons/thunder.png": {
+  "w": 24,
+  "h": 10,
+  "frames": 1
+ },
+ "weapons/bouncer.png": {
+  "w": 18,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/frost.png": {
+  "w": 24,
+  "h": 10,
+  "frames": 1
+ },
+ "weapons/orb.png": {
+  "w": 20,
+  "h": 12,
+  "frames": 1
+ },
+ "enemies/slime.png": {
+  "w": 32,
+  "h": 32,
+  "frames": 4
+ },
+ "enemies/slimelet.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 4
+ },
+ "enemies/magmaslime.png": {
+  "w": 32,
+  "h": 32,
+  "frames": 4
+ },
+ "enemies/magmalet.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 4
+ },
+ "enemies/archer.png": {
+  "w": 28,
+  "h": 28,
+  "frames": 4
+ },
+ "enemies/charger.png": {
+  "w": 36,
+  "h": 36,
+  "frames": 4
+ },
+ "enemies/turret.png": {
+  "w": 34,
+  "h": 34,
+  "frames": 2
+ },
+ "enemies/sporecap.png": {
+  "w": 32,
+  "h": 32,
+  "frames": 4
+ },
+ "enemies/bomber.png": {
+  "w": 26,
+  "h": 26,
+  "frames": 4
+ },
+ "enemies/wisp.png": {
+  "w": 26,
+  "h": 26,
+  "frames": 4
+ },
+ "enemies/firewisp.png": {
+  "w": 26,
+  "h": 26,
+  "frames": 4
+ },
+ "enemies/icebat.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "enemies/frostgolem.png": {
+  "w": 42,
+  "h": 42,
+  "frames": 4
+ },
+ "enemies/icemage.png": {
+  "w": 28,
+  "h": 28,
+  "frames": 4
+ },
+ "enemies/salamander.png": {
+  "w": 34,
+  "h": 34,
+  "frames": 4
+ },
+ "enemies/cultist.png": {
+  "w": 28,
+  "h": 28,
+  "frames": 4
+ },
+ "bosses/boss1_idle.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 4
+ },
+ "bosses/boss1_attack.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 2
+ },
+ "bosses/boss2_idle.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 4
+ },
+ "bosses/boss2_attack.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 2
+ },
+ "bosses/boss3_idle.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 4
+ },
+ "bosses/boss3_attack.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 2
+ },
+ "items/coin.png": {
+  "w": 10,
+  "h": 10,
+  "frames": 4
+ },
+ "items/crystal.png": {
+  "w": 12,
+  "h": 16,
+  "frames": 4
+ },
+ "items/heart_small.png": {
+  "w": 12,
+  "h": 12,
+  "frames": 1
+ },
+ "items/heart_big.png": {
+  "w": 18,
+  "h": 18,
+  "frames": 1
+ },
+ "items/chest_closed.png": {
+  "w": 24,
+  "h": 20,
+  "frames": 1
+ },
+ "items/chest_open.png": {
+  "w": 24,
+  "h": 20,
+  "frames": 1
+ },
+ "items/portal.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 6
+ },
+ "items/shop_mat.png": {
+  "w": 24,
+  "h": 12,
+  "frames": 1
+ },
+ "relics/power.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/haste.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/split.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/pierce.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/bounce.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/seek.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/vamp.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/heart.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/shield.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/boots.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/crit.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/burn.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/big.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/magnet.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/frostheart.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/lavaheart.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "relics/roll.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "fx/bullet_player.png": {
+  "w": 8,
+  "h": 8,
+  "frames": 1
+ },
+ "fx/bullet_enemy.png": {
+  "w": 10,
+  "h": 10,
+  "frames": 1
+ },
+ "fx/bullet_frost.png": {
+  "w": 10,
+  "h": 10,
+  "frames": 1
+ },
+ "ui/heart_full.png": {
+  "w": 9,
+  "h": 9,
+  "frames": 1
+ },
+ "ui/heart_empty.png": {
+  "w": 9,
+  "h": 9,
+  "frames": 1
+ },
+ "ui/shield_full.png": {
+  "w": 9,
+  "h": 9,
+  "frames": 1
+ },
+ "ui/shield_empty.png": {
+  "w": 9,
+  "h": 9,
+  "frames": 1
+ }
+}

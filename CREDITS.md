@@ -1,0 +1,12 @@
+# 深淵房間 Abyss Rooms — 製作說明與授權
+
+全部程式碼、數值、名稱、畫面都是原創（2026-11-29，無界伺服器）。下列專案只參考了「做法」，沒有複製任何程式碼或美術：
+
+- **abyssal-walker** by EeroLai（MIT License, Copyright (c) 2026 EeroLai）— https://github.com/EeroLai/abyssal-walker
+  - 參考：資料驅動的表格設計（武器／敵人／菁英詞條：權重、最低樓層、互斥、數值修正）、「打完 Boss 選擇撤離或繼續深入」的風險抉擇、深入修飾詞、存檔延遲寫入。
+- **witchblast** by Cirrus-Minor（GPL-3.0）— https://github.com/Cirrus-Minor/witchblast
+  - 只參考玩法機制（沒有使用程式碼）：房間格子地城、死巷房指定為 Boss／寶物／商店、條件不合整層重生、清完房間才開門。
+- **Shattered Pixel Dungeon** by 00-Evan（GPL-3.0）— https://github.com/00-Evan/shattered-pixel-dungeon
+  - 只參考機制：牌堆式掉落機率（抽中遞減、抽完重置）。
+
+- 11-29 新增的 7 把武器（光劍、烈焰噴槍、轟鳴加特林、鷹眼狙擊槍、雷霆法杖、彈彈球槍、寒冰法杖）參考的是《元氣騎士》這類射擊肉鴿常見的**武器類型**（近戰斬子彈、噴火、加速射擊、狙擊、連鎖閃電、反彈、冰凍）。名稱、數值、外觀和程式都是自己做的，沒有使用該遊戲的素材。
