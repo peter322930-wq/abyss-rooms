@@ -1,0 +1,59 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bot</title></head>
+<body>
+<!-- automated smoke test: loads the real game page in an iframe-free way (same DOM), plays with an invincible bot, records errors -->
+<pre id="out">running</pre>
+<script>
+const errors = []; window.onerror = (m, s, l, c, e) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const log = []; const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bContinue"></button><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div><div id="charRow"></div><small id="charInfo"></small><div id="diffRow"></div><small id="diffInfo"></small></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bSaveQuit"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bSkill"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script>
+const out = {}; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const run = (A, n) => { for (let i = 0; i < n; i++) { A.P.inv = 5; A.P.hp = A.P.maxHp; A.step(1 / 30); } };
+setTimeout(() => { const A = window.__abyss; try {
+  localStorage.removeItem("abyss_rooms_run_v1");
+  // lobby: buy + select
+  const S = JSON.parse(localStorage.getItem("abyss_rooms_v1") || "{}"); S.crystals = 40; S.chars = {}; S.char = "rookie"; localStorage.setItem("abyss_rooms_v1", JSON.stringify(S));
+  out.note = "meta is read at load; test buying through the UI with the live meta";
+  A.setState("lobby"); const row = document.getElementById("charRow");
+  out.charButtons = row.children.length;
+  const lobbyCr = () => +document.getElementById("lobbyStats").textContent.match(/結晶 (\d+)/)[1];
+  const c0 = lobbyCr(); row.children[2].click(); const c1 = lobbyCr(); out.buyCost = c0 - c1;  // firex (may be 0 if crystals < 15)
+  out.selected = document.getElementById("charInfo").textContent.slice(0, 8);
+  const results = {};
+  for (const ch of ["walker", "firex", "druid", "rookie"]) {
+    A.startRun(false); A.setAuto(); A.clearRoom(); A.P.char = ch; A.P.skillCd = 0; A.P.x = 300; A.P.y = 240;
+    const r = { };
+    if (ch === "walker") {
+      A.doAct("roll"); let x0 = A.P.x; run(A, 12); r.rollNormal = Math.round(A.P.x - x0);
+      run(A, 40); A.doAct("skill"); r.active = A.P.skillT > 0; A.P.x = 300; x0 = A.P.x; A.P.rollCdT = 0; A.doAct("roll"); run(A, 20); r.rollSkill = Math.round(A.P.x - x0); r.dmgBuff = A.P.rollDmgT > 0;
+    }
+    if (ch === "firex") {
+      A.P.weapons = ["pistol"]; A.P.wi = 0; dispatchEvent(new KeyboardEvent("keydown", { code: "KeyJ", key: "j" }));
+      let n0 = A.bullets.length; A.step(1 / 30); r.shotNormal = A.bullets.length - n0;
+      dispatchEvent(new KeyboardEvent("keyup", { code: "KeyJ", key: "j" })); run(A, 15); A.bullets.length = 0;
+      A.doAct("skill"); dispatchEvent(new KeyboardEvent("keydown", { code: "KeyJ", key: "j" })); A.P.fireT = 0; n0 = A.bullets.length; A.step(1 / 30); r.shotSkill = A.bullets.length - n0;
+      dispatchEvent(new KeyboardEvent("keyup", { code: "KeyJ", key: "j" }));
+    }
+    if (ch === "druid") {
+      A.doAct("skill"); r.pet = !!A.P.pet; const e = A.spawn("charger", 600, 240); e.speed = 0; e.hp = e.maxHp = 500;
+      run(A, 90); r.petDamage = Math.round(500 - e.hp); r.petFollows = Math.round(Math.hypot(A.P.pet.x - A.P.x, A.P.pet.y - A.P.y));
+      const hp0 = A.P.pet.hp; for (let i = 0; i < 40; i++) { const b = { x: A.P.pet.x, y: A.P.pet.y, vx: 0, vy: 0, r: 6, own: "e", dmg: 1, life: 1, color: "#f00" }; A.bullets.push(b); A.step(1 / 30); if (!A.P.pet) break; }
+      r.petCanDie = !A.P.pet; r.cdAfter = Math.round(A.P.skillCd);
+      A.doAct("skill"); r.recastBlocked = !A.P.pet;
+    }
+    if (ch === "rookie") { A.doAct("skill"); r.noSkill = A.P.skillCd <= 0; }
+    results[ch] = r; A.endRun(false, false);
+  }
+  out.results = results;
+} catch (err) { out.err = err.message + " " + (err.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

@@ -67,9 +67,9 @@ const SFX = { shoot: () => beep(660, 0.04, "square", 0.025, -200), hit: () => be
 const keys = new Set(); const mouse = { x: VW / 2, y: VH / 2, down: false }; let usingMouse = !isTouch;
 // 11-29 fix: read the PHYSICAL key (e.code). With the Bopomofo IME on, e.key is "ㄋ"/"Process" instead of "s", so a key could go
 // down as one name and up as another and stay "held" forever (S seemed to move up / sideways). Also drop every held key on blur.
-const CODE = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyQ: "q", KeyE: "e", KeyJ: "j", Space: " ", Escape: "escape", ArrowUp: "arrowup", ArrowDown: "arrowdown", ArrowLeft: "arrowleft", ArrowRight: "arrowright" };
+const CODE = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyQ: "q", KeyE: "e", KeyJ: "j", KeyR: "r", Space: " ", Escape: "escape", ArrowUp: "arrowup", ArrowDown: "arrowdown", ArrowLeft: "arrowleft", ArrowRight: "arrowright" };
 const keyName = (e) => CODE[e.code] ?? (e.key || "").toLowerCase();
-addEventListener("keydown", (e) => { const k = keyName(e); if (CODE[e.code] || k === " ") e.preventDefault(); if (e.repeat) return; keys.add(k); if (state === "play") { if (k === "q") doAct("swap"); if (k === "e") doAct("use"); if (k === " ") doAct("roll"); if (k === "escape") togglePause(); } else if (state === "pause" && k === "escape") togglePause(); });
+addEventListener("keydown", (e) => { const k = keyName(e); if (CODE[e.code] || k === " ") e.preventDefault(); if (e.repeat) return; keys.add(k); if (state === "play") { if (k === "q") doAct("swap"); if (k === "e") doAct("use"); if (k === "r") doAct("skill"); if (k === " ") doAct("roll"); if (k === "escape") togglePause(); } else if (state === "pause" && k === "escape") togglePause(); });
 addEventListener("keyup", (e) => keys.delete(keyName(e)));
 const releaseAll = () => { keys.clear(); mouse.down = false; };
 addEventListener("blur", releaseAll); document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
@@ -103,7 +103,7 @@ const endTouch = (e) => { for (const t of e.changedTouches) if (t.identifier ===
 document.addEventListener("touchend", endTouch); document.addEventListener("touchcancel", endTouch);
 function holdBtn(id, on, off) { const b = $(id); b.addEventListener("touchstart", (e) => { e.preventDefault(); on(); }, { passive: false }); b.addEventListener("touchend", (e) => { e.preventDefault(); off?.(); }); b.addEventListener("mousedown", (e) => { e.preventDefault(); on(); }); b.addEventListener("mouseup", () => off?.()); }
 holdBtn("bFire", () => { touchBtn.fire = true; }, () => { touchBtn.fire = false; });
-holdBtn("bRoll", () => doAct("roll")); holdBtn("bSwap", () => doAct("swap")); holdBtn("bUse", () => doAct("use")); holdBtn("bPause", () => togglePause());
+holdBtn("bRoll", () => doAct("roll")); holdBtn("bSwap", () => doAct("swap")); holdBtn("bUse", () => doAct("use")); holdBtn("bPause", () => togglePause()); if ($("bSkill")) holdBtn("bSkill", () => doAct("skill"));
 
 // ---------------------------------------------------------------- run state
 let state = "lobby", R = null, P = null, room = null, floorMap = null;
@@ -116,13 +116,13 @@ const PCOL = ["#4a8aff", "#5ae08a", "#ffb04a", "#ff7ad0"];
 function withP(p, fn) { const old = P; P = p; try { return fn(); } finally { P = old; } }
 function alivePL() { return PL.filter((p) => !p.down); }
 function nearestPL(o) { let best = null, bd = 1e9; for (const p of PL) { if (p.down) continue; const d = dist(o, p); if (d < bd) { bd = d; best = p; } } return best; }
-function newPlayer(up = meta.up, slot = 0, name = "") {
+function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie") {
   const L = (id) => up?.[id] ?? 0;
   const p = { x: VW / 2, y: VH / 2, r: 12, hp: 6, maxHp: 6, shield: 2, maxShield: 2, shieldDelay: 3, shieldT: 0, inv: 0, speed: 190,
     dmgMul: 1, rateMul: 1, extraShots: 0, pierce: 0, bounce: 0, homing: 0, lifesteal: 0, crit: 0.05, burn: 0, sizeMul: 1, magnet: false, coinMul: 1,
     rollCd: 1, rollBuff: false, burnMul: 1, spin: 0, slowT: 0, frostImmune: false, lavaImmune: false, freezeHit: false, rollT: 0, rollCdT: 0, buffT: 0, rx: 0, ry: 0, aim: 0,
     weapons: ["pistol"], wi: 0, fireT: 0, relics: [], coins: 0, revive: L("revive") > 0, face: 1,
-    id: "p" + slot, slot, name: name || "P" + (slot + 1), col: PCOL[slot % 4], down: false, inp: { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }, relicLv: L("relic") };
+    id: "p" + slot, slot, name: name || "P" + (slot + 1), col: PCOL[slot % 4], down: false, inp: { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }, relicLv: L("relic"), char: DATA.chars[ch] ? ch : "rookie", skillT: 0, skillCd: 0, rollDmgT: 0, pet: null };
   p.maxHp += L("hp"); p.hp = p.maxHp; p.dmgMul *= 1 + 0.08 * L("dmg"); p.coins += 15 * L("coins");
   return p;
 }
@@ -169,8 +169,8 @@ function startRun(endless = false) {
   R = { diff: DATA.difficulty[meta.diff] ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
     ...makeDecks() };
   R.rng = GEN.rng(R.seed); R.mult = DF().crystals;
-  PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "")];
-  if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, PL.length, g.name); p.link = g.link; g.p = p; PL.push(p); }
+  PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char))];
+  if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, PL.length, g.name, g.ch); p.link = g.link; g.p = p; PL.push(p); }
   P = ME = PL[0];
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of PL) if (p.relicLv) withP(p, () => giveRelic(R.relicDeck.draw(R.rng), true));
@@ -208,6 +208,7 @@ function goRoom(c, fromDir) {
     if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
     else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
     q.rollT = 0;
+    if (q.pet) { q.pet.x = q.x - 26; q.pet.y = q.y + 10; }
   });
   const first = !c.visited; c.visited = true;
   for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { const o = floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
@@ -318,13 +319,14 @@ function shoot(dt) {
   if (w.spinup) P.spin = want ? Math.min(1.5, P.spin + dt) : Math.max(0, P.spin - dt * 2);
   if (!want || P.fireT > 0 || P.rollT > 0) return;
   P.fireT = 1 / (w.rate * P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * P.spin / 1.5 : 1) * (P.curseT > 0 ? 0.6 : 1));
-  if (w.melee) { slash(w); return; }
-  const n = w.count + P.extraShots, baseA = P.aim;
+  const fs = P.char === "firex" && P.skillT > 0;
+  if (w.melee) { slash(w); if (fs) slash(w); return; }
+  const n = (w.count + P.extraShots) * (fs ? 2 : 1), baseA = P.aim;
   for (let i = 0; i < n; i++) {
     let a = baseA;
     if (w.fan) a += (i - (n - 1) / 2) * w.fan; else if (n > 1) a += (i - (n - 1) / 2) * (w.spread > 0.2 ? w.spread / n : 0.12);
     a += (Math.random() - 0.5) * w.spread;
-    const crit = Math.random() < P.crit, buff = P.buffT > 0 ? 1.5 : 1;
+    const crit = Math.random() < P.crit, buff = (P.buffT > 0 ? 1.5 : 1) * (P.rollDmgT > 0 ? 1.1 : 1);
     bullets.push({ x: P.x + Math.cos(baseA) * 18, y: P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * P.sizeMul, dmg: w.dmg * P.dmgMul * buff * (crit ? 2 : 1), crit,
       own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + P.pierce, bounce: P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + P.homing, blast: w.blast ?? 0, color: w.color, hit: new Set(), pp: P });
   }
@@ -333,7 +335,7 @@ function shoot(dt) {
 }
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
 function slash(w) {
-  const crit = Math.random() < P.crit, buff = P.buffT > 0 ? 1.5 : 1, dmg = w.dmg * P.dmgMul * buff * (crit ? 2 : 1), R2 = w.melee * Math.sqrt(P.sizeMul);
+  const crit = Math.random() < P.crit, buff = (P.buffT > 0 ? 1.5 : 1) * (P.rollDmgT > 0 ? 1.1 : 1), dmg = w.dmg * P.dmgMul * buff * (crit ? 2 : 1), R2 = w.melee * Math.sqrt(P.sizeMul);
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - P.x, y - P.y); if (d > R2 + r) return false; let da = Math.atan2(y - P.y, x - P.x) - P.aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= w.arc / 2 + (r / Math.max(d, 1)); };
   for (const e of enemies) if (!e.dead && e.spawn <= 0 && inArc(e.x, e.y, e.r)) damageEnemy(e, dmg, crit, true, { ignite: false });
   let cut = 0; for (const b of bullets) if (b.own === "e" && inArc(b.x, b.y)) { b.life = 0; cut++; }
@@ -528,9 +530,9 @@ function bossDown() {
 }
 
 // ---------------------------------------------------------------- player actions
-function doAct(a) { if (NET.role === "guest") { netSend({ t: "act", a }); return; } withP(ME, { roll, swap: swapWeapon, use: interact }[a]); }
+function doAct(a) { if (NET.role === "guest") { netSend({ t: "act", a }); return; } withP(ME, { roll, swap: swapWeapon, use: interact, skill: useSkill }[a]); }
 function simOn() { return state === "play" || (NET.role === "host" && state === "pause"); }   // co-op: the host's pause menu does not stop the game
-function roll() { if (!simOn() || P.down || P.rollCdT > 0) return; let dx = P.mx, dy = P.my; if (!dx && !dy) { dx = Math.cos(P.aim); dy = Math.sin(P.aim); } const m = Math.hypot(dx, dy); P.rx = dx / m; P.ry = dy / m; P.rollT = 0.24; P.rollCdT = 0.9 * P.rollCd; if (P.rollBuff) P.buffT = 1.2; beep(400, 0.08, "triangle", 0.04, -200); }
+function roll() { if (!simOn() || P.down || P.rollCdT > 0) return; let dx = P.mx, dy = P.my; if (!dx && !dy) { dx = Math.cos(P.aim); dy = Math.sin(P.aim); } const m = Math.hypot(dx, dy); P.rx = dx / m; P.ry = dy / m; P.rollT = P.char === "walker" && P.skillT > 0 ? 0.48 : 0.24; if (P.char === "walker" && P.skillT > 0) P.rollDmgT = P.rollT + 2; P.rollCdT = 0.9 * P.rollCd; if (P.rollBuff) P.buffT = 1.2; beep(400, 0.08, "triangle", 0.04, -200); }
 function swapWeapon() { if (!simOn() || P.down || P.weapons.length < 2) return; P.wi = (P.wi + 1) % P.weapons.length; P.fireT = 0.15; texts.push({ x: P.x, y: P.y - 24, t: weapon().name, c: weapon().color, life: 0.9 }); }
 function nearItem() { let best = null, bd = 60; for (const it of pickups) { if (!["weapon", "relic", "heart", "chest", "portal"].includes(it.kind)) continue; const d = dist(P, it); if (d < bd) { bd = d; best = it; } } return best; }
 function interact() {
@@ -549,6 +551,59 @@ function interact() {
   else if (it.kind === "heart") { P.hp = Math.min(P.maxHp, P.hp + 2); pickups.splice(pickups.indexOf(it), 1); SFX.pick(); }
   else if (it.kind === "chest") { pickups.splice(pickups.indexOf(it), 1); openChoice(); }
   else if (it.kind === "portal") { floorDone(); }
+}
+// ---------------------------------------------------------------- 11-29 characters: skill key (R / touch) and the druid's forest spirit
+function ownedChar(k) { return DATA.chars[k] && (DATA.chars[k].price === 0 || meta.chars?.[k]) ? k : "rookie"; }
+function useSkill() {
+  if (!simOn() || P.down) return; const c = DATA.chars[P.char]; if (!c?.skill) return;
+  if (P.skillCd > 0) { texts.push({ x: P.x, y: P.y - 28, t: `${c.skill} 冷卻中 ${P.skillCd.toFixed(1)}s`, c: "#aaa", life: 0.7 }); return; }
+  P.skillCd = c.cd; P.skillT = c.dur;
+  if (P.char === "druid") summonPet(P);
+  burst(P.x, P.y, c.color, 20); texts.push({ x: P.x, y: P.y - 30, t: `${c.icon} ${c.skill}！`, c: c.color, life: 1.2 }); beep(520, 0.2, "triangle", 0.06, 300);
+}
+function summonPet(p) {
+  const hp = 8 + 2 * R.depth;
+  if (p.pet) { p.pet.hp = p.pet.maxHp = hp; return; }   // re-cast while alive = full heal
+  p.pet = { x: p.x - 26, y: p.y + 10, r: 11, hp, maxHp: hp, fireT: 0.5, inv: 0, t: 0 };
+}
+function petTick(p, dt) {
+  const pt = p.pet; pt.t += dt; pt.inv -= dt; pt.fireT -= dt;
+  const tx = p.x - Math.cos(p.aim) * 34, ty = p.y - Math.sin(p.aim) * 34, d = Math.hypot(tx - pt.x, ty - pt.y);
+  if (d > 260) { pt.x = p.x; pt.y = p.y; }   // left behind (walls) -> hop back to the owner
+  else if (d > 6) { const sp = Math.min(d, 230 * dt); move(pt, (tx - pt.x) / d * sp, (ty - pt.y) / d * sp, "walk"); }
+  if (pt.fireT > 0) return;
+  let tgt = null, bd = 380; for (const e of enemies) { if (e.dead || e.spawn > 0) continue; const dd = dist(pt, e); if (dd < bd && los(pt, e)) { bd = dd; tgt = e; } }
+  if (!tgt) return;
+  pt.fireT = 0.55; const a = Math.atan2(tgt.y - pt.y, tgt.x - pt.x), sp = 330;
+  bullets.push({ x: pt.x, y: pt.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 6, dmg: 5 * p.dmgMul * (1 + 0.15 * (R.depth - 1)), crit: false, own: "p", life: 1.2, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: "#9aff8a", hit: new Set(), pp: p });
+}
+function petHurt(p, n) {
+  const pt = p.pet; if (!pt) return; pt.hp -= n; burst(pt.x, pt.y, "#9aff8a", 6);
+  if (pt.hp <= 0) { burst(pt.x, pt.y, "#9aff8a", 24); texts.push({ x: pt.x, y: pt.y - 20, t: "森靈倒下了", c: "#9aff8a", life: 1.2 }); p.pet = null; }
+}
+function petHit(b) { for (const q of PL) { const pt = q.pet; if (pt && Math.hypot(pt.x - b.x, pt.y - b.y) < pt.r + b.r - 2) { petHurt(q, b.dmg); b.life = 0; return true; } } return false; }
+function drawPet(pt) {
+  const bob = Math.sin((pt.t ?? performance.now() / 1000) * 6) * 2;
+  cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(pt.x, pt.y + 11, 10, 4, 0, 0, TAU); cx.fill();
+  cx.fillStyle = "#3a8a4a"; cx.beginPath(); cx.arc(pt.x, pt.y + bob, pt.r, 0, TAU); cx.fill();
+  cx.fillStyle = "#9aff8a"; cx.beginPath(); cx.ellipse(pt.x - 5, pt.y - 9 + bob, 4, 7, -0.5, 0, TAU); cx.ellipse(pt.x + 5, pt.y - 9 + bob, 4, 7, 0.5, 0, TAU); cx.fill();
+  cx.fillStyle = "#eaffea"; cx.fillRect(pt.x - 5, pt.y - 2 + bob, 3, 3); cx.fillRect(pt.x + 2, pt.y - 2 + bob, 3, 3);
+  cx.fillStyle = "#222"; cx.fillRect(pt.x - 12, pt.y - 22, 24, 3); cx.fillStyle = "#9aff8a"; cx.fillRect(pt.x - 12, pt.y - 22, 24 * Math.max(0, pt.hp / pt.maxHp), 3);
+}
+function renderChars() {
+  const box = $("charRow"); if (!box) return; box.innerHTML = ""; meta.chars = meta.chars || {};
+  const cur = ownedChar(meta.char);
+  for (const [k, c] of Object.entries(DATA.chars)) {
+    const own = c.price === 0 || meta.chars[k], b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "120px";
+    b.style.borderColor = k === cur ? c.color : "#33385a"; if (k === cur) b.style.boxShadow = `0 0 10px ${c.color}`;
+    b.innerHTML = `<b style="color:${c.color}">${c.icon} ${c.name}</b><span>${k === cur ? "✔ 使用中" : own ? "點一下選擇" : `💎${c.price} 購買`}</span>`;
+    b.onclick = () => {
+      if (!own) { if (meta.crystals < c.price) { $("charInfo").textContent = `結晶不足：${c.name} 要 ${c.price} 結晶（你有 ${meta.crystals}）`; return; } meta.crystals -= c.price; meta.chars[k] = true; SFX.pick(); }
+      meta.char = k; saveNow(); renderLobby();
+    };
+    box.appendChild(b);
+  }
+  $("charInfo").textContent = `${DATA.chars[cur].icon} ${DATA.chars[cur].name}：${DATA.chars[cur].desc}`;
 }
 function giveRelic(id, silent) { if (!id) return; P.relics.push(id); DATA.relics[id].apply(P); if (!silent) { banner(`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); SFX.pick(); } }
 
@@ -600,7 +655,7 @@ function renderDiff() {
   const v = DATA.difficulty[meta.diff ?? "normal"]; $("diffInfo").textContent = `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間`;
 }
 function renderLobby() {
-  renderDiff();
+  renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
   $("lobbyStats").textContent = `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`;
   const box = $("metaShop"); box.innerHTML = "";
@@ -674,11 +729,11 @@ function hostOnData(link, m) {
     if (g) return;
     if (R && !["lobby", "mp", "over"].includes(state)) { link.send({ t: "deny", why: "房主正在遊戲中，請等這局結束再加入" }); return; }
     if (NET.guests.length >= 3) { link.send({ t: "deny", why: "房間已滿（最多 4 人）" }); return; }
-    NET.guests.push({ link, up: sanitizeUp(m.up), name: "" }); hostRoster(); SFX.pick(); return;
+    NET.guests.push({ link, up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", name: "" }); hostRoster(); SFX.pick(); return;
   }
   const p = g?.p; if (!p || !R || !PL.includes(p)) return;
   if (m.t === "in") { const i = p.inp; i.mx = clamp(+m.mx || 0, -1, 1); i.my = clamp(+m.my || 0, -1, 1); i.aim = +m.a || 0; i.hasAim = true; i.fire = !!m.f; }
-  else if (m.t === "act" && ["roll", "swap", "use"].includes(m.a)) withP(p, { roll, swap: swapWeapon, use: interact }[m.a]);
+  else if (m.t === "act" && ["roll", "swap", "use", "skill"].includes(m.a)) withP(p, { roll, swap: swapWeapon, use: interact, skill: useSkill }[m.a]);
   else if (m.t === "pick" && NET.pick && NET.pick.p === p && NET.pick.ids.includes(m.id)) { NET.pick = null; withP(p, () => giveRelic(m.id)); setState("play"); }
 }
 function hostDrop(link) {
@@ -696,7 +751,7 @@ async function mpJoin() {
   mpReset(); NET.role = "guest"; mpRender(); mpMsg("連線中…（第一次可能要 5～10 秒）");
   try {
     NET.closer = await AbyssNet.join(code, {
-      onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, v: 1 }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
+      onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, ch: ownedChar(meta.char), v: 1 }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
       onData(link, m) { guestOnData(m); },
       onClose() { guestLost("房主離開了，連線中斷"); },
       onError(e) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); },
@@ -716,7 +771,7 @@ function makeSnap() {
   const s = { t: "s", lk: locked() ? 1 : 0, wt: NET.wait, wf: NET.waitFor,
     R: { f: R.floor, d: R.depth, l: R.loop, e: R.endless ? 1 : 0, m: R.mult, c: R.crystals, t: rd(R.t), k: R.kills, df: R.diff, cw: room.curse ? room.wave : 0 },
     rm: GEN.key(room.x, room.y),
-    P: PL.map((p) => ({ id: p.id, n: p.name, c: p.col, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, cs: rd(p.curseT || 0), sn: p.swingN || 0 })),
+    P: PL.map((p) => ({ id: p.id, n: p.name, c: p.col, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, cs: rd(p.curseT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0 })),
     E: enemies.map((e) => ({ i: e.id, ty: e.type, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), b: e.boss ? 1 : 0, n: e.name, c: e.boss ? e.d.color : undefined, st: e.st, sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, el: e.elite, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 })),
     B: bullets.map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), b.own === "e" ? 1 : 0, b.color, b.slow ? 1 : 0]),
     I: pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n })),
@@ -764,7 +819,7 @@ function applySnap(s) {
   room.cleared = !s.lk; NET.lk = !!s.lk;
   // players (keep objects so the position can be smoothed)
   const oldP = new Map(PL.map((p) => [p.id, p]));
-  PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, curseT: q.cs }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; } if (!oldP.has(q.id)) { p.x = q.x; p.y = q.y; } return p; });
+  PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; } if (!oldP.has(q.id)) { p.x = q.x; p.y = q.y; } return p; });
   ME = PL.find((p) => p.id === NET.myId) ?? PL[0]; P = ME;
   const oldE = new Map(enemies.map((e) => [e.id, e]));
   enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; Object.assign(e, { type: q.ty, tx: q.x, ty: q.y, r: q.r, hp: q.hp, maxHp: q.mh, boss: !!q.b, name: q.n, st: q.st, stT: q.sT, t: q.tt, flash: q.fl ? 0.05 : 0, elite: q.el, spawn: q.sp, frozenT: q.fz, slowT: q.sw, burn: q.bu, aimA: q.aa, shield: q.sd, maxShield: q.msd, bz: q.bz, hasteT: q.hs ? 1 : 0, curse: q.cu, d: q.b ? { name: q.n, color: q.c } : DATA.enemies[q.ty] }); if (Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; } return e; });
@@ -840,7 +895,8 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && fk === "frost" ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
     move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
   }
-  P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt;
+  P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
+  if (P.pet) petTick(P, dt);
   { const fk = floorKind(P.x, P.y);
     if (fk === "frost" && !P.frostImmune && Math.random() < 0.3) parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
     if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) texts.push({ x: P.x, y: P.y - 26, t: "灼燒！", c: "#ff8a3a", life: 0.7 }); hurtPlayer(1); } }
@@ -866,6 +922,7 @@ function updateWorld(dt) {
   for (const e of enemies) if (!e.dead) {
     P = nearestPL(e) ?? ME;
     updateEnemy(e, dt);
+    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
     if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (dist(e, p) < e.r + p.r - 2) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
   }
   P = ME;
@@ -878,6 +935,7 @@ function updateWorld(dt) {
   if (!room.cleared && !enemies.length && room.curse && room.wave < 3) { room.wave++; spawnWave(room, room.wave); banner(`☠ 第 ${room.wave} / 3 波`); SFX.door(); }
   if (!room.cleared && !enemies.length) {
     room.cleared = true; SFX.door();
+    for (const q of PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (room.curse) { const n = Math.round(3 * R.mult); R.crystals += n; pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
     if (room.type === "normal" && Math.random() < 0.3) pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && !hasRelic(sr) && room.type === "normal" && Math.random() < 0.15) { pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
@@ -907,7 +965,7 @@ function updateWorld(dt) {
           if (b.pierce-- <= 0) { b.life = 0; break; }
         }
       }
-    } else for (const q of PL) { if (q.down) continue; if (Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r - 3) { P = q; if (b.slow && !P.frostImmune && P.inv <= 0 && P.rollT <= 0) P.slowT = 1.6; if (b.curse && P.inv <= 0 && P.rollT <= 0) P.curseT = 3; hurtPlayer(b.dmg); b.life = 0; break; } }
+    } else if (!petHit(b)) for (const q of PL) { if (q.down) continue; if (Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r - 3) { P = q; if (b.slow && !P.frostImmune && P.inv <= 0 && P.rollT <= 0) P.slowT = 1.6; if (b.curse && P.inv <= 0 && P.rollT <= 0) P.curseT = 3; hurtPlayer(b.dmg); b.life = 0; break; } }
   }
   P = ME;
   bullets = bullets.filter((b) => b.life > 0);
@@ -958,7 +1016,7 @@ function draw() {
     if (pixFloor && drawPixTile(st, v, x, y, px, py)) continue;
     if (v === 0) { if ((x + y) % 2) { cx.fillStyle = "rgba(255,255,255,0.025)"; cx.fillRect(px, py, T, T); } if (isDoorTile(x, y)) { cx.fillStyle = locked() ? "#8a2a2a" : F.accent; cx.fillRect(px + 2, py + 2, T - 4, T - 4); } continue; }
     if (v === 1) { cx.fillStyle = F.wall; cx.fillRect(px, py, T, T); cx.fillStyle = "rgba(0,0,0,0.25)"; cx.fillRect(px, py + T - 8, T, 8); cx.fillStyle = "rgba(255,255,255,0.06)"; cx.fillRect(px, py, T, 4); }
-    if (v === 2) { cx.fillStyle = "#7a5a32"; cx.fillRect(px + 5, py + 5, T - 10, T - 10); cx.strokeStyle = "#4a3418"; cx.lineWidth = 3; cx.strokeRect(px + 5, py + 5, T - 10, T - 10); cx.beginPath(); cx.moveTo(px + 5, py + 5); cx.lineTo(px + T - 5, py + T - 5); cx.stroke(); }
+    if (v === 2) { cx.fillStyle = "#b07a3a"; cx.fillRect(px + 5, py + 5, T - 10, T - 10); cx.strokeStyle = "#4a3418"; cx.lineWidth = 3; cx.strokeRect(px + 5, py + 5, T - 10, T - 10); cx.beginPath(); cx.moveTo(px + 5, py + 5); cx.lineTo(px + T - 5, py + T - 5); cx.stroke(); crateMark(px, py); }
     if (v === 3) { cx.fillStyle = "#07070c"; cx.fillRect(px + 2, py + 2, T - 4, T - 4); }
     if (v === 4) { cx.fillStyle = "#a8dcf0"; cx.globalAlpha = 0.55; cx.fillRect(px + 1, py + 1, T - 2, T - 2); cx.globalAlpha = 1; cx.strokeStyle = "rgba(255,255,255,0.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(px + 8, py + 30); cx.lineTo(px + 20, py + 12); cx.lineTo(px + 32, py + 28); cx.moveTo(px + 14, py + 22); cx.lineTo(px + 26, py + 22); cx.stroke(); }
     if (v === 5) drawLavaTile(px, py, floorKind(px + 20, py + 20));
@@ -971,6 +1029,7 @@ function draw() {
   // players (co-op: everyone; the local player last so it is on top)
   for (const p of PL) if (p !== ME) withP(p, drawPlayer);
   if (ME) withP(ME, drawPlayer);
+  for (const p of PL) if (p.pet) drawPet(p.pet);
   // bullets
   const bpP = spr("fx/bullet_player"), bpE = spr("fx/bullet_enemy"), bpF = spr("fx/bullet_frost");
   for (const b of bullets) { const bs = b.own === "e" ? (b.slow ? bpF || bpE : bpE) : bpP; if (bs) { if (b.own === "e") blit(bs, b.x, b.y, animF(10), b.r * 2.6); else { blit(bs, b.x, b.y, animF(10), b.r * 2.8, false, tinted(bs, b.color)); blit(bs, b.x, b.y, animF(10), b.r * 1.4); } continue; } cx.fillStyle = b.color; cx.shadowColor = b.color; cx.shadowBlur = 8; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
@@ -991,11 +1050,18 @@ function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses th
   if (v === 1) { const below = y + 1 < RH ? room.grid[y + 1][x] : 1; return put(st + (below === 1 ? "wall_top" : "wall_front")); }
   fl();
   if (v === 0) return isDoorTile(x, y) ? put(st + (locked() ? "door_locked" : "door_open")) || false : true;
-  if (v === 2) return put(st + "crate");
+  if (v === 2) { const ok = put(st + "crate"); if (ok) crateMark(px, py); return ok; }
   if (v === 3) return put(st + "pit");
   if (v === 4) return put("tiles/s2_ice");
   if (v === 5) { const k = floorKind(px + 20, py + 20); return k === "lava" ? put("tiles/s3_lava", animF(5)) : k === "warn" ? put("tiles/s3_vent_warn", animF(8)) : put("tiles/s3_vent_idle"); }
   return false;
+}
+// 11-29 owner: crates looked too much like walls -> bright gold frame, metal corner studs and a light X strap on top of the art
+function crateMark(px, py) {
+  const a = 6, b = T - 12;
+  cx.strokeStyle = "#ffc25a"; cx.lineWidth = 2; cx.strokeRect(px + a, py + a, b, b);
+  cx.strokeStyle = "rgba(255,226,160,0.85)"; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(px + a + 3, py + a + 3); cx.lineTo(px + a + b - 3, py + a + b - 3); cx.moveTo(px + a + b - 3, py + a + 3); cx.lineTo(px + a + 3, py + a + b - 3); cx.stroke();
+  cx.fillStyle = "#fff2c8"; for (const [dx, dy] of [[0, 0], [b, 0], [0, b], [b, b]]) cx.fillRect(px + a + dx - 2, py + a + dy - 2, 4, 4);
 }
 function drawLavaTile(px, py, k) {
   if (k === "lava") { const g = cx.createRadialGradient(px + 20, py + 20, 2, px + 20, py + 20, 26); g.addColorStop(0, "#ffe08a"); g.addColorStop(0.5, "#ff7a2a"); g.addColorStop(1, "#a02a10"); cx.fillStyle = g; cx.fillRect(px + 1, py + 1, T - 2, T - 2); return; }
@@ -1096,7 +1162,7 @@ function drawPlayer() {
   if (ps) {
     const dw = 46, dh = dw * ps.h / ps.w;
     cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(P.x, P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
-    blit(ps, P.x, P.y + 12 - dh * (21 / ps.h) + dh / 2, P.rollT > 0 ? Math.floor((0.24 - P.rollT) / 0.24 * ps.frames) : animF(moving ? 10 : 3), dw, P.face < 0);
+    blit(ps, P.x, P.y + 12 - dh * (21 / ps.h) + dh / 2, P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, P.face < 0);
     const ws = spr("weapons/" + P.weapons[P.wi]), sw = swingPose(w);
     drawSwingTrail(w, sw);
     if (ws) { cx.save(); cx.translate(P.x, P.y + 2); cx.rotate(P.aim + sw.off); if (Math.cos(P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4, -wh / 2, ww, wh); cx.restore(); cx.shadowBlur = 0; }
@@ -1129,6 +1195,8 @@ function drawHud() {
   if (P.curseT > 0) { cx.fillStyle = "#d8a8ff"; cx.fillText(`☠ 詛咒：射速 -40%（${P.curseT.toFixed(1)}）`, 10, 140); }
   { const cw = NET.role === "guest" ? R.curseWave : room.curse && !room.cleared ? room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "bold 14px sans-serif"; cx.fillStyle = "#d8a8ff"; cx.fillText(`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40); cx.textAlign = "left"; cx.font = "12px sans-serif"; } }
   if (PL.length > 1) { cx.font = "bold 12px sans-serif"; let yy = 142; for (const q of PL) { if (q === ME) continue; cx.fillStyle = q.col; cx.fillText(`${q.name} ${q.down ? "☠ 倒下" : "♥".repeat(Math.max(0, q.hp)) + (q.shield > 0 ? " ⬡" + q.shield : "")}`, 10, yy); yy += 16; } }
+  { const c = DATA.chars[P.char]; if (c?.skill) { cx.font = "bold 13px sans-serif"; cx.fillStyle = c.color; const st = P.skillT > 0 ? `生效中 ${P.skillT.toFixed(1)}s` : P.skillCd > 0 ? `冷卻 ${P.skillCd.toFixed(1)}s` : "就緒！"; cx.fillText(`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${P.pet ? `　森靈 ${Math.max(0, Math.ceil(P.pet.hp))}/${P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px sans-serif"; }
+    const sb = $("bSkill"); if (sb) { sb.style.display = c?.skill ? "flex" : "none"; sb.classList.toggle("cd", P.skillCd > 0 && !(P.skillT > 0)); sb.textContent = P.skillCd > 0 && !(P.skillT > 0) ? Math.ceil(P.skillCd) + "" : c?.skill ? c.skill.slice(0, 2) : ""; } }
   if (P.rollCdT > 0) { cx.fillStyle = "#7ad0ff"; cx.fillRect(10, 110, 50 * (1 - P.rollCdT / (0.9 * P.rollCd)), 3); }
   // minimap
   const S = 12, ox = VW - 9 * S - 8, oy = 8;
@@ -1143,7 +1211,7 @@ function drawHud() {
   cx.textAlign = "right"; cx.font = "12px sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`[${DF().name}] ${R.endless ? "∞ " : ""}第 ${R.depth} 層 ${DATA.floors[R.floor].name}${R.endless ? ` 第${R.loop + 1}輪` : ""}${R.mult > 1 ? `  結晶×${R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
   // boss bar
   const boss = enemies.find((e) => e.boss);
-  if (boss) { cx.fillStyle = "rgba(0,0,0,0.6)"; cx.fillRect(VW / 2 - 200, VH - 26, 400, 14); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, VH - 24, 396 * clamp(boss.hp / boss.maxHp, 0, 1), 10); cx.font = "bold 12px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(boss.name, VW / 2, VH - 30); }
+  if (boss) { const by = isTouch ? 56 : 24, f = clamp(boss.hp / boss.maxHp, 0, 1); cx.fillStyle = "rgba(0,0,0,0.65)"; cx.fillRect(VW / 2 - 200, by, 400, 16); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, by + 2, 396 * f, 12); cx.strokeStyle = "rgba(255,255,255,0.5)"; cx.lineWidth = 1; for (const t of [0.66, 0.33]) { cx.beginPath(); cx.moveTo(VW / 2 - 198 + 396 * t, by + 1); cx.lineTo(VW / 2 - 198 + 396 * t, by + 15); cx.stroke(); } cx.font = "bold 13px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2 + 1, by - 4 + 1); cx.fillStyle = "#fff"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2, by - 4); }
   if (bannerT > 0) { cx.globalAlpha = clamp(bannerT, 0, 1); cx.font = "bold 22px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(bannerTxt, VW / 2 + 2, 150 + 2); cx.fillStyle = "#fff"; cx.fillText(bannerTxt, VW / 2, 150); cx.globalAlpha = 1; }
   if (locked() && room.type !== "boss") { cx.font = "12px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ff8a8a"; cx.fillText(`門已鎖上：剩 ${enemies.length} 個敵人`, VW / 2, VH - 8); }
 }

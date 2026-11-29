@@ -90,6 +90,13 @@ const DATA = {
   },
   // 11-29 difficulty (chosen in the lobby). hp/dmg/bullet multiply enemies, heal multiplies heart drops, elite adds to the elite chance,
   // support = chance a support monster joins a wave, curse = cursed challenge rooms per floor, crystals multiplies every crystal earned
+  // 11-29 playable characters (bought once with crystals in the lobby, picked before a run). Skill key: R / touch button.
+  chars: {
+    rookie: { name: "見習生", price: 0, color: "#4a8aff", icon: "🙂", skill: null, desc: "基本角色，沒有技能。" },
+    walker: { name: "遊行者", price: 15, color: "#7ad0ff", icon: "🌀", skill: "翻滾", cd: 14, dur: 6, desc: "技能「翻滾」：6 秒內翻滾距離 ×2，每次翻滾後 2 秒傷害 +10%。冷卻 14 秒。" },
+    firex:  { name: "火力克斯", price: 15, color: "#ff8a3a", icon: "🔥", skill: "火力支援", cd: 16, dur: 6, desc: "技能「火力支援」：6 秒內武器發射的子彈變成雙倍（近戰武器一次砍兩刀）。冷卻 16 秒。" },
+    druid:  { name: "德魯伊", price: 15, color: "#7ae87a", icon: "🌿", skill: "召喚森靈", cd: 20, dur: 0, desc: "技能「召喚森靈」：召喚一隻森靈跟著你，會對敵人發射圓形子彈，有自己的血量；倒下後可以再召喚。冷卻 20 秒。" },
+  },
   difficulty: {
     normal: { name: "普通", hp: 1, dmg: 1, bullet: 1, heal: 1, elite: 0, support: 0.35, curse: 1, crystals: 1, color: "#7affc8" },
     hard:   { name: "困難", hp: 1.35, dmg: 1.25, bullet: 1.15, heal: 0.6, elite: 0.08, support: 0.55, curse: 1, crystals: 1.6, color: "#ffb84a" },

@@ -34,6 +34,7 @@
   #bRoll { width: 62px; height: 62px; right: 128px; bottom: 22px; }
   #bSwap { width: 54px; height: 54px; right: 34px; bottom: 132px; }
   #bUse { width: 62px; height: 62px; right: 112px; bottom: 104px; opacity: 0.35; } #bUse.on { opacity: 1; background: rgba(255,210,90,0.35); border-color: #ffd25a; }
+  #bSkill { width: 58px; height: 58px; right: 196px; bottom: 40px; font-size: 14px; background: rgba(122,232,122,0.22); } #bSkill.cd { opacity: 0.35; }
   #bPause { width: 40px; height: 40px; left: 50%; transform: translateX(-50%); top: 8px; font-size: 14px; }
   #stick { display: none; position: fixed; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); pointer-events: none; z-index: 3; }
   #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.35); }
@@ -49,6 +50,9 @@
 <div id="lobby" class="panel">
   <h1>深淵房間</h1>
   <p>一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
+  <h2 style="font-size:18px;margin-top:2px">🧙 選擇角色</h2>
+  <div class="row" id="charRow"></div>
+  <small id="charInfo"></small>
   <div class="row" id="diffRow"></div>
   <small id="diffInfo"></small>
   <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
@@ -59,7 +63,7 @@
   <small id="lobbyStats"></small>
   <h2 style="font-size:18px;margin-top:6px">💎 永久升級</h2>
   <div class="row" id="metaShop"></div>
-  <div class="keys">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換槍、E 互動、Esc 暫停<br>手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</div>
+  <div class="keys">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停<br>手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</div>
   <small><a href="credits.html" target="_blank">製作說明與授權</a></small>
 </div>
 
@@ -81,7 +85,7 @@
 <div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
 <div id="hud-touch">
-  <div class="btn" id="bFire">射擊</div><div class="btn" id="bRoll">翻滾</div><div class="btn" id="bSwap">換槍</div><div class="btn" id="bUse">互動</div><div class="btn" id="bPause">❚❚</div>
+  <div class="btn" id="bFire">射擊</div><div class="btn" id="bRoll">翻滾</div><div class="btn" id="bSwap">換槍</div><div class="btn" id="bUse">互動</div><div class="btn" id="bSkill">技能</div><div class="btn" id="bPause">❚❚</div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 
