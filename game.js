@@ -1020,7 +1020,7 @@ function renderJournal(readId) {
     for (const f of list) {
       const got = ch < 4 ? have.has(f.id) : have.size >= LORE.N, b = document.createElement("button");
       b.className = "jcard" + (got ? " got" : "") + (readId === f.id ? " on" : "");
-      b.innerHTML = got ? `<b>${esc(f.t)}</b>` : `<b>？？？</b><span>${ch === 4 ? `集齊 ${LORE.N} 張後解鎖` : f.gate > have.size ? "還不是時候" : esc(LORE.HINT[f.where] ?? "")}</span>`;
+      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png" alt="">` : ""}<b>${esc(f.t)}</b>` : `<b>？？？</b><span>${ch === 4 ? `集齊 ${LORE.N} 張後解鎖` : f.gate > have.size ? "還不是時候" : esc(LORE.HINT[f.where] ?? "")}</span>`;
       if (got) b.onclick = () => renderJournal(f.id);
       box.appendChild(b);
     }
@@ -1512,13 +1512,28 @@ function fireflies(x, y, n = 4, rad = 16) {
 function drawLoreItem(it) {
   const bob = Math.sin(performance.now() / 500 + it.x) * 2;
   cx.fillStyle = "rgba(220,255,150,0.13)"; cx.beginPath(); cx.arc(it.x, it.y, 20, 0, TAU); cx.fill();
+  const fs = spr("story/frag_" + it.id); if (fs) { blit(fs, it.x, it.y + bob, 0, 30); fireflies(it.x, it.y, 3, 18); return; }   // 11-29 pixel art: each piece has its own object
   cx.save(); cx.translate(it.x, it.y + bob); cx.rotate(-0.18);
   cx.fillStyle = "#e9dcb8"; cx.fillRect(-8, -10, 16, 20); cx.fillStyle = "#c9b88e"; cx.fillRect(-8, 6, 16, 4);
   cx.fillStyle = "#8a7a5a"; for (let i = 0; i < 4; i++) cx.fillRect(-5, -6 + i * 4, i === 3 ? 6 : 10, 1);
   cx.restore(); fireflies(it.x, it.y, 3, 18);
 }
+function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
 function drawNpc(it) {
   const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
+  { // 11-29 pixel art (story/*.png): people 24x24 drawn x2, feet at +18; the lamp and the camp fire light the cellar around them
+    const gi = +String(it.id).slice(1) || 0, sp = it.id === "xh" ? spr("story/xiaohe") : it.id === "cat" ? spr("story/cat") : spr("story/villager_" + gi);
+    if (sp) {
+      const flick = 0.85 + 0.15 * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 7.1);
+      if (it.id === "xh") { const ls = spr("story/lamp"); glowAt(x - 26, y - 6, 70, "200,255,140", 0.22 * flick); if (ls) blit(ls, x - 26, y - 4, animF(4, 1), 24); }
+      else if (it.id !== "cat") { const fs = spr("story/campfire"), bs = spr("story/bench"); glowAt(x - 44, y + 4, 90, "255,170,80", 0.2 * flick); if (bs) blit(bs, x - 44, y + 34, 0, 48); if (fs) blit(fs, x - 44, y + 6, animF(8, gi), 40); }
+      cx.fillStyle = "rgba(0,0,0,0.32)"; cx.beginPath(); cx.ellipse(x, y + (it.id === "cat" ? 9 : 18), it.id === "cat" ? 13 : 12, 4, 0, 0, TAU); cx.fill();
+      blit(sp, x, y, animF(it.id === "cat" ? 3 : 2, x * 0.01), it.id === "cat" ? 34 : 48, it.id[0] === "g");
+      if (it.id === "xh") fireflies(x - 26, y - 10, 4, 24);
+      if (dist(P, it) < 140) { const L = npcLines(it.id); cx.font = "bold 11px sans-serif"; cx.textAlign = "center"; cx.fillStyle = it.id === "xh" ? "#c8f0a0" : "#e8e0c8"; cx.fillText(L?.who ?? "", x, y - 30); }
+      return;
+    }
+  }
   cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(x, y + 14, 13, 4, 0, 0, TAU); cx.fill();
   if (it.id === "cat") {   // 麻糬: a round fat cat, tail swinging
     const sw = Math.sin(t * 2) * 3; cx.fillStyle = "#f2ede4"; cx.fillRect(x - 9, y + 2, 18, 11); cx.fillRect(x - 7, y - 4, 12, 8);
@@ -1546,7 +1561,7 @@ function drawStoryFx() {
   cx.font = "13px sans-serif"; const maxW = 230, words = [...npcSay.t], rows = []; let cur = "";
   for (const ch of words) { if (cx.measureText(cur + ch).width > maxW) { rows.push(cur); cur = ch; } else cur += ch; } if (cur) rows.push(cur);
   const w = Math.max(...rows.map((r) => cx.measureText(r).width), cx.measureText(npcSay.who).width) + 20, h = rows.length * 17 + 26;
-  const bx = clamp(npcSay.x - w / 2, 6, VW - w - 6), by = npcSay.y - 40 - h < 120 ? Math.min(npcSay.y + 26, VH - h - 6) : npcSay.y - 40 - h;   // under the speaker when the HUD is above
+  const right = npcSay.x < VW / 2, bx = clamp(right ? npcSay.x + 34 : npcSay.x - 34 - w, 6, VW - w - 6), by = clamp(npcSay.y - h / 2 - 6, 170, VH - h - 6);   // beside the speaker, below the HUD / minimap
   cx.fillStyle = "rgba(14,16,28,0.92)"; cx.strokeStyle = "#c8f0a0"; cx.lineWidth = 1.5; cx.beginPath(); cx.roundRect ? cx.roundRect(bx, by, w, h, 8) : cx.rect(bx, by, w, h); cx.fill(); cx.stroke();
   cx.textAlign = "left"; cx.font = "bold 12px sans-serif"; cx.fillStyle = "#c8f0a0"; cx.fillText(npcSay.who, bx + 10, by + 16);
   cx.font = "13px sans-serif"; cx.fillStyle = "#f0f0f4"; rows.forEach((r, i) => cx.fillText(r, bx + 10, by + 34 + i * 17));
@@ -1730,5 +1745,5 @@ function tick(dt) {
   if (R && room?.grid && floorMap && ME && !["lobby", "mp"].includes(state)) { P = ME; draw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); }
 }
 renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit();
-if (location.protocol === "file:") window.__abyss = { goCurse() { const c = [...floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); enemies[enemies.length - 1].spawn = 0; room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return temps; }, step(dt) { if (state === "play") update(dt); if (R && room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { enemies.length = 0; room.cleared = true; bullets = []; }, setT(t) { R.t = t; }, setAuto() { usingMouse = false; }, get floorMap() { return floorMap; }, get pickups() { return pickups; }, get P() { return P; }, get R() { return R; }, get enemies() { return enemies; }, get room() { return room; }, startRun, setState, interact, floorDone, get state() { return state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return PL; }, get ME() { return ME; }, get bullets() { return bullets; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return drones; }, get lines() { return lines; }, snap() { return makeSnap(); }, goShop() { const c = [...floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; } };   // test hook
+if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { goCurse() { const c = [...floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); enemies[enemies.length - 1].spawn = 0; room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return temps; }, step(dt) { if (state === "play") update(dt); if (R && room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { enemies.length = 0; room.cleared = true; bullets = []; }, setT(t) { R.t = t; }, setAuto() { usingMouse = false; }, get floorMap() { return floorMap; }, get pickups() { return pickups; }, get P() { return P; }, get R() { return R; }, get enemies() { return enemies; }, get room() { return room; }, startRun, setState, interact, floorDone, get state() { return state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return PL; }, get ME() { return ME; }, get bullets() { return bullets; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return drones; }, get lines() { return lines; }, snap() { return makeSnap(); }, goShop() { const c = [...floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; } };   // test hook
 })();

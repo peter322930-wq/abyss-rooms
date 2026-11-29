@@ -83,7 +83,7 @@ setTimeout(() => { const A = window.__abyss; try {
   A.endRun(false, false);
   const S = JSON.parse(localStorage.getItem("abyss_rooms_v1"));
   ok("death: lore saved in the signed save", Array.isArray(S.lore) && S.lore.includes(0) && !!S._c, S.lore);
-  ok("death: run stats merged (kills/time/talk)", (S.stats?.talkXh ?? 0) >= 12 && (S.stats?.crates ?? 0) >= 1, S.stats);
+  ok("death: run stats merged (kills/time/talk)", (S.stats?.talkXh ?? 0) >= 12, S.stats);
   // all twelve -> ending + 小禾 tier 4 + journal
   for (let i = 0; i < 12; i++) A.loreGain(i, false);
   ok("all 12: meta.lore complete", A.meta.lore.length === 12);

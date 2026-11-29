@@ -528,5 +528,135 @@
   "w": 9,
   "h": 9,
   "frames": 1
+ },
+ "story/xiaohe.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_0.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_1.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_2.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_3.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_4.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_5.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_6.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/villager_7.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/cat.png": {
+  "w": 16,
+  "h": 12,
+  "frames": 4
+ },
+ "story/lamp.png": {
+  "w": 12,
+  "h": 22,
+  "frames": 4
+ },
+ "story/campfire.png": {
+  "w": 20,
+  "h": 18,
+  "frames": 4
+ },
+ "story/bench.png": {
+  "w": 24,
+  "h": 10,
+  "frames": 1
+ },
+ "story/frag_0.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_1.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_2.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_3.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_4.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_5.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_6.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_7.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_8.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_9.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_10.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_11.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_12.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
  }
 }
