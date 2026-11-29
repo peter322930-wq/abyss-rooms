@@ -208,7 +208,7 @@ function goRoom(c, fromDir) {
     if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
     else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
     q.rollT = 0;
-    if (q.pet) { q.pet.x = q.x - 26; q.pet.y = q.y + 10; }
+    if (q.pet) placePet(q);
   });
   const first = !c.visited; c.visited = true;
   for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { const o = floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
@@ -326,7 +326,7 @@ function shoot(dt) {
     let a = baseA;
     if (w.fan) a += (i - (n - 1) / 2) * w.fan; else if (n > 1) a += (i - (n - 1) / 2) * (w.spread > 0.2 ? w.spread / n : 0.12);
     a += (Math.random() - 0.5) * w.spread;
-    const crit = Math.random() < P.crit, buff = (P.buffT > 0 ? 1.5 : 1) * (P.rollDmgT > 0 ? 1.1 : 1);
+    const crit = Math.random() < P.crit, buff = (P.buffT > 0 ? 1.5 : 1) * (P.char === "walker" && P.skillT > 0 ? 1.1 : 1);
     bullets.push({ x: P.x + Math.cos(baseA) * 18, y: P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * P.sizeMul, dmg: w.dmg * P.dmgMul * buff * (crit ? 2 : 1), crit,
       own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + P.pierce, bounce: P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + P.homing, blast: w.blast ?? 0, color: w.color, hit: new Set(), pp: P });
   }
@@ -335,7 +335,7 @@ function shoot(dt) {
 }
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
 function slash(w) {
-  const crit = Math.random() < P.crit, buff = (P.buffT > 0 ? 1.5 : 1) * (P.rollDmgT > 0 ? 1.1 : 1), dmg = w.dmg * P.dmgMul * buff * (crit ? 2 : 1), R2 = w.melee * Math.sqrt(P.sizeMul);
+  const crit = Math.random() < P.crit, buff = (P.buffT > 0 ? 1.5 : 1) * (P.char === "walker" && P.skillT > 0 ? 1.1 : 1), dmg = w.dmg * P.dmgMul * buff * (crit ? 2 : 1), R2 = w.melee * Math.sqrt(P.sizeMul);
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - P.x, y - P.y); if (d > R2 + r) return false; let da = Math.atan2(y - P.y, x - P.x) - P.aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= w.arc / 2 + (r / Math.max(d, 1)); };
   for (const e of enemies) if (!e.dead && e.spawn <= 0 && inArc(e.x, e.y, e.r)) damageEnemy(e, dmg, crit, true, { ignite: false });
   let cut = 0; for (const b of bullets) if (b.own === "e" && inArc(b.x, b.y)) { b.life = 0; cut++; }
@@ -561,22 +561,37 @@ function useSkill() {
   if (P.char === "druid") summonPet(P);
   burst(P.x, P.y, c.color, 20); texts.push({ x: P.x, y: P.y - 30, t: `${c.icon} ${c.skill}！`, c: c.color, life: 1.2 }); beep(520, 0.2, "triangle", 0.06, 300);
 }
+function placePet(p) {
+  const pt = p.pet; if (!pt) return;
+  for (const [ox, oy] of [[-28, 10], [28, 10], [0, 30], [0, -30], [-28, -20], [28, -20], [-45, 0], [45, 0], [0, 0]]) {
+    const x = p.x + ox, y = p.y + oy;
+    if (!hits(x, y, pt.r, "walk")) { pt.x = x; pt.y = y; pt.stuckT = 0; return; }
+  }
+  pt.x = p.x; pt.y = p.y; pt.stuckT = 0;
+}
 function summonPet(p) {
   const hp = 8 + 2 * R.depth;
   if (p.pet) { p.pet.hp = p.pet.maxHp = hp; return; }   // re-cast while alive = full heal
-  p.pet = { x: p.x - 26, y: p.y + 10, r: 11, hp, maxHp: hp, fireT: 0.5, inv: 0, t: 0 };
+  p.pet = { x: p.x - 26, y: p.y + 10, r: 11, hp, maxHp: hp, fireT: 0.5, inv: 0, t: 0 }; placePet(p);
 }
 function petTick(p, dt) {
   // 11-29 owner: in a fight the spirit hunts enemies on its own (keeps ~110 px away, circles, shoots);
   // with no enemy left (or outside combat) it comes back and follows the player.
   const pt = p.pet; pt.t += dt; pt.inv -= dt; pt.fireT -= dt;
-  const step = (tx, ty, speed) => {
-    const d = Math.hypot(tx - pt.x, ty - pt.y); if (d < 4) return;
+  if (hits(pt.x, pt.y, pt.r, "walk")) { placePet(p); return; }   // ended up inside a wall / crate -> back next to the owner
+  const ox = pt.x, oy = pt.y; let tried = false;
+  const step0 = (tx, ty, speed) => {
+    const d = Math.hypot(tx - pt.x, ty - pt.y); if (d < 4) return; tried = true;
     const sp = Math.min(d, speed * dt), ux = (tx - pt.x) / d, uy = (ty - pt.y) / d;
     if (move(pt, ux * sp, uy * sp, "walk")) {   // blocked: slide sideways around the obstacle
       pt.side = pt.side || (Math.random() < 0.5 ? 1 : -1);
       if (move(pt, -uy * sp * pt.side, ux * sp * pt.side, "walk")) pt.side = -pt.side;
     }
+  };
+  const step = (tx, ty, speed) => {
+    step0(tx, ty, speed);
+    // wanted to move but barely did for 0.8 s -> stuck on geometry: hop next to the owner
+    if (tried && Math.hypot(pt.x - ox, pt.y - oy) < speed * dt * 0.15) { pt.stuckT = (pt.stuckT ?? 0) + dt; if (pt.stuckT > 0.8) placePet(p); } else pt.stuckT = 0;
   };
   let tgt = null, bd = 1e9;
   for (const e of enemies) { if (e.dead || e.spawn > 0) continue; const dd = dist(pt, e) * (los(pt, e) ? 1 : 1.6); if (dd < bd) { bd = dd; tgt = e; } }

@@ -18,13 +18,19 @@ const log = []; const t0 = Date.now();
 <link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
 <script>
 setTimeout(() => { const out = {}; const A = window.__abyss; try {
-  A.startRun(false); A.setAuto(); A.clearRoom(); A.P.char = "druid"; A.P.skillCd = 0; A.P.x = 150; A.P.y = 380;
-  A.doAct("skill"); const pt = A.P.pet;
+  A.startRun(false); A.setAuto(); A.clearRoom(); A.P.char = "druid"; A.P.skillCd = 0;
+  // 1) summon right next to the left wall (old code put the spirit inside the wall)
+  A.P.x = 54; A.P.y = 240; A.doAct("skill"); let pt = A.P.pet;
+  out.summonX = Math.round(pt.x);
   const e = A.spawn("charger", 640, 120); e.speed = 0; e.hp = e.maxHp = 300;
-  const d0 = Math.round(Math.hypot(pt.x - e.x, pt.y - e.y));
-  let minD = 1e9; for (let i = 0; i < 120; i++) { A.P.inv = 5; A.step(1 / 30); minD = Math.min(minD, Math.hypot(pt.x - e.x, pt.y - e.y)); }
-  out.startDistToEnemy = d0; out.closestToEnemy = Math.round(minD); out.distFromPlayerInFight = Math.round(Math.hypot(pt.x - A.P.x, pt.y - A.P.y)); out.enemyDamage = Math.round(300 - e.hp);
-  e.hp = 0.5; for (let i = 0; i < 90; i++) { A.P.inv = 5; A.step(1 / 30); }
-  out.enemiesLeft = A.enemies.filter((q) => !q.dead).length; out.distFromPlayerAfter = Math.round(Math.hypot(A.P.pet.x - A.P.x, A.P.pet.y - A.P.y));
+  let minD = 1e9; for (let i = 0; i < 150; i++) { A.P.inv = 5; A.step(1 / 30); minD = Math.min(minD, Math.hypot(A.P.pet.x - e.x, A.P.pet.y - e.y)); }
+  out.chasedFromWall = Math.round(minD);
+  // 2) shoved inside a wall mid-fight -> recovers and keeps hunting
+  A.P.pet.x = 10; A.P.pet.y = 10; minD = 1e9; for (let i = 0; i < 150; i++) { A.P.inv = 5; A.step(1 / 30); minD = Math.min(minD, Math.hypot(A.P.pet.x - e.x, A.P.pet.y - e.y)); }
+  out.recoveredFromInsideWall = Math.round(minD);
+  // 3) crate wall between spirit and enemy
+  for (let y = 1; y < 11; y++) A.room.grid[y][10] = 2; A.P.x = 150; A.P.y = 240; A.P.pet.x = 180; A.P.pet.y = 240; e.x = 600; e.y = 240;
+  minD = 1e9; for (let i = 0; i < 240; i++) { A.P.inv = 5; A.step(1 / 30); minD = Math.min(minD, Math.hypot(A.P.pet.x - e.x, A.P.pet.y - e.y)); }
+  out.behindCrates = Math.round(minD); out.enemyHit = Math.round(300 - e.hp);
 } catch (err) { out.err = err.message + " " + (err.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
 </script></body></html>
