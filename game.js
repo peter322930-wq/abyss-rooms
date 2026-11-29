@@ -255,11 +255,13 @@ function startRun(endless = false) {
 // 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
 // depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.
 function scale() {
-  if (!R.endless) return { hp: 1 + 0.35 * (R.floor - 1), dmg: 0, count: 0, elite: 0, bullet: 1, boss: 1 };
-  const D = R.depth, L = R.loop;
-  return { hp: (1 + 0.35 * (D - 1)) * Math.pow(1.06, D - 1), dmg: 2 * L, count: Math.min(6, L), elite: Math.min(0.4, 0.03 * L), bullet: Math.min(1.6, 1 + 0.05 * L), boss: (1 + 0.5 * L) * Math.pow(1.06, D - 1),
-    spd: Math.min(2, 1 + 0.04 * (D - 1)), atk: Math.min(2.2, 1 + 0.05 * (D - 1)) };   // 11-29 owner: endless needs teeth - +2 damage per loop, enemies move and attack faster every floor
+  if (!R.endless) return { hp: 1 + 0.35 * (R.floor - 1), dmg: 0, count: 0, elite: 0, bullet: 1, boss: 1, spd: 1, atk: 1 };
+  // 11-29 owner: enemies grow forever and much faster - no caps (only the enemy count per wave stays capped for performance)
+  const D = R.depth, L = R.loop, g = Math.pow(1.12, D - 1);
+  return { hp: (1 + 0.5 * (D - 1)) * g, dmg: 3 * L + Math.floor((D - 1) / 2), count: Math.min(6, L), elite: 0.05 * L, bullet: 1 + 0.06 * L,
+    boss: (1 + 0.8 * L) * g, spd: 1 + 0.08 * (D - 1), atk: 1 + 0.1 * (D - 1) };
 }
+
 function enterFloor(depth) {
   R.depth = depth; R.loop = Math.floor((depth - 1) / 3); const n = ((depth - 1) % 3) + 1;
   R.floor = n; floorMap = GEN.floor(R.seed, depth, DATA.floors[n].rooms);
