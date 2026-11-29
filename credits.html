@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>深淵房間 製作說明與授權</title>
+<style>body{margin:0;background:#0b0c14;color:#e8eaf4;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.7}main{max-width:760px;margin:0 auto;padding:24px 18px 60px}h1{font-size:26px;color:#b8a8ff}a{color:#7ad0ff;word-break:break-all}code{background:#1a1d30;padding:1px 5px;border-radius:4px}li{margin:6px 0}ul ul{color:#a8acc4}.back{display:inline-block;margin-top:24px}</style></head><body><main>
+<h1>深淵房間 Abyss Rooms — 製作說明與授權</h1>
+<p>全部程式碼、數值、名稱、畫面都是原創（2026-11-29，無界伺服器）。下列專案只參考了「做法」，沒有複製任何程式碼或美術：</p>
+<ul>
+<li><b>abyssal-walker</b> by EeroLai（MIT License, Copyright (c) 2026 EeroLai）— <a href="https://github.com/EeroLai/abyssal-walker" target="_blank" rel="noopener">https://github.com/EeroLai/abyssal-walker</a></li>
+<ul>
+<li>參考：資料驅動的表格設計（武器／敵人／菁英詞條：權重、最低樓層、互斥、數值修正）、「打完 Boss 選擇撤離或繼續深入」的風險抉擇、深入修飾詞、存檔延遲寫入。</li>
+</ul>
+<li><b>witchblast</b> by Cirrus-Minor（GPL-3.0）— <a href="https://github.com/Cirrus-Minor/witchblast" target="_blank" rel="noopener">https://github.com/Cirrus-Minor/witchblast</a></li>
+<ul>
+<li>只參考玩法機制（沒有使用程式碼）：房間格子地城、死巷房指定為 Boss／寶物／商店、條件不合整層重生、清完房間才開門。</li>
+</ul>
+<li><b>Shattered Pixel Dungeon</b> by 00-Evan（GPL-3.0）— <a href="https://github.com/00-Evan/shattered-pixel-dungeon" target="_blank" rel="noopener">https://github.com/00-Evan/shattered-pixel-dungeon</a></li>
+<ul>
+<li>只參考機制：牌堆式掉落機率（抽中遞減、抽完重置）。</li>
+</ul>
+<li>11-29 新增的 7 把武器（光劍、烈焰噴槍、轟鳴加特林、鷹眼狙擊槍、雷霆法杖、彈彈球槍、寒冰法杖）參考的是《元氣騎士》這類射擊肉鴿常見的<b>武器類型</b>（近戰斬子彈、噴火、加速射擊、狙擊、連鎖閃電、反彈、冰凍）。名稱、數值、外觀和程式都是自己做的，沒有使用該遊戲的素材。</li>
+<li><b>PeerJS</b>（MIT License, Copyright (c) 2015 Michelle Bu and Eric Zhang）— <a href="https://github.com/peers/peerjs" target="_blank" rel="noopener">https://github.com/peers/peerjs</a></li>
+<ul>
+<li>11-29 多人連線用它做房間代碼配對和 WebRTC 點對點連線；檔案原封不動放在 <code>vendor/peerjs.min.js</code>，授權全文 <code>vendor/PEERJS_LICENSE.txt</code>。配對用的是 PeerJS 官方免費公開伺服器（0.peerjs.com），遊戲資料走玩家之間的直連。</li>
+</ul>
+</ul>
+<a class="back" href="./">← 回到遊戲</a></main></body></html>
