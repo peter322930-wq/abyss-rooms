@@ -1,0 +1,18 @@
+[
+ "src/00_setup.js: error TS2339: Property 'getContext' does not exist on type 'HTMLElement'.\r",
+ "src/02_audio.js: error TS2551: Property 'webkitAudioContext' does not exist on type 'Window & typeof globalThis'. Did you mean 'AudioContext'?\r",
+ "src/03_input.js: error TS2339: Property 'closest' does not exist on type 'EventTarget'.\r",
+ "src/03_input.js: error TS2339: Property 'closest' does not exist on type 'EventTarget'.\r",
+ "src/06b_weapons.js: error TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.\r",
+ "src/06b_weapons.js: error TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.\r",
+ "src/06b_weapons.js: error TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.\r",
+ "src/09_story.js: error TS2339: Property 'ABYSS_ACH' does not exist on type 'Window & typeof globalThis'.\r",
+ "src/09_story.js: error TS2339: Property 'ABYSS_LORE' does not exist on type 'Window & typeof globalThis'.\r",
+ "src/10_skins.js: error TS2339: Property 'ABYSS_SKINS' does not exist on type 'Window & typeof globalThis'.\r",
+ "src/11_panels.js: error TS2339: Property 'value' does not exist on type 'HTMLElement'.\r",
+ "src/11_panels.js: error TS2339: Property 'value' does not exist on type 'HTMLElement'.\r",
+ "src/12_net.js: error TS2339: Property 'value' does not exist on type 'HTMLElement'.\r",
+ "src/15_main.js: error TS2339: Property '__abyss' does not exist on type 'Window & typeof globalThis'.\r",
+ "src/15_main.js: error TS2339: Property 'height' does not exist on type 'HTMLElement'.\r",
+ "src/15_main.js: error TS2339: Property 'width' does not exist on type 'HTMLElement'.\r"
+]

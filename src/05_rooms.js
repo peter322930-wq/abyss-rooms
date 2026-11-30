@@ -1,0 +1,152 @@
+import { G, RH, RW, T, VH, VW } from './00_setup.js';
+import { SFX, beep } from './02_audio.js';
+import { DF, banner, scale, threat } from './04_run.js';
+import { weapon } from './06b_weapons.js';
+import { burst } from './06c_damage.js';
+import { placePet } from './08_player.js';
+import { LORE, campSetup, lorePlace, loreRoomCleared } from './09_story.js';
+import { NET } from './12_net.js';
+// ---------------------------------------------------------------- rooms
+const DOOR = { n: { x: VW / 2, y: 10 }, s: { x: VW / 2, y: VH - 10 }, w: { x: 10, y: VH / 2 }, e: { x: VW - 10, y: VH / 2 } };
+function goRoom(c, fromDir) {
+  G.room = c; G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = [];
+  G.enemies = []; G.pickups = c.items;
+  G.PL.forEach((q, i) => {   // co-op: everyone comes through the door together, side by side
+    const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30;
+    if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
+    else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
+    q.rollT = 0;
+    if (q.pet) placePet(q);
+  });
+  const first = !c.visited; c.visited = true;
+  for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
+  c.seen = true;
+  if (!c.cleared) {
+    if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else spawnWave(c);
+    if (G.enemies.length) SFX.door();
+  }
+  if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
+  if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
+  if (first && c.type === "start" && G.R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
+  if (c.cleared) loreRoomCleared(c);
+  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; c.items.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng), x: VW / 2 + 90, y: VH / 2 - 40, r: 16 }); }
+}
+function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
+function spawnWave(c, wave = 0) {
+  const r = GEN.rng(c.seed + wave * 977), F = DATA.floors[G.R.floor], n = Math.min(14, 3 + G.R.floor + r.int(3) + G.R.countBonus + scale().count + wave * 2);
+  for (let i = 0; i < n; i++) {
+    let x, y, ok = false;
+    for (let t = 0; t < 40 && !ok; t++) { x = T * (2 + r.int(RW - 4)) + T / 2; y = T * (2 + r.int(RH - 4)) + T / 2; ok = c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 170; }
+    if (ok) addEnemy(r.pick(F.pool), x, y, r, { eliteBonus: wave * 0.12, forceElite: wave >= 3 && i < 2 });
+  }
+  // 11-29: a support monster may join the wave (heal / war horn / alarm) - kill it first
+  const sup = Object.keys(DATA.enemies).filter((k) => DATA.enemies[k].support);   // 11-30 敵人表有 support 欄位的就是支援怪
+  for (let k = 0; k < (wave >= 2 ? 2 : 1); k++) if (r() < DF().support) {
+    for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
+  }
+}
+function pickElite(r) {
+  const cand = Object.entries(DATA.elites).filter(([, e]) => e.minFloor <= G.R.floor);
+  const tot = cand.reduce((s, [, e]) => s + e.weight, 0); let x = r() * tot;
+  for (const [k, e] of cand) { x -= e.weight; if (x <= 0) return k; }
+  return cand[0][0];
+}
+function addEnemy(type, x, y, r, opts = {}) {
+  const d = DATA.enemies[type], hpScale = scale().hp * G.R.hpMul * DF().hp * threat().hp;   // 12-01 依玩家強度
+  const e = { type, d, x, y, r: d.r, hp: d.hp * hpScale, maxHp: d.hp * hpScale, speed: d.speed * (scale().spd ?? 1), spawn: opts.instant ? 0 : 0.7, t: r() * 2, flash: 0, burn: 0, burnT: 0, vx: 0, vy: 0, st: "idle", stT: 0, elite: null };
+  const ec = 0.1 + 0.06 * G.R.floor + G.R.eliteBonus + scale().elite + DF().elite + (opts.eliteBonus ?? 0);
+  if (!opts.noElite && (opts.forceElite || r() < ec)) {
+    const a = pickElite(r), b = r() < 0.25 * G.R.floor ? pickElite(r) : null, list = [a];
+    if (b && b !== a && !DATA.elites[a].incompatible.includes(b) && !DATA.elites[b].incompatible.includes(a)) list.push(b);
+    e.elite = list;
+    for (const k of list) { const m = DATA.elites[k].mods; if (m.hp) { e.hp *= m.hp; e.maxHp *= m.hp; } if (m.speed) e.speed *= m.speed; if (m.r) e.r *= m.r; if (m.regen) e.regen = m.regen; if (m.deathBurst) e.deathBurst = m.deathBurst; if (m.reflect) e.reflect = m.reflect; if (m.berserk) e.berserk = 1; if (m.shield) e.shield = e.maxShield = e.maxHp * m.shield; if (m.curse) e.curse = 1; if (m.blink) { e.blink = 1; e.blinkT = 2 + r() * 2; } }
+  }
+  e.id = NET.eid++; G.enemies.push(e); return e;
+}
+function spawnBoss() {
+  const b = DATA.bosses[G.R.floor]; let hp = b.hp * G.R.hpMul * scale().boss * DF().hp * threat().hp;
+  // 11-30 幽幽之王吸收全隊天賦（玩家當下有幾層它就吸幾層，連線時每種取隊上最多的那個人；巨彈模組不吸）
+  const ab = {}; if (b.rotate) { for (const p of G.PL) { const m = {}; for (const k of p.relics) m[k] = (m[k] ?? 0) + 1; for (const k in m) if (k !== "big" && DATA.relics[k]) ab[k] = Math.max(ab[k] ?? 0, m[k]); } hp *= 1 + 0.2 * (ab.heart ?? 0); }
+  G.enemies.push({ id: NET.eid++, type: "boss", boss: true, d: { name: b.name, color: b.color, touch: 2, coins: 12, freeze: b.freeze ?? 0 }, name: b.name, x: VW / 2, y: VH / 2 - 60, r: b.r, hp, maxHp: hp, speed: 70 * (scale().spd ?? 1),
+    spawn: 1.2, t: 0, flash: 0, burn: 0, burnT: 0, patterns: b.patterns, pi: 0, st: "move", stT: 2, ang: 0, vx: 0, vy: 0 });
+  if (b.rotate) ghostSetup(G.enemies[G.enemies.length - 1], ab);
+  banner(`⚠ ${b.name}`);
+}
+// 11-30 天賦 → 幽幽之王的對應強化（說明文字也從這裡來）
+const GHOST_FX = {
+  power: ["子彈傷害 +25%", (e, n) => { e.dmgMul = 1 + 0.25 * n; }],   // 12-01 跟玩家一樣改成加法
+  haste: ["出招速度 +20%", (e, n) => { e.rateMul = 1 + 0.2 * n; }],
+  split: ["每發子彈多 1 發", (e, n) => { e.extraShots = n; }],
+  pierce: ["子彈穿牆", (e) => { e.phaseShots = true; }],
+  bounce: ["子彈碰牆反彈", (e, n) => { e.bounceN = 2 * n; }],
+  seek: ["子彈追蹤你", (e, n) => { e.homingE = 0.9 * n; }],
+  vamp: ["打中你會回血", (e, n) => { e.vamp = 0.02 * n; }],
+  heart: ["血量 +20%", () => { }],
+  shield: ["會長護盾", (e, n) => { e.maxShield = e.maxHp * 0.1 * n; e.shield = e.maxShield; }],
+  boots: ["移動速度 +15%", (e, n) => { e.speed *= 1 + 0.15 * n; }],
+  crit: ["15% 子彈雙倍傷害", (e, n) => { e.critE = 0.15 * n; }],
+  burn: ["子彈會灼燒你", (e, n) => { e.burnE = Math.max(e.burnE ?? 0, 2 + n); }],
+  magnet: ["把你吸過去", (e, n) => { e.magnet = 40 * n; }],
+  frostheart: ["免疫冰凍和緩速", (e) => { e.frostImm = true; }],
+  lavaheart: ["免疫灼燒、灼燒加倍", (e) => { e.burnImm = true; e.burnE = (e.burnE || 2) * 2; }],
+  beam: ["學會激光掃射", (e) => { e.beam = true; }],
+  reach: ["碰撞範圍變大", (e, n) => { e.reach = 24 * n; }],
+  mirror: ["反彈你的子彈", (e, n) => { e.reflect = Math.min(0.9, 0.15 * n); }],
+  roll: ["被打會閃現躲開", (e, n) => { e.dodge = 0.1 * n; }],
+};
+function ghostSetup(e, ab) {
+  Object.assign(e, { ghost: true, theme: 1, ti: 0, absorbed: Object.entries(ab) });
+  e.d.color = DATA.bosses[1].color; e.d.freeze = DATA.bosses[2].freeze ?? 0.9;
+  for (const [k, n] of e.absorbed) GHOST_FX[k]?.[1](e, n);
+  const names = e.absorbed.filter(([k]) => GHOST_FX[k]).map(([k, n]) => `${DATA.relics[k].icon}${GHOST_FX[k][0]}${n > 1 ? "×" + n : ""}`);
+  if (names.length) setTimeout(() => banner(`👑 幽幽之王吸收了你的天賦：${names.slice(0, 4).join("、")}${names.length > 4 ? ` 等 ${names.length} 種` : ""}`), 2800);
+}
+function stockShop(c, re) {
+  const r = re ? G.R.rng : GEN.rng(c.seed), xs = [VW / 2 - 140, VW / 2, VW / 2 + 140];
+  const sr = stageRelic(), relic = sr && (G.R.endless || !hasRelic(sr)) && r() < 0.45 ? sr : G.R.relicDeck.draw(r, relicExclude()), weapon = G.R.weaponDeck.draw(r, G.P.weapons);
+  // 11-30 fix: 遺物牌堆排除掉玩家已有的之後可能抽不到（回傳 null）。以前照樣上架「空的遺物」，畫面一畫就出錯、整個卡住、東西全不見。
+  // 沒遺物可賣就改擺另一把武器；連武器都沒有就空著這格。
+  if (relic && DATA.relics[relic]) c.items.push({ kind: "relic", id: relic, x: xs[0], y: VH / 2, r: 16, price: 28 + 6 * G.R.depth });
+  else { const w2 = G.R.weaponDeck.draw(r, [...G.P.weapons, weapon].filter(Boolean)); if (w2) c.items.push({ kind: "weapon", id: w2, x: xs[0], y: VH / 2, r: 16, price: DATA.weapons[w2].price + 4 * G.R.depth }); }
+  c.items.push({ kind: "heart", x: xs[1], y: VH / 2, r: 14, price: 10 });
+  if (weapon) c.items.push({ kind: "weapon", id: weapon, x: xs[2], y: VH / 2, r: 16, price: DATA.weapons[weapon].price + 4 * G.R.depth });
+  if (!re) c.items.push({ kind: "reroll", x: VW / 2, y: VH / 2 + 110, r: 18 });   // 11-29 owner: refresh the shop for 5 coins + 5 crystals
+}
+const REROLL = { coins: 5, crystals: 5 };
+// 12-01 主人：同一家商店每刷新一次，下次費用翻倍（5→10→20…）
+function rerollCost(room = G.room) { const R2 = DATA.reroll, m = Math.pow(R2.growth, room?.rerollN ?? 0); return { coins: Math.round(R2.coins * m), crystals: Math.round(R2.crystals * m) }; }
+function rerollShop(it) {
+  const RC = rerollCost();
+  if (G.P.coins < RC.coins || G.R.crystals < RC.crystals) { G.texts.push({ x: it.x, y: it.y - 26, t: `需要 ${RC.coins} 金幣＋${RC.crystals} 結晶`, c: "#ff6a6a", life: 1 }); beep(120, 0.1); return; }
+  G.P.coins -= RC.coins; G.R.crystals -= RC.crystals; G.room.rerollN = (G.room.rerollN ?? 0) + 1;
+  G.room.items = G.pickups;
+  for (let i = G.pickups.length - 1; i >= 0; i--) { const q = G.pickups[i]; if (q.price && ["relic", "heart", "weapon"].includes(q.kind)) G.pickups.splice(i, 1); }
+  stockShop(G.room, true);
+  burst(it.x, it.y, "#7ae8ff", 20); G.texts.push({ x: it.x, y: it.y - 30, t: "🔄 商店刷新！", c: "#7ae8ff", life: 1.2 }); SFX.pick();
+}
+
+// ---------------------------------------------------------------- 11-29 stage traps
+// frost (4): slows the player to 40%. lava vent (5): every 5 s it warns (0.5 s) then is lava for 1.2 s; two staggered groups.
+// temps: boss-made temporary frost / lava patches {tx, ty, kind, warn, life}
+function ventPhase(tx, ty) { return (G.R.t + ((tx + ty) % 2) * 2.5) % 5; }
+function floorKind(x, y) {
+  const tx = Math.floor(x / T), ty = Math.floor(y / T), v = G.room.grid[ty]?.[tx];
+  for (const t of G.temps) if (t.tx === tx && t.ty === ty) { if (t.warn > 0) return "warn"; return t.kind; }
+  if (v === 4) return "frost";
+  if (v === 5) { const ph = ventPhase(tx, ty); return ph >= 3.8 ? "lava" : ph >= 3.3 ? "warn" : "vent"; }
+  return "";
+}
+function addTemp(tx, ty, kind, warn, life) { if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2) return; const v = G.room.grid[ty][tx]; if (v === 1 || v === 2 || v === 3) return; if (G.temps.some((t) => t.tx === tx && t.ty === ty)) return; G.temps.push({ tx, ty, kind, warn, life }); }
+function stageRelic() { return Object.keys(DATA.relics).find((k) => DATA.relics[k].stage === G.R.floor) ?? null; }
+function hasRelic(id) { return G.P.relics.includes(id); }
+// 11-30 主人：一般模式優先給沒拿過的遺物；一般遺物全部拿過一輪之後，就開放重複（效果可以一直往上疊）。extra＝這次已經抽出來、不要再重複的
+function relicExclude(extra = []) {
+  const ban = relicBan(); if (G.R.endless) { const C = DATA.caps, P = G.P; if (P.crit >= C.chance) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split) ban.push("split"); return [...extra, ...ban]; }
+  // 12-01：已經到上限、拿了也沒效果的不給（巨彈封頂後還有 +10% 傷害，照給）
+  const C = DATA.caps, P = G.P; if (P.crit >= C.chance) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split) ban.push("split");
+  const fresh = Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage && !ban.includes(k) && !G.P.relics.includes(k) && !extra.includes(k));
+  return fresh.length ? [...G.P.relics, ...extra, ...ban] : [...extra, ...ban];
+}
+function relicBan() { const melee = G.P.weapons.some((w) => DATA.weapons[w]?.melee); return Object.keys(DATA.relics).filter((k) => (DATA.relics[k].needW && !G.P.weapons.includes(DATA.relics[k].needW)) || (DATA.relics[k].needMelee && !melee)); }   // e.g. 聚能透鏡 only while holding the laser
+
+export { GHOST_FX, DOOR, REROLL, rerollCost, addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, relicBan, relicExclude, rerollShop, spawnBoss, spawnWave, stageRelic };

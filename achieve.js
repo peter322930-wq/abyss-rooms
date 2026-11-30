@@ -31,6 +31,13 @@
     { id: "end25", g: "挑戰", icon: "∞", name: "深淵行者", desc: "無盡模式到達第 25 層", stat: "bestEndless", n: 25 },
     { id: "end50", g: "挑戰", icon: "∞", name: "沒有盡頭", desc: "無盡模式到達第 50 層", stat: "bestEndless", n: 50 },
     { id: "curse5", g: "挑戰", icon: "☠", name: "解咒師", desc: "完成 5 間詛咒房", stat: "curse", n: 5 },
+    // 11-30 幽幽之王（第三關打完花 5 結晶挑戰的隱藏王）
+    { id: "ghostTry", g: "幽幽之王", icon: "🚪", name: "敲門的人", desc: "第一次花結晶挑戰幽幽之王", stat: "ghostTries", n: 1 },
+    { id: "ghost1", g: "幽幽之王", icon: "👑", name: "王冠落地", desc: "擊倒幽幽之王", stat: "ghostKills", n: 1 },
+    { id: "ghost5", g: "幽幽之王", icon: "👑", name: "幽幽之王的宿敵", desc: "擊倒幽幽之王 5 次", stat: "ghostKills", n: 5 },
+    { id: "ghostRetake", g: "幽幽之王", icon: "⚔", name: "物歸原主", desc: "從幽幽之王手上奪回武器 10 次", stat: "ghostRetakes", n: 10 },
+    { id: "ghostClean", g: "幽幽之王", icon: "🛡", name: "一把都沒丟", desc: "武器一次都沒被奪走，就擊倒幽幽之王", stat: "ghostNoSteal", n: 1 },
+    { id: "ghostMirror", g: "幽幽之王", icon: "🪞", name: "鏡中的自己", desc: "幽幽之王吸收了 10 層以上的天賦，還是把它打倒", stat: "ghostBig", n: 1 },
     // collection
     { id: "chest20", g: "收集", icon: "🎁", name: "開箱狂", desc: "打開 20 個寶箱", stat: "chests", n: 20 },
     { id: "crate200", g: "收集", icon: "📦", name: "木箱終結者", desc: "打破 200 個木箱", stat: "crates", n: 200 },

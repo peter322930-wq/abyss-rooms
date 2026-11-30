@@ -1,0 +1,110 @@
+import { CTRL, G, T, TAU } from './00_setup.js';
+import { SFX } from './02_audio.js';
+import { DF, alivePL, banner, scale, threat, withP } from './04_run.js';
+import { addEnemy } from './05_rooms.js';
+import { bossDown } from './07_enemies.js';
+import { simOn } from './08_player.js';
+import { lorePlace, stAdd } from './09_story.js';
+import { die } from './11_panels.js';
+import { NET } from './12_net.js';
+function autoFire() { return false; }   // touch players hold the fire button (auto-aim picks the target)
+function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
+  if (e.ghost) {   // 11-30 幽幽之王：吸收的天賦套在每一發子彈上；子彈太多就不放（防卡）
+    if (G.bullets.length > DATA.ghost.bulletCap) return;
+    if (e.extraShots && !fx.extra) for (let k = 1; k <= e.extraShots; k++) enemyShot(e, a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.14, speed, dmg, r, color, { ...fx, extra: true });
+    dmg *= (e.dmgMul ?? 1) * (Math.random() < (e.critE ?? 0) ? 2 : 1);
+    fx = { ...fx, phase: e.phaseShots, bounce: e.bounceN, homing: e.homingE, vamp: e.vamp, burnE: e.burnE, src: e.id };
+  }
+  G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
+function hurtPlayer(n, src = "mob") {
+  if (G.P.inv > 0 || G.P.rollT > 0 || G.P.down || !simOn()) return;
+  if (CTRL.vib && G.P === G.ME && n > 0) try { navigator.vibrate?.(35); } catch { }   // 11-30 受傷震動（只震自己的手機）
+  // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
+  if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
+  if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg) + scale().dmg;   // 12-01 ×依玩家強度
+  { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil(G.P.maxHp * (PH.base + PH.perLoop * (G.R.loop ?? 0))); }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
+  G.P.shieldT = G.P.shieldDelay;
+  if (G.P.shield > 0) { G.P.shield--; const left = Math.max(0, n - DATA.armor.shieldBlock); G.P.hp -= left; if (left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `護盾擋 ${DATA.armor.shieldBlock}，穿透 ${left}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }   // 12-01 每格護盾最多擋 3 點
+  if (src === "mob" && G.R.floor === 4 && !G.R.stolen && Math.random() < DATA.ghost.steal && G.enemies.some((q) => q.ghost && !q.dead)) stealWeapon(G.P);   // 11-30
+  G.P.inv = 1; G.shake = 8; SFX.hurt();
+  burst(G.P.x, G.P.y, "#ff4a4a", 12);
+  if (G.P.hp <= 0) {
+    if (G.P.revive > 0) { G.P.revive = Number(G.P.revive) - 1; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; banner(`✚ 復活！（還剩 ${G.P.revive} 次）`); for (const e of G.enemies) if (!e.boss) e.hp -= 30; return; }
+    if (G.PL.length > 1) {   // co-op: you go down and come back when the room is cleared; the run ends only when everyone is down
+      G.P.hp = 0; G.P.down = true; G.P.rollT = 0; G.P.inp.fire = false; burst(G.P.x, G.P.y, G.P.col, 30);
+      G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `${G.P.name} 倒下了`, c: "#ff8a8a", life: 1.6 });
+      if (!alivePL().length) die(); else banner(`☠ ${G.P.name} 倒下了！清完這間房就會復活`);
+      return;
+    }
+    die();
+  }
+}
+function damageEnemy(e, dmg, crit, src, b) {
+  if (e.dead || e.spawn > 0) return;
+  if (e.boss && e.inv > 0) return;
+  if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
+  if (src && G.P.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +G.P.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; }   // 11-30: each extra 寒霜之心 freezes 30% longer
+  if (e.shield > 0) { const a = Math.min(e.shield, dmg); e.shield -= a; dmg -= a; if (e.shield <= 0) { burst(e.x, e.y, "#7ad0ff", 14); G.texts.push({ x: e.x, y: e.y - e.r - 10, t: "護盾破了！", c: "#7ad0ff", life: 0.8 }); } }
+  if (src && e.reflect && (e.reflT ?? 0) <= 0 && Math.random() < e.reflect) { e.reflT = 0.35; enemyShot(e, Math.atan2(G.P.y - e.y, G.P.x - e.x), 260, 1, 6, "#ffffff"); }
+  if (src && e.st === "grab") { e.hitsN = (e.hitsN ?? 0) + 1; e.grip = (e.grip ?? 0) + DATA.ai.vine.hitPow; }   // 11-30 掙扎值   // 11-30 纏藤怪：纏住玩家時被打中的次數（掙脫條件之一）
+  if (dmg > 0) stAdd("dmg", Math.min(dmg, Math.max(0, e.hp))); e.hp -= dmg; e.flash = 0.08;
+  if (e.ghost && src) {   // 11-30 幽幽之王：玩家打中它有機會奪回武器；吸收了幻影披風會閃開
+    if (G.R.stolen && Math.random() < DATA.ghost.retake) { returnWeapon("⚔ 奪回了"); stAdd("ghostRetakes"); }
+    if (e.dodge && (e.dodgeCd ?? 0) <= 0 && Math.random() < e.dodge && e.hp > 0) { e.dodgeCd = 3; const a = Math.random() * TAU, x = e.x + Math.cos(a) * 110, y = e.y + Math.sin(a) * 110; if (x > 80 && y > 80 && x < G.room.grid[0].length * T - 80 && y < G.room.grid.length * T - 80) { burst(e.x, e.y, "#b8a8ff", 14); e.x = x; e.y = y; burst(x, y, "#b8a8ff", 14); } }
+  }
+  G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + Math.round(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
+  if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
+  if (e.hp <= 0) killEnemy(e);
+}
+// 11-30 幽幽之王奪武器：拿 2 把就奪走其中一把；只拿 1 把（不是開局手槍）就換成開局手槍；只剩開局手槍就不奪
+function stealWeapon(p) {
+  const S = DATA.start.weapon; let id, ph = false;
+  if (p.weapons.length >= 2) { const i = Math.floor(Math.random() * p.weapons.length); id = p.weapons[i]; p.weapons.splice(i, 1); }
+  else if (p.weapons[0] !== S) { id = p.weapons[0]; p.weapons = [S]; ph = true; }
+  else return;
+  p.wi = 0; p.fireT = 0.3; G.R.stolen = { pid: p.id, id, ph }; G.R.ghostSteals = (G.R.ghostSteals ?? 0) + 1;
+  burst(p.x, p.y, "#b8a8ff", 20); G.texts.push({ x: p.x, y: p.y - 40, t: `👑 ${DATA.weapons[id].name} 被奪走了！打它有機會搶回來`, c: "#d8c8ff", life: 2 });
+}
+function returnWeapon(why) {
+  const s = G.R.stolen; if (!s) return; G.R.stolen = null;
+  const p = G.PL.find((q) => q.id === s.pid) ?? G.ME;
+  if (s.ph && p.weapons.length === 1 && p.weapons[0] === DATA.start.weapon) p.weapons = [s.id];
+  else if (p.weapons.length < 2 && !p.weapons.includes(s.id)) p.weapons.push(s.id);
+  else G.pickups.push({ kind: "weapon", id: s.id, x: p.x + 30, y: p.y, r: 16 });
+  p.wi = Math.min(p.wi, p.weapons.length - 1); burst(p.x, p.y, "#ffd25a", 18);
+  G.texts.push({ x: p.x, y: p.y - 40, t: `${why} ${DATA.weapons[s.id].name}！`, c: "#ffd25a", life: 1.6 });
+}
+function killEnemy(e) {
+  e.dead = true; if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
+  for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
+  if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
+  if (Math.random() < 0.06 * DF().heal && !e.boss) G.pickups.push({ kind: "heartsmall", x: e.x, y: e.y, r: 9 });
+  // 11-29 owner: rare one-shot items - bomb (blows up every monster in the room, hurts you if you stay close) and magnet (pulls in all drops)
+  if (!e.boss && Math.random() < 0.015) G.pickups.push({ kind: "bombitem", x: e.x + 8, y: e.y, r: 12 });
+  if (!e.boss && Math.random() < 0.02) G.pickups.push({ kind: "magnetitem", x: e.x - 8, y: e.y, r: 12 });
+  if (Math.random() < G.P.lifesteal) { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 1); G.texts.push({ x: G.P.x, y: G.P.y - 20, t: "+1❤", c: "#ff7a9a", life: 0.8 }); }
+  if (e.d.splitInto) for (let i = 0; i < 2; i++) { const s = addEnemy(e.d.splitInto, e.x + (i ? 10 : -10), e.y, Math.random, { instant: true, noElite: true }); s.spawn = 0; }
+  if (e.deathBurst) for (let i = 0; i < e.deathBurst; i++) enemyShot(e, i / e.deathBurst * TAU, 160);
+  if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon("👑 幽幽之王倒下，拿回了"); } bossDown(); }
+}
+function explode(x, y, rad, dmgE, hurtsPlayer) {
+  burst(x, y, "#ffb04a", 30); G.shake = Math.max(G.shake, 10); SFX.boom();
+  if (dmgE > 0) for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - x, e.y - y) < rad + e.r) damageEnemy(e, dmgE, false, true);
+  if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2, hurtsPlayer === "lava" ? "env" : "mob"));
+  // crates in the blast break
+  for (let ty = Math.floor((y - rad) / T); ty <= Math.floor((y + rad) / T); ty++) for (let tx = Math.floor((x - rad) / T); tx <= Math.floor((x + rad) / T); tx++) if (G.room.grid[ty]?.[tx] === 2) breakCrate(tx, ty);
+}
+function breakCrate(tx, ty) {
+  G.room.grid[ty][tx] = 0; burst(tx * T + 20, ty * T + 20, "#a07a4a", 10); stAdd("crates");
+  { const L = G.room.lore; if (L && L.where === "crate" && !L.placed && (!L.tgt || (L.tgt[0] === tx && L.tgt[1] === ty))) lorePlace(G.room, tx * T + 20, ty * T + 20); }
+  const r = Math.random();
+  if (r < 0.35) G.pickups.push({ kind: "coin", x: tx * T + 20, y: ty * T + 20, r: 7 });
+  else if (r < 0.35 + 0.07 * DF().heal) G.pickups.push({ kind: "heartsmall", x: tx * T + 20, y: ty * T + 20, r: 9 });
+  else if (r < 0.45) G.pickups.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng, G.P.weapons) ?? DATA.start.fallbackDrop, x: tx * T + 20, y: ty * T + 20, r: 16 });
+}
+function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) NET.fx.push([Math.round(x), Math.round(y), c, n]);
+  if (G.lowFx) n = Math.ceil(n / 2); n = Math.min(n, (G.lowFx ? 160 : 420) - G.parts.length);   // 11-30 省電畫質：粒子減半＋總數上限
+  for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 40 + Math.random() * 180; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, c, s: 2 + Math.random() * 3 }); } }
+
+export { returnWeapon, stealWeapon, breakCrate, burst, damageEnemy, enemyShot, explode, hurtPlayer };

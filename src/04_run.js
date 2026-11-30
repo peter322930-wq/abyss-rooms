@@ -1,0 +1,119 @@
+import { G, VH, VW, dist } from './00_setup.js';
+import { accRunStart, meta, readSigned, saveSoon, signSave } from './01_save.js';
+import { goRoom, relicBan } from './05_rooms.js';
+import { giveRelic, ownedChar } from './08_player.js';
+import { lorePlanFloor } from './09_story.js';
+import { SKINS, ownedSkin } from './10_skins.js';
+import { setState } from './11_panels.js';
+import { NET } from './12_net.js';
+// ---------------------------------------------------------------- run state
+G.state = "lobby"; G.R = null; G.P = null; G.room = null; G.floorMap = null;
+G.drones = []; G.temps = []; G.lines = []; G.bullets = []; G.enemies = []; G.parts = []; G.texts = []; G.pickups = []; G.shake = 0; G.fade = 0; let fadeTo = null; G.hitstop = 0; G.bannerT = 0; G.bannerTxt = "";
+
+// 11-29 co-op: PL = every player in the run (host simulates all of them), ME = the one this browser controls.
+// Most game code still works on the global P ("the player being processed right now"); withP() swaps it.
+G.PL = []; G.ME = null;
+const PCOL = ["#4a8aff", "#5ae08a", "#ffb04a", "#ff7ad0"];
+function withP(p, fn) { const old = G.P; G.P = p; try { return fn(); } finally { G.P = old; } }
+function alivePL() { return G.PL.filter((p) => !p.down); }
+function nearestPL(o) { let best = null, bd = 1e9; for (const p of G.PL) { if (p.down) continue; const d = dist(o, p); if (d < bd) { bd = d; best = p; } } return best; }
+function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "explorer") {
+  const L = (id) => Math.min(up?.[id] ?? 0, DATA.meta.find((u) => u.id === id)?.max ?? Infinity);
+  const p = { x: VW / 2, y: VH / 2, r: 12, hp: 6, maxHp: 6, shield: 2, maxShield: 2, shieldDelay: 3, shieldT: 0, inv: 0, speed: 190,
+    dmgMul: 1, rateMul: 1, extraShots: 0, pierce: 0, bounce: 0, homing: 0, lifesteal: 0, crit: 0.05, burn: 0, sizeMul: 1, magnet: false, coinMul: 1,
+    rollCd: 1, rollBuff: false, burnMul: 1, spin: 0, slowT: 0, frostImmune: false, lavaImmune: false, freezeHit: false, rollT: 0, rollCdT: 0, buffT: 0, rx: 0, ry: 0, aim: 0,
+    weapons: [DATA.start.weapon], wi: 0, fireT: 0, relics: [], coins: 0, revive: L("revive"), face: 1,
+    id: "p" + slot, slot, name: name || "P" + (slot + 1), col: PCOL[slot % 4], down: false, inp: { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }, relicLv: L("relic"), char: DATA.chars[ch] ? ch : "rookie", skillT: 0, skillCd: 0, rollDmgT: 0, pet: null, skin: SKINS[skin] ? skin : "explorer" };
+  p.maxHp += L("hp"); p.hp = p.maxHp; p.dmgMul *= 1 + 0.08 * L("dmg"); p.coins += 15 * L("coins");
+  return p;
+}
+function makeDecks() {
+  return { relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, 2]))),
+           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon).map((k) => [k, 2]))) };
+}
+// ---------------------------------------------------------------- 11-29 run save (single player): leave mid-run, continue later from the lobby.
+// Saved only at safe moments (no living enemy, player standing): every few seconds, when the tab is hidden, and from the pause menu.
+// Closing the page mid-fight therefore resumes from the last cleared room. Co-op runs are not saved.
+const RUN_KEY = "abyss_rooms_run_v1";
+G.runSaveT = 3;
+function runSafe() { return G.R && G.R.floor !== 4 && !NET.role && G.ME && !G.ME.down && G.room && G.floorMap && (G.state === "play" || G.state === "pause") && !G.enemies.some((e) => !e.dead); }
+function saveRun() {
+  if (!runSafe()) return false;
+  const pl = { ...G.ME }; delete pl.inp; delete pl.link; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
+  const r = { ...G.R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
+  const data = { v: 1, at: Date.now(), R: r, rd: G.R.relicDeck.state(), wd: G.R.weaponDeck.state(), P: pl, room: GEN.key(G.room.x, G.room.y), rooms: [...G.floorMap.values()] };
+  try { localStorage.setItem(RUN_KEY, signSave(data)); return true; } catch { return false; }
+}
+function loadRunSave() { const r = readSigned(RUN_KEY); if (r.status === "tampered") { clearRunSave(); G.saveWarn = "⚠ 「繼續上一局」的存檔被手動修改過，已刪除。"; return null; } const s = r.data; return s && s.v === 1 && s.R && s.P && s.rooms ? s : null; }
+function clearRunSave() { try { localStorage.removeItem(RUN_KEY); } catch { } }
+function resumeRun() {
+  const s = loadRunSave(); if (!s) return false;
+  try {
+    G.R = Object.assign({}, s.R, makeDecks()); G.R.relicDeck.load(s.rd); G.R.weaponDeck.load(s.wd);
+    G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1);
+    const p = Object.assign(newPlayer(meta.up, 0, ""), s.P);
+    { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance, p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
+    p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.fireT = 0.3;
+    G.PL = [p]; G.P = G.ME = p;
+    G.floorMap = new Map(s.rooms.map((c) => [GEN.key(c.x, c.y), c]));
+    G.room = G.floorMap.get(s.room) ?? [...G.floorMap.values()].find((c) => c.type === "start");
+    G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = []; G.enemies = []; G.pickups = G.room.items;
+    if (!G.room.cleared && !["start", "shop", "treasure"].includes(G.room.type)) G.room.cleared = true;   // saves are only taken with no enemy alive
+    G.runSaveT = 3; setState("play");
+    banner(`▶ 繼續上一局：${G.R.endless ? "∞ " : ""}第 ${G.R.depth} 層　${DATA.floors[G.R.floor].name}`);
+    return true;
+  } catch (err) { console.error(err); clearRunSave(); G.R = null; return false; }
+}
+addEventListener("pagehide", () => saveRun());
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveRun(); });
+function DF() { return DATA.difficulty[G.R?.diff] ?? DATA.difficulty.normal; }
+function startRun(endless = false) {
+  G.R = { diff: DATA.difficulty[meta.diff] ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
+    ...makeDecks() };
+  G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
+  G.PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
+  if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin); p.link = g.link; g.p = p; G.PL.push(p); }
+  G.P = G.ME = G.PL[0];
+  if (!NET.role) clearRunSave();   // a new solo run replaces the old save
+  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));
+  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff);
+  enterFloor(1);
+  setState("play");
+}
+// 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
+// depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.
+function scale() {
+  if (!G.R.endless) return { hp: 1 + 0.35 * (G.R.floor - 1), dmg: 0, count: 0, elite: 0, bullet: 1, boss: 1, spd: 1, atk: 1 };
+  // 11-29 owner: enemies grow forever and much faster - no caps (only the enemy count per wave stays capped for performance)
+  const D = G.R.depth, L = G.R.loop, g = Math.pow(1.12, D - 1);
+  return { hp: (1 + 0.5 * (D - 1)) * g, dmg: 3 * L + Math.floor((D - 1) / 2), count: Math.min(6, L), elite: 0.05 * L, bullet: 1 + 0.06 * L,
+    boss: (1 + 0.8 * L) * g, spd: 1 + 0.08 * (D - 1), atk: 1 + 0.1 * (D - 1) };
+}
+
+function enterFloor(depth) {
+  G.R.depth = depth; G.R.loop = Math.floor((depth - 1) / 3); const n = ((depth - 1) % 3) + 1;
+  G.R.floor = n; G.floorMap = GEN.floor(G.R.seed, depth, DATA.floors[n].rooms);
+  for (const c of G.floorMap.values()) { c.visited = false; c.cleared = c.type !== "normal" && c.type !== "boss"; c.items = []; c.grid = GEN.roomGrid(c.layout, c.doors, DATA.floors[n].trap, c.seed, c.type); c.crateHp = {}; }
+  { const cr = GEN.rng(G.R.seed + depth * 131), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 2); cr.shuffle(cand); for (const c of cand.slice(0, DF().curse)) c.curse = true; }
+  lorePlanFloor();   // 11-29 side story
+  const start = [...G.floorMap.values()].find((c) => c.type === "start");
+  goRoom(start, null);
+  const tr = DATA.floors[n].trap;
+  if (tr) setTimeout(() => banner(tr === "frost" ? "❄ 冰霜地板會讓你大幅減速，繞開它！（寒霜之心可以免疫）" : "♨ 發光的地板會噴出岩漿，等它退了再走！（熔心護符可以免疫）"), 2700);
+  if (G.R.endless && depth === 10) setTimeout(() => banner("⚠ 從這層開始：每被怪物打中一次，扣 1 金幣和 1 結晶！"), 5400);
+  banner(G.R.endless ? `∞ 第 ${depth} 層　${DATA.floors[n].name}（第 ${G.R.loop + 1} 輪）` : `第 ${n} 層　${DATA.floors[n].name}`);
+}
+// 11-30 幽幽之境：只有一間王房，進去就開打
+function enterGhost() {
+  G.R.floor = 4; G.R.ghostAt = G.R.depth; G.R.stolen = null; G.R.ghostSteals = 0;
+  const c = { x: 4, y: 4, type: "boss", dist: 0, doors: {}, seed: 4444 + G.R.depth, layout: 0, visited: false, cleared: false, items: [], crateHp: {} };
+  c.grid = GEN.roomGrid(0, {}, null, c.seed, "boss");
+  G.floorMap = new Map([[GEN.key(c.x, c.y), c]]);
+  goRoom(c, null); for (const p of G.PL) p.y = VH - 80;
+  banner("👑 幽幽之境：幽幽之王現身了");
+}
+// 12-01 依玩家強度成長：回傳 { n＝算進去的遺物數, hp, dmg 倍率 }
+function threat() { const A = DATA.adaptive, top = Math.max(0, ...(G.PL ?? []).map((p) => p.relics?.length ?? 0)), n = Math.max(0, top - A.free); return { n, hp: 1 + A.hp * n, dmg: 1 + A.dmg * n }; }
+function banner(t) { G.bannerTxt = t; G.bannerT = 2.6; }
+
+export { threat, DF, PCOL, alivePL, banner, clearRunSave, enterFloor, enterGhost, loadRunSave, nearestPL, resumeRun, saveRun, scale, startRun, withP };

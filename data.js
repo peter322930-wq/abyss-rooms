@@ -2,7 +2,7 @@
 // enemy / elite affix / run modifier is a table row, the engine only reads these.
 const DATA = {
   // 11-29 owner: "not hard enough" - every hit the player takes is multiplied by this per stage (rounded up)
-  enemyDmgMul: [1.5, 1.75, 2],
+  enemyDmgMul: [1.5, 1.75, 2, 2],   // 第 4 個＝幽幽之境
   weapons: {
     pistol:  { name: "星火手槍", color: "#ffd25a", dmg: 4, rate: 3.2, speed: 520, spread: 0.04, count: 1, size: 5, range: 740, price: 0 },
     shotgun: { name: "碎星霰彈", color: "#ff8a5a", dmg: 3, rate: 1.3, speed: 470, spread: 0.42, count: 6, size: 4, range: 430, price: 18 },
@@ -29,29 +29,32 @@ const DATA = {
   },
   // passive relics (pick 1 of 3 in treasure rooms; shop sells them too)
   relics: {
-    power:   { name: "猛擊徽記", desc: "傷害 +25%", icon: "✦", apply: (p) => { p.dmgMul *= 1.25; } },
-    haste:   { name: "連射齒輪", desc: "射速 +20%", icon: "⚙", apply: (p) => { p.rateMul *= 1.2; } },
-    split:   { name: "分光稜鏡", desc: "每次多射 1 發（傷害略降）", icon: "◈", apply: (p) => { p.extraShots += 1; p.dmgMul *= 0.9; } },
-    pierce:  { name: "貫穿之針", desc: "子彈多穿透 1 個敵人", icon: "➹", apply: (p) => { p.pierce += 1; } },
-    bounce:  { name: "回彈彈簧", desc: "子彈碰牆反彈 2 次", icon: "↯", apply: (p) => { p.bounce += 2; } },
-    seek:    { name: "尋蹤之眼", desc: "子彈微微追蹤敵人", icon: "◉", apply: (p) => { p.homing += 1.4; } },
-    vamp:    { name: "血契戒指", desc: "擊殺時 12% 回 1 血", icon: "♥", apply: (p) => { p.lifesteal += 0.12; } },
+    // 12-01：同一種遺物的加成改成加法疊加（疊 n 個＝1＋每個×n），用 stack() 換算成「這一個多乘多少」
+    power:   { name: "猛擊徽記", desc: "傷害 +25%（多個是相加：2 個 +50%、4 個 +100%）", icon: "✦", apply: (p) => { p.dmgMul *= DATA.stack(p, "power", 0.25); } },
+    haste:   { name: "連射齒輪", desc: "射速 +20%（多個是相加）", icon: "⚙", apply: (p) => { p.rateMul *= DATA.stack(p, "haste", 0.2); } },
+    // 11-30 owner: every relic must work on every weapon (laser / melee / shuriken / orbs each get their own version), and stack when picked again
+    split:   { name: "分光稜鏡", desc: "每次多射 1 發（傷害略降，最多多 6 發）；激光多 1 道、光劍多斬 1 刀、光球多 1 顆、手裡劍多丟 1 把", icon: "◈", apply: (p) => { if (p.extraShots >= DATA.caps.split) return; p.extraShots += 1; p.dmgMul *= 0.9; } },
+    pierce:  { name: "貫穿之針", desc: "子彈多穿透 1 個敵人；激光多穿 1 面牆、光劍傷害 +15%、光球打得更快、手裡劍多電 1 個", icon: "➹", apply: (p) => { p.pierce += 1; } },
+    bounce:  { name: "回彈彈簧", desc: "子彈碰牆反彈 2 次；激光碰牆折射 2 次、光劍和光球把敵彈彈回去、手裡劍電流多跳 1 個", icon: "↯", apply: (p) => { p.bounce += 2; } },
+    seek:    { name: "尋蹤之眼", desc: "子彈微微追蹤敵人；激光和光劍自動偏向敵人、手裡劍飛向敵人、光球吸引敵人", icon: "◉", apply: (p) => { p.homing += 1.4; } },
+    vamp:    { name: "血契戒指", desc: "擊殺時 12% 回 1 血（最多 50%）", icon: "♥", apply: (p) => { p.lifesteal = Math.min(DATA.caps.chance, p.lifesteal + 0.12); } },
     heart:   { name: "強韌心臟", desc: "最大生命 +2 並回滿", icon: "❤", apply: (p) => { p.maxHp += 2; p.hp = p.maxHp; } },
-    shield:  { name: "護盾電池", desc: "護盾 +1，回充更快", icon: "⬡", apply: (p) => { p.maxShield += 1; p.shieldDelay *= 0.8; } },
+    shield:  { name: "護盾電池", desc: "護盾 +1（每格最多擋 3 點傷害），回充更快", icon: "⬡", apply: (p) => { p.maxShield += 1; p.shieldDelay *= 0.8; } },
     boots:   { name: "疾風靴", desc: "移動速度 +15%", icon: "»", apply: (p) => { p.speed *= 1.15; } },
-    crit:    { name: "幸運骰", desc: "15% 機率造成雙倍傷害", icon: "⚅", apply: (p) => { p.crit += 0.15; } },
+    crit:    { name: "幸運骰", desc: "15% 機率造成雙倍傷害（最多 50%）", icon: "⚅", apply: (p) => { p.crit = Math.min(DATA.caps.chance, p.crit + 0.15); } },
     burn:    { name: "餘燼核心", desc: "命中使敵人燃燒", icon: "♨", apply: (p) => { p.burn += 1; } },
-    big:     { name: "巨彈模組", desc: "子彈變大、傷害 +10%", icon: "●", apply: (p) => { p.sizeMul *= 1.5; p.dmgMul *= 1.1; } },
-    magnet:  { name: "金幣磁鐵", desc: "自動吸金幣，金幣掉落 +30%", icon: "⊕", apply: (p) => { p.magnet = true; p.coinMul *= 1.3; } },
+    big:     { name: "巨彈模組", desc: "子彈和攻擊範圍 +50%（最多 +100%）、傷害 +10%（激光變粗、光劍範圍、光球、手裡劍電擊距離、爆炸都算）", icon: "●", apply: (p) => { p.sizeMul = Math.min(DATA.caps.range, p.sizeMul + 0.5); p.dmgMul *= DATA.stack(p, "big", 0.1); } },
+    magnet:  { name: "金幣磁鐵", desc: "自動吸金幣，金幣掉落 +30%（多個是相加）", icon: "⊕", apply: (p) => { p.magnet = true; p.coinMul *= DATA.stack(p, "magnet", 0.3); } },
     // 11-29: stage relics (not in the normal relic deck; drop on their own stage, see game.js stageRelic)
-    frostheart: { name: "寒霜之心", desc: "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人", icon: "❄", stage: 2, apply: (p) => { p.frostImmune = true; p.freezeHit = true; } },
+    frostheart: { name: "寒霜之心", desc: "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人", icon: "❄", stage: 2, apply: (p) => { p.frostImmune = true; p.freezeHit = (p.freezeHit || 0) + 1; } },
     lavaheart:  { name: "熔心護符", desc: "免疫岩漿灼燒；命中點燃敵人，灼燒傷害 ×2", icon: "♨", stage: 3, apply: (p) => { p.lavaImmune = true; p.burn = Math.max(p.burn, 1); p.burnMul = (p.burnMul ?? 1) * 2; } },
     // 11-29 laser talent: only offered while the player carries 裂空激光 (needW)
-    beam:    { name: "聚能透鏡", desc: "激光光束加粗 ×2、激光傷害 +20%", icon: "▮", needW: "laser", apply: (p) => { p.beamMul = (p.beamMul ?? 1) * 2; p.beamDmg = (p.beamDmg ?? 1) * 1.2; } },
+    beam:    { name: "聚能透鏡", desc: "激光光束加粗 ×2（最多 ×2）、激光傷害 +20%", icon: "▮", needW: "laser", apply: (p) => { p.beamMul = Math.min(DATA.caps.range, (p.beamMul ?? 1) * 2); p.beamDmg = (p.beamDmg ?? 1) * 1.2; } },
     // 11-29 melee talents: only offered while the player carries a melee weapon (needMelee)
-    reach:   { name: "斬域擴展", desc: "近戰武器攻擊範圍與斬彈範圍 +50%", icon: "◠", needMelee: true, apply: (p) => { p.meleeMul = (p.meleeMul ?? 1) * 1.5; } },
-    mirror:  { name: "鏡面劍刃", desc: "近戰斬到的敵方子彈會反彈回去打敵人", icon: "⟲", needMelee: true, apply: (p) => { p.reflectCut = true; } },
-    roll:    { name: "幻影披風", desc: "翻滾冷卻 -40%，翻滾後 1 秒傷害 +50%", icon: "☾", apply: (p) => { p.rollCd *= 0.6; p.rollBuff = true; } },
+    reach:   { name: "斬域擴展", desc: "近戰武器攻擊範圍與斬彈範圍 +50%（最多 +100%）", icon: "◠", needMelee: true, apply: (p) => { p.meleeMul = Math.min(DATA.caps.range, (p.meleeMul ?? 1) * 1.5); } },
+    mirror:  { name: "鏡面劍刃", desc: "近戰斬到的敵方子彈會反彈回去打敵人", icon: "⟲", needMelee: true, apply: (p) => { p.reflectCut = (p.reflectCut || 0) + 1; } },
+    // rollCd floor 0.5: below that you could chain rolls (i-frames) forever
+    roll:    { name: "幻影披風", desc: "翻滾冷卻 -40%，翻滾後 1 秒傷害 +50%", icon: "☾", apply: (p) => { p.rollCd = Math.max(0.5, p.rollCd * 0.6); p.rollBuff = (p.rollBuff || 0) + 1; } },
   },
   enemies: {
     slime:   { name: "泥沼史萊姆", hp: 12, speed: 70, r: 14, color: "#6cd46c", ai: "chase", touch: 1, coins: 1, splitInto: "slimelet" },
@@ -59,27 +62,51 @@ const DATA = {
     archer:  { name: "骨弓手", hp: 10, speed: 60, r: 13, color: "#e8e0c8", ai: "kite", touch: 1, coins: 1, shot: { rate: 0.8, speed: 230, dmg: 1, count: 1 } },
     charger: { name: "角衝獸", hp: 22, speed: 55, r: 17, color: "#d4884a", ai: "charge", touch: 2, coins: 2 },
     turret:  { name: "符文砲台", hp: 26, speed: 0, r: 16, color: "#8a8ad4", ai: "turret", touch: 1, coins: 2, shot: { rate: 0.45, speed: 170, dmg: 1, count: 8, ring: true } },
-    wisp:    { name: "游魂", hp: 9, speed: 95, r: 12, color: "#b8a8ff", ai: "wisp", touch: 1, coins: 1, ghost: true },
     // 11-29: stage-specific monsters
-    sporecap:  { name: "孢子菇", hp: 18, speed: 0, r: 15, color: "#c87ad4", ai: "turret", touch: 1, coins: 1, shot: { rate: 0.55, speed: 120, count: 3, spread: 0.55, size: 9 } },
+    sporecap:  { name: "孢子菇", hp: 18, speed: 0, r: 15, color: "#c87ad4", ai: "turret", touch: 1, coins: 1, shot: { rate: 0.55, speed: 120, count: 3, spread: 0.55, size: 9, seed: "sprout", seedP: 0.35 } },   // 11-30 孢子落地 35% 長出芽苗怪
+    // 11-30 苔癬關新怪：芽苗怪（孢子長出來的小植物）、纏藤怪（纏住玩家，翻滾＋攻擊掙脫；參數在 DATA.ai.vine）
+    sprout:    { name: "芽苗怪", hp: 4, speed: 95, r: 9, color: "#7ad45a", ai: "chase", touch: 1, coins: 0 },
+    vine:      { name: "纏藤怪", hp: 24, speed: 80, r: 14, color: "#3f9a3a", ai: "vine", touch: 0, coins: 2 },
+    // 11-30 延遲圓形炸彈：lob＝每 every 秒朝玩家腳下丟一顆，delay 秒後在半徑 r 內爆炸、扣 dmg、灼燒 burn 秒（翻滾可滅火）
+    grenadier: { name: "火藥地精", hp: 14, speed: 62, r: 12, color: "#c8a05a", ai: "kite", touch: 1, coins: 2, aiCfg: { near: 200, far: 330 }, shot: { rate: 0.25, speed: 160, count: 1 }, lob: { every: 3.2, delay: 1.3, r: 58, dmg: 1, burn: 3, range: 460 } },
     icebat:    { name: "冰晶蝙蝠", hp: 7, speed: 150, r: 10, color: "#9adfff", ai: "swoop", touch: 1, coins: 1, ghost: true },
-    frostgolem:{ name: "霜岩魔", hp: 42, speed: 42, r: 20, color: "#7ab0d4", ai: "chase", touch: 2, coins: 3, shot: { rate: 0.45, speed: 190, count: 5, spread: 0.8, slow: 1 } },
-    icemage:   { name: "霜術士", hp: 14, speed: 70, r: 13, color: "#cfe8ff", ai: "blink", touch: 1, coins: 2, shot: { rate: 0.7, speed: 220, count: 1, size: 9, slow: 1 } },
-    magmaslime:{ name: "熔岩史萊姆", hp: 16, speed: 72, r: 15, color: "#ff7a3a", ai: "chase", touch: 1, coins: 1, splitInto: "magmalet" },
-    magmalet:  { name: "小熔岩史萊姆", hp: 6, speed: 110, r: 9, color: "#ffb05a", ai: "chase", touch: 1, coins: 0 },
-    salamander:{ name: "火蜥蜴", hp: 24, speed: 62, r: 16, color: "#ff5a3a", ai: "charge", touch: 2, coins: 2 },
-    cultist:   { name: "熔岩祭司", hp: 18, speed: 55, r: 13, color: "#d44a6a", ai: "kite", touch: 1, coins: 2, shot: { rate: 0.5, speed: 170, count: 5, spread: 1.0 } },
-    firewisp:  { name: "火焰游魂", hp: 10, speed: 100, r: 12, color: "#ffb04a", ai: "wisp", touch: 1, coins: 1, ghost: true },
+    frostgolem:{ name: "霜岩魔", hp: 42, speed: 42, r: 20, color: "#7ab0d4", ai: "chase", touch: 2, coins: 3, shot: { rate: 0.45, speed: 190, count: 5, spread: 0.8, slow: 1, freeze: 0.7 } },   // 11-30 freeze＝打中冰凍幾秒（不能移動、不能翻滾）
+    icemage:   { name: "霜術士", hp: 14, speed: 70, r: 13, color: "#cfe8ff", ai: "blink", touch: 1, coins: 2, shot: { rate: 0.7, speed: 220, count: 1, size: 9, slow: 1, freeze: 1.1 } },
+    magmaslime:{ name: "熔岩史萊姆", hp: 16, speed: 72, r: 15, color: "#ff7a3a", ai: "chase", touch: 1, coins: 1, splitInto: "magmalet", fireproof: true },
+    magmalet:  { name: "小熔岩史萊姆", hp: 6, speed: 110, r: 9, color: "#ffb05a", ai: "chase", touch: 1, coins: 0, fireproof: true },
+    salamander:{ name: "火蜥蜴", hp: 24, speed: 62, r: 16, color: "#ff5a3a", ai: "charge", touch: 2, coins: 2, fireproof: true },
+    cultist:   { name: "熔岩祭司", hp: 18, speed: 55, r: 13, color: "#d44a6a", ai: "kite", touch: 1, coins: 2, shot: { rate: 0.5, speed: 170, count: 5, spread: 1.0 }, lob: { every: 4.5, delay: 1.2, r: 64, dmg: 1, burn: 4, range: 480 } },
+    firewisp:  { name: "火焰游魂", hp: 10, speed: 100, r: 12, color: "#ffb04a", ai: "wisp", touch: 1, coins: 1, ghost: true, fireproof: true },
     // 11-29 support monsters (one may join a wave; kill them first)
     priest:    { name: "治療祭司", hp: 16, speed: 55, r: 13, color: "#7affa8", ai: "kite", touch: 1, coins: 2, support: "heal", shot: { rate: 0.35, speed: 160, count: 1 } },
     hornblower:{ name: "號角兵", hp: 18, speed: 60, r: 14, color: "#ffb84a", ai: "kite", touch: 1, coins: 2, support: "horn", shot: { rate: 0.35, speed: 160, count: 1 } },
     sentinel:  { name: "哨兵之眼", hp: 22, speed: 30, r: 14, color: "#d8a8ff", ai: "kite", touch: 1, coins: 2, support: "alarm", shot: { rate: 0.4, speed: 200, count: 1 } },
-    bomber:  { name: "爆裂甲蟲", hp: 8, speed: 125, r: 12, color: "#ff6a4a", ai: "bomber", touch: 0, coins: 1, blast: 60 },
+    // 11-30 資料驅動：fireproof＝不怕岩漿地板；aiCfg 可以蓋掉下面 DATA.ai 的個別數字（例：{ near: 120 }）
+    bomber:  { name: "爆裂甲蟲", hp: 8, speed: 125, r: 12, color: "#ff6a4a", ai: "bomber", touch: 0, coins: 1, blast: 60, fireproof: true },
+  },
+  // 11-30 資料驅動：每種 AI 的預設參數（距離單位＝像素，時間＝秒）。chase／turret 沒有參數。
+  ai: {
+    wisp:   { wobble: 0.9, wobbleHz: 3 },                                   // 蛇行幅度（弧度）、頻率
+    kite:   { near: 170, far: 260, strafe: 0.6, aim: 0.45, jitter: 0.5 },  // 太近就退、太遠就靠近、側移比例、瞄準時間、射擊間隔亂數
+    charge: { range: 320, approach: 0.6, wind: 0.6, dash: 0.55, dashSpeed: 420, stun: 0.7, rest: 1.2, recover: 1 },
+    swoop:  { orbit: 130, diveMul: 2.4, dive: 0.5, rest: 1.6 },            // 繞圈距離、俯衝速度倍數、俯衝時間、休息時間
+    blink:  { near: 200, far: 300, minD: 150, maxD: 320, extra: 0.8 },     // 瞬移落點離玩家 minD～maxD
+    bomber: { trigger: 46, fuse: 0.5, dmg: 10 },
+    // 纏藤怪：碰到就纏住（reach＝多近算碰到），每 tick 秒扣 dmg；玩家要「翻滾 rolls 次＋打中它 hits 次」才掙脫；最多纏 maxT 秒；
+    // 掙脫後掉在地上 fall 秒不能動，cd 秒內不會再纏
+    // 11-30 改成掙扎值：每次翻滾 +rollPow、每次射擊／被打中 +hitPow、推搖桿（任何方向）每秒 +wigglePow，滿 100 掙脫
+    vine:   { reach: 4, tick: 1.2, dmg: 1, rollPow: 45, hitPow: 20, wigglePow: 30, maxT: 6, fall: 1.2, cd: 2.5 },                            // 多近開始引爆、引信秒數、爆炸傷害（範圍看 blast）
+  },
+  // 11-30 支援怪（敵人表裡有 support 欄位的才會被抽到）
+  support: {
+    heal:  { every: 4, radius: 150, heal: 0.25, shield: 0.15 },   // 每 4 秒，150 內友軍回 25% 血＋15% 護盾
+    horn:  { every: 6.5, dur: 4 },                                 // 全場加速 4 秒
+    alarm: { every: 8, count: 2, cap: 13 },                        // 看得到你就叫 2 隻增援，場上超過 13 隻不叫
   },
   // elite affixes (weight, min floor, incompatible list, stat mods) - same shape as abyssal-walker's elite_affixes.json
   elites: {
     swift:   { name: "迅捷", weight: 12, minFloor: 1, incompatible: [], mods: { speed: 1.4 } },
-    armored: { name: "重甲", weight: 11, minFloor: 1, incompatible: ["frail"], mods: { hp: 1.8 } },
+    armored: { name: "重甲", weight: 11, minFloor: 1, incompatible: [], mods: { hp: 1.8 } },
     splitter:{ name: "裂彈", weight: 8, minFloor: 2, incompatible: [], mods: { deathBurst: 8 } },
     regen:   { name: "再生", weight: 7, minFloor: 2, incompatible: [], mods: { regen: 2 } },
     // 11-29 harder elites
@@ -91,14 +118,41 @@ const DATA = {
     giant:   { name: "巨大", weight: 6, minFloor: 1, incompatible: ["swift"], mods: { hp: 2.2, r: 1.5, speed: 0.8 } },
   },
   bosses: {
-    1: { name: "苔石巨像", hp: 280, r: 36, color: "#7ab87a", patterns: ["slam", "spore", "charge", "summon"], desc: "震地衝擊波、孢子雲、召喚史萊姆" },
-    2: { name: "冰霜女王", hp: 400, r: 30, color: "#bfefff", patterns: ["shards", "frostfield", "blink", "spiral"], desc: "冰錐扇射、凍結地板、瞬移冰環" },
-    3: { name: "熔岩魔神", hp: 560, r: 38, color: "#ff5a2a", patterns: ["rain", "lavafloor", "spiral", "charge", "summon"], desc: "隕石雨、熔岩地裂、火焰螺旋" },
+    1: { name: "苔石巨像", hp: 280, r: 36, color: "#7ab87a", summon: ["slime", "slime", "sporecap"], patterns: ["slam", "spore", "charge", "summon"], desc: "震地衝擊波、孢子雲、召喚史萊姆" },
+    2: { name: "冰霜女王", hp: 400, r: 30, color: "#bfefff", freeze: 0.9, summon: ["icebat", "icebat", "icemage"], patterns: ["shards", "frostfield", "blink", "spiral"], desc: "冰錐扇射、凍結地板、瞬移冰環" },
+    // 11-30 幽幽之王（原本的游魂）：第三關打完花 5 結晶挑戰；rotate＝輪流用 1～3 號王的招式（patterns 只是列出來給圖鑑看）
+    4: { name: "幽幽之王", hp: 900, r: 34, color: "#b8a8ff", rotate: true, summon: ["firewisp", "icebat", "sprout"], patterns: ["slam", "spore", "charge", "summon", "shards", "frostfield", "blink", "spiral", "rain", "lavafloor"], desc: "輪流模仿三個王的招式、吸收你的天賦、會奪走武器" },
+    3: { name: "熔岩魔神", hp: 560, r: 38, color: "#ff5a2a", summon: ["firewisp", "magmaslime", "firewisp"], patterns: ["rain", "lavafloor", "spiral", "charge", "summon"], desc: "隕石雨、熔岩地裂、火焰螺旋" },
   },
+  // 11-30 Boss 共用：每招持續秒數、招與招之間的休息、血量到幾成換階段、各階段招式加速倍數、換階段時的彈幕數
+  bossPatterns: { ring: 1.2, spiral: 2.4, charge: 1.8, rain: 1.6, summon: 1, slam: 1.6, spore: 1.2, shards: 1.4, frostfield: 1.4, blink: 1.0, lavafloor: 1.6, nuke: 2.6, beam: 1.6 },
+  bossRules: { rest: 1.4, phaseAt: [0.66, 0.33], rage: [1, 1.25, 1.5], phaseInv: 1.2, phaseRing: 24, summonCap: 7 },
+  // 11-30 幽幽之王：cost＝挑戰花的本局結晶；steal／retake＝奪武器／奪回機率；天賦照玩家當下的層數全部吸收（主人 11-30 定，不設上限）；
+  // rotateEvery＝幾招換模仿下一個王；reward＝打倒後額外結晶（乘本局倍率）；bulletCap＝場上子彈超過這個數就不再放（防卡）
+  ghost: { cost: 5, steal: 0.15, retake: 0.15, rotateEvery: 3, reward: 10, bulletCap: 320 },
+  // 12-01 主人：天賦上限。chance＝機率類最多（暴擊、擊殺回血）；range＝攻擊範圍倍率最多（巨彈、斬域、聚能透鏡寬度）
+  caps: { chance: 0.5, range: 2, split: 6 },   // split＝分光稜鏡最多多幾發
+  // 12-01 加法疊加：玩家已經有 n 個 id（含這一個），回傳這一個要再乘的倍率，使總加成＝1＋per×n
+  stack: (p, id, per) => { const n = p.relics.filter((k) => k === id).length; return (1 + per * n) / (1 + per * (n - 1)); },
+  // 12-01 商店刷新：同一家商店第 k 次刷新費用＝base×2^k；無盡打王成長（加法）
+  reroll: { coins: 5, crystals: 5, growth: 2 },
+  endlessGrowth: { dmg: 0.08, rate: 0.03 },
+  // 12-01 主人：怪物依玩家強度成長。遺物數（隊上最多的人）超過 free 的部分，每個讓怪物血量 +hp、傷害 +dmg（一般、無盡都算）
+  adaptive: { free: 5, hp: 0.03, dmg: 0.01 },
+  // 12-01 主人：後期血太厚、護盾太硬。shieldBlock＝每格護盾最多擋幾點；pctHit＝無盡模式從 fromDepth 層起，每下額外扣最大生命的 base＋perLoop×輪數
+  armor: { shieldBlock: 3 },
+  pctHit: { fromDepth: 4, base: 0.02, perLoop: 0.01 },
+  // 11-30 道具：撿到的炸彈（r＝紅圈半徑，只炸圈內的怪；Boss 在圈內扣最大血量 bossPct；玩家在圈內扣 2）
+  items: { bomb: { r: 130, fuse: 1.6, bossPct: 0.08 } },
+  // 11-30 玩家狀態：灼燒每 tick 秒扣 1；冰凍結束後 freezeImmune 秒內不會再被冰凍；孢子長芽上限
+  status: { burnTick: 1, freezeImmune: 1.2, sproutCap: 5 },
+  // 11-30 開局武器（不會出現在武器牌堆）、牌堆抽光時掉的武器
+  start: { weapon: "pistol", fallbackDrop: "smg" },
   floors: {
-    1: { name: "苔石地窖", floor: "#232b24", wall: "#3b4a3a", accent: "#5a7a52", pool: ["slime", "slime", "archer", "sporecap", "bomber", "charger"], rooms: [8, 10] },
-    2: { name: "冰晶礦坑", floor: "#1c2630", wall: "#3a5a70", accent: "#6ac0e0", pool: ["icebat", "icebat", "frostgolem", "icemage", "archer", "charger"], rooms: [10, 12], trap: "frost" },
-    3: { name: "熔岩神殿", floor: "#2a1a18", wall: "#5a2a20", accent: "#ff7a3a", pool: ["magmaslime", "salamander", "cultist", "firewisp", "turret", "bomber"], rooms: [11, 13], trap: "lava" },
+    1: { name: "苔石地窖", floor: "#232b24", wall: "#3b4a3a", accent: "#5a7a52", pool: ["slime", "slime", "archer", "sporecap", "sporecap", "vine", "vine", "bomber", "charger", "grenadier"], rooms: [8, 10] },
+    2: { name: "冰晶礦坑", floor: "#1c2630", wall: "#3a5a70", accent: "#6ac0e0", pool: ["icebat", "icebat", "frostgolem", "icemage", "icemage", "archer", "charger", "grenadier"], rooms: [10, 12], trap: "frost" },
+    4: { name: "幽幽之境", floor: "#1a1626", wall: "#3a2e5a", accent: "#b8a8ff", pool: ["firewisp", "icebat", "sprout", "slimelet"], rooms: [1, 1] },
+    3: { name: "熔岩神殿", floor: "#2a1a18", wall: "#5a2a20", accent: "#ff7a3a", pool: ["magmaslime", "salamander", "cultist", "firewisp", "turret", "bomber", "grenadier"], rooms: [11, 13], trap: "lava" },
   },
   // 11-29 difficulty (chosen in the lobby). hp/dmg/bullet multiply enemies, heal multiplies heart drops, elite adds to the elite chance,
   // support = chance a support monster joins a wave, curse = cursed challenge rooms per floor, crystals multiplies every crystal earned
@@ -128,7 +182,7 @@ const DATA = {
       { id: "hp", name: "生命上限 +1", cost: tier(10, 1.1, 60), max: 60 },
       { id: "dmg", name: "基礎傷害 +8%", cost: tier(15, 1.1, 60), max: 60 },
       { id: "relic", name: "開局隨機遺物 +1 個", cost: tier(40, 1.25, 20), max: 20 },
-      { id: "revive", name: "每局復活 +1 次", cost: tier(80, 1.25, 20), max: 20 },
+      { id: "revive", name: "每局復活 1 次", cost: tier(80, 1.25, 1), max: 1 },   // 11-30 owner: back to max 1 (extra levels refunded)
       { id: "coins", name: "開局金幣 +15", cost: tier(12, 1.12, 40), max: 40 },
     ];
   })(),

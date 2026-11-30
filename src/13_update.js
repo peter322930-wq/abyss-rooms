@@ -1,0 +1,182 @@
+import { $, G, T, VH, VW, clamp, dist, isTouch } from './00_setup.js';
+import { saveNow } from './01_save.js';
+import { SFX, beep } from './02_audio.js';
+import { keys, mouse, stick, touchBtn } from './03_input.js';
+import { DF, alivePL, banner, nearestPL, saveRun, withP } from './04_run.js';
+import { REROLL, rerollCost, addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, spawnWave, stageRelic } from './05_rooms.js';
+import { hits, move, solidAt } from './06a_collision.js';
+import { nearestEnemy, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
+import { breakCrate, burst, damageEnemy, explode, hurtPlayer } from './06c_damage.js';
+import { updateEnemy } from './07_enemies.js';
+import { nearItem, petHit, petHurt, petTick } from './08_player.js';
+import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
+import { playFx } from './10_skins.js';
+// ---------------------------------------------------------------- update
+function update(dt) {
+  G.R.t += dt;
+  G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
+  if (G.saveT > 0) { G.saveT -= dt; if (G.saveT <= 0) saveNow(); }
+  readLocalInput(G.ME);
+  for (const p of G.PL) { if (p.down) continue; G.P = p; if (updatePlayer(p, dt) === "room") { G.P = G.ME; return; } if (G.state !== "play" && G.state !== "pause") { G.P = G.ME; return; } }
+  G.P = G.ME;
+  for (const t of G.temps) { if (t.warn > 0) t.warn -= dt; else t.life -= dt; }
+  G.temps = G.temps.filter((t) => t.warn > 0 || t.life > 0);
+  for (const l of G.lines) l.life -= dt; G.lines = G.lines.filter((l) => l.life > 0);
+  updateWorld(dt);
+  G.P = G.ME;
+}
+// local keyboard / mouse / touch -> p.inp (the same shape a guest sends over the network)
+function readLocalInput(p) {
+  let mx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0), my = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
+  if (stick.id !== null) { mx = stick.dx; my = stick.dy; }
+  const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
+  const inp = p.inp; inp.mx = mx; inp.my = my; inp.fire = mouse.down || keys.has("j") || touchBtn.fire;
+  inp.hasAim = false;
+  if (G.usingMouse) { inp.aim = Math.atan2(mouse.y - p.y, mouse.x - p.x); inp.hasAim = true; }
+  return inp;
+}
+function updatePlayer(P, dt) {   // P shadows the global on purpose: everything below is about this one player
+  const { mx, my } = P.inp, m = Math.hypot(mx, my);
+  P.mx = mx; P.my = my;
+  P.inv -= dt; P.rollCdT -= dt; P.buffT -= dt;
+  // 11-30 冰凍（不能移動、不能翻滾）、纏藤（不能移動）、灼燒（每秒扣血，翻滾滅火）
+  P.frozenT = (P.frozenT ?? 0) - dt; P.freezeImmT = (P.freezeImmT ?? 0) - dt;
+  if (P.grabId && !G.enemies.some((q) => q.id === P.grabId && !q.dead && q.st === "grab")) P.grabId = 0;
+  if (P.burnT > 0) { P.burnT -= dt; P.burnTick = (P.burnTick ?? 0.5) - dt; if (Math.random() < 0.5) G.parts.push({ x: P.x + (Math.random() - 0.5) * 14, y: P.y - 4, vx: 0, vy: -60, life: 0.35, c: Math.random() < 0.5 ? "#ff8a2a" : "#ffd25a", s: 3 });
+    if (P.rollT > 0 || P.lavaImmune) { P.burnT = 0; G.texts.push({ x: P.x, y: P.y - 26, t: "滅火！", c: "#7ad0ff", life: 0.7 }); } else if (P.burnTick <= 0) { P.burnTick = DATA.status.burnTick; hurtPlayer(1, "dot"); } }
+  const stuck = P.frozenT > 0 || !!P.grabId;
+  if (P.rollT > 0) { P.rollT -= dt; move(P, P.rx * 520 * dt, P.ry * 520 * dt, "player"); G.parts.push({ x: P.x, y: P.y, vx: 0, vy: 0, life: 0.2, c: "#7ad0ff", s: 5 }); }
+  else {
+    const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && fk === "frost" ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
+    if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
+  }
+  P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
+  if (P.pet) petTick(P, dt);
+  { const fk = floorKind(P.x, P.y);
+    if (fk === "frost" && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
+    if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: "灼燒！", c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env"); } }
+  if (P.down) return;
+  // aim: mouse on desktop, auto-aim on touch (or keyboard-only); guests send their own aim
+  const tgt = P.inp.hasAim ? null : nearestEnemy();
+  if (P.inp.hasAim) P.aim = P.inp.aim;
+  else if (tgt) P.aim = Math.atan2(tgt.y - P.y, tgt.x - P.x);
+  else if (m > 0.2) P.aim = Math.atan2(my, mx);
+  P.face = Math.cos(P.aim) >= 0 ? 1 : -1;
+  // shield regen
+  if (P.shield < P.maxShield) { P.shieldT -= dt; if (P.shieldT <= 0) { P.shield++; P.shieldT = 1.2; } }
+  shoot(dt);
+  tickOrbs(P, dt);
+  // room exit
+  if (!locked() && (G.PL.length < 2 || P === G.PL[0])) {   // 11-29 co-op: only the host (P1) leads through doors - no more tug of war
+    let dir = null;
+    if (P.y < 4) dir = "n"; else if (P.y > VH - 4) dir = "s"; else if (P.x < 4) dir = "w"; else if (P.x > VW - 4) dir = "e";
+    if (dir && G.room.doors[dir]) { const [dx, dy] = GEN.DIRS[dir]; const next = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy)); G.fade = 0.25; goRoom(next, dir); return "room"; }
+  }
+}
+function updateWorld(dt) {
+  // enemies (each one chases / shoots at the nearest standing player)
+  for (const e of G.enemies) if (!e.dead) {
+    G.P = nearestPL(e) ?? G.ME;
+    updateEnemy(e, dt);
+    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
+    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
+  }
+  G.P = G.ME;
+  // keep enemies from stacking
+  for (let i = 0; i < G.enemies.length; i++) for (let j = i + 1; j < G.enemies.length; j++) {
+    const a = G.enemies[i], b = G.enemies[j]; if (a.dead || b.dead) continue; const d = dist(a, b), mn = a.r + b.r;
+    if (d > 0 && d < mn) { const push = (mn - d) / 2, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d; if (!a.boss) move(a, -ux * push, -uy * push, "walk"); if (!b.boss) move(b, ux * push, uy * push, "walk"); }
+  }
+  G.enemies = G.enemies.filter((e) => !e.dead);
+  if (!G.room.cleared && !G.enemies.length && G.room.curse && G.room.wave < 3) { G.room.wave++; spawnWave(G.room, G.room.wave); banner(`☠ 第 ${G.room.wave} / 3 波`); SFX.door(); }
+  if (!G.room.cleared && !G.enemies.length) {
+    G.room.cleared = true; SFX.door(); loreRoomCleared(G.room); for (const q of alivePL()) playFx(q.skin, "clear", q.x, q.y); if (G.room.curse) stAdd("curse");
+    for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
+    if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
+    if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
+    const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
+  }
+  // co-op: downed players get back up 1.5 s after the room is clear
+  if (G.room.cleared && !G.enemies.length) for (const p of G.PL) if (p.down && (p.downT = (p.downT ?? 0) + dt) > 1.5) { p.down = false; p.downT = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 2; G.texts.push({ x: p.x, y: p.y - 30, t: `✚ ${p.name} 復活`, c: "#7affc8", life: 1.6 }); SFX.pick(); }
+  // bullets
+  const sprout = (b) => { if (!b.seed || G.room.cleared || Math.random() >= b.seedP) return; const sc = G.enemies.filter((q) => !q.dead && q.type === b.seed).length; if (sc >= DATA.status.sproutCap || G.enemies.length >= 14 || hits(b.x, b.y, 9, "walk")) return; const s = addEnemy(b.seed, b.x, b.y, Math.random, { noElite: true }); s.spawn = 0.5; burst(b.x, b.y, "#7ad45a", 8); };   // 11-30
+  for (const b of G.bullets) {
+    b.life -= dt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
+    if (b.homing && b.own === "p") { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
+    if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
+    if (!(b.phase && b.own === "e") && solidAt(tx, ty, "bullet")) {
+      if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
+      if (b.bounce > 0) { b.bounce--; if (solidAt(Math.floor(nx / T), Math.floor(b.y / T), "bullet")) b.vx *= -1; else b.vy *= -1; continue; }
+      b.life = 0; if (b.own === "e") sprout(b); if (b.blast) explode(b.x, b.y, b.blast, b.dmg * 0.8, false); else burst(b.x, b.y, b.color, 4); continue;
+    }
+    b.x = nx; b.y = ny;
+    if (b.own === "p") {
+      for (const e of G.enemies) {
+        if (e.dead || e.spawn > 0 || b.hit.has(e)) continue;
+        if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
+          b.hit.add(e);
+          if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
+          damageEnemy(e, b.dmg, b.crit, true, b); G.hitstop = Math.max(G.hitstop, 0.015);
+          if (b.chain > 0) { let from = e, dmg = b.dmg * 0.7; const done = new Set([e]); for (let c = 0; c < b.chain; c++) { let nxt = null, bd = 170; for (const q of G.enemies) { if (q.dead || q.spawn > 0 || done.has(q)) continue; const d = dist(from, q); if (d < bd) { bd = d; nxt = q; } } if (!nxt) break; done.add(nxt); G.lines.push({ x0: from.x, y0: from.y, x1: nxt.x, y1: nxt.y, life: 0.18, c: b.color }); damageEnemy(nxt, dmg, false, true, b); from = nxt; dmg *= 0.8; } }
+          if (b.pierce-- <= 0) { b.life = 0; break; }
+        }
+      }
+    } else if (!petHit(b)) for (const q of G.PL) { if (q.down) continue; if (Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r - 3) { G.P = q; if (b.slow && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0) G.P.slowT = 1.6; if (b.freeze && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0 && (G.P.freezeImmT ?? 0) <= 0) { G.P.frozenT = b.freeze; G.P.freezeImmT = b.freeze + DATA.status.freezeImmune; G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "🧊 冰凍！", c: "#cfefff", life: 0.9 }); } if (b.curse && G.P.inv <= 0 && G.P.rollT <= 0) G.P.curseT = 3; const landed = G.P.inv <= 0 && G.P.rollT <= 0; hurtPlayer(b.dmg); if (landed && b.vamp) { const s = G.enemies.find((q) => q.id === b.src && !q.dead); if (s) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * b.vamp); } if (landed && b.burnE && !G.P.lavaImmune) { if (!(G.P.burnT > 0)) G.P.burnTick = 1.1; G.P.burnT = Math.max(G.P.burnT ?? 0, b.burnE); } b.life = 0; break; } }
+  }
+  G.P = G.ME;
+  G.bullets = G.bullets.filter((b) => b.life > 0);
+  // pickups
+  for (const it of G.pickups) {
+  if (it.kind === "safe") { it.t -= dt; if (it.t <= -0.3) it.gone = true; continue; }
+    if (it.kind === "nuke") { it.t -= dt; if (it.t <= 0) { it.gone = true; G.shake = 20; burst(VW / 2, VH / 2, "#ff5a3a", 60); SFX.boom(); const zones = G.pickups.filter((q) => q.kind === "safe"); for (const p of alivePL()) if (!zones.some((z) => Math.hypot(p.x - z.x, p.y - z.y) < z.r)) withP(p, () => { p.inv = 0; hurtPlayer(2); }); } continue; }
+    if (it.kind === "fuse") {
+      it.t -= dt; if (it.t > 0) continue; it.gone = true;
+      G.shake = 22; burst(it.x, it.y, "#ffb04a", 60); SFX.boom(); G.fade = Math.max(G.fade, 0.12);
+      let n = 0; for (const e of G.enemies) { if (e.dead || e.spawn > 0 || Math.hypot(e.x - it.x, e.y - it.y) > it.r + e.r) continue; burst(e.x, e.y, "#ff8a3a", 14); damageEnemy(e, e.boss ? e.maxHp * DATA.items.bomb.bossPct : (e.hp + (e.shield ?? 0)) * 3 + 999, false, true); n++; }   // 11-30 只炸紅圈內
+      for (const q of alivePL()) if (Math.hypot(q.x - it.x, q.y - it.y) < it.r + q.r) withP(q, () => hurtPlayer(2, "env"));
+      G.texts.push({ x: it.x, y: it.y - 30, t: `💥 炸到 ${n} 隻`, c: "#ffb04a", life: 1.2 });
+      continue;
+    }
+    if (it.kind === "ebomb") { it.t -= dt; if (it.t <= 0) { it.gone = true; G.shake = Math.max(G.shake, 7); burst(it.x, it.y, "#ff8a3a", 26); burst(it.x, it.y, "#ffd25a", 10); SFX.boom();
+      for (const p of alivePL()) if (Math.hypot(p.x - it.x, p.y - it.y) < it.r + p.r) withP(p, () => { const hit = p.rollT <= 0; hurtPlayer(it.dmg); if (hit && it.burn && !p.lavaImmune) { if (!(p.burnT > 0)) p.burnTick = 1.1; p.burnT = Math.max(p.burnT ?? 0, it.burn); G.texts.push({ x: p.x, y: p.y - 34, t: "🔥 灼燒！翻滾可以滅火", c: "#ff8a3a", life: 1.2 }); } });
+      for (let ty = Math.floor((it.y - it.r) / T); ty <= Math.floor((it.y + it.r) / T); ty++) for (let tx = Math.floor((it.x - it.r) / T); tx <= Math.floor((it.x + it.r) / T); tx++) if (G.room.grid[ty]?.[tx] === 2) breakCrate(tx, ty); } continue; }   // 11-30 怪物的延遲炸彈
+    if (it.kind === "warn") { it.t -= dt; if (it.t <= 0) { it.gone = true; if (it.lava) for (const p of alivePL()) if (!p.lavaImmune && p.rollT <= 0 && Math.hypot(p.x - it.x, p.y - it.y) < it.r + p.r) p.burnT = Math.max(p.burnT ?? 0, 2.5); if (it.lava) { const tx = Math.floor(it.x / T), ty = Math.floor(it.y / T); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addTemp(tx + dx, ty + dy, "lava", 0, 2.5); } explode(it.x, it.y, it.r, 0, it.lava ? "lava" : true); } continue; }
+    G.P = nearestPL(it) ?? G.ME; if (G.P.down) continue;
+    const d = dist(G.P, it);
+    if ((it.kind === "coin" || it.kind === "crystal" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
+    if (d < G.P.r + it.r) {
+      if (it.kind === "coin") { G.P.coins++; it.gone = true; SFX.coin(); stAdd("coins"); }
+      else if (it.kind === "lore") { it.gone = true; loreGain(it.id, true); }
+      else if (it.kind === "crystal") { G.R.crystals += it.n * G.R.mult; it.gone = true; G.texts.push({ x: it.x, y: it.y - 20, t: `+${Math.round(it.n * G.R.mult)}💎`, c: "#7ae8ff", life: 1 }); SFX.pick(); }
+      else if (it.kind === "heartsmall" && G.P.hp < G.P.maxHp) { G.P.hp++; it.gone = true; SFX.pick(); }
+      else if (it.kind === "bombitem") { it.gone = true; G.pickups.push({ kind: "fuse", x: it.x, y: it.y, r: DATA.items.bomb.r, t: DATA.items.bomb.fuse }); banner("💣 炸彈點燃了！紅圈內的怪會被炸，你快離開紅圈！"); beep(300, 0.2, "square", 0.05, 400); }
+      else if (it.kind === "magnetitem") { it.gone = true; let n = 0; for (const q of G.pickups) if (["coin", "crystal", "heartsmall"].includes(q.kind)) { q.pull = true; n++; } G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `🧲 吸取 ${n} 個`, c: "#7ad0ff", life: 1 }); SFX.pick(); }
+    }
+  }
+  G.P = G.ME;
+  tickDrones(dt);
+  if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way
+  G.room.items = G.pickups = G.pickups.filter((it) => !it.gone);
+  // fx
+  for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
+  G.parts = G.parts.filter((p) => p.life > 0); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
+  for (const t of G.texts) { t.life -= dt; t.y -= 30 * dt; } G.texts = G.texts.filter((t) => t.life > 0);
+  G.shake = Math.max(0, G.shake - 40 * dt); G.bannerT -= dt; G.fade = Math.max(0, G.fade - dt);
+  const hint = nearItem(); $("bUse").classList.toggle("on", !!hint);
+  $("hintTxt").textContent = hint ? itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : "";
+}
+function itemLabel(it) {
+  const pr = it.price ? `　💰${it.price}` : "";
+  if (it.kind === "weapon") { const w = DATA.weapons[it.id], tag = w.laser ? "瞬發激光、穿透整條直線" : w.shuriken ? `穿牆、${w.dur} 秒內每 ${w.zap} 秒電擊 ${w.zapN} 個敵人` : w.orbit ? `${w.orbs} 顆光球環繞 ${w.dur} 秒、可擋子彈、換武器也持續` : w.melee ? "近戰、可斬斷子彈" : w.chain ? `連鎖 ${w.chain} 個敵人` : w.spinup ? "越射越快" : w.ignite ? "點燃敵人" : w.chill ? "命中緩速" : w.bounceW ? `反彈 ${w.bounceW} 次` : w.pierce ? `穿透 ${w.pierce}` : ""; return `${w.name}（傷害 ${w.dmg}×${w.count}、射速 ${w.rate}${tag ? "、" + tag : ""}）${pr}`; }
+  if (it.kind === "relic") return `${DATA.relics[it.id].icon} ${DATA.relics[it.id].name}：${DATA.relics[it.id].desc}${pr}`;
+  if (it.kind === "heart") return `回復 2 點生命${pr}`;
+  if (it.kind === "chest") return "寶箱：三選一遺物";
+  if (it.kind === "reroll") { const RC = rerollCost(); return `🔄 刷新商店商品：花 ${RC.coins} 金幣＋${RC.crystals} 結晶（每刷一次下次翻倍；目前 💰${G.P.coins}、💎${Math.floor(G.R.crystals)}）`; }
+  if (it.kind === "npc") { const L = npcLines(it.id); return it.id === "xh" ? "🔒 鎖匠學徒 小禾：說話" : it.id === "cat" ? "🐱 麻糬：摸摸看" : `${L?.who ?? "鄰居"}：聊天`; }
+  if (it.kind === "portal") return G.R.floor === 3 && G.R.ghostAt !== G.R.depth ? (G.R.endless ? "傳送門：撤離、繼續深入或挑戰幽幽之王" : "傳送門：通關或挑戰幽幽之王") : !G.R.endless && G.R.floor >= 3 ? "離開深淵（通關）" : "傳送門：撤離或繼續深入";
+  return "";
+}
+
+export { itemLabel, readLocalInput, update };

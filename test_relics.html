@@ -1,0 +1,59 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>relics</title></head>
+<body>
+<!-- 11-30 test: relics on laser / melee / shuriken / orbs, and endless stacking -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="game.js"></script>
+<script>
+const out = { errors: [] }; window.addEventListener("error", (e) => out.errors.push(e.message));
+setTimeout(() => { const A = window.__abyss; try {
+  const run = (sec) => { for (let i = 0; i < sec * 30; i++) { A.P.inv = 9; A.step(1 / 30); } };
+  const fire = (on) => dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { key: "j", code: "KeyJ" }));
+  const shot = () => { A.P.fireT = 0; A.lines.length = 0; fire(true); A.P.inv = 9; A.step(1 / 30); fire(false); };
+  const tough = (e) => { e.hp = e.maxHp = 5000; return e; };
+  const reset = () => { A.enemies.length = 0; A.room.cleared = false; A.bullets.length = 0; };
+  const open = () => { for (let y = 1; y < A.room.grid.length - 1; y++) for (let x = 1; x < A.room.grid[0].length - 1; x++) A.room.grid[y][x] = 0; };
+  A.startRun(true); A.setAuto(); A.clearRoom(); open(); A.room.cleared = false;
+  const H = A.room.grid.length, W = A.room.grid[0].length;
+  // --- laser + 回彈彈簧: beam should refract (more than one segment)
+  A.P.weapons = ["laser", "pistol"]; A.P.wi = 0; A.P.x = 200; A.P.y = 200;
+  tough(A.spawn("turret", 500, 260));
+  shot(); out.laserSegs0 = A.lines.filter((l) => l.w).length;
+  A.giveRelic("bounce", true); shot(); out.laserSegs1 = A.lines.filter((l) => l.w).length;
+  // --- laser + 貫穿之針: enemy behind an inner wall column
+  reset(); A.P.bounce = 0; const wx = 10; for (let y = 1; y < H - 1; y++) A.room.grid[y][wx] = 1;
+  A.P.x = 200; A.P.y = 300; const behind = tough(A.spawn("turret", (wx + 3) * 40 + 20, 300));
+  shot(); out.laserBehindNoPierce = 5000 - behind.hp;
+  A.giveRelic("pierce", true); shot(); out.laserBehindPierce = Math.round(5000 - behind.hp);
+  open(); A.P.pierce = 0;
+  // --- sword + 巨彈模組: enemy 130 px away (base reach 96)
+  reset(); A.P.weapons = ["sword", "pistol"]; A.P.wi = 0; A.P.x = 300; A.P.y = 300;
+  const far = tough(A.spawn("turret", 430, 300));
+  shot(); out.swordFarBase = 5000 - far.hp;
+  A.giveRelic("big", true); shot(); out.swordFarBig = Math.round(5000 - far.hp);
+  // --- sword + 分光稜鏡: second blade hits the enemy behind
+  reset(); A.P.x = 300; A.P.y = 300; const front = tough(A.spawn("turret", 380, 300)), back = tough(A.spawn("turret", 220, 300));
+  A.P.aim = 0; A.P.homing = 0;
+  A.giveRelic("split", true); shot(); out.swordFront = Math.round(5000 - front.hp); out.swordBack = Math.round(5000 - back.hp);
+  // --- endless stacking
+  for (let i = 0; i < 4; i++) A.giveRelic("big", true);
+  out.sizeMul = A.P.sizeMul; out.reach = Math.round(DATA.weapons.sword.melee * A.P.sizeMul);
+  // --- shuriken / orbs with every relic: no errors
+  for (const k of ["bounce", "seek", "pierce", "mirror", "roll", "frostheart"]) A.giveRelic(k, true);
+  reset(); A.P.weapons = ["shuriken", "orbstaff"]; A.P.wi = 0; A.P.x = 300; A.P.y = 250;
+  const S = [400, 500, 600, 700].map((x) => tough(A.spawn("turret", x, 260)));
+  shot(); run(4.2); out.shurikenHit = S.filter((e) => e.hp < 5000).length;
+  A.P.wi = 1; shot(); out.orbN = A.P.orbN; out.orbRr = A.P.orbRr; run(2); out.snapOb = A.snap().P[0].ob;
+  // --- laser / sword with everything stacked, a few seconds of combat
+  A.P.weapons = ["laser", "sword"]; A.P.wi = 0; for (let i = 0; i < 20; i++) shot(); A.P.wi = 1; for (let i = 0; i < 20; i++) shot();
+  out.rollCd = A.P.rollCd; out.ok = true;
+} catch (e) { out.err = e.message + " " + (e.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

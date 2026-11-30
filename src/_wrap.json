@@ -1,0 +1,26 @@
+{
+ "head": "// 深淵房間 - game engine. Original code. Credits: see CREDITS.md\n(() => {\n\"use strict\";\n",
+ "tail": "})();\n",
+ "order": [
+  "00_setup.js",
+  "01_save.js",
+  "02_audio.js",
+  "03_input.js",
+  "04_run.js",
+  "05_rooms.js",
+  "06a_collision.js",
+  "06b_weapons.js",
+  "06c_damage.js",
+  "07_enemies.js",
+  "08_player.js",
+  "09_story.js",
+  "10_skins.js",
+  "11_panels.js",
+  "12_net.js",
+  "13_update.js",
+  "14a_draw_world.js",
+  "14b_draw_entities.js",
+  "14c_draw_hud.js",
+  "15_main.js"
+ ]
+}

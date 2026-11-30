@@ -1,0 +1,132 @@
+import { $, G, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
+import { ACC, accDo, meta, saveNow } from './01_save.js';
+import { SFX, beep } from './02_audio.js';
+import { banner, withP } from './04_run.js';
+import { rerollShop } from './05_rooms.js';
+import { hits, los, move } from './06a_collision.js';
+import { weapon } from './06b_weapons.js';
+import { burst } from './06c_damage.js';
+import { npcTalk, stAdd } from './09_story.js';
+import { playFx } from './10_skins.js';
+import { floorDone, openChoice, renderLobby } from './11_panels.js';
+import { NET, netSend } from './12_net.js';
+// ---------------------------------------------------------------- player actions
+function doAct(a) { if (a === "use" && G.ME && !G.ME.down && G.state === "play") { const it = withP(G.ME, nearItem); if (it?.kind === "npc") { npcTalk(it); return; } } if (NET.role === "guest") { netSend({ t: "act", a }); return; } withP(G.ME, { roll, swap: swapWeapon, use: interact, skill: useSkill }[a]); }
+function simOn() { return G.state === "play" || (NET.role === "host" && ["pause", "journal", "ach"].includes(G.state)); }   // co-op: the host's pause menu does not stop the game
+function roll() { if (!simOn() || G.P.down) return;
+  if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && q.st === "grab"); if (v) { v.rollsN = (v.rollsN ?? 0) + 1; v.grip = (v.grip ?? 0) + DATA.ai.vine.rollPow; G.shake = Math.max(G.shake, 4); burst(G.P.x, G.P.y, "#9aff7a", 8); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "掙扎！", c: "#9aff7a", life: 0.6 }); beep(300, 0.06, "square", 0.03, 120); return; } G.P.grabId = 0; }   // 11-30
+  if (G.P.frozenT > 0 || G.P.rollCdT > 0) return; let dx = G.P.mx, dy = G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
+function swapWeapon() { if (!simOn() || G.P.down || G.P.weapons.length < 2) return; G.P.wi = (G.P.wi + 1) % G.P.weapons.length; G.P.fireT = 0.15; G.texts.push({ x: G.P.x, y: G.P.y - 24, t: weapon().name, c: weapon().color, life: 0.9 }); }
+function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!["weapon", "relic", "heart", "chest", "portal", "reroll", "npc"].includes(it.kind)) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
+function interact() {
+  if (!simOn() || G.P.down) return; const it = nearItem(); if (!it) return;
+  if (it.kind === "npc") { if (G.P === G.ME) npcTalk(it); return; }
+  if (it.kind === "reroll") { rerollShop(it); return; }
+  if (it.price && G.P.coins < it.price) { G.texts.push({ x: it.x, y: it.y - 26, t: "金幣不足", c: "#ff6a6a", life: 0.8 }); beep(120, 0.1); return; }
+  if (it.price) { G.P.coins -= it.price; stAdd("buys"); }
+  if (it.kind === "weapon") {
+    if (G.P.weapons.length < 2) { G.P.weapons.push(it.id); G.P.wi = G.P.weapons.length - 1; G.pickups.splice(G.pickups.indexOf(it), 1); }
+    else {   // 11-29 swap: the old weapon always stays on the floor (bought ones used to be deleted)
+      const old = G.P.weapons[G.P.wi]; G.P.weapons[G.P.wi] = it.id;
+      if (it.price) { G.pickups.splice(G.pickups.indexOf(it), 1); G.pickups.push({ kind: "weapon", id: old, x: clamp(G.P.x, 40, VW - 40), y: clamp(G.P.y + 34, 40, VH - 40), r: 16 }); }
+      else { it.id = old; it.price = 0; }
+    }
+    G.texts.push({ x: G.P.x, y: G.P.y - 24, t: "取得 " + weapon().name, c: weapon().color, life: 1.2 }); SFX.pick();
+  } else if (it.kind === "relic") { giveRelic(it.id); G.pickups.splice(G.pickups.indexOf(it), 1); }
+  else if (it.kind === "heart") { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 2); G.pickups.splice(G.pickups.indexOf(it), 1); SFX.pick(); }
+  else if (it.kind === "chest") { G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
+  else if (it.kind === "portal") { floorDone(); }
+}
+// ---------------------------------------------------------------- 11-29 characters: skill key (R / touch) and the druid's forest spirit
+function ownedChar(k) { return DATA.chars[k] && (DATA.chars[k].price === 0 || meta.chars?.[k]) ? k : "rookie"; }
+function useSkill() {
+  if (!simOn() || G.P.down) return; const c = DATA.chars[G.P.char]; if (!c?.skill) return;
+  if (G.P.skillCd > 0) { G.texts.push({ x: G.P.x, y: G.P.y - 28, t: `${c.skill} 冷卻中 ${G.P.skillCd.toFixed(1)}s`, c: "#aaa", life: 0.7 }); return; }
+  G.P.skillCd = c.cd; G.P.skillT = c.dur;
+  if (G.P.char === "druid") summonPet(G.P);
+  burst(G.P.x, G.P.y, c.color, 20); playFx(G.P.skin, "skill", G.P.x, G.P.y); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `${c.icon} ${c.skill}！`, c: c.color, life: 1.2 }); beep(520, 0.2, "triangle", 0.06, 300);
+}
+function placePet(p) {
+  const pt = p.pet; if (!pt) return;
+  for (const [ox, oy] of [[-28, 10], [28, 10], [0, 30], [0, -30], [-28, -20], [28, -20], [-45, 0], [45, 0], [0, 0]]) {
+    const x = p.x + ox, y = p.y + oy;
+    if (!hits(x, y, pt.r, "walk")) { pt.x = x; pt.y = y; pt.stuckT = 0; return; }
+  }
+  pt.x = p.x; pt.y = p.y; pt.stuckT = 0;
+}
+function summonPet(p) {
+  const hp = 8 + 2 * G.R.depth;
+  if (p.pet) { p.pet.hp = p.pet.maxHp = hp; return; }   // re-cast while alive = full heal
+  p.pet = { x: p.x - 26, y: p.y + 10, r: 11, hp, maxHp: hp, fireT: 0.5, inv: 0, t: 0 }; placePet(p);
+}
+function petTick(p, dt) {
+  // 11-29 owner: in a fight the spirit hunts enemies on its own (keeps ~110 px away, circles, shoots);
+  // with no enemy left (or outside combat) it comes back and follows the player.
+  const pt = p.pet; pt.t += dt; pt.inv -= dt; pt.fireT -= dt;
+  if (hits(pt.x, pt.y, pt.r, "walk")) { placePet(p); return; }   // ended up inside a wall / crate -> back next to the owner
+  const ox = pt.x, oy = pt.y; let tried = false;
+  const step0 = (tx, ty, speed) => {
+    const d = Math.hypot(tx - pt.x, ty - pt.y); if (d < 4) return; tried = true;
+    const sp = Math.min(d, speed * dt), ux = (tx - pt.x) / d, uy = (ty - pt.y) / d;
+    if (move(pt, ux * sp, uy * sp, "walk")) {   // blocked: slide sideways around the obstacle
+      pt.side = pt.side || (Math.random() < 0.5 ? 1 : -1);
+      if (move(pt, -uy * sp * pt.side, ux * sp * pt.side, "walk")) pt.side = -pt.side;
+    }
+  };
+  const step = (tx, ty, speed) => {
+    step0(tx, ty, speed);
+    // wanted to move but barely did for 0.8 s -> stuck on geometry: hop next to the owner
+    if (tried && Math.hypot(pt.x - ox, pt.y - oy) < speed * dt * 0.15) { pt.stuckT = (pt.stuckT ?? 0) + dt; if (pt.stuckT > 0.8) placePet(p); } else pt.stuckT = 0;
+  };
+  let tgt = null, bd = 1e9;
+  for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const dd = dist(pt, e) * (los(pt, e) ? 1 : 1.6); if (dd < bd) { bd = dd; tgt = e; } }
+  if (tgt) {
+    if (pt.tgt !== tgt) { pt.tgt = tgt; pt.orbit = Math.atan2(pt.y - tgt.y, pt.x - tgt.x); pt.dir = Math.random() < 0.5 ? 1 : -1; }
+    const d = dist(pt, tgt), see = los(pt, tgt);
+    if (!see || d > 170) step(tgt.x, tgt.y, 240);                                   // close in / go around walls
+    else {                                                                           // circle the target at fighting range
+      pt.orbit += pt.dir * dt * 1.1; const want = 110 + tgt.r;
+      step(tgt.x + Math.cos(pt.orbit) * want, tgt.y + Math.sin(pt.orbit) * want, 200);
+    }
+    if (pt.fireT <= 0 && see && d < 400) {
+      pt.fireT = 0.55; const a = Math.atan2(tgt.y - pt.y, tgt.x - pt.x), sp = 330;
+      G.bullets.push({ x: pt.x, y: pt.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 6, dmg: 5 * p.dmgMul * (1 + 0.15 * (G.R.depth - 1)), crit: false, own: "p", life: 1.3, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: "#9aff8a", hit: new Set(), pp: p });
+    }
+    return;
+  }
+  pt.tgt = null;
+  // no enemies: follow the owner, a little behind
+  const tx = p.x - Math.cos(p.aim) * 34, ty = p.y - Math.sin(p.aim) * 34, d = Math.hypot(tx - pt.x, ty - pt.y);
+  if (d > 420) { pt.x = p.x; pt.y = p.y; } else step(tx, ty, d > 120 ? 300 : 220);
+}function petHurt(p, n) {
+  const pt = p.pet; if (!pt) return; pt.hp -= n; burst(pt.x, pt.y, "#9aff8a", 6);
+  if (pt.hp <= 0) { burst(pt.x, pt.y, "#9aff8a", 24); G.texts.push({ x: pt.x, y: pt.y - 20, t: "森靈倒下了", c: "#9aff8a", life: 1.2 }); p.pet = null; }
+}
+function petHit(b) { for (const q of G.PL) { const pt = q.pet; if (pt && Math.hypot(pt.x - b.x, pt.y - b.y) < pt.r + b.r - 2) { petHurt(q, b.dmg); b.life = 0; return true; } } return false; }
+function drawPet(pt) {
+  const bob = Math.sin((pt.t ?? performance.now() / 1000) * 6) * 2;
+  cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(pt.x, pt.y + 11, 10, 4, 0, 0, TAU); cx.fill();
+  cx.fillStyle = "#3a8a4a"; cx.beginPath(); cx.arc(pt.x, pt.y + bob, pt.r, 0, TAU); cx.fill();
+  cx.fillStyle = "#9aff8a"; cx.beginPath(); cx.ellipse(pt.x - 5, pt.y - 9 + bob, 4, 7, -0.5, 0, TAU); cx.ellipse(pt.x + 5, pt.y - 9 + bob, 4, 7, 0.5, 0, TAU); cx.fill();
+  cx.fillStyle = "#eaffea"; cx.fillRect(pt.x - 5, pt.y - 2 + bob, 3, 3); cx.fillRect(pt.x + 2, pt.y - 2 + bob, 3, 3);
+  cx.fillStyle = "#222"; cx.fillRect(pt.x - 12, pt.y - 22, 24, 3); cx.fillStyle = "#9aff8a"; cx.fillRect(pt.x - 12, pt.y - 22, 24 * Math.max(0, pt.hp / pt.maxHp), 3);
+}
+function renderChars() {
+  const box = $("charRow"); if (!box) return; box.innerHTML = ""; meta.chars = meta.chars || {};
+  const cur = ownedChar(meta.char);
+  for (const [k, c] of Object.entries(DATA.chars)) {
+    const own = c.price === 0 || meta.chars[k], b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "120px";
+    b.style.borderColor = k === cur ? c.color : "#33385a"; if (k === cur) b.style.boxShadow = `0 0 10px ${c.color}`;
+    b.innerHTML = `<b style="color:${c.color}">${c.icon} ${c.name}</b><span>${k === cur ? "✔ 使用中" : own ? "點一下選擇" : `💎${c.price} 購買`}</span>`;
+    b.onclick = () => {
+      if (ACC.on) { if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買或切換。　"; renderLobby(); return; } if (!own && meta.crystals < c.price) { $("charInfo").textContent = `結晶不足：${c.name} 要 ${c.price} 結晶（你有 ${meta.crystals}）`; return; } accDo("buy", { kind: "char", id: k }, !own); return; }
+      if (!own) { if (meta.crystals < c.price) { $("charInfo").textContent = `結晶不足：${c.name} 要 ${c.price} 結晶（你有 ${meta.crystals}）`; return; } meta.crystals -= c.price; meta.chars[k] = true; SFX.pick(); }
+      meta.char = k; saveNow(); renderLobby();
+    };
+    box.appendChild(b);
+  }
+  $("charInfo").textContent = `${DATA.chars[cur].icon} ${DATA.chars[cur].name}：${DATA.chars[cur].desc}`;
+}
+function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && G.PL.length > 1 ? G.PL : [G.P])) { q.relics.push(id); DATA.relics[id].apply(q); } /* 11-29 co-op: relics are shared by the whole team */ if (!silent) { stAdd("relics"); banner(`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); SFX.pick(); } }
+
+export { doAct, drawPet, giveRelic, interact, nearItem, ownedChar, petHit, petHurt, petTick, placePet, renderChars, roll, simOn, swapWeapon, useSkill };

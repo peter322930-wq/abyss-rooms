@@ -1,0 +1,197 @@
+import { G, T, TAU, VH, VW, animF, blit, clamp, cx, dist, spr, tinted } from './00_setup.js';
+import { REROLL, rerollCost } from './05_rooms.js';
+import { meleeArc, meleeR, weapon } from './06b_weapons.js';
+import { npcLines } from './09_story.js';
+import { SKINS } from './10_skins.js';
+import { drawLoreItem, fireflies } from './14a_draw_world.js';
+function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
+function drawNpc(it) {
+  const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
+  { // 11-29 pixel art (story/*.png): people 24x24 drawn x2, feet at +18; the lamp and the camp fire light the cellar around them
+    const gi = +String(it.id).slice(1) || 0, sp = it.id === "xh" ? spr("story/xiaohe") : it.id === "cat" ? spr("story/cat") : spr("story/villager_" + gi);
+    if (sp) {
+      const flick = 0.85 + 0.15 * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 7.1);
+      if (it.id === "xh") { const ls = spr("story/lamp"); glowAt(x - 26, y - 6, 70, "200,255,140", 0.22 * flick); if (ls) blit(ls, x - 26, y - 4, animF(4, 1), 24); }
+      else if (it.id !== "cat") { const fs = spr("story/campfire"), bs = spr("story/bench"); glowAt(x - 44, y + 4, 90, "255,170,80", 0.2 * flick); if (bs) blit(bs, x - 44, y + 34, 0, 48); if (fs) blit(fs, x - 44, y + 6, animF(8, gi), 40); }
+      cx.fillStyle = "rgba(0,0,0,0.32)"; cx.beginPath(); cx.ellipse(x, y + (it.id === "cat" ? 9 : 18), it.id === "cat" ? 13 : 12, 4, 0, 0, TAU); cx.fill();
+      blit(sp, x, y, animF(it.id === "cat" ? 3 : 2, x * 0.01), it.id === "cat" ? 34 : 48, it.id[0] === "g");
+      if (it.id === "xh") fireflies(x - 26, y - 10, 4, 24);
+      if (dist(G.P, it) < 140) { const L = npcLines(it.id); cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = it.id === "xh" ? "#c8f0a0" : "#e8e0c8"; cx.fillText(L?.who ?? "", x, y - 30); }
+      return;
+    }
+  }
+  cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(x, y + 14, 13, 4, 0, 0, TAU); cx.fill();
+  if (it.id === "cat") {   // 麻糬: a round fat cat, tail swinging
+    const sw = Math.sin(t * 2) * 3; cx.fillStyle = "#f2ede4"; cx.fillRect(x - 9, y + 2, 18, 11); cx.fillRect(x - 7, y - 4, 12, 8);
+    cx.fillRect(x - 7, y - 7, 3, 3); cx.fillRect(x + 2, y - 7, 3, 3); cx.fillStyle = "#c9b8a0"; cx.fillRect(x + 9, y + 4 + sw * 0.3, 5, 3); cx.fillRect(x + 12, y + 1 + sw * 0.5, 3, 4);
+    cx.fillStyle = "#3a2f2a"; cx.fillRect(x - 4, y - 1, 2, 1); cx.fillRect(x + 1, y - 1, 2, 1); return;
+  }
+  const xh = it.id === "xh", gi = +String(it.id).slice(1) || 0;
+  const coat = xh ? "#3a4a6a" : ["#8a5a3a", "#5a3a7a", "#a0607a", "#d0c8a0", "#7a6a5a", "#4a7a5a", "#6a6a6a", "#e0e0e8"][gi % 8];
+  cx.fillStyle = coat; cx.fillRect(x - 8, y - 6, 16, 18); cx.fillStyle = "#2a2a3a"; cx.fillRect(x - 6, y + 12, 5, 3); cx.fillRect(x + 1, y + 12, 5, 3);
+  if (xh) { cx.fillStyle = "#8a6a4a"; cx.fillRect(x - 6, y, 12, 10); cx.fillStyle = "#c8c8d0"; cx.fillRect(x + 3, y + 3, 2, 5); }   // leather apron + a key
+  cx.fillStyle = "#f0c8a0"; cx.fillRect(x - 6, y - 18, 12, 12);
+  cx.fillStyle = xh ? "#3a2a1a" : ["#e8c070", "#2a2a2a", "#c05a3a", "#f0f0f0", "#b0b0b0", "#5a3a2a", "#6a4a2a", "#3a3a4a"][gi % 8]; cx.fillRect(x - 7, y - 20, 14, 5); cx.fillRect(x - 7, y - 17, 3, 6);
+  cx.fillStyle = "#2a1a1a"; cx.fillRect(x - 3, y - 13, 2, 2); cx.fillRect(x + 2, y - 13, 2, 2);
+  if (xh) {   // the firefly lamp beside him, always lit
+    const lx = x - 22, ly = y - 2, g = 0.75 + 0.25 * Math.sin(t * 2.3);
+    const gr = cx.createRadialGradient(lx, ly, 2, lx, ly, 46); gr.addColorStop(0, `rgba(210,255,140,${0.35 * g})`); gr.addColorStop(1, "rgba(210,255,140,0)"); cx.fillStyle = gr; cx.beginPath(); cx.arc(lx, ly, 46, 0, TAU); cx.fill();
+    cx.fillStyle = "#4a3a2a"; cx.fillRect(lx - 1, ly - 14, 2, 4); cx.fillRect(lx - 6, ly + 8, 12, 3); cx.fillStyle = `rgba(220,255,150,${g})`; cx.fillRect(lx - 5, ly - 10, 10, 18);
+    cx.strokeStyle = "#4a3a2a"; cx.lineWidth = 1; cx.strokeRect(lx - 5.5, ly - 10.5, 11, 19); fireflies(lx, ly - 4, 3, 22);
+  }
+  if (dist(G.P, it) < 140) { const L = npcLines(it.id); cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = xh ? "#c8f0a0" : "#e8e0c8"; cx.fillText(L?.who ?? "", x, y - 26); }
+}
+function drawStoryFx() {
+  const L = G.room?.lore; if (L && L.where === "crate" && L.tgt && !L.placed && G.room.grid[L.tgt[1]]?.[L.tgt[0]] === 2) fireflies(L.tgt[0] * T + 20, L.tgt[1] * T + 14, 4, 18);
+  if (!G.npcSay || performance.now() > G.npcSay.until) { G.npcSay = null; return; }
+  cx.font = "13px Cubic11, sans-serif"; const maxW = 230, words = [...G.npcSay.t], rows = []; let cur = "";
+  for (const ch of words) { if (cx.measureText(cur + ch).width > maxW) { rows.push(cur); cur = ch; } else cur += ch; } if (cur) rows.push(cur);
+  const w = Math.max(...rows.map((r) => cx.measureText(r).width), cx.measureText(G.npcSay.who).width) + 20, h = rows.length * 17 + 26;
+  const right = G.npcSay.x < VW / 2, bx = clamp(right ? G.npcSay.x + 34 : G.npcSay.x - 34 - w, 6, VW - w - 6), by = clamp(G.npcSay.y - h / 2 - 6, 170, VH - h - 6);   // beside the speaker, below the HUD / minimap
+  cx.fillStyle = "rgba(14,16,28,0.92)"; cx.strokeStyle = "#c8f0a0"; cx.lineWidth = 1.5; cx.beginPath(); cx.roundRect ? cx.roundRect(bx, by, w, h, 8) : cx.rect(bx, by, w, h); cx.fill(); cx.stroke();
+  cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#c8f0a0"; cx.fillText(G.npcSay.who, bx + 10, by + 16);
+  cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#f0f0f4"; rows.forEach((r, i) => cx.fillText(r, bx + 10, by + 34 + i * 17));
+}
+function drawItem(it) {
+  if ((it.kind === "relic" && !DATA.relics[it.id]) || (it.kind === "weapon" && !DATA.weapons[it.id])) { it.gone = true; return; }   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
+  if (it.kind === "lore") { drawLoreItem(it); return; }
+  if (it.kind === "npc") { drawNpc(it); return; }  if (it.kind === "bombitem" || it.kind === "magnetitem") { const bob = Math.sin(performance.now() / 200) * 2; cx.fillStyle = it.kind === "bombitem" ? "rgba(255,120,60,0.25)" : "rgba(120,200,255,0.25)"; cx.beginPath(); cx.arc(it.x, it.y, 15, 0, TAU); cx.fill(); cx.font = "20px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "bombitem" ? "💣" : "🧲", it.x, it.y + 7 + bob); return; }
+  if (it.kind === "fuse") { const blink = Math.floor(it.t * 8) % 2; cx.fillStyle = `rgba(255,60,40,${0.12 + 0.12 * blink})`; cx.strokeStyle = "rgba(255,80,60,0.9)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "24px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("💣", it.x, it.y + 8); cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#fff"; cx.fillText(Math.max(0, it.t).toFixed(1), it.x, it.y - 18); return; }
+  if (it.kind === "reroll") { const RC = rerollCost(), ok = G.P.coins >= RC.coins && G.R.crystals >= RC.crystals, t = performance.now() / 600; cx.fillStyle = "rgba(122,232,255,0.15)"; cx.strokeStyle = ok ? "#7ae8ff" : "#888"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, t, t + TAU * 0.8); cx.stroke(); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.font = "18px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText("🔄", it.x, it.y + 6); cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = ok ? "#7ae8ff" : "#ff6a6a"; cx.fillText(`💰${REROLL.coins} 💎${REROLL.crystals}`, it.x, it.y + 36); return; }
+  if (it.kind === "safe") { cx.fillStyle = "rgba(90,255,140,0.22)"; cx.strokeStyle = "rgba(120,255,160,0.95)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#c8ffd8"; cx.fillText("安全", it.x, it.y + 4); return; }
+  if (it.kind === "nuke") { cx.fillStyle = `rgba(255,40,30,${0.08 + 0.18 * (1 - Math.max(0, it.t) / 2.2) + 0.06 * Math.sin(performance.now() / 70)})`; cx.fillRect(0, 0, VW, VH); cx.font = "26px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(`☢ ${Math.max(0, it.t).toFixed(1)}`, VW / 2, 60); return; }
+  const bob = Math.sin(performance.now() / 300 + it.x) * 3;
+  const isp = { coin: ["items/coin", 20, 0], crystal: ["items/crystal", 22, bob], heartsmall: ["items/heart_small", 22, bob], heart: ["items/heart_big", 32, bob], chest: ["items/chest_closed", 46, bob], portal: ["items/portal", it.r * 2.4, 0], weapon: ["weapons/" + it.id, 0, bob], relic: ["relics/" + it.id, 32, bob] }[it.kind];
+  const is = isp && spr(isp[0]);
+  if (is) {
+    if (it.kind === "relic") { cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); }
+    if (it.kind === "weapon") { cx.shadowColor = DATA.weapons[it.id].color; cx.shadowBlur = 12; }
+    blit(is, it.x, it.y + isp[2], animF(8, it.x), isp[1] || is.w * 2);
+    cx.shadowBlur = 0;
+    if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText("💰" + it.price, it.x, it.y + 34); }
+    return;
+  }
+  if (it.kind === "coin") { cx.fillStyle = "#ffd25a"; cx.beginPath(); cx.arc(it.x, it.y, 6, 0, TAU); cx.fill(); cx.fillStyle = "#b8901a"; cx.fillRect(it.x - 1, it.y - 3, 2, 6); return; }
+  if (it.kind === "crystal") { cx.fillStyle = "#7ae8ff"; cx.beginPath(); cx.moveTo(it.x, it.y - 10 + bob); cx.lineTo(it.x + 7, it.y + bob); cx.lineTo(it.x, it.y + 10 + bob); cx.lineTo(it.x - 7, it.y + bob); cx.fill(); return; }
+  if (it.kind === "heartsmall" || it.kind === "heart") { cx.font = (it.kind === "heart" ? 26 : 18) + "px sans-serif"; cx.textAlign = "center"; cx.fillText("❤", it.x, it.y + 7 + bob); }
+  if (it.kind === "ebomb") {   // 11-30 怪物的延遲炸彈：地上紅圈慢慢填滿＋炸彈從怪物身上拋過來
+    const t0 = it.t0 || 1.2, f = Math.max(0, Math.min(1, 1 - it.t / t0)), fl = Math.floor(performance.now() / (it.t < 0.4 ? 50 : 110)) % 2;
+    cx.fillStyle = `rgba(255,${fl ? 70 : 110},40,${0.1 + 0.18 * f})`; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill();
+    cx.fillStyle = `rgba(255,90,40,${0.22 + 0.2 * f})`; cx.beginPath(); cx.arc(it.x, it.y, it.r * f, 0, TAU); cx.fill();
+    cx.strokeStyle = "rgba(255,120,60,0.95)"; cx.lineWidth = 2; cx.setLineDash([6, 4]); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.stroke(); cx.setLineDash([]);
+    const fly = Math.min(1, (t0 - it.t) / 0.45);
+    if (it.sx !== undefined) { const bx = it.sx + (it.x - it.sx) * fly, by = it.sy + (it.y - it.sy) * fly - Math.sin(Math.PI * fly) * 70; cx.fillStyle = "#1a1a1a"; cx.beginPath(); cx.arc(bx, by, 7, 0, TAU); cx.fill(); cx.fillStyle = fl ? "#ffd25a" : "#ff5a2a"; cx.fillRect(bx + 3, by - 9, 3, 3); }
+    return; }
+  if (it.kind === "warn") { cx.strokeStyle = `rgba(255,80,80,${1 - it.t})`; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r * (1 - it.t * 0.5), 0, TAU); cx.stroke(); cx.fillStyle = "rgba(255,60,60,0.15)"; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); return; }
+  if (it.kind === "weapon") { const w = DATA.weapons[it.id]; cx.save(); cx.translate(it.x, it.y + bob); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 12; cx.fillRect(-14, -4, 28, 8); cx.fillRect(-14, 0, 7, 10); cx.restore(); }
+  if (it.kind === "relic") { const d = DATA.relics[it.id]; cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); cx.font = "22px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffd25a"; cx.fillText(d.icon, it.x, it.y + 8 + bob); }
+  if (it.kind === "chest") { cx.fillStyle = "#b8801a"; cx.fillRect(it.x - 20, it.y - 14 + bob, 40, 28); cx.fillStyle = "#ffd25a"; cx.fillRect(it.x - 20, it.y - 4 + bob, 40, 5); cx.fillRect(it.x - 4, it.y - 4 + bob, 8, 10); }
+  if (it.kind === "portal") { const t = performance.now() / 400; for (let i = 0; i < 3; i++) { cx.strokeStyle = `hsla(${200 + i * 40},90%,65%,0.8)`; cx.lineWidth = 4; cx.beginPath(); cx.ellipse(it.x, it.y, it.r - i * 7 + Math.sin(t + i) * 3, (it.r - i * 7) * 0.6, t * 0.3, 0, TAU); cx.stroke(); } }
+  if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText("💰" + it.price, it.x, it.y + 34); }
+}
+function drawEnemy(e) {
+  if (e.spawn > 0) { cx.strokeStyle = "rgba(255,90,140,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r * (1.6 - e.spawn), 0, TAU); cx.stroke(); return; }
+  const blink = (e.st === "wind" || e.st === "fuse" || e.st === "aim") && Math.floor(performance.now() / 80) % 2;
+  const es = e.boss ? spr(`bosses/boss${G.R.floor}_${e.st === "move" || e.st === "idle" ? "idle" : "attack"}`) || spr(`bosses/boss${G.R.floor}_idle`) : spr("enemies/" + e.type);
+  if (es) {
+    const dw = e.r * (e.boss ? 3.0 : 2.7) * Math.max(1, es.w / es.h);
+    if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = 16; }
+    if (e.d.ghost) cx.globalAlpha = 0.85;
+    if (e.st === "grab") cx.globalAlpha = 0.55;   // 11-30 纏住玩家時半透明，看得到底下的玩家
+    blit(es, e.x, e.y, animF(e.boss ? 5 : 7, e.t * 3), dw, G.P.x < e.x, e.flash > 0 ? tinted(es, "#ffffff") : blink ? tinted(es, "#ff5a5a") : null, 0.58);
+    cx.globalAlpha = 1; cx.shadowBlur = 0;
+  } else {
+  cx.save(); cx.translate(e.x, e.y);
+  if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = 16; }
+  let col = e.flash > 0 ? "#ffffff" : e.d.color;
+  if (blink) col = "#ff5a5a";
+  cx.fillStyle = col;
+  if (e.d.ghost) cx.globalAlpha = 0.75;
+  const s = e.r, t = performance.now() / 200;
+  if (e.boss) { cx.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + e.ang * 0.3, rr = s * (i % 2 ? 0.85 : 1.08); cx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } cx.fill(); cx.fillStyle = "#111"; cx.beginPath(); cx.arc(-10, -6, 5, 0, TAU); cx.arc(10, -6, 5, 0, TAU); cx.fill(); cx.fillStyle = "#ff3a3a"; cx.beginPath(); cx.arc(-10, -6, 2.5, 0, TAU); cx.arc(10, -6, 2.5, 0, TAU); cx.fill(); }
+  else if (e.d.ai === "turret") { cx.fillRect(-s, -s, s * 2, s * 2); cx.fillStyle = "#33335a"; cx.beginPath(); cx.arc(0, 0, s * 0.5, 0, TAU); cx.fill(); }
+  else if (e.d.ai === "charge") { cx.beginPath(); cx.ellipse(0, 0, s * 1.1, s * 0.85, 0, 0, TAU); cx.fill(); cx.fillStyle = "#eee"; cx.beginPath(); cx.moveTo(-s * 0.6, -s * 0.6); cx.lineTo(-s * 0.9, -s * 1.3); cx.lineTo(-s * 0.3, -s * 0.8); cx.moveTo(s * 0.6, -s * 0.6); cx.lineTo(s * 0.9, -s * 1.3); cx.lineTo(s * 0.3, -s * 0.8); cx.fill(); }
+  else if (e.d.ai === "vine") {   // 11-30 纏藤怪：一團綠色藤蔓，觸手擺動；掉在地上時壓扁
+    const flat = e.st === "fallen" ? 0.6 : 1; cx.strokeStyle = col; cx.lineWidth = 3;
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + Math.sin(t + i) * 0.3; cx.beginPath(); cx.moveTo(0, 0); cx.quadraticCurveTo(Math.cos(a + 0.5) * s, Math.sin(a + 0.5) * s * flat, Math.cos(a) * s * 1.6, Math.sin(a) * s * 1.6 * flat); cx.stroke(); }
+    cx.beginPath(); cx.ellipse(0, 0, s * 0.8, s * 0.8 * flat, 0, 0, TAU); cx.fill(); cx.fillStyle = "#a8e87a"; cx.fillRect(-s * 0.4, -s * 0.5 * flat, 3, 3); cx.fillRect(s * 0.2, -s * 0.3 * flat, 3, 3); }
+  else if (e.d.ai === "chase") { cx.beginPath(); cx.ellipse(0, 2, s, s * (0.8 + Math.sin(t * 2) * 0.08), 0, 0, TAU); cx.fill(); }
+  else { cx.beginPath(); cx.arc(0, 0, s, 0, TAU); cx.fill(); }
+  if (!e.boss && e.d.ai !== "turret") { cx.fillStyle = "#111"; const fx = Math.cos(Math.atan2(G.P.y - e.y, G.P.x - e.x)) * 3; cx.fillRect(-5 + fx, -4, 3, 4); cx.fillRect(3 + fx, -4, 3, 4); }
+  cx.restore(); cx.shadowBlur = 0;
+  }
+  if (e.frozenT > 0) { cx.fillStyle = "rgba(170,230,255,0.55)"; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.fill(); cx.strokeStyle = "#e8faff"; cx.lineWidth = 2; cx.stroke(); }
+  else if (e.slowT > 0) { cx.strokeStyle = "rgba(154,223,255,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.stroke(); }
+  if (e.burn > 0 && Math.random() < 0.4) G.parts.push({ x: e.x + (Math.random() - 0.5) * e.r, y: e.y - e.r * 0.5, vx: 0, vy: -50, life: 0.3, c: "#ff8a2a", s: 3 });
+  if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
+  if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
+  if (!e.boss && e.hp < e.maxHp) { cx.fillStyle = "#000"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32, 4); cx.fillStyle = e.elite ? "#ffd25a" : "#ff5a5a"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32 * e.hp / e.maxHp, 4); }
+  if (e.elite) { cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffd25a"; cx.fillText(e.elite.map((k) => DATA.elites[k].name).join("·"), e.x, e.y - e.r - 14); }
+  if (e.shield > 0) { cx.strokeStyle = "rgba(122,208,255,0.9)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(e.x, e.y, e.r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, e.shield / (e.maxShield || e.shield))); cx.stroke(); }
+  if (e.bz) { cx.strokeStyle = `rgba(255,60,60,${0.5 + 0.4 * Math.sin(performance.now() / 90)})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 2, 0, TAU); cx.stroke(); }
+  if (e.hasteT > 0) { cx.fillStyle = "#ffb84a"; cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("»", e.x + e.r + 4, e.y); }
+  if (e.curse) { cx.fillStyle = "rgba(160,60,200,0.5)"; cx.beginPath(); cx.arc(e.x, e.y + e.r * 0.6, e.r * 0.8, 0, TAU); cx.fill(); }
+  const supIc = { heal: "✚", horn: "♪", alarm: "◉" }[DATA.enemies[e.type]?.support];
+  if (supIc && !e.boss) { cx.font = "16px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(supIc, e.x + 1, e.y + 6); cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, e.x, e.y + 5); }
+  if (e.boss && e.st === "beam" && e.k === 1) { cx.strokeStyle = `rgba(255,74,216,${0.35 + 0.3 * Math.sin(performance.now() / 50)})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 1100, e.y + Math.sin(e.aimA) * 1100); cx.stroke(); cx.setLineDash([]); }   // 11-30 激光預警
+  if (e.boss && G.R.floor === 4 && G.R.stolen) { const ws = spr("weapons/" + G.R.stolen.id), y = e.y - e.r - 34 + Math.sin(performance.now() / 300) * 3; cx.save(); cx.shadowColor = "#d8c8ff"; cx.shadowBlur = 12; if (ws) cx.drawImage(ws.img, 0, 0, ws.w, ws.h, e.x - ws.w, y - ws.h, ws.w * 2, ws.h * 2); else { cx.fillStyle = DATA.weapons[G.R.stolen.id]?.color ?? "#fff"; cx.fillRect(e.x - 12, y - 4, 24, 8); } cx.restore(); }   // 11-30 被奪走的武器飄在王頭上
+  if (e.boss && (e.inv ?? 0) > 0) { cx.strokeStyle = "rgba(255,255,255,0.8)"; cx.lineWidth = 4; cx.beginPath(); cx.arc(e.x, e.y, e.r + 10, 0, TAU); cx.stroke(); }
+}
+// 11-29 光劍 swing: blade sweeps across the arc over 160 ms (alternating direction) and leaves a crescent trail
+function swingPose(w) {
+  if (!w.melee || !G.P.swingAt) return { off: 0, t: 1 };
+  const t = (performance.now() - G.P.swingAt) / 160, dir = (G.P.swingN & 1) ? 1 : -1;
+  if (t >= 1 || t < 0) return { off: 0, t: 1, dir };
+  const e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease-out
+  return { off: dir * (-w.arc / 2 + w.arc * e) * 0.9, t, dir };
+}
+function drawSwingTrail(w, sw) {
+  if (sw.t >= 1) return;
+  const R2 = meleeR(w), A = meleeArc(w), a0 = G.P.aim - sw.dir * A / 2 * 0.9, a1 = G.P.aim + sw.off;
+  cx.save(); cx.globalAlpha = 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 14;
+  cx.beginPath(); cx.arc(G.P.x, G.P.y, R2, Math.min(a0, a1), Math.max(a0, a1)); cx.arc(G.P.x, G.P.y, R2 * 0.55, Math.max(a0, a1), Math.min(a0, a1), true); cx.closePath(); cx.fill();
+  cx.globalAlpha = 0.9 * (1 - sw.t); cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, R2 * 0.95, Math.min(a0, a1), Math.max(a0, a1)); cx.stroke();
+  cx.restore();
+}
+function drawPlayer() { drawPlayerBody(); drawPlayerStatus(); }
+// 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
+function drawPlayerStatus() {
+  const P = G.P; if (P.down) return; const t = performance.now() / 1000;
+  if (P.frozenT > 0) { cx.fillStyle = "rgba(190,240,255,0.5)"; cx.fillRect(Math.round(P.x - 16), Math.round(P.y - 22), 32, 38); cx.strokeStyle = "#eafcff"; cx.lineWidth = 2; cx.strokeRect(Math.round(P.x - 16), Math.round(P.y - 22), 32, 38); cx.fillStyle = "#ffffff"; cx.fillRect(Math.round(P.x - 12), Math.round(P.y - 18), 6, 2); cx.fillRect(Math.round(P.x - 12), Math.round(P.y - 18), 2, 8); }
+  if (P.burnT > 0) for (let i = 0; i < 3; i++) { const fx = P.x - 8 + i * 8, h = 8 + 4 * Math.sin(t * 12 + i * 2); cx.fillStyle = "rgba(255,120,40,0.85)"; cx.fillRect(Math.round(fx - 2), Math.round(P.y - 18 - h), 4, Math.round(h)); cx.fillStyle = "#ffd25a"; cx.fillRect(Math.round(fx - 1), Math.round(P.y - 18 - h * 0.5), 2, Math.round(h * 0.5)); }
+  if (P.grabId) { cx.strokeStyle = "#3f9a3a"; cx.lineWidth = 3; for (let i = 0; i < 3; i++) { const y0 = P.y - 12 + i * 10, ph = t * 3 + i; cx.beginPath(); cx.ellipse(P.x, y0, 15, 5, Math.sin(ph) * 0.2, 0, TAU); cx.stroke(); } cx.fillStyle = "#7ad45a"; for (let i = 0; i < 4; i++) cx.fillRect(Math.round(P.x - 14 + i * 9), Math.round(P.y - 14 + (i % 2) * 14), 3, 3); }
+}
+function drawPlayerBody() {
+  if (G.PL.length > 1) {   // co-op marker: colored ring + name; downed players are a grey ghost
+    cx.strokeStyle = G.P.col; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 13, 15, 6, 0, 0, TAU); cx.stroke();
+    cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(G.P.name, G.P.x + 1, G.P.y - 29); cx.fillStyle = G.P.col; cx.fillText(G.P.name, G.P.x, G.P.y - 30);
+    if (G.P.down) { cx.globalAlpha = 0.45; const ps = spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText("倒下", G.P.x, G.P.y + 32); return; }
+  }
+  if (G.P.inv > 0 && Math.floor(performance.now() / 70) % 2) return;
+  const w = weapon();
+  const moving = G.P.mx || G.P.my, pose = G.P.rollT > 0 ? "roll" : G.P.inv > 0 && spr("player/player_hurt") ? "hurt" : moving ? "walk" : "idle";
+  const ps = (G.P.skin && G.P.skin !== "explorer" && spr(`player/skin_${G.P.skin}_${pose}`)) || spr("player/player_" + pose);
+  { const au = SKINS[G.P.skin]?.fx?.aura; if (au) { const t = performance.now() / 1000, g = cx.createRadialGradient(G.P.x, G.P.y, 4, G.P.x, G.P.y, 34); g.addColorStop(0, `rgba(${au},${0.18 + 0.06 * Math.sin(t * 3)})`); g.addColorStop(1, `rgba(${au},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(G.P.x, G.P.y, 34, 0, TAU); cx.fill(); if (G.P.skin === "lantern" && Math.random() < 0.08) G.parts.push({ x: G.P.x + (Math.random() - 0.5) * 30, y: G.P.y - 6, vx: (Math.random() - 0.5) * 20, vy: -15, life: 1.2, c: "#e8ff90", s: 3, sh: "firefly" }); } }
+  if (ps) {
+    const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w;   // 11-30: 48x48 detailed skins are drawn 1:1
+    cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
+    blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
+    const ws = spr("weapons/" + G.P.weapons[G.P.wi]), sw = swingPose(w);
+    drawSwingTrail(w, sw);
+    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4, -wh / 2, ww, wh); cx.restore(); cx.shadowBlur = 0; }
+    else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 8; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
+    if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 7, 0, TAU); cx.stroke(); }
+    if (G.P.buffT > 0) { cx.strokeStyle = "rgba(184,168,255,0.7)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 10, 0, TAU); cx.stroke(); }
+    return;
+  }
+  cx.save(); cx.translate(G.P.x, G.P.y);
+  cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(0, 12, 12, 5, 0, 0, TAU); cx.fill();
+  cx.fillStyle = G.P.buffT > 0 ? "#b8a8ff" : "#4a8aff"; cx.beginPath(); cx.arc(0, 0, G.P.r, 0, TAU); cx.fill();   // body
+  cx.fillStyle = "#e8eeff"; cx.beginPath(); cx.arc(G.P.face * 3, -3, 7, 0, TAU); cx.fill();                    // helmet visor
+  cx.fillStyle = "#1a2a4a"; cx.fillRect(G.P.face * 3 - 1, -6, 6 * G.P.face, 4);
+  const sw0 = swingPose(w); if (w.melee) { cx.translate(-G.P.x, -G.P.y); drawSwingTrail(w, sw0); cx.translate(G.P.x, G.P.y); }
+  cx.rotate(G.P.aim + sw0.off); cx.fillStyle = w.color; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; cx.fillRect(8, -2, 34, 4); cx.shadowBlur = 0; cx.fillStyle = "#888"; cx.fillRect(4, -4, 6, 8); } else cx.fillRect(8, -3, 18, 6);   // gun / blade
+  cx.restore();
+  if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 5, 0, TAU); cx.stroke(); }
+}
+export { drawEnemy, drawItem, drawPlayer, drawStoryFx };

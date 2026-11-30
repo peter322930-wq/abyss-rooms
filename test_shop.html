@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>shop</title></head>
+<body>
+<!-- 11-30 商店刷新卡死回歸測試：遺物牌堆被排除光（玩家幾乎都有了）時，刷新／進商店不能放「空的遺物」，畫面不能停住。跑：node tools/run_pages.js shop -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="game.js"></script>
+<script>
+const out = { fails: [] }; const errs = []; window.addEventListener("error", (e) => errs.push(e.message));
+const ok = (cond, name, v) => { out[name] = v; if (!cond) out.fails.push("FAIL " + name + " = " + JSON.stringify(v)); };
+setTimeout(async () => { const A = window.__abyss; try {
+  A.startRun(false); A.setAuto();
+  // 一般模式：把所有一般遺物都給玩家 → 遺物牌堆排除後沒得抽
+  for (const k of Object.keys(DATA.relics)) if (!DATA.relics[k].stage) A.giveRelic(k, true);
+  ok(A.goShop(), "foundShop", true);
+  const bad = () => A.pickups.filter((q) => (q.kind === "relic" && !DATA.relics[q.id]) || (q.kind === "weapon" && !DATA.weapons[q.id]));
+  ok(bad().length === 0, "shopNoEmptyRelic", bad());
+  ok(A.pickups.some((q) => q.kind === "relic" && DATA.relics[q.id]), "duplicateRelicInShop", A.pickups.map((q) => q.kind + ":" + (q.id ?? "")));   // 全部拿過一輪 → 可以賣重複的
+  const chest = () => { A.pickups.push({ kind: "chest", x: A.P.x, y: A.P.y, r: 22 }); A.interact(); const n = [...document.querySelectorAll("#choiceCards .card b")].map((b) => b.textContent); A.setState("play"); return n; };
+  ok(chest().length === 3, "chestOffers3", 3);
+  { const ok1 = A.goCurse(); A.clearRoom(); const n = chest().length; ok(ok1 && n === 3, "curseChestOffers3", [ok1, n]); A.goShop(); }   // 詛咒房寶箱（全部天賦都拿過）
+  // 還有沒拿過的時候，要優先給沒拿過的
+  { const all = Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage && !DATA.relics[k].needW && !DATA.relics[k].needMelee), keep = all.slice(0, 2);
+    A.P.relics.length = 0; A.P.relics.push(...all.filter((k) => !keep.includes(k))); const names = chest();
+    ok(keep.every((k) => names.includes(DATA.relics[k].name)), "freshFirst", { keep, names }); }
+  // 12-01 天賦上限：機率最多 50%、範圍最多 2 倍；封頂後不再出現（巨彈例外）
+  { const p0 = { crit: A.P.crit, ls: A.P.lifesteal, sz: A.P.sizeMul }; for (let i = 0; i < 8; i++) { A.giveRelic("crit"); A.giveRelic("vamp"); A.giveRelic("big"); A.giveRelic("reach"); }
+    ok(A.P.crit <= 0.5 + 1e-9 && A.P.crit >= 0.5 - 1e-9, "critCap50", A.P.crit); ok(Math.abs(A.P.lifesteal - 0.5) < 1e-9, "lifestealCap50", A.P.lifesteal); ok(A.P.sizeMul === 2, "rangeCap100", A.P.sizeMul); ok((A.P.meleeMul ?? 1) <= 2, "meleeCap", A.P.meleeMul);
+    let seen = new Set(); for (let i = 0; i < 12; i++) for (const n of chest()) seen.add(n); ok(!seen.has(DATA.relics.crit.name) && !seen.has(DATA.relics.vamp.name), "cappedNotOffered", [...seen]); }
+  // 12-01 加法疊加、分光上限、刷新翻倍
+  { const d0 = A.P.dmgMul, n0 = A.P.relics.filter((k) => k === "power").length; for (let i = 0; i < 4; i++) A.giveRelic("power"); const n1 = n0 + 4; ok(Math.abs(A.P.dmgMul / d0 - (1 + 0.25 * n1) / (1 + 0.25 * n0)) < 1e-9, "powerAdditive", +(A.P.dmgMul / d0).toFixed(4));
+    for (let i = 0; i < 12; i++) A.giveRelic("split"); ok(A.P.extraShots === DATA.caps.split, "splitCap6", A.P.extraShots); }
+  // 12-01 怪物依玩家強度成長：遺物多 → 同一隻怪血量照公式變高
+  { const n = A.P.relics.length, keep = [...A.P.relics], e1 = A.spawn("slime", 300, 200); A.P.relics.length = 0; const e2 = A.spawn("slime", 340, 200); A.P.relics.push(...keep);
+    const want = 1 + DATA.adaptive.hp * Math.max(0, n - DATA.adaptive.free); ok(Math.abs(e1.maxHp / e2.maxHp - want) < 1e-6, "adaptiveHp", [n, +(e1.maxHp / e2.maxHp).toFixed(3), +want.toFixed(3)]); e1.hp = e2.hp = 0; A.clearRoom(); }
+  const rr = A.pickups.find((q) => q.kind === "reroll"); ok(!!rr, "rerollThere", A.pickups.map((q) => q.kind));
+  // 刷新 5 次
+  A.P.coins = 999; A.R.crystals = 999;
+  for (let i = 0; i < 5; i++) { A.P.x = rr.x; A.P.y = rr.y; A.interact(); A.step(1 / 60); }
+  ok(bad().length === 0, "rerollNoEmptyRelic", bad());
+  ok(A.room.rerollN === 5 && A.P.coins === 999 - (5 + 10 + 20 + 40 + 80), "rerollDoubles", [A.room.rerollN, A.P.coins]);
+  ok(A.pickups.some((q) => q.price), "shopHasStock", A.pickups.map((q) => q.kind + ":" + (q.id ?? "")));
+  // 畫面要繼續跑：等真正的動畫迴圈跑幾百毫秒，期間不能有錯誤
+  const before = errs.length; await new Promise((r) => setTimeout(r, 600));
+  ok(errs.length === before, "noRenderErrors", errs.slice(before));
+  // 就算地上出現壞掉的東西，畫面也不能整個停（防呆）：硬塞一個空遺物，再看迴圈有沒有繼續
+  A.pickups.push({ kind: "relic", id: null, x: 300, y: 300, r: 16 }); let threw = null; try { A.step(1 / 60); A.step(1 / 60); } catch (e) { threw = e.message; }
+  ok(!threw, "drawSurvivesBadItem", threw); ok(!A.pickups.some((q) => q.kind === "relic" && !q.id), "badItemRemoved", A.pickups.map((q) => q.kind + ":" + q.id));
+} catch (e) { out.err = "FAIL " + e.message + " " + e.stack.split("\n")[1]; } out.errorsSeen = errs.slice(0, 3); out.result = out.fails.length ? "FAIL" : "ALL PASS"; document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

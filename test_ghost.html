@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>ghost</title></head>
+<body>
+<!-- 11-30 幽幽之王測試：第三關後的挑戰選單、花結晶、吸收天賦（不設上限、不吸巨彈）、三王招式輪換、奪武器／奪回／倒下歸還、通關。跑：node tools/run_pages.js ghost -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="achieve.js"></script><script src="gen.js"></script><script src="game.js"></script>
+<script>
+const out = { fails: [] }; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const ok = (cond, name, v) => { out[name] = v; if (!cond) out.fails.push("FAIL " + name + " = " + JSON.stringify(v)); };
+setTimeout(() => { const A = window.__abyss; try {
+  const P = () => A.P, steps = (sec, dt = 1 / 60) => { for (let t = 0; t < sec; t += dt) A.step(dt); };
+  const ghostBtn = () => [...document.querySelectorAll("#extractBody button")].find((b) => b.textContent.includes("幽幽之王"));
+  const toGhost = (crystals) => { A.enterFloor(3); A.clearRoom(); A.R.crystals = crystals; A.floorDone(); return ghostBtn(); };
+  const tank = () => Object.assign(P(), { hp: 999, maxHp: 999, inv: 0, rollT: 0 });
+  A.startRun(false); A.setAuto();
+
+  // 1) 結晶不夠 → 按鈕不能按；夠 → 扣 5 結晶進第四關
+  let b = toGhost(3); ok(A.state === "extract" && b && b.disabled, "poorDisabled", b?.disabled);
+  ok([...document.querySelectorAll("#extractBody button")].some((x) => x.textContent.includes("通關")), "winOptionShown", true);
+  b = toGhost(12); ok(b && !b.disabled, "richEnabled", b?.disabled);
+  ["power", "power", "haste", "big", "big", "split"].forEach((k) => A.giveRelic(k));
+  for (let i = 0; i < 4; i++) A.giveRelic("power");   // 共 6 層猛擊徽記：不設上限
+  b.click(); ok(A.state === "play" && A.R.floor === 4, "enteredFloor4", A.R.floor); ok(Math.abs(A.R.crystals - 7) < 0.01, "paid5", A.R.crystals);
+  const gk = A.enemies.find((e) => e.ghost); ok(!!gk, "ghostSpawned", A.enemies.map((e) => e.name).join(","));
+  const ab = Object.fromEntries(gk.absorbed); ok(ab.power === 6 && ab.haste === 1 && ab.split === 1, "absorbAll", ab); ok(!("big" in ab), "bigExcluded", Object.keys(ab));
+  ok(Math.abs(gk.dmgMul - (1 + 0.25 * 6)) < 1e-6 && gk.extraShots === 1, "absorbEffects", [gk.dmgMul, gk.extraShots, gk.rateMul]);
+  ok(gk.name === "幽幽之王", "name", gk.name);
+
+  // 2) 三王招式輪換（玩家無敵看它出招 40 秒）
+  const themes = new Set(), pats = new Set(); P().inv = 999; P().hp = 999; P().maxHp = 999;
+  for (let i = 0; i < 2400; i++) { A.step(1 / 60); themes.add(gk.theme); pats.add(gk.st); if (A.bullets.length > DATA.ghost.bulletCap + 40) { ok(false, "bulletCap", A.bullets.length); break; } }
+  ok(themes.size === 3, "rotatesThreeKings", [...themes]); ok(["slam", "shards", "rain"].some((p) => pats.has(p)) && pats.size >= 5, "usesManyPatterns", [...pats]);
+
+  // 3) 奪武器：拿兩把 → 被打中有機會被奪一把；只剩開局手槍不會被奪
+  const hitMe = () => { tank(); A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg: 1, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0 }); A.step(1 / 60); };
+  P().weapons = ["pistol", "smg"]; P().wi = 0; A.R.stolen = null; gk.hp = gk.maxHp; gk.inv = 0;
+  for (let i = 0; i < 300 && !A.R.stolen; i++) hitMe();
+  ok(!!A.R.stolen && P().weapons.length === 1, "stealOne", [A.R.stolen, P().weapons]);
+  const n0 = P().weapons.length; for (let i = 0; i < 60; i++) hitMe(); ok(P().weapons.length === n0, "maxOneStolen", P().weapons);
+  // 奪回：一直打它，15% 機率拿回來
+  for (let i = 0; i < 300 && A.R.stolen; i++) { gk.hp = gk.maxHp; gk.inv = 0; A.hurt(gk, 1, true); }
+  ok(!A.R.stolen && P().weapons.length === 2, "retake", P().weapons);
+  // 只拿一把不是開局手槍：奪走後先給開局手槍，拿回來換回去
+  P().weapons = ["smg"]; P().wi = 0; for (let i = 0; i < 300 && !A.R.stolen; i++) hitMe();
+  ok(A.R.stolen?.id === "smg" && P().weapons.join() === "pistol", "stealOnlyWeapon", P().weapons);
+  // 打倒它一定還回來，而且出現傳送門
+  gk.inv = 0; A.hurt(gk, 1e9, true); A.step(0.02);
+  { const s = A.R.st || {}; ok(s.ghostTries === 1 && s.ghostKills === 1 && s.ghostRetakes >= 1 && !s.ghostNoSteal, "achStatsRun1", s); }
+  ok(!A.R.stolen && P().weapons.join() === "smg", "returnedOnDeath", P().weapons); ok(A.pickups.some((q) => q.kind === "portal"), "portalAfterWin", A.pickups.map((q) => q.kind));
+  P().weapons = ["pistol"]; A.R.stolen = null;
+  // 只有開局手槍：不會被奪（新的一隻王）
+  A.boss(); const gk2 = A.enemies.find((e) => e.ghost && !e.dead); for (let i = 0; i < 200; i++) hitMe(); ok(!A.R.stolen && P().weapons.join() === "pistol", "starterNeverStolen", P().weapons);
+  A.hurt(gk2, 1e9, true); A.step(0.02);
+  // 4) 第四關打完 → 通關
+  A.floorDone(); ok(A.state === "over", "winAfterGhost", A.state);
+  // 5) 無盡模式：第三關打完選單也有挑戰按鈕，而且同一層只能挑戰一次
+  A.startRun(true); A.setAuto(); for (let i = 0; i < 10; i++) A.giveRelic("haste"); b = toGhost(20); ok(!!b && !b.disabled, "endlessHasGhost", !!b);
+  b.click(); const gk3 = A.enemies.find((e) => e.ghost); gk3.spawn = 0; A.hurt(gk3, 1e9, true); ok(gk3.dead, "endlessGhostKilled", gk3.dead); A.step(0.02); A.floorDone();
+  { const s = A.R.st || {}; ok(s.ghostKills === 1 && s.ghostNoSteal === 1 && s.ghostBig === 1, "achStatsCleanBig", s); }
+  ok(ABYSS_ACH.filter((a) => a.g === "幽幽之王").length >= 3, "ghostAchCount", ABYSS_ACH.filter((a) => a.g === "幽幽之王").map((a) => a.name));
+  ok(A.state === "extract" && ![...document.querySelectorAll("#extractBody button")].some((x) => x.textContent.includes("幽幽之王")), "endlessContinueNoRepeat", A.state);
+} catch (e) { out.err = "FAIL " + e.message + " " + e.stack.split("\n")[1]; } out.result = out.fails.length ? "FAIL" : "ALL PASS"; document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

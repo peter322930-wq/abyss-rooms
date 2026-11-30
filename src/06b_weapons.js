@@ -1,0 +1,174 @@
+import { G, T, TAU, VH, VW, clamp, dist } from './00_setup.js';
+import { SFX, beep } from './02_audio.js';
+import { los, solidAt } from './06a_collision.js';
+import { breakCrate, burst, damageEnemy } from './06c_damage.js';
+function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
+// 11-30 黏性瞄準：上一個目標還活著、看得到、距離沒超過最近敵人的 1.35 倍，就繼續打它（不會在兩隻怪之間一直換）
+const aimLock = new WeakMap();
+function nearestEnemy() { let best = null, bd = 1e9; for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const d = dist(G.P, e); if (d < bd && los(G.P, e)) { bd = d; best = e; } }
+  if (best) { const k = aimLock.get(G.P); if (k && k !== best && !k.dead && !(k.spawn > 0) && G.enemies.includes(k) && dist(G.P, k) < bd * 1.35 && los(G.P, k)) best = k; aimLock.set(G.P, best); return best; }
+  if (!best) for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const d = dist(G.P, e); if (d < bd) { bd = d; best = e; } } return best; }
+function shoot(dt) {
+  G.P.fireT -= dt;
+  const want = !!G.P.inp.fire;
+  const w = weapon();
+  if (w.spinup) G.P.spin = want ? Math.min(1.5, G.P.spin + dt) : Math.max(0, G.P.spin - dt * 2);
+  if (!want || G.P.fireT > 0 || G.P.rollT > 0) return;
+  G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1));
+  const fs = G.P.char === "firex" && G.P.skillT > 0;
+  // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
+  if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true); burst(v.x, v.y, w.color, 5); return; } }
+  if (w.melee) { slashAll(w); if (fs) slashAll(w); return; }
+  if (w.orbit) { if (G.P.orbT > 0) { G.P.fireT = 0.2; return; } castOrbs(w, fs); return; }
+  if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
+  if (w.shuriken) { throwShuriken(w, (1 + G.P.extraShots) * (fs ? 2 : 1)); return; }
+  const n = (w.count + G.P.extraShots) * (fs ? 2 : 1), baseA = G.P.aim;
+  for (let i = 0; i < n; i++) {
+    let a = baseA;
+    if (w.fan) a += (i - (n - 1) / 2) * w.fan; else if (n > 1) a += (i - (n - 1) / 2) * (w.spread > 0.2 ? w.spread / n : 0.12);
+    a += (Math.random() - 0.5) * w.spread;
+    const crit = Math.random() < G.P.crit, buff = pBuff();
+    G.bullets.push({ x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? 2 : 1), crit,
+      own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P });
+  }
+  for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
+  SFX.shoot();
+}
+// 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
+// 11-30 owner: every relic works on every weapon and keeps stacking (endless). Shared helpers:
+function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
+function areaK() { return 1 + 0.5 * ((G.P.sizeMul || 1) - 1); }   // gentler growth for explosions / zap reach / orbit ring (巨彈模組 adds 0.5 to sizeMul each)
+function meleeR(w, p = G.P) { return w.melee * (p.sizeMul || 1) * (p.meleeMul ?? 1); }
+function meleeArc(w, p = G.P) { return Math.min(TAU, w.arc * (1 + 0.15 * ((p.sizeMul || 1) - 1))); }
+// turn angle a toward the nearest live enemy within reach if it is inside maxTurn radians (尋蹤之眼 for laser / melee)
+function seekAim(a, reach, maxTurn) {
+  let best = null, bd = 1e9;
+  for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const d = dist(G.P, e); if (d > reach + e.r) continue; let da = Math.atan2(e.y - G.P.y, e.x - G.P.x) - a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) <= maxTurn && d < bd) { bd = d; best = da; } }
+  return best === null ? a : a + best;
+}
+// 光劍: 分光稜鏡 adds more blades spread round the player (front, back, ...); once the circle is full the rest becomes damage
+function slashAll(w) {
+  const A = meleeArc(w), fit = Math.max(1, Math.floor(TAU / A + 1e-6)), want = 1 + G.P.extraShots, n = Math.min(want, fit);
+  const mul = (1 + 0.2 * (want - n)) * (1 + 0.15 * G.P.pierce), hit = new Set();
+  let aim = G.P.aim; if (G.P.homing > 0) aim = seekAim(aim, meleeR(w) * 1.4, Math.min(Math.PI, 0.35 * G.P.homing));
+  let cut = 0; for (let i = 0; i < n; i++) cut += slash(w, aim + i * TAU / n, hit, mul);
+  G.P.swingN = (G.P.swingN || 0) + 1; G.P.swingAt = performance.now();   // 11-29 swing animation (render only; guests see it via snapshot sn)
+  const refl = G.P.reflectCut || G.P.bounce > 0;
+  if (cut) G.texts.push({ x: G.P.x, y: G.P.y - 26, t: refl ? `反彈 ${cut} 發` : `斬斷 ${cut} 發`, c: "#7affff", life: 0.6 });
+  beep(820, 0.06, "sawtooth", 0.03, -500);
+}
+function slash(w, aim, hit, mul) {
+  const crit = Math.random() < G.P.crit, dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? 2 : 1), R2 = meleeR(w), A = meleeArc(w);
+  const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
+  for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); damageEnemy(e, dmg, crit, true, { ignite: false }); }
+  // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius
+  const CR = (w.cutR ?? w.melee * 1.7) * (G.P.sizeMul || 1) * (G.P.meleeMul ?? 1), CA = Math.min(Math.PI, A / 2 + (w.cutArc ?? 0.35));
+  const inCut = (b) => { const d = Math.hypot(b.x - G.P.x, b.y - G.P.y), r = b.r || 6; if (d > CR + r) return false; let da = Math.atan2(b.y - G.P.y, b.x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= CA + r / Math.max(d, 1); };
+  // 鏡面劍刃 or 回彈彈簧: cut bullets fly back the way you swing, as yours (each extra copy of either makes them hit harder)
+  const refl = (+G.P.reflectCut || 0) + Math.floor(G.P.bounce / 2);
+  let cut = 0; for (const b of G.bullets) if (b.own === "e" && b.life > 0 && inCut(b)) {
+    cut++; G.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.15, c: w.color, s: 4 });
+    if (refl > 0) {
+      const sp = Math.max(260, Math.hypot(b.vx, b.vy) * 1.3), a = aim + (Math.random() - 0.5) * 0.25;
+      Object.assign(b, { own: "p", vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, dmg: Math.max(w.dmg * G.P.dmgMul * 0.6, (b.dmg ?? 1) * 6) * (1 + 0.5 * (refl - 1)), crit: false, pierce: G.P.pierce, bounce: G.P.bounce, chain: 0, ignite: false, chill: 0, homing: 0.8 + G.P.homing, blast: 0, color: "#bff8ff", hit: new Set(), pp: G.P, slow: false, curse: 0 });
+    } else b.life = 0;
+  }
+  for (let ty = Math.floor((G.P.y - R2) / T); ty <= Math.floor((G.P.y + R2) / T); ty++) for (let tx = Math.floor((G.P.x - R2) / T); tx <= Math.floor((G.P.x + R2) / T); tx++) if (G.room.grid[ty]?.[tx] === 2 && inArc(tx * T + 20, ty * T + 20)) breakCrate(tx, ty);
+  for (let i = 0; i <= 10; i++) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
+  for (let i = 0; i <= 10; i++) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
+  return cut;
+}
+// 11-29 裂空激光: instant beam from the muzzle to the first wall / crate, hits every enemy whose body touches the line
+function pDmgBase(w) { const crit = Math.random() < G.P.crit; return [w.dmg * G.P.dmgMul * pBuff() * (crit ? 2 : 1), crit]; }
+// 11-30: 回彈彈簧 = the beam reflects off walls (P.bounce times), 貫穿之針 = it goes through inner walls (P.pierce walls),
+// 尋蹤之眼 = it bends toward a nearby enemy, 巨彈模組 = wider. Every enemy is hit at most once per beam.
+function fireLaser(w, a) {
+  if (G.P.homing > 0) a = seekAim(a, w.range, Math.min(0.6, 0.12 * G.P.homing));
+  let c = Math.cos(a), s = Math.sin(a), x0 = G.P.x + c * 16, y0 = G.P.y + s * 16;
+  const width = w.width * (G.P.beamMul ?? 1) * (G.P.sizeMul || 1), step = 8, hit = new Set(), H = G.room.grid.length, Wd = G.room.grid[0]?.length ?? 0;
+  let bounces = G.P.bounce, walls = G.P.pierce, x1 = x0, y1 = y0;
+  for (let seg = 0; seg <= G.P.bounce + G.P.pierce && seg < 40; seg++) {
+    let L = 0, stop = "range", px = Math.floor(x0 / T), py = Math.floor(y0 / T), inWall = false;
+    while (L < w.range) {
+      const nx = x0 + c * (L + step), ny = y0 + s * (L + step), tx = Math.floor(nx / T), ty = Math.floor(ny / T);
+      if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
+      if (solidAt(tx, ty, "bullet")) {
+        if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
+        const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1;
+        if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
+        stop = "wall"; break;
+      }
+      inWall = false; px = tx; py = ty; L += step;
+    }
+    for (const e of [...G.enemies]) {
+      if (e.dead || e.spawn > 0 || hit.has(e)) continue;
+      const dx = e.x - x0, dy = e.y - y0, t = dx * c + dy * s;
+      if (t < -e.r || t > L + e.r) continue;
+      if (Math.abs(dx * s - dy * c) < e.r + width / 2) { hit.add(e); const [d, cr] = pDmgBase(w); damageEnemy(e, d * (G.P.beamDmg ?? 1), cr, true, { ignite: false }); }
+    }
+    x1 = x0 + c * L; y1 = y0 + s * L;
+    G.lines.push({ x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1), life: 0.18, c: w.color, w: Math.round(width) });
+    if (stop !== "wall" || bounces <= 0) break;
+    // reflect: flip the axis whose neighbouring tile is the wall we ran into
+    bounces--;
+    const hx = Math.floor((x1 + c * step) / T), hy = Math.floor((y1 + s * step) / T);
+    const wallX = solidAt(hx, Math.floor(y1 / T), "bullet"), wallY = solidAt(Math.floor(x1 / T), hy, "bullet");
+    if (wallX || !wallY) c = -c; if (wallY || !wallX) s = -s;
+    x0 = x1; y0 = y1;
+  }
+  for (let i = 0; i < 6; i++) G.parts.push({ x: x1, y: y1, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, life: 0.2, c: w.color, s: 3 });
+  beep(1400, 0.09, "sawtooth", 0.035, -900);
+}
+// 11-29 電子手裡劍: no hit damage, flies through walls, hovers; every w.zap s it zaps the w.zapN nearest enemies (walls do not block)
+function throwShuriken(w, n) {
+  const mine = G.drones.filter((d) => d.pp === G.P && d.life > 0), cap = w.maxOut * Math.max(1, n);
+  while (mine.length + n > cap) mine.shift().life = 0;
+  for (let i = 0; i < n; i++) { const a = G.P.aim + (i - (n - 1) / 2) * 0.3; G.drones.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, life: w.dur, zapT: 0.5, pp: G.P, c: w.color }); }
+  beep(900, 0.07, "square", 0.03, 400);
+}
+function tickDrones(dt) {
+  const w = DATA.weapons.shuriken;
+  for (const d of G.drones) {
+    d.life -= dt; if (d.life <= 0) continue;
+    G.P = d.pp ?? G.ME;
+    const zapR = w.zapR * areaK();
+    // 尋蹤之眼: the shuriken drifts toward the nearest enemy instead of just stopping
+    if (G.P.homing > 0) { let t = null, bd = zapR * 2; for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const q = dist(d, e); if (q < bd) { bd = q; t = e; } } if (t && bd > 60) { const a = Math.atan2(t.y - d.y, t.x - d.x), acc = 90 * G.P.homing * dt; d.vx += Math.cos(a) * acc; d.vy += Math.sin(a) * acc; } }
+    const k = Math.exp(-2.4 * dt); d.vx *= k; d.vy *= k; d.x = clamp(d.x + d.vx * dt, 16, VW - 16); d.y = clamp(d.y + d.vy * dt, 16, VH - 16);
+    d.zapT -= dt; if (d.zapT > 0) continue; d.zapT = w.zap;
+    // 貫穿之針 = +1 target each; 回彈彈簧 = every zap jumps on to 1 more enemy each (70%, then 80% per jump)
+    const near = G.enemies.filter((e) => !e.dead && e.spawn <= 0 && dist(d, e) < zapR).sort((a, b) => dist(d, a) - dist(d, b)).slice(0, w.zapN + G.P.pierce), jumps = Math.floor(G.P.bounce / 2), done = new Set(near);
+    for (const e of near) {
+      G.lines.push({ x0: Math.round(d.x), y0: Math.round(d.y), x1: Math.round(e.x), y1: Math.round(e.y), life: 0.25, c: "#bff4ff" }); const [dm, cr] = pDmgBase(w); damageEnemy(e, dm, cr, true, { ignite: false }); burst(e.x, e.y, "#bff4ff", 6);
+      let from = e, jd = dm * 0.7;
+      for (let j = 0; j < jumps; j++) { let nxt = null, bd = 170; for (const q of G.enemies) { if (q.dead || q.spawn > 0 || done.has(q)) continue; const dd = dist(from, q); if (dd < bd) { bd = dd; nxt = q; } } if (!nxt) break; done.add(nxt); G.lines.push({ x0: Math.round(from.x), y0: Math.round(from.y), x1: Math.round(nxt.x), y1: Math.round(nxt.y), life: 0.25, c: "#bff4ff" }); damageEnemy(nxt, jd, false, true, { ignite: false }); from = nxt; jd *= 0.8; }
+    }
+    if (near.length) beep(1800, 0.05, "square", 0.025, -1200);
+  }
+  G.P = G.ME; G.drones = G.drones.filter((d) => d.life > 0);
+}
+// 11-29 光球法杖: orbs circle the player for w.dur s (positions come from R.t so guests draw them without extra data)
+function castOrbs(w, fs) {
+  // 11-30: up to 10 orbs; every 分光稜鏡 past that makes them hit 15% harder instead
+  const want = w.orbs + G.P.extraShots + (fs ? 2 : 0);
+  G.P.orbN = Math.min(10, want); G.P.orbDmg = 1 + 0.15 * (want - G.P.orbN); G.P.orbT = w.dur; G.P.orbRad = Math.round(w.orbR * areaK()); G.P.orbRr = Math.round(w.orbSize * (G.P.sizeMul || 1)); G.P.orbHit = {};
+  burst(G.P.x, G.P.y, w.color, 18); G.texts.push({ x: G.P.x, y: G.P.y - 28, t: `☀ 光球 ×${G.P.orbN}（${w.dur} 秒）`, c: w.color, life: 1 }); beep(660, 0.2, "triangle", 0.05, 500);
+}
+function orbPos(p, i) { const a = G.R.t * DATA.weapons.orbstaff.spin + i * TAU / p.orbN; return { x: p.x + Math.cos(a) * p.orbRad, y: p.y + Math.sin(a) * p.orbRad }; }
+function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
+  if (!(p.orbT > 0)) return;
+  p.orbT -= dt; if (p.orbT <= 0) { p.orbT = 0; p.orbHit = {}; return; }
+  const w = DATA.weapons.orbstaff, rr = p.orbRr ?? w.orbSize, hitCd = w.hitCd / (1 + 0.3 * p.pierce), refl = Math.floor(p.bounce / 2);
+  // 尋蹤之眼: non-boss enemies near the ring get pulled toward it
+  if (p.homing > 0) for (const e of G.enemies) { if (e.dead || e.spawn > 0 || e.boss) continue; const d = dist(p, e); if (d > p.orbRad + 40 && d < p.orbRad + 70 * p.homing) { const a = Math.atan2(p.y - e.y, p.x - e.x), v = 22 * p.homing * dt, nx = e.x + Math.cos(a) * v, ny = e.y + Math.sin(a) * v; if (!solidAt(Math.floor(nx / T), Math.floor(ny / T))) { e.x = nx; e.y = ny; } } }
+  for (let i = 0; i < p.orbN; i++) {
+    const o = orbPos(p, i);
+    for (const e of [...G.enemies]) { if (e.dead || e.spawn > 0 || Math.hypot(e.x - o.x, e.y - o.y) > e.r + rr) continue; if ((p.orbHit[e.id] ?? 0) > G.R.t) continue; p.orbHit[e.id] = G.R.t + hitCd; const [dm, cr] = pDmgBase(w); damageEnemy(e, dm * (p.orbDmg ?? 1), cr, true, { ignite: false }); }
+    for (const b of G.bullets) if (b.own === "e" && b.life > 0 && Math.hypot(b.x - o.x, b.y - o.y) < rr + (b.r || 6)) {   // orbs also block bullets
+      G.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.15, c: w.color, s: 4 });
+      if (refl > 0) { const a = Math.atan2(b.y - p.y, b.x - p.x), sp = Math.max(260, Math.hypot(b.vx, b.vy) * 1.3); Object.assign(b, { own: "p", vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, dmg: Math.max(w.dmg * p.dmgMul * 0.4, (b.dmg ?? 1) * 4) * (1 + 0.5 * (refl - 1)), crit: false, pierce: p.pierce, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.8 + p.homing, blast: 0, color: "#fff7b0", hit: new Set(), pp: p, slow: false, curse: 0 }); }   // 回彈彈簧: bounce it back out
+      else b.life = 0;
+    }
+  }
+}
+export { meleeArc, meleeR, nearestEnemy, orbPos, shoot, tickDrones, tickOrbs, weapon };

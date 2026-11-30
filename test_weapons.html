@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>weapons</title></head>
+<body>
+<!-- 11-29 test: 裂空激光 / 電子手裡劍 / 光球法杖 / 聚能透鏡 / shop reroll -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="game.js"></script>
+<script>
+const out = { errors: [] }; window.addEventListener("error", (e) => out.errors.push(e.message));
+setTimeout(() => { const A = window.__abyss; try {
+  const run = (sec) => { for (let i = 0; i < sec * 30; i++) { A.P.inv = 9; A.step(1 / 30); } };
+  const fire = (on) => dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { key: "j", code: "KeyJ" }));
+  const tough = (e) => { e.hp = e.maxHp = 5000; return e; };
+  A.startRun(false); A.setAuto(); A.clearRoom();
+  // open floor so the beam is not blocked
+  for (let y = 1; y < A.room.grid.length - 1; y++) for (let x = 1; x < A.room.grid[0].length - 1; x++) A.room.grid[y][x] = 0;
+  A.room.cleared = false;
+  // --- laser: 3 enemies in a line, one shot hits all
+  A.P.x = 120; A.P.y = 240; A.P.weapons = ["laser", "pistol"]; A.P.wi = 0; A.P.fireT = 0;
+  const L = [300, 450, 600].map((x) => tough(A.spawn("turret", x, 240)));
+  fire(true); A.P.inv = 9; A.step(1 / 30); fire(false);
+  out.laserHits = L.filter((e) => e.hp < 5000).length;
+  out.beamW = (A.lines.find((l) => l.w) || {}).w;
+  A.giveRelic("beam"); A.P.fireT = 0; fire(true); A.P.inv = 9; A.step(1 / 30); fire(false);
+  out.beamW2 = Math.max(...A.lines.filter((l) => l.w).map((l) => l.w));
+  out.snapOk = !!A.snap().L;
+  // --- shuriken: no hit dmg, zaps 2 nearest every 2 s
+  A.enemies.length = 0; A.room.cleared = false;
+  const S = [tough(A.spawn("turret", 400, 200)), tough(A.spawn("turret", 420, 300)), tough(A.spawn("turret", 700, 400))];
+  A.P.weapons = ["shuriken", "pistol"]; A.P.wi = 0; A.P.fireT = 0; A.P.x = 300; A.P.y = 250;
+  fire(true); A.P.inv = 9; A.step(1 / 30); fire(false);
+  out.drones = A.drones.length;
+  run(0.3); out.afterThrowDmg = S.map((e) => 5000 - e.hp);
+  run(4); out.after4s = S.map((e) => Math.round(5000 - e.hp));
+  run(7); out.dronesAfter11s = A.drones.length;
+  // --- orb staff: cast, swap to pistol, orbs keep hitting
+  A.enemies.length = 0; A.room.cleared = false;
+  A.P.weapons = ["orbstaff", "pistol"]; A.P.wi = 0; A.P.fireT = 0; A.P.x = 400; A.P.y = 240;
+  fire(true); A.P.inv = 9; A.step(1 / 30); fire(false);
+  out.orbT = A.P.orbT; out.orbN = A.P.orbN;
+  A.doAct("swap"); out.swappedTo = A.P.weapons[A.P.wi];
+  const O = tough(A.spawn("turret", 470, 240)); A.P.x = 400; A.P.y = 240;
+  run(2); out.orbDmg = Math.round(5000 - O.hp); out.orbSnap = A.snap().P[0].ob;
+  run(11); out.orbTAfter = A.P.orbT;
+  // --- shop reroll
+  A.enemies.length = 0; A.room.cleared = true;
+  out.shop = A.goShop();
+  const rr = A.pickups.find((p) => p.kind === "reroll"); out.hasReroll = !!rr;
+  const before = A.pickups.filter((p) => p.price).map((p) => p.kind + ":" + (p.id || "")).join(",");
+  A.P.coins = 3; A.R.crystals = 10; A.P.x = rr.x; A.P.y = rr.y; A.interact(); out.denyCoins = A.P.coins === 3 && A.R.crystals === 10;
+  A.P.coins = 20; A.interact(); out.coins = A.P.coins; out.crystals = A.R.crystals;
+  const after = A.pickups.filter((p) => p.price).map((p) => p.kind + ":" + (p.id || "")).join(",");
+  out.before = before; out.after = after; out.rerollStill = A.pickups.filter((p) => p.kind === "reroll").length;
+  run(0.5);
+} catch (e) { out.err = e.message + " " + (e.stack || "").split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

@@ -1,0 +1,108 @@
+// 11-30 資料表檢查：改 data.js 之後跑 `node tools/check_data.js`（test_all 也會跑）。
+// 抓三種錯：1) 欄位名打錯（不認得的欄位）2) 數字型別／範圍不對 3) 引用到不存在的東西（怪物池、分裂、召喚、天賦武器…）
+// 新增一種「機制欄位」（例如武器新旗標）時，要同時在下面的 SCHEMA 登記，不然會被當成打錯字。
+const path = require("path");
+const DATA = require(path.resolve(process.argv[2] || path.join(__dirname, "..", "data.js")));   // 可以指定別的檔案（測試用）
+const errs = [], warns = [];
+const err = (w, m) => errs.push(`${w}：${m}`), warn = (w, m) => warns.push(`${w}：${m}`);
+
+// 型別：n＝數字（可加範圍 [min,max]）、s＝字串、b＝布林、c＝顏色 #rrggbb、f＝函式、a＝陣列、o＝物件、x＝任意
+const num = (lo = -Infinity, hi = Infinity) => ({ t: "n", lo, hi });
+const T = { s: { t: "s" }, b: { t: "b" }, c: { t: "c" }, f: { t: "f" }, a: { t: "a" }, o: { t: "o" }, x: { t: "x" } };
+const SCHEMA = {
+  weapons: {
+    req: { name: T.s, color: T.c, dmg: num(0, 500), rate: num(0.05, 60), speed: num(0, 5000), spread: num(0, 3.2), count: num(0, 30), size: num(0, 60), range: num(0, 5000), price: num(0, 999) },
+    opt: { pierce: num(0, 999), blast: num(0, 400), fan: num(0, 3.2), melee: num(0, 400), arc: num(0, 6.3), ignite: T.b, spinup: num(0, 10), chain: num(0, 20), bounceW: num(0, 20),
+      chill: num(0, 10), homing: num(0, 20), laser: T.b, width: num(0, 200), shuriken: T.b, dur: num(0, 120), zap: num(0.05, 30), zapN: num(0, 20), zapR: num(0, 2000), maxOut: num(0, 20),
+      orbit: T.b, orbs: num(0, 20), orbR: num(0, 400), spin: num(0, 50), orbSize: num(0, 100), hitCd: num(0, 10) },
+  },
+  relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b } },
+  enemies: {
+    req: { name: T.s, hp: num(1, 100000), speed: num(0, 1000), r: num(4, 80), color: T.c, ai: T.s, touch: num(0, 20), coins: num(0, 100) },
+    opt: { shot: T.o, splitInto: T.s, ghost: T.b, support: T.s, blast: num(0, 400), fireproof: T.b, aiCfg: T.o, lob: T.o },
+  },
+  shot: { req: { rate: num(0.01, 20), speed: num(10, 2000) }, opt: { dmg: num(0, 20), count: num(1, 64), spread: num(0, 6.3), size: num(2, 40), ring: T.b, slow: num(0, 10), freeze: num(0, 5), seed: T.s, seedP: num(0, 1) } },
+  lob: { req: { every: num(0.5, 60), delay: num(0.3, 5), r: num(10, 300), dmg: num(0, 10), range: num(50, 3000) }, opt: { burn: num(0, 15) } },
+  elites: { req: { name: T.s, weight: num(0, 1000), minFloor: num(1, 3), incompatible: T.a, mods: T.o }, opt: {} },
+  bosses: { req: { name: T.s, hp: num(1, 1e6), r: num(8, 120), color: T.c, patterns: T.a, desc: T.s }, opt: { summon: T.a, freeze: num(0, 5), rotate: T.b } },
+  floors: { req: { name: T.s, floor: T.c, wall: T.c, accent: T.c, pool: T.a, rooms: T.a }, opt: { trap: T.s } },
+};
+const AI_NO_CFG = ["chase", "turret"];   // 這兩種 AI 沒有可調參數
+const SUPPORT_KINDS = Object.keys(DATA.support ?? {});
+const TRAPS = ["frost", "lava"];
+
+function checkVal(where, k, v, sp) {
+  if (sp.t === "x") return;
+  if (sp.t === "n") { if (typeof v !== "number" || !Number.isFinite(v)) return err(where, `${k} 應該是數字，現在是 ${JSON.stringify(v)}`); if (v < sp.lo || v > sp.hi) err(where, `${k} = ${v} 超出合理範圍 ${sp.lo}～${sp.hi}`); return; }
+  if (sp.t === "s" && typeof v !== "string") return err(where, `${k} 應該是文字`);
+  if (sp.t === "b" && typeof v !== "boolean") return err(where, `${k} 應該是 true／false`);
+  if (sp.t === "c" && !/^#[0-9a-fA-F]{6}$/.test(v)) return err(where, `${k} 應該是 #rrggbb 顏色，現在是 ${JSON.stringify(v)}`);
+  if (sp.t === "f" && typeof v !== "function") return err(where, `${k} 應該是函式`);
+  if (sp.t === "a" && !Array.isArray(v)) return err(where, `${k} 應該是陣列`);
+  if (sp.t === "o" && (typeof v !== "object" || !v || Array.isArray(v))) return err(where, `${k} 應該是物件 { }`);
+}
+function checkRow(where, row, sc) {
+  for (const [k, sp] of Object.entries(sc.req)) { if (!(k in row)) err(where, `少了必要欄位 ${k}`); else checkVal(where, k, row[k], sp); }
+  for (const [k, v] of Object.entries(row)) {
+    if (k in sc.req) continue;
+    if (k in sc.opt) checkVal(where, k, v, sc.opt[k]);
+    else err(where, `不認得的欄位「${k}」（打錯字？新機制要先在 tools/check_data.js 的 SCHEMA 登記）`);
+  }
+}
+function table(name, sc = SCHEMA[name]) { const t = DATA[name]; if (!t || typeof t !== "object") return err(name, "整張表不見了"); for (const [id, row] of Object.entries(t)) checkRow(`${name}.${id}`, row, sc); return t; }
+
+const W = table("weapons"), RL = table("relics"), E = table("enemies"), EL = table("elites"), B = table("bosses"), F = table("floors");
+
+// --- 交叉引用
+const has = (t, k) => Object.prototype.hasOwnProperty.call(t, k);
+for (const [id, e] of Object.entries(E)) {
+  const w = `enemies.${id}`;
+  if (!AI_NO_CFG.includes(e.ai) && !has(DATA.ai ?? {}, e.ai)) err(w, `ai「${e.ai}」不存在（可用：${[...AI_NO_CFG, ...Object.keys(DATA.ai ?? {})].join("、")}）`);
+  if (e.aiCfg) { const base = DATA.ai?.[e.ai] ?? {}; for (const k of Object.keys(e.aiCfg)) if (!has(base, k)) err(w, `aiCfg.${k} 不是 ${e.ai} 的參數（可用：${Object.keys(base).join("、") || "無"}）`); }
+  if (e.splitInto && !has(E, e.splitInto)) err(w, `splitInto「${e.splitInto}」不是敵人`);
+  if (e.splitInto === id) err(w, "splitInto 指到自己（會無限分裂）");
+  if (e.support && !SUPPORT_KINDS.includes(e.support)) err(w, `support「${e.support}」不存在（可用：${SUPPORT_KINDS.join("、")}）`);
+  if (e.shot) checkRow(`${w}.shot`, e.shot, SCHEMA.shot);
+  if (e.lob) checkRow(`${w}.lob`, e.lob, SCHEMA.lob);
+  if (e.shot?.seed && !has(E, e.shot.seed)) err(`${w}.shot.seed`, `「${e.shot.seed}」不是敵人`);
+  if (e.shot?.seed && !(e.shot.seedP > 0)) err(`${w}.shot.seedP`, "有 seed 就要設 seedP（長芽機率 0～1）");
+  if (["kite", "turret", "blink"].includes(e.ai) && !e.shot) err(w, `ai ${e.ai} 一定要有 shot（不然會當掉）`);
+  if (e.ai === "bomber" && !e.blast) err(w, "ai bomber 一定要有 blast（爆炸範圍）");
+}
+for (const [id, f] of Object.entries(F)) {
+  for (const k of f.pool) if (!has(E, k)) err(`floors.${id}.pool`, `「${k}」不是敵人`);
+  if (f.pool.length === 0) err(`floors.${id}.pool`, "怪物池是空的");
+  if (f.rooms.length !== 2 || f.rooms[0] > f.rooms[1]) err(`floors.${id}.rooms`, "要寫成 [最少, 最多]");
+  if (f.trap && !TRAPS.includes(f.trap)) err(`floors.${id}.trap`, `「${f.trap}」不存在（可用：${TRAPS.join("、")}）`);
+}
+for (const [id, b] of Object.entries(B)) {
+  for (const p of b.patterns) if (!has(DATA.bossPatterns ?? {}, p)) err(`bosses.${id}.patterns`, `招式「${p}」不存在（可用：${Object.keys(DATA.bossPatterns ?? {}).join("、")}）`);
+  for (const k of b.summon ?? []) if (!has(E, k)) err(`bosses.${id}.summon`, `「${k}」不是敵人`);
+  if (!has(F, id)) err(`bosses.${id}`, "沒有對應的樓層 floors." + id);
+}
+for (const id of Object.keys(F)) if (!has(B, id)) err(`floors.${id}`, "這一層沒有 Boss（bosses." + id + "）");
+for (const [id, r] of Object.entries(RL)) {
+  if (r.needW && !has(W, r.needW)) err(`relics.${id}.needW`, `「${r.needW}」不是武器`);
+  if (r.stage && !has(F, String(r.stage))) err(`relics.${id}.stage`, `第 ${r.stage} 層不存在`);
+}
+for (const [id, el] of Object.entries(EL)) for (const k of el.incompatible) if (!has(EL, k)) err(`elites.${id}.incompatible`, `「${k}」不是菁英詞綴`);
+if (!DATA.start || !has(W, DATA.start.weapon)) err("start.weapon", `開局武器「${DATA.start?.weapon}」不存在`);
+if (DATA.start && !has(W, DATA.start.fallbackDrop)) err("start.fallbackDrop", `「${DATA.start.fallbackDrop}」不存在`);
+if (DATA.start?.weapon === DATA.start?.fallbackDrop) warn("start", "牌堆抽光時會掉開局武器");
+const BR = DATA.bossRules;
+if (!BR) err("bossRules", "整張表不見了");
+else {
+  if (!(BR.phaseAt?.length === 2 && BR.phaseAt[0] > BR.phaseAt[1] && BR.phaseAt[1] > 0 && BR.phaseAt[0] < 1)) err("bossRules.phaseAt", "要寫成 [第二階段血量比, 第三階段血量比]，由大到小、在 0～1 之間");
+  if (!(BR.rage?.length >= 3 && BR.rage.every((v) => v > 0))) err("bossRules.rage", "要有 3 個大於 0 的倍數（第 1／2／3 階段）");
+  for (const k of ["rest", "phaseInv", "phaseRing", "summonCap"]) if (!(BR[k] > 0)) err(`bossRules.${k}`, "要大於 0");
+}
+for (const [k, v] of Object.entries(DATA.bossPatterns ?? {})) if (!(v > 0 && v < 20)) err(`bossPatterns.${k}`, `持續秒數 ${v} 不合理`);
+for (const [kind, s] of Object.entries(DATA.support ?? {})) if (!(s.every > 0)) err(`support.${kind}.every`, "要大於 0（不然每一幀都放技能）");
+for (const [ai, c] of Object.entries(DATA.ai ?? {})) for (const [k, v] of Object.entries(c)) if (typeof v !== "number" || !Number.isFinite(v) || v < 0) err(`ai.${ai}.${k}`, `應該是 ≥0 的數字，現在是 ${JSON.stringify(v)}`);
+// 沒有任何樓層會生成、也不會被分裂／召喚／支援抽到的敵人 → 提醒（不算錯）
+const used = new Set([...Object.values(F).flatMap((f) => f.pool), ...Object.values(B).flatMap((b) => b.summon ?? []), ...Object.values(E).map((e) => e.splitInto).filter(Boolean), ...Object.keys(E).filter((k) => E[k].support), ...Object.values(E).map((e) => e.shot?.seed).filter(Boolean)]);
+for (const k of Object.keys(E)) if (!used.has(k)) warn(`enemies.${k}`, "目前不會出現在任何地方（沒放進怪物池／召喚／分裂）");
+
+for (const w of warns) console.log("⚠ " + w);
+if (errs.length) { for (const e of errs) console.log("✗ " + e); console.log(`資料檢查：${errs.length} 個錯誤`); process.exit(1); }
+console.log(`資料檢查通過：武器 ${Object.keys(W).length}、遺物 ${Object.keys(RL).length}、敵人 ${Object.keys(E).length}、菁英 ${Object.keys(EL).length}、Boss ${Object.keys(B).length}、樓層 ${Object.keys(F).length}${warns.length ? `（提醒 ${warns.length} 個）` : ""}`);

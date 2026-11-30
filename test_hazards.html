@@ -1,0 +1,88 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>hazards</title></head>
+<body>
+<!-- 11-30 新危險機制測試：炸彈只炸紅圈、怪物延遲炸彈＋灼燒、冰凍子彈、孢子長芽、纏藤怪。跑：node tools/run_pages.js hazards -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="gen.js"></script><script src="game.js"></script>
+<script>
+const out = { fails: [] }; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const ok = (cond, name, v) => { out[name] = v; if (!cond) out.fails.push("FAIL " + name + " = " + JSON.stringify(v)); };
+setTimeout(() => { const A = window.__abyss; try {
+  const P = () => A.P, VWh = 400, VHh = 240;
+  const fresh = (floor) => { A.enterFloor(floor); A.clearRoom(); A.room.cleared = false; for (let y = 2; y < A.room.grid.length - 2; y++) for (let x = 2; x < A.room.grid[0].length - 2; x++) A.room.grid[y][x] = 0; A.bullets.length = 0; A.pickups.length = 0;
+    Object.assign(P(), { x: VWh * 2 / 2, y: VHh * 2 / 2, hp: 50, maxHp: 50, shield: 0, maxShield: 0, inv: 0, rollT: 0, rollCdT: 0, burnT: 0, frozenT: 0, freezeImmT: 0, grabId: 0, frostImmune: false, lavaImmune: false }); };
+  const steps = (sec, dt = 1 / 60) => { for (let t = 0; t < sec; t += dt) A.step(dt); };
+  const press = (sec) => { const x0 = P().x; dispatchEvent(new KeyboardEvent("keydown", { key: "d", code: "KeyD" })); steps(sec); dispatchEvent(new KeyboardEvent("keyup", { key: "d", code: "KeyD" })); return +(P().x - x0).toFixed(1); };
+  A.startRun(false); A.setAuto();
+
+  // 1) 撿到的炸彈：只炸紅圈內
+  fresh(1); P().x = 80; P().y = 80;
+  const near = A.spawn("slime", 400, 240), far = A.spawn("slime", 400 + DATA.items.bomb.r + 120, 240);
+  A.pickups.push({ kind: "fuse", x: 400, y: 240, r: DATA.items.bomb.r, t: 0.01 }); A.step(0.02);
+  ok(near.dead, "bombNearDead", near.dead); ok(!far.dead, "bombFarAlive", !far.dead);
+
+  // 2) 怪物延遲炸彈：扣血＋灼燒，灼燒持續扣血，翻滾滅火
+  fresh(1); const hp0 = P().hp;
+  A.pickups.push({ kind: "ebomb", x: P().x, y: P().y, r: 58, t: 0.01, t0: 1.2, dmg: 1, burn: 3, sx: 100, sy: 100 }); A.step(0.02);
+  ok(P().hp < hp0, "ebombHurt", hp0 - P().hp); ok(P().burnT > 2, "ebombBurn", +P().burnT.toFixed(2));
+  const hp1 = P().hp; steps(1.3); ok(P().hp < hp1, "burnTicks", hp1 - P().hp);
+  P().rollCdT = 0; A.doAct("roll"); A.step(0.02); ok(!(P().burnT > 0), "rollExtinguish", P().burnT);
+  // 爆炸圈外不受傷
+  fresh(1); const hp2 = P().hp; A.pickups.push({ kind: "ebomb", x: P().x + 200, y: P().y, r: 58, t: 0.01, t0: 1.2, dmg: 1, burn: 3 }); A.step(0.02); ok(P().hp === hp2 && !(P().burnT > 0), "ebombMissOutside", hp2 - P().hp);
+  // 火藥地精真的會丟
+  fresh(1); P().inv = 999; A.spawn("grenadier", P().x + 250, P().y); let lobbed = 0; for (let i = 0; i < 360 && !lobbed; i++) { A.step(1 / 60); lobbed = A.pickups.filter((q) => q.kind === "ebomb").length; } ok(lobbed > 0, "grenadierLobs", lobbed);
+  // 熔心護符免疫灼燒
+  fresh(3); P().lavaImmune = true; A.pickups.push({ kind: "ebomb", x: P().x, y: P().y, r: 58, t: 0.01, t0: 1.2, dmg: 1, burn: 3 }); A.step(0.02); ok(!(P().burnT > 0), "lavaheartNoBurn", P().burnT);
+
+  // 3) 冰凍子彈：不能移動、不能翻滾，解凍後才能動；冰凍完有短暫免疫；寒霜之心免疫
+  const iceShot = () => A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg: 1, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0, slow: 1, freeze: 1.1 });
+  fresh(2); iceShot(); A.step(0.02); ok(P().frozenT > 1, "frozen", +P().frozenT.toFixed(2));
+  ok(press(0.3) === 0, "frozenNoMove", 0); P().rollCdT = 0; A.doAct("roll"); ok(!(P().rollT > 0), "frozenNoRoll", P().rollT);
+  steps(1.0); ok(press(0.3) > 10, "thawMoves", 0);
+  P().inv = 0; iceShot(); A.step(0.02); ok(!(P().frozenT > 0), "freezeImmuneWindow", P().frozenT);
+  fresh(2); P().frostImmune = true; iceShot(); A.step(0.02); ok(!(P().frozenT > 0), "frostheartNoFreeze", P().frozenT);
+  ok(DATA.enemies.icemage.shot.freeze > 0 && DATA.enemies.frostgolem.shot.freeze > 0, "frostMobsFreeze", true);
+  fresh(2); A.boss(); const boss2 = A.enemies.find((e) => e.boss); ok(boss2 && boss2.d.freeze > 0, "boss2Freeze", boss2?.d.freeze);
+
+  // 4) 孢子彈落地長出芽苗怪；房間已清空就不長
+  fresh(1); A.spawn("turret", 120, 120); A.bullets.push({ x: 400, y: 240, vx: 0, vy: 0, r: 9, dmg: 1, own: "e", life: 0.01, color: "#c87ad4", hit: new Set(), pierce: 0, bounce: 0, seed: "sprout", seedP: 1 }); A.step(0.02);   // 場上要有怪，不然房間算清空
+  ok(A.enemies.some((e) => e.type === "sprout"), "sporeSprouts", A.enemies.map((e) => e.type).join(","));
+  fresh(1); A.room.cleared = true; A.bullets.push({ x: 400, y: 240, vx: 0, vy: 0, r: 9, dmg: 1, own: "e", life: 0.01, color: "#c87ad4", hit: new Set(), pierce: 0, bounce: 0, seed: "sprout", seedP: 1 }); A.step(0.02);
+  ok(!A.enemies.some((e) => e.type === "sprout"), "noSproutWhenCleared", A.enemies.length);
+  ok(DATA.floors[1].pool.includes("vine") && DATA.enemies.sporecap.shot.seed === "sprout", "mossPool", DATA.floors[1].pool.join(","));
+
+  // 5) 纏藤怪：纏住→不能動、持續扣血→翻滾＋攻擊掙脫→掉下來→又追過來→打死才結束
+  fresh(1); const v = A.spawn("vine", P().x + 30, P().y); for (let i = 0; i < 30 && !P().grabId; i++) A.step(1 / 60);
+  ok(P().grabId === v.id && v.st === "grab", "vineGrabs", v.st);
+  ok(press(0.3) === 0, "grabbedNoMove", 0);
+  const hp3 = P().hp; steps(2.6); ok(P().hp < hp3, "grabDrains", hp3 - P().hp);
+  A.hurt(v, 1, true); A.hurt(v, 1, true); A.hurt(v, 1, true); A.step(0.02); ok(P().grabId === v.id, "hitsAloneNotEnough", v.hitsN);
+  P().rollCdT = 0; A.doAct("roll"); A.step(0.02);
+  ok(!P().grabId && v.st === "fallen", "rollPlusHitsFrees", v.st); ok(!(P().rollT > 0), "struggleNotDash", P().rollT);
+  const d0 = Math.hypot(v.x - P().x, v.y - P().y); steps(1.4); ok(v.st !== "fallen", "getsUp", v.st);
+  P().x -= 120; steps(0.5); const d1 = Math.hypot(v.x - P().x, v.y - P().y); steps(0.6); ok(Math.hypot(v.x - P().x, v.y - P().y) < d1, "chasesAgain", [+d0.toFixed(0), +d1.toFixed(0)]);
+  steps(2.5); ok(P().grabId === v.id, "regrabs", v.st);
+  A.hurt(v, 999, true); A.step(0.02); ok(v.dead && !P().grabId, "killFrees", P().grabId);
+  // 11-30 手機友善：只按住射擊（自動瞄準）也能掙脫；只推搖桿也能掙脫（都要比 maxT 自動鬆開更快）
+  { fresh(1); const v3 = A.spawn("vine", P().x + 30, P().y); for (let i = 0; i < 30 && !P().grabId; i++) A.step(1 / 60); P().hp = 50; dispatchEvent(new KeyboardEvent("keydown", { key: "j", code: "KeyJ" })); let t = 0; while (P().grabId && t < 5) { A.step(1 / 60); t += 1 / 60; } dispatchEvent(new KeyboardEvent("keyup", { key: "j", code: "KeyJ" })); ok(!P().grabId && t < DATA.ai.vine.maxT - 1, "fireOnlyFrees", +t.toFixed(2)); }
+  { fresh(1); const v4 = A.spawn("vine", P().x + 30, P().y); for (let i = 0; i < 30 && !P().grabId; i++) A.step(1 / 60); P().hp = 50; dispatchEvent(new KeyboardEvent("keydown", { key: "d", code: "KeyD" })); let t = 0; while (P().grabId && t < 6) { A.step(1 / 60); t += 1 / 60; } dispatchEvent(new KeyboardEvent("keyup", { key: "d", code: "KeyD" })); ok(!P().grabId && t < DATA.ai.vine.maxT - 1, "wiggleOnlyFrees", +t.toFixed(2)); }
+  // 一直不處理，最多 maxT 秒自動鬆開（防卡死）
+  fresh(1); const v2 = A.spawn("vine", P().x + 30, P().y); for (let i = 0; i < 30 && !P().grabId; i++) A.step(1 / 60); P().hp = 50; steps(DATA.ai.vine.maxT + 0.3); ok(!P().grabId, "autoReleaseMaxT", v2.st);
+  // 12-01 護盾每格最多擋 3 點；無盡第 4 層起每下多扣最大生命的 2%＋每輪 1%
+  const shot = (dmg) => { P().inv = 0; P().rollT = 0; A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0 }); A.step(0.02); };
+  fresh(1); Object.assign(P(), { shield: 1, maxShield: 1 }); let h0 = P().hp; shot(1); ok(P().hp === h0 && P().shield === 0, "shieldBlocksSmall", h0 - P().hp);
+  fresh(1); Object.assign(P(), { shield: 1, maxShield: 1 }); h0 = P().hp; shot(3); ok(P().hp === h0 - (Math.ceil(3 * DATA.enemyDmgMul[0]) - DATA.armor.shieldBlock), "shieldLeaksBig", h0 - P().hp);
+  { A.startRun(true); A.setAuto(); A.enterFloor(4); fresh(1); A.enterFloor(4); A.clearRoom(); A.room.cleared = false; Object.assign(P(), { hp: 76, maxHp: 76, shield: 0, maxShield: 0, inv: 0 }); const h1 = P().hp; shot(1); const got = h1 - P().hp;
+    ok(got >= Math.ceil(76 * (DATA.pctHit.base + DATA.pctHit.perLoop * 1)), "pctHitEndless", { got, depth: A.R.depth, loop: A.R.loop }); A.startRun(false); A.setAuto(); }
+  // 存檔不能有循環參照
+  try { JSON.stringify(P()); out.playerJson = true; } catch (e) { ok(false, "playerJson", e.message); }
+} catch (e) { out.err = "FAIL " + e.message + " " + e.stack.split("\n")[1]; } out.result = out.fails.length ? "FAIL" : "ALL PASS"; document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

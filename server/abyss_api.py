@@ -18,9 +18,10 @@ All endpoints are POST, JSON in / JSON out, mounted by the host web server under
 
 Keep PRICES / DIFF_MUL in sync with rogue_web/data.js (DATA.meta, DATA.chars, DATA.difficulty).
 """
-import json, math, os, secrets, threading, time
+import json, math, os, re as _re, secrets, threading, time
 
 DATA_FILE = os.environ.get("ABYSS_DATA", "/root/webmap/abyss_accounts.json")
+RUNS_FILE = os.environ.get("ABYSS_RUNS", "/root/webmap/abyss_runs.jsonl")   # 11-30 每局一行（種子碼查詢：abyss_admin.py seed <種子碼>）
 LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
 
 
@@ -29,7 +30,9 @@ def _tier(base, growth, n):   # same as data.js tier(): Math.round(base * growth
 
 
 # 11-29 fix: data.js got 20x the levels (owner) but this table was still the old one, so the website refused level 4+
-UPGRADES = {"hp": _tier(10, 1.1, 60), "dmg": _tier(15, 1.1, 60), "relic": _tier(40, 1.25, 20), "revive": _tier(80, 1.25, 20), "coins": _tier(12, 1.12, 40)}
+# 11-30 owner: revive back to max 1 level (accounts above it are refunded on start, see _shrink_upgrades)
+UPGRADES = {"hp": _tier(10, 1.1, 60), "dmg": _tier(15, 1.1, 60), "relic": _tier(40, 1.25, 20), "revive": _tier(80, 1.25, 1), "coins": _tier(12, 1.12, 40)}
+OLD_COSTS = {"revive": _tier(80, 1.25, 20)}   # what the removed levels cost, for the refund
 LORE_N = 12
 # 11-29 outfits (keep in sync with rogue_web/skins.js): id -> (price, "c" crystals | "r" rubies)
 SKINS = {"explorer": (0, "c"), "ranger": (40, "c"), "frost": (60, "c"), "ember": (60, "c"), "ninja": (80, "c"), "engineer": (80, "c"), "astral": (100, "c"),
@@ -53,7 +56,10 @@ def rubies_of(m):
 # per-run stat caps: lambda took_seconds, depth -> max the run can add (generous - only stops nonsense; rubies are not spent on anything yet)
 STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elites": lambda t, d: t * 2 + 10, "bosses": lambda t, d: d + 1,
             "dmg": lambda t, d: t * 500000 + 1000, "chests": lambda t, d: d * 8 + 5, "crates": lambda t, d: t * 3 + 20, "coins": lambda t, d: t * 20 + 100,
-            "relics": lambda t, d: d * 12 + 30, "buys": lambda t, d: d * 10 + 10, "curse": lambda t, d: d * 3, "talkXh": lambda t, d: 50}
+            "relics": lambda t, d: d * 12 + 30, "buys": lambda t, d: d * 10 + 10, "curse": lambda t, d: d * 3, "talkXh": lambda t, d: 50,
+            # 11-30 幽幽之王（每打完第三關最多挑戰一次）
+            "ghostTries": lambda t, d: d // 3 + 1, "ghostKills": lambda t, d: d // 3 + 1, "ghostNoSteal": lambda t, d: d // 3 + 1, "ghostBig": lambda t, d: d // 3 + 1,
+            "ghostRetakes": lambda t, d: t * 3 + 10}
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
 DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5}
 MIN_FLOOR_S = 20          # nobody clears a whole floor faster than this
@@ -78,12 +84,32 @@ def _save():
     os.replace(tmp, DATA_FILE)
 
 
+def _shrink_upgrades():
+    """Upgrade max lowered: put accounts back to the new max and refund the crystals of the removed levels."""
+    changed = False
+    for acct, a in DB.get("acct", {}).items():
+        up = (a.get("meta") or {}).get("up") or {}
+        for k, cost in UPGRADES.items():
+            lv = int(up.get(k, 0) or 0)
+            if lv > len(cost):
+                back = sum(OLD_COSTS.get(k, [])[len(cost):lv])
+                up[k] = len(cost)
+                a["meta"]["crystals"] = int(a["meta"].get("crystals", 0)) + back
+                changed = True
+                _log("shrink_up", acct, k, lv, "->", len(cost), "refund", back)
+    if changed:
+        _save()
+
+
 def _log(*a):
     try:
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\t" + "\t".join(str(x) for x in a) + "\n")
     except Exception:
         pass
+
+
+_shrink_upgrades()
 
 
 def _limited(ip, bucket, n, window):
@@ -126,6 +152,20 @@ def run_cap(depth, diff, endless):
         total += (rooms + extra) * mul * (1.4 ** (d - 1))
     return int(total) + 10
 
+
+def _ids(v, n):
+    return [s for s in v if isinstance(s, str) and _re.fullmatch(r"\w{1,24}", s)][:n] if isinstance(v, list) else []
+
+def _run_info(x):
+    """玩家送來的這一局摘要只當紀錄用（不影響結晶），一樣要清乾淨：長度、型別都限制。"""
+    if not isinstance(x, dict):
+        return {}
+    ps = []
+    for p in (x.get("players") if isinstance(x.get("players"), list) else [])[:4]:
+        if isinstance(p, dict):
+            ps.append({"n": str(p.get("n", ""))[:24], "ch": (_ids([p.get("ch")], 1) or [""])[0], "w": _ids(p.get("w"), 2), "r": _ids(p.get("r"), 600)})
+    return {"seed": _int(x.get("seed"), 0, 2 ** 32), "diff": (_ids([x.get("diff")], 1) or [""])[0], "loop": _int(x.get("loop"), 0, 999), "kills": _int(x.get("kills"), 0, 10 ** 7),
+            "t": _int(x.get("t"), 0, 10 ** 7), "mods": [str(s)[:12] for s in (x.get("mods") if isinstance(x.get("mods"), list) else [])][:30], "extracted": bool(x.get("extracted")), "players": ps}
 
 def _int(v, lo, hi):
     try:
@@ -281,6 +321,13 @@ def handle(h, path):
                     m["wins"] += 1
             _save()
             _log("end", ip, acct, "took=%ds depth=%d/%d got=%s cap=%d%s" % (took, depth_ok, depth, d.get("got"), cap, " CAPPED" if capped else ""))
+            try:   # 11-30 這一局的紀錄（種子碼查詢）；寫不進去也不影響結算
+                rec = {"at": int(now), "acct": acct, "took": took, "depth": depth_ok, "floor": _int(d.get("floor"), 1, 4), "win": bool(d.get("win")), "endless": r["endless"], "srvDiff": r["diff"], "got": got, "capped": capped}
+                rec.update(_run_info(d.get("info")))
+                with open(RUNS_FILE, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            except Exception as e:
+                _log("runlog_fail", acct, str(e)[:120])
             return h.json_out(200, {"ok": True, "got": got, "capped": capped, "meta": _public(a)})
 
         if op == "lore":

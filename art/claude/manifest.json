@@ -838,5 +838,120 @@
   "w": 24,
   "h": 24,
   "frames": 1
+ },
+ "player/skin_lanternmaid_idle.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "player/skin_lanternmaid_walk.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_lanternmaid_roll.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 4
+ },
+ "player/skin_lanternmaid_hurt.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 1
+ },
+ "player/skin_inkmiko_idle.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 2
+ },
+ "player/skin_inkmiko_walk.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_inkmiko_roll.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_inkmiko_hurt.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 1
+ },
+ "enemies/sprout.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 4
+ },
+ "enemies/vine.png": {
+  "w": 30,
+  "h": 30,
+  "frames": 4
+ },
+ "enemies/grenadier.png": {
+  "w": 26,
+  "h": 26,
+  "frames": 4
+ },
+ "tiles/s4_floor_0.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_floor_1.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_floor_2.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_floor_3.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_wall_top.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_wall_front.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_door_open.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_door_locked.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_crate.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "tiles/s4_pit.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 1
+ },
+ "bosses/boss4_idle.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 4
+ },
+ "bosses/boss4_attack.png": {
+  "w": 76,
+  "h": 76,
+  "frames": 2
  }
 }

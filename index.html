@@ -37,7 +37,13 @@
   #bSkill { width: 58px; height: 58px; right: 196px; bottom: 40px; font-size: 14px; background: rgba(122,232,122,0.22); } #bSkill.cd { opacity: 0.35; }
   #bPause { width: 40px; height: 40px; left: 50%; transform: translateX(-50%); top: 8px; font-size: 14px; }
   #stick { display: none; position: fixed; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); pointer-events: none; z-index: 3; }
-  #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.35); }
+  /* 11-30 操作設定：按鈕大小（--bs）、左手模式鏡像 */
+.btn:not(#bPause), #stick { scale: var(--bs, 1); }
+body.ctl-left #bFire { right: auto; left: max(24px, env(safe-area-inset-left)); } body.ctl-left #bRoll { right: auto; left: 128px; }
+body.ctl-left #bSwap { right: auto; left: 34px; } body.ctl-left #bUse { right: auto; left: 112px; } body.ctl-left #bSkill { right: auto; left: 196px; }
+.ctlBox { width: 100%; margin: 4px 0; } .ctlBox summary { cursor: pointer; color: #cfe3b0; padding: 4px; list-style: none; text-align: center; } .ctlBox summary::-webkit-details-marker { display: none; }
+.ctlRow button { min-width: 120px; }
+#knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.35); }
   .jlist { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 720px; }
 .jch { width: 100%; color: #c8f0a0; font-weight: bold; margin-top: 6px; text-align: left; border-bottom: 1px solid #2a3050; padding-bottom: 2px; }
 .jcard { background: #141726; border: 1px solid #2e3354; border-radius: 10px; padding: 8px 10px; width: 160px; min-height: 52px; display: flex; flex-direction: column; gap: 3px; color: #9aa0bc; font: inherit; font-size: 14px; cursor: default; }
@@ -57,6 +63,65 @@
 #hint { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; z-index: 2; font-size: 14px; color: #ffd25a; text-shadow: 0 1px 2px #000; }
   @media (pointer: coarse) { #hint { bottom: auto; top: 54px; } }
   a { color: #7ad0ff; }
+
+/* ===== 11-30 像素風介面：跟遊戲內同一套美術（苔石地磚、硬邊框、缺角像素按鈕、像素中文字型 Cubic 11〔OFL〕） ===== */
+@font-face { font-family: "Cubic11"; src: url("vendor/Cubic_11.woff2") format("woff2"); font-display: swap; }
+html, body, button, input { font-family: "Cubic11", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+:root { --px: 3px; --ink: #0a0c10; --stone: #1b2a22; --stone2: #24382c; --moss: #8ab06a; --gold: #ffd25a; --paper: #f0ead0; }
+.panel { background:
+    linear-gradient(rgba(8,10,12,0.80), rgba(8,10,12,0.90)),
+    url("art/claude/tiles/s1_floor_0.png") 0 0 / 60px 60px repeat;
+  image-rendering: pixelated; }
+.panel#netwait { background: rgba(6,7,14,0.6); }
+/* 缺角（像素圓角）＋硬陰影 */
+.big, .meta, .card, .skin, .jcard, .ach, .jread, #toast, #mpCode {
+  border-radius: 0 !important;
+  clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
+}
+h1 { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--paper); font-weight: normal;
+  font-size: clamp(36px, 9vw, 72px); letter-spacing: 8px;
+  text-shadow: 0 4px 0 #6a4ac0, 0 8px 0 #2a1a50, 4px 4px 0 #2a1a50, -4px 4px 0 #2a1a50; }
+h2 { font-weight: normal; color: var(--paper); text-shadow: 0 3px 0 #000; }
+b { font-weight: normal; }
+p, small { color: #b8bca8; }
+p b { color: var(--gold); }
+/* 大按鈕：像素石板（上亮下暗的內陰影、外框黑邊、按下會下沉） */
+.big { border: 0; border-radius: 0; font-weight: normal; font-size: 22px; letter-spacing: 2px; padding: 14px 40px 18px;
+  background: #4a6ad8 !important; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.45);
+  box-shadow: inset 0 4px 0 rgba(255,255,255,0.28), inset 0 -6px 0 rgba(0,0,0,0.35), inset 4px 0 0 rgba(255,255,255,0.08), inset -4px 0 0 rgba(0,0,0,0.18) !important; }
+.big:active { transform: translateY(3px); box-shadow: inset 0 6px 0 rgba(0,0,0,0.3), inset 0 -2px 0 rgba(255,255,255,0.15) !important; }
+#bEndless, #bMpEndless { background: #8a44d8 !important; }
+#bMp { background: #2a9a6a !important; }
+#bContinue { background: #d8862a !important; }
+/* 小按鈕、卡片：苔石牆磚 */
+.meta, .card, .skin, .jcard, .ach {
+  background: linear-gradient(rgba(14,20,16,0.82), rgba(14,20,16,0.88)), url("art/claude/tiles/s1_wall_top.png") 0 0 / 60px 60px repeat !important;
+  image-rendering: pixelated; border-width: 3px !important; border-style: solid;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.10), inset 0 -4px 0 rgba(0,0,0,0.45) !important; }
+.meta { border-color: #3a4a3e; color: var(--paper); }
+.meta span { color: #9ae8ff; }
+.meta:hover, .card:hover, .skin:hover { filter: brightness(1.2); }
+.meta:active, .card:active { transform: translateY(2px); }
+.meta[style*="box-shadow"] { outline: 3px solid currentColor; outline-offset: -9px; } /* 選中的角色 */
+.card { border-color: #4a5a46; } .card .ic { color: var(--gold); }
+.card.safe { border-color: #4a9a5a !important; } .card.risk { border-color: #a84a4a !important; }
+.jcard.got { background: linear-gradient(rgba(26,32,20,0.80), rgba(26,32,20,0.86)), url("art/claude/tiles/s1_floor_1.png") 0 0 / 60px 60px repeat !important; }
+.ach.got { border-color: #c85a5a !important; }
+.skin.on { border-color: #7affc8 !important; } .skin.rare { border-color: #a84a7a !important; }
+.ach i { height: 6px; border-radius: 0; image-rendering: pixelated; }
+.jread { background: var(--paper); box-shadow: inset 0 -5px 0 #c8b88a, inset 0 3px 0 #fffaf0; }
+.jch { border-bottom: 3px solid #2f3a2a; color: #c8f0a0; }
+#toast { border: 3px solid #8ab06a; border-radius: 0; background: #10160f; box-shadow: inset 0 -4px 0 rgba(0,0,0,0.5); }
+#mpCode { border: 3px solid #3a4a3e !important; background: #0e1410 !important; }
+.keys { color: #8a9078; }
+a { color: #9ae8ff; }
+canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0 40px rgba(120,180,90,0.12); }
+/* 手機觸控按鈕：八角形像素按鈕 */
+.btn { border-radius: 0 !important; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); border: 0 !important;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.22), inset 0 -4px 0 rgba(0,0,0,0.35); font-weight: normal; }
+/* 大廳上方加一條牆 */
+#lobby::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 30px; pointer-events: none;
+  background: url("art/claude/tiles/s1_wall_front.png") 0 0 / 30px 30px repeat-x; image-rendering: pixelated; opacity: 0.9; }
 </style>
 </head>
 <body>
@@ -78,6 +143,7 @@
   <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
   <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
   <small>無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
+  <details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details>
   <small id="lobbyStats"></small>
   <small id="acctInfo" style="display:none"></small>
   <h2 style="font-size:18px;margin-top:6px">💎 永久升級</h2>
@@ -101,7 +167,7 @@
 <div id="choice" class="panel"><h2>★ 選一件遺物</h2><div class="row" id="choiceCards"></div></div>
 <div id="extract" class="panel"><h2>傳送門</h2><p id="extractInfo"></p><div class="row" id="extractBody"></div></div>
 <div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button class="big" id="bAgain">回到大廳</button></div>
-<div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
+<div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
 <div id="hud-touch">
   <div class="btn" id="bFire">射擊</div><div class="btn" id="bRoll">翻滾</div><div class="btn" id="bSwap">換槍</div><div class="btn" id="bUse">互動</div><div class="btn" id="bSkill">技能</div><div class="btn" id="bPause">❚❚</div>
@@ -111,12 +177,12 @@
 <div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
 <div id="skins" class="panel"><h2>🎭 造型</h2><small id="skinInfo"></small><div id="skinList" class="jlist"></div><button class="meta" id="bSkinBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="data.js?v=20261129i"></script>
+<script src="data.js?v=20261201e"></script>
 <script src="lore.js?v=20261129i"></script>
-<script src="achieve.js?v=20261129i"></script>
+<script src="achieve.js?v=20261130a"></script>
 <script src="skins.js?v=20261129k"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=20261129k"></script>
+<script src="game.js?v=20261201e"></script>
 </body>
 </html>

@@ -1,0 +1,83 @@
+import { $, G } from './00_setup.js';
+import { SFX } from './02_audio.js';
+import { achCheck, loreFlush } from './09_story.js';
+import { renderLobby } from './11_panels.js';
+// ---------------------------------------------------------------- save (meta progression, localStorage, debounced like abyssal-walker's autosave)
+const SAVE_KEY = "abyss_rooms_v1";
+// 11-29 save check code: every save carries "_c" = hash(contents + salt). A save edited by hand (e.g. crystals typed in from the
+// console) no longer matches and is reset. Only stops casual editing - anything that matters must be checked by a server later.
+// Saves from before the check code are accepted once and signed; after that a missing code also counts as edited.
+const SIG_KEY = "abyss_rooms_signed";
+function saveHash(str) { let h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); }
+function signSave(obj) { const o = { ...obj }; delete o._c; const body = JSON.stringify(o); return JSON.stringify({ ...o, _c: saveHash("abyss\u2766" + body + "\u2766rooms") }); }
+function readSigned(key) {   // -> { data, status: "ok" | "legacy" | "tampered" | "none" }
+  let raw = null; try { raw = localStorage.getItem(key); } catch { }
+  if (!raw) return { data: null, status: "none" };
+  let o; try { o = JSON.parse(raw); } catch { return { data: null, status: "tampered" }; }
+  if (!o || typeof o !== "object") return { data: null, status: "tampered" };
+  const c = o._c; delete o._c;
+  if (c === undefined) { let signed = false; try { signed = !!localStorage.getItem(SIG_KEY); } catch { } return signed ? { data: null, status: "tampered" } : { data: o, status: "legacy" }; }
+  return c === saveHash("abyss\u2766" + JSON.stringify(o) + "\u2766rooms") ? { data: o, status: "ok" } : { data: null, status: "tampered" };
+}
+// 11-29 progress server (owner's engineer friend: "make an API so I can't edit it"): on the real website, crystals / upgrades /
+// characters / records live on the server (server/abyss_api.py, /api/abyss/*); this page only shows them. Every purchase and every
+// run result goes through the server, which checks prices itself and caps a run's crystals by its depth, difficulty and real time.
+// Images and data tables stay in the browser - only progress matters. Local files / localhost keep the old browser save (tests).
+const ACCT_KEY = "abyss_acct", CACHE_KEY = "abyss_meta_cache", MIGRATED_KEY = "abyss_migrated";
+const ACC = {
+  on: (() => { const q = new URLSearchParams(location.search); if (q.has("api")) return q.get("api") !== "0"; return /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname); })(),
+  ok: false, acct: null, err: "",
+};
+const metaRead = ACC.on ? { data: (() => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || null; } catch { return null; } })(), status: "ok" } : readSigned(SAVE_KEY);
+const meta = Object.assign({ crystals: 0, up: {}, best: 0, runs: 0, wins: 0 }, metaRead.data || {});
+G.saveWarn = metaRead.status === "tampered" ? "⚠ 存檔被手動修改過（檢查碼不符），已重置成新存檔。" : "";
+G.saveT = 0; const saveSoon = () => { G.saveT = 0.8; };
+const saveNow = () => { if (ACC.on) return; try { localStorage.setItem(SAVE_KEY, signSave(meta)); localStorage.setItem(SIG_KEY, "1"); } catch { } };
+if (!ACC.on && metaRead.status !== "ok") saveNow();   // sign legacy saves / overwrite an edited one
+// 11-30: upgrade max lowered (revive 20 -> 1): drop extra levels and give their crystals back
+if (!ACC.on) { let back = 0; for (const u of DATA.meta) { const l = Math.floor(+meta.up?.[u.id] || 0); if (l > u.max) { if (u.id === "revive") for (let i = u.max; i < Math.min(l, 20); i++) back += Math.round(80 * Math.pow(1.25, i)); meta.up[u.id] = u.max; } } if (back) { meta.crystals += back; saveNow(); } }
+function applyMeta(m) { if (!m || typeof m !== "object") return; Object.assign(meta, m); { let p = []; try { p = JSON.parse(localStorage.getItem("abyss_lore_pending") || "[]"); } catch { } if (Array.isArray(p) && p.length) meta.lore = [...new Set([...(meta.lore || []), ...p.filter(Number.isInteger)])].sort((a, b) => a - b); } try { localStorage.setItem(CACHE_KEY, JSON.stringify(m)); } catch { } }
+async function api(op, body = {}) {
+  const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acct: ACC.acct, ...body }) });
+  const j = await r.json().catch(() => ({})); if (j.meta) applyMeta(j.meta);
+  if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
+  return j;
+}
+async function accInit() {
+  if (!ACC.on) return;
+  try { ACC.acct = localStorage.getItem(ACCT_KEY); } catch { }
+  try {
+    if (ACC.acct) { try { await api("me"); } catch (e) { if (e.status === 404) ACC.acct = null; else throw e; } }
+    if (!ACC.acct) {   // first visit: create an account, bringing the old browser-only save along once (the server caps it)
+      let mig = null; try { if (!localStorage.getItem(MIGRATED_KEY)) { const o = readSigned(SAVE_KEY); if (o.status === "ok" || o.status === "legacy") mig = o.data; } } catch { }
+      const j = await api("new", { migrate: mig }); ACC.acct = j.acct;
+      try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
+    }
+    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck();
+  } catch (e) { ACC.ok = false; ACC.err = "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。"; }
+  if (G.state === "lobby") renderLobby();
+}
+const acctFmt = (a) => a ? a.replace(/(.{4})(?=.)/g, "$1-") : "";
+async function accSwitch() {
+  const s = prompt("輸入其他裝置上的帳號碼（12 碼，大廳下方看得到）：", ""); if (!s) return;
+  const old = ACC.acct; ACC.acct = s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  try { await api("me"); localStorage.setItem(ACCT_KEY, ACC.acct); ACC.ok = true; ACC.err = ""; } catch (e) { ACC.acct = old; alert(e.status === 404 ? "找不到這個帳號碼，請確認有沒有打錯。" : "現在連不到伺服器：" + e.message); if (old) api("me").catch(() => { }); }
+  renderLobby();
+}
+// buy / set through the server; on failure show the reason and re-render with the server's numbers
+function accRunStart(endless, diff) {   // the server notes when the run began (R.sid travels with the "continue" save)
+  if (!ACC.on || !ACC.ok) return; const run = G.R;
+  api("start", { endless: !!endless, diff }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
+}
+function accRunEnd(res) {   // -> shows what the server actually booked under the result screen
+  const el = () => $("overSrv"), run = G.R;
+  if (!ACC.on) return;
+  if (!ACC.ok || !run?.sid) { if (el()) el().textContent = "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"; return; }
+  const sid = run.sid; run.sid = null;
+  api("end", { run: sid, ...res }).then((j) => { achCheck(); if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）`; })
+    .catch((e) => { if (el()) el().textContent = "⚠ 結算失敗：" + e.message; });
+}
+function accDo(op, body, okMsg) { api(op, body).then(() => { if (okMsg) SFX.pick(); }).catch((e) => { ACC.msg = "⚠ " + e.message + "　"; }).finally(() => { if (G.state === "lobby") renderLobby(); }); }
+const lv = (id) => meta.up[id] ?? 0;
+
+export { ACC, accDo, accInit, accRunEnd, accRunStart, accSwitch, acctFmt, api, lv, meta, readSigned, saveNow, saveSoon, signSave };
