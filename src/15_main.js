@@ -1,5 +1,6 @@
 import { CTRL, G, VH, VW, cv, cx } from './00_setup.js';
 import { accInit, meta } from './01_save.js';
+import { musicTick } from './02_audio.js';
 import { enterFloor, resumeRun, saveRun, startRun } from './04_run.js';
 import { addEnemy, floorKind, goRoom, spawnBoss } from './05_rooms.js';
 import { breakCrate, damageEnemy } from './06c_damage.js';
@@ -10,6 +11,7 @@ import { endRun, floorDone, openPanel, renderAch, renderJournal, renderLobby, se
 import { NET, guestTick, hostNet, makeSnap, mpHost, mpJoin, mpStartRun } from './12_net.js';
 import { update } from './13_update.js';
 import { draw } from './14a_draw_world.js';
+import { anaTick } from './14d_analytics.js';
 // ---------------------------------------------------------------- loop + resize
 function resize() {
   G.lowFx = CTRL.quality === "low" || (CTRL.quality === "auto" && !!G.autoLow);
@@ -27,7 +29,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function tick(dt) {
-  toastTick(dt);
+  toastTick(dt); musicTick(dt); anaTick(dt);
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) guestTick(dt); }
   else if (simOn()) { if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; } update(dt); }
   if (NET.role === "host") hostNet(dt);
@@ -35,3 +37,4 @@ function tick(dt) {
 }
 renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit();
 if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { goCurse() { const c = [...G.floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...G.floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0; G.room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return G.temps; }, step(dt) { if (G.state === "play") update(dt); if (G.R && G.room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { G.enemies.length = 0; G.room.cleared = true; G.bullets = []; }, setT(t) { G.R.t = t; }, setAuto() { G.usingMouse = false; }, get floorMap() { return G.floorMap; }, get pickups() { return G.pickups; }, get P() { return G.P; }, get R() { return G.R; }, get enemies() { return G.enemies; }, get room() { return G.room; }, startRun, setState, interact, floorDone, get state() { return G.state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return G.PL; }, get ME() { return G.ME; }, get bullets() { return G.bullets; }, playFx, renderSkins, rubies, ownedSkin, get parts() { return G.parts; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return G.drones; }, get lines() { return G.lines; }, snap() { return makeSnap(); }, goShop() { const c = [...G.floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; } };   // test hook
+export { last };

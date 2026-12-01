@@ -1,9 +1,9 @@
-import { $, ART, ART_SETS, CTRL, G, isTouch, saveCtrl } from './00_setup.js';
+import { $, ART, ART_SETS, CTRL, G, icHtml, isTouch, saveCtrl } from './00_setup.js';
 import { ACC, accDo, accRunEnd, accSwitch, acctFmt, api, lv, meta, saveNow } from './01_save.js';
-import { SFX } from './02_audio.js';
+import { MUS, SFX, musicToggle, setMusicVol } from './02_audio.js';
 import { keys, mouse } from './03_input.js';
-import { clearRunSave, enterFloor, enterGhost, loadRunSave, resumeRun, saveRun, startRun } from './04_run.js';
-import { hasRelic, relicBan, relicExclude, stageRelic } from './05_rooms.js';
+import { DF, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, saveRun, setManaOn, startRun } from './04_run.js';
+import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
 import { giveRelic, renderChars } from './08_player.js';
 import { ACH, LORE, achCheck, achDone, achQueue, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
 import { NET, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd } from './12_net.js';
@@ -23,7 +23,7 @@ function openChoice() {
     NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids }); $("netwaitTxt").textContent = `等待 ${G.P.name} 選遺物…`; setState("netwait"); return;
   }
   const box = $("choiceCards"); box.innerHTML = "";
-  for (const id of ids) { const d = DATA.relics[id], b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${d.icon}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { giveRelic(id); setState("play"); }; box.appendChild(b); }
+  for (const id of ids) { const d = DATA.relics[id], b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { giveRelic(id); setState("play"); }; box.appendChild(b); }
   setState("choice");
 }
 function floorDone() {
@@ -54,7 +54,7 @@ function applyMod(m) { G.R.mods.push(m.name); G.R.mult *= m.crystals; if (m.hp) 
 function die() { endRun(false, false); }
 function teamRelics() { return G.PL.length > 1 ? G.PL.map((p) => `${p.name}：${p.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join("、") || "無"}`).join("<br>") : G.P.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join("、") || "無"; }
 // 11-30 給伺服器存的這一局摘要（種子碼查詢用）：種子、難度、模式、每個玩家的角色／武器／遺物、深入修飾
-function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loop ?? 0, kills: G.R.kills ?? 0, t: Math.round(G.R.t || 0), mods: G.R.mods ?? [], extracted: !!G.R.extracted, players: G.PL.map((p) => ({ n: p.name, ch: p.char, w: p.weapons, r: p.relics })) }; }
+function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loop ?? 0, kills: G.R.kills ?? 0, t: Math.round(G.R.t || 0), mods: G.R.mods ?? [], mana: !!G.R.mana, extracted: !!G.R.extracted, players: G.PL.map((p) => ({ n: p.name, ch: p.char, w: p.weapons, r: p.relics })) }; }
 function endRun(win, extracted) {
   if (G.R) G.R.extracted = !!extracted;
   if (!NET.role) clearRunSave();
@@ -62,17 +62,30 @@ function endRun(win, extracted) {
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
   if (!ACC.on) { statsMerge(st); meta.crystals += got; if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? "🏆 通關！" : extracted ? (G.R.endless ? `⇧ 結束無盡模式（第 ${G.R.depth} 層）` : "⇧ 成功撤離") : G.R.endless ? `☠ 無盡模式止步第 ${G.R.depth} 層` : "☠ 倒下了";
-  $("overBody").innerHTML = `${G.R.endless ? "∞ 無盡模式　" : ""}到達第 ${G.R.depth} 層${G.R.endless ? `（最佳 ${meta.bestEndless ?? G.R.depth} 層）` : ""}　擊殺 ${G.R.kills}　時間 ${Math.floor(G.R.t / 60)}:${String(Math.floor(G.R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? "（死亡只留下 30%）" : ""}<br>遺物：${teamRelics()}${G.R.mods.length ? "<br>修飾：" + G.R.mods.join("、") : ""}<br><small>種子 ${G.R.seed}</small>`;
+  if (G.R.mana) $("overTitle").textContent += "（💧 藍量模式）";   // 12-01 主人：結算要看得出是藍量模式打的
+  $("overBody").innerHTML = `<b>[${DF().name}]${G.R.mana ? `　💧 藍量模式（結晶 ×${DATA.mana.crystals}）` : ""}</b><br>${G.R.endless ? "∞ 無盡模式　" : ""}到達第 ${G.R.depth} 層${G.R.endless ? `（最佳 ${meta.bestEndless ?? G.R.depth} 層）` : ""}　擊殺 ${G.R.kills}　時間 ${Math.floor(G.R.t / 60)}:${String(Math.floor(G.R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? "（死亡只留下 30%）" : ""}<br>遺物：${teamRelics()}${G.R.mods.length ? "<br>修飾：" + G.R.mods.join("、") : ""}<br><small>種子 ${G.R.seed}</small>`;
   setState("over");
   if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>遺物：[\s\S]*?(?=<br>修飾|<br><small>)/, "") });
   if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: G.R.depth, floor: G.R.floor, win: !!win, endless: !!G.R.endless, st, info: runInfo() }); }
   achCheck();
 }
-function togglePause() { if (G.state === "play") { setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = G.R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && G.PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (G.state === "pause") setState("play"); }
+// 12-01 主人：暫停時列出持有的天賦，點了跳說明視窗（右上角 ✕ 關閉）
+function renderPauseRelics() {
+  const box = $("pauseRelics"); if (!box) return; box.innerHTML = ""; const P = G.ME ?? G.P; if (!P) return;
+  const cnt = new Map(); for (const k of P.relics || []) if (DATA.relics[k]) cnt.set(k, (cnt.get(k) ?? 0) + 1);
+  const t = document.createElement("div"); t.className = "rbTitle"; t.textContent = cnt.size ? `持有的天賦（${P.relics.length} 個）：點一下看效果` : "還沒有天賦（開寶箱、逛商店可以拿到）"; box.appendChild(t);
+  for (const [k, n] of cnt) { const d = DATA.relics[k], b = document.createElement("button"); b.className = "relicBtn"; b.innerHTML = `${icHtml(d.icon)}${n > 1 ? `<small>×${n}</small>` : ""}`; b.title = d.name; b.onclick = () => showRelicInfo(k, n); box.appendChild(b); }
+}
+function showRelicInfo(k, n) { const d = DATA.relics[k]; $("riIcon").innerHTML = icHtml(d.icon); $("riName").textContent = d.name; $("riDesc").textContent = d.desc; $("riCount").textContent = n > 1 ? `你有 ${n} 個（效果會疊加）` : ""; $("relicInfo").hidden = false; }
+function hideRelicInfo() { if ($("relicInfo")) $("relicInfo").hidden = true; }
+if ($("riX")) { $("riX").onclick = hideRelicInfo; $("relicInfo").onclick = (e) => { if (e.target === $("relicInfo")) hideRelicInfo(); }; }
+function togglePause() { hideRelicInfo(); if (G.state === "play") { renderPauseRelics(); setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = G.R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && G.PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (G.state === "pause") setState("play"); }
 function renderDiff() {
   const box = $("diffRow"); if (!box) return; box.innerHTML = "";
   for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; b.innerHTML = `<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; b.onclick = () => { meta.diff = k; saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
-  const v = DATA.difficulty[meta.diff ?? "normal"]; $("diffInfo").textContent = `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間`;
+  { const on = manaOn(), b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; b.style.borderColor = on ? "#4a8aff" : "#33385a"; b.style.color = on ? "#9ac8ff" : "";   // 12-01 藍量模式開關
+    b.innerHTML = `<b>💧 藍量模式：${on ? "開" : "關"}</b><span>結晶 ×${DATA.mana.crystals}</span>`; b.onclick = () => { setManaOn(!manaOn()); renderDiff(); }; box.appendChild(b); }
+  const v = DATA.difficulty[meta.diff ?? "normal"]; $("diffInfo").textContent = `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (manaOn() ? `｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
 }
 function renderLobby() {
   renderDiff(); renderChars();
@@ -180,7 +193,26 @@ function renderCtl() {
 }
 renderCtl();
 $("bMute").onclick = () => { G.muted = !G.muted; $("bMute").textContent = G.muted ? "🔇 音效關" : "🔊 音效開"; };
+{ const mb = $("bMusic"), lab = () => { mb.textContent = MUS.on ? "🎵 音樂開" : "🎵 音樂關"; }; if (mb) { lab(); mb.onclick = () => { musicToggle(); lab(); }; } }
+{ const s = /** @type {HTMLInputElement} */ ($("musVol")), tx = $("musVolTxt"); if (s) { s.value = String(Math.round(MUS.vol * 100)); tx.textContent = s.value + "%"; s.oninput = () => { setMusicVol(+s.value / 100); tx.textContent = s.value + "%"; }; } }   // 12-01 音樂音量（0～100%，記在 localStorage）   // 12-01 背景音樂開關（記在 localStorage）
 addEventListener("blur", () => { if (G.state === "play") togglePause(); });
+// 12-01 手機點卡片修正（朋友回報：選遺物「點得下去但選不了」；遊玩紀錄也有 3 位玩家卡在第一個寶箱的選遺物畫面後離開）
+// 原因：選擇畫面在手機上可以捲動，手指按下去稍微一動，瀏覽器就當成捲動、取消這次點擊。
+// 做法：卡片自己判斷「按下又放開、移動不到 24 像素」就算選了（卡片上 touch-action:none，不會被當捲動）；
+// 之後瀏覽器補發的真正 click 在 0.7 秒內直接擋掉，避免同一張卡選兩次。
+{
+  let down = null;
+  document.addEventListener("pointerdown", (e) => { const c = /** @type {any} */ (e.target).closest?.(".panel .card, .relicBtn, .riX"); down = c && !c.disabled ? { c, x: e.clientX, y: e.clientY, id: e.pointerId } : null; }, true);
+  document.addEventListener("pointerup", (e) => {
+    const d = down; down = null; if (!d || e.pointerId !== d.id || e.pointerType === "mouse") return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 24 || !d.c.isConnected || d.c.disabled) return;
+    d.c.dataset.tapAt = String(performance.now()); d.c.click();
+  }, true);
+  document.addEventListener("click", (e) => {
+    const c = /** @type {any} */ (e.target).closest?.(".panel .card, .relicBtn, .riX"); if (!c || !e.isTrusted) return;
+    if (performance.now() - Number(c.dataset.tapAt || -1e9) < 700) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+}
 function artModes() { return [...Object.keys(ART_SETS).filter((k) => ART.ok[k]), "classic"]; }
 function artLabel() { const ms = artModes(), cur = ART.ok[ART.mode] ? ART_SETS[ART.mode].label : "原版"; const t = ms.length > 1 ? `🎨 畫風：${cur}（點一下切換）` : "🎨 畫風：原版"; for (const id of ["bArt", "bArt2"]) if ($(id)) $(id).textContent = t; }
 function toggleArt() { const ms = artModes(); ART.mode = ms[(ms.indexOf(ART.mode) + 1) % ms.length]; try { localStorage.setItem("abyss_art", ART.mode); } catch { } artLabel(); }

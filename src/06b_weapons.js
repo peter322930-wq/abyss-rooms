@@ -15,6 +15,7 @@ function shoot(dt) {
   if (w.spinup) G.P.spin = want ? Math.min(1.5, G.P.spin + dt) : Math.max(0, G.P.spin - dt * 2);
   if (!want || G.P.fireT > 0 || G.P.rollT > 0) return;
   G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1));
+  if (G.R?.mana && !manaPay(w)) return;   // 12-01 藍量模式：每次攻擊扣 MP，不夠就打不出來（改用身體衝撞）
   const fs = G.P.char === "firex" && G.P.skillT > 0;
   // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true); burst(v.x, v.y, w.color, 5); return; } }
@@ -36,6 +37,14 @@ function shoot(dt) {
 }
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
 // 11-30 owner: every relic works on every weapon and keeps stacking (endless). Shared helpers:
+// 12-01 藍量模式：這次攻擊要幾點 MP（連射武器每 3 發扣 1、激光 2、光球／手裡劍 3）；節能核心 15% 不扣
+function manaCost(w) { const C = DATA.mana.cost; return w.laser ? C.laser : w.orbit || w.shuriken ? C.cast : !w.melee && w.rate >= DATA.mana.rapidRate ? C.rapid : C.normal; }
+function manaPay(w) {
+  const c = manaCost(w);
+  if ((G.P.mp ?? 0) + 1e-9 < c) { G.P.fireT = 0.3; if (!G.P.noMpT || performance.now() - G.P.noMpT > 1200) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "💧 沒有 MP 了！用身體撞怪（翻滾撞 ×2）", c: "#7ab8ff", life: 1.1 }); beep(140, 0.06, "square", 0.03); } return false; }
+  if (!(G.P.thrift > 0 && Math.random() < G.P.thrift)) G.P.mp = Math.max(0, G.P.mp - c);
+  return true;
+}
 function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
 function areaK() { return 1 + 0.5 * ((G.P.sizeMul || 1) - 1); }   // gentler growth for explosions / zap reach / orbit ring (巨彈模組 adds 0.5 to sizeMul each)
 function meleeR(w, p = G.P) { return w.melee * (p.sizeMul || 1) * (p.meleeMul ?? 1); }

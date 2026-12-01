@@ -49,7 +49,7 @@
 | `node tools/phase3_modules.js --write --regen` | 新增／搬動函式後重算所有模組的 import／export |
 
 ## 上線
-把改過的檔上傳到你的網站主機，記得改 `index.html` 裡 `game.js?v=` 的版本號讓手機重新抓。
+把改過的檔 scp 到 VPS `/root/wujie-site/rogue/`，記得改 `index.html` 裡 `game.js?v=` 的版本號讓手機重新抓。
 
 ## 重整路線（主人 11-30 選 C：原地拆檔重整，不換引擎）
 1. ✅ 第 1 階段：拆成 16 個模組＋組裝工具＋一鍵測試（組回來跟原本一個位元組都不差）。
@@ -109,3 +109,26 @@
 - 12-01 後期平衡（主人選 1+2+3+5）：猛擊／連射／金幣磁鐵／巨彈傷害改加法疊加（`DATA.stack`，疊 n 個＝1＋每個×n）；商店刷新同一家每次翻倍（`DATA.reroll`，`rerollCost()`）；分光稜鏡最多多 6 發（`caps.split`，封頂不再出現）；無盡打王成長改加法 +8% 傷害／+3% 射速（`DATA.endlessGrowth`）。幽幽之王吸收的猛擊／連射／疾風也改加法。
 - 12-01 怪物依玩家強度成長（`DATA.adaptive`，`threat()`）：隊上遺物最多的人超過 5 個的部分，每個讓怪物與王血量 +3%、傷害 +1%（一般、無盡都算）；右上角小地圖下方顯示目前加成。無盡模式的層數成長本來就沒上限（scale()：血量 (1+0.5(D-1))×1.12^(D-1)、傷害 +3/輪＋每 2 層 +1、速度、攻擊頻率），兩者相乘。
 - 12-01 後期太肉（主人：無盡第 5 層就 76 血＋5 格護盾）：護盾每格最多擋 3 點（`DATA.armor`），無盡第 4 層起怪物每下多扣最大生命 2%＋每輪 1%（`DATA.pctHit`）。血量主要來自永久升級「生命上限 +1」可買 60 級——要不要削等主人決定。
+
+- 12-01 匿名遊玩紀錄（主人：玩家做了什麼跟說了什麼一樣重要）：`src/14d_analytics.js`（隨機訪客碼 abyss_vid、每次開網頁 sid；事件 open／run／floor／boss／bossKill／end／beat／bye〔含武器使用秒數、技能次數、離開時在哪〕／err），每幀 `anaTick` 觀察狀態，不改遊戲邏輯；localStorage `abyss_noana=1` 可關。credits.html 也記 view／click（kofi、copy_evm／trx／lpm）／feedback。伺服器 `server/analytics_api.py`（VPS /root/webmap/，/api/ev，每天 analytics/YYYY-MM-DD.jsonl，不存 IP）；報表 `server/analytics_report.py`，本機 `powershell -File tools\stats.ps1 [天數]`。本機測試 `python -I tools\ana_testserver.py 8767`。
+
+- 12-01 手機點卡片修正（朋友回報選遺物點不下去；遊玩紀錄 3 位玩家卡在第一個寶箱選遺物後離開，沒有 JS 錯誤）：11_panels.js 尾端對 `.panel .card` 用 pointerdown/pointerup 自己判斷點擊（移動 <24px 才算，觸控才走這條，滑鼠照舊 click），隨後 0.7 秒內真正的 click 擋掉避免選兩次；index.html `.panel .card { touch-action: none }`，高度 ≤520px 時卡片縮小。
+
+- 12-01 藍量模式（MANA_MODE_PLAN.md，主人定案：泉 20%、木箱 1%、魔力虹吸／節能核心極低機率 3%＋只能拿一次＋不算一輪、結晶 ×1.5、翻滾撞 ×2）：DATA.mana（全部數值）、3 個遺物 manamag／siphon／thrift（mana／unique 旗標，check_data SCHEMA 已登記）、永久升級 mana。程式：04_run（manaOn／setManaOn 大廳開關 localStorage abyss_mana、newPlayer mp／maxMp、startRun 結晶 ×1.5、魔力泉放進隨機戰鬥房）、06b（manaCost／manaPay）、06c（MP 球掉落、虹吸、木箱、成就統計）、13_update（衝撞、清房 +3、撿 MP、泉）、05_rooms（商店藥水、relicBan／relicExclude）、08_player（買藥水）、09_story（NPC 升上限、runStats 旗標、ST_KEYS）、14b（畫 MP 球／藥水／泉）、14c（護盾下藍條 MPO()）、11_panels（大廳開關）、12_net（mn／mp／mmp 同步）、01_save（start 帶 mana）、server/abyss_api.py（UPGRADES mana、STAT_CAP 10 個新統計、run mana 旗標、結晶上限 ×1.5）。一次性修補 tools/_patch_mana*_1201.py 已套用，不要再跑。
+
+- 12-01 暫停畫面持有天賦：#pauseRelics（togglePause 時 renderPauseRelics），點按鈕 showRelicInfo 跳 #relicInfo 說明視窗、右上 ✕（#riX）或點背景關閉；手機點擊修正的選擇器已含 .relicBtn、.riX。順便：手機（isTouch）左上 HUD、隊友列表、翻滾冷卻條放大 1.3 倍（14c_draw_hud.js 開頭 HK）；.btn:active 按壓回饋；手機直拿時大廳顯示 #rotHint 提示轉橫向。延後（主人清單）：Emoji 換自製像素圖示、角色立繪＋待機動畫、地牢裝飾（裂痕／苔蘚／火把／碎石／粒子）、完整直向版面或橫向模式、按鈕材質配地牢美術。
+- 12-01 第二批優化（主人：部分外包給 Codex）：
+  - 地牢裝飾＋環境動畫＋光影（14a：drawRoomDecor／drawAmbient／drawRoomLighting＝Codex 初版；Claude 補 hashRoom 加房間座標〔每間房不同〕、torchSpots／drawTorches 上牆每 5 格一支火把〔低畫質也畫，火焰不閃〕、熔岩格氣泡）。低畫質（G.autoLow／CTRL.quality low）略過粒子與漸層光。
+  - 像素圖示取代 Emoji：`python -I art/claude_src/icons_1201.py` → art/claude/icons/*.png（16x16，px.py 同一套畫法）＋manifest；對照表 `ICON`／`icSpr`／`icDraw`／`icHtml` 在 00_setup.js，新增遺物要兩邊都加。Codex 交的圖示是雜訊方塊、風格不合，已捨棄（工作區 C:\AI\codex_work\abyss_icons）。
+  - 14c：SM（金幣／結晶彈跳、MP 條與 Boss 血條白色殘影）＋CIN（Boss 登場黑邊字幕、換階段大字＋四邊泛色、倒下白光／衝擊波／光芒／碎片），只看畫面上的 G 狀態，客人也看得到；同一局同層同名 Boss 只播一次登場。
+  - index.html：面板淡入、卡片依序彈出（prefers-reduced-motion 關掉）；觸控按鈕苔石材質（background-blend-mode luminosity 保留原色）。
+  - 09_story npcCtx：閒話 NPC 會依職業、低血、遺物數、藍量、無盡輪數、樓層、勝場／敗場、打王數、打過幽幽之王說話；小禾只多職業／受傷兩句（主線不動）。
+  - 還沒做：武器發光、動態陰影、戰鬥時音樂換節奏、角色立繪＋待機動畫、隱藏內容（彩蛋、秘密房間、特殊道具互動）、完整直向版面。
+## 12-01 未來優化清單（主人）＋整合進無界引擎
+- UI：資訊層級、操作便利性、介面轉場｜數值：武器平衡、難度曲線、資源產出｜AI：怪物行為、尋路、戰鬥策略｜相容性：手機、低階設備、不同瀏覽器｜穩定性：邊界情況、異常處理、存檔安全。
+- 還沒做的表現類：動態陰影、武器發光、戰鬥時音樂換節奏與配器、角色立繪＋待機動畫、隱藏內容（彩蛋、秘密房間、特殊道具互動）、完整直向版面。
+- 主人指示：所有優化之後都要整理成無界引擎（`wujie_engine\`）的共用模組。
+- 12-01 Emoji 全面換像素圖示（第二批，主人指出大廳還是 Emoji）：icons_1201.py 共 73 個；00_setup.js 的 ICON 表＋ICON_RE；網頁文字由 MutationObserver＋icNode() 自動把字元換成 <img class=ic1>（排除 #hud-touch、input 等），畫布文字用 fillTextIc(t,x,y,size)（橫幅、飄字、狀態列、技能列、詛咒波數、纏住提示、怪物強度列）。新加 Emoji 要在 icons_1201.py 畫圖＋ICON 表加一行。沒做的：→ ⇧ ⇩ ❚ ✕ ★ 這些排版符號維持文字。
+- 12-01 結算畫面顯示 [難度] 與「💧 藍量模式（結晶 ×1.5）」，標題加（💧 藍量模式）；runInfo 多送 mana。
+- 12-01 主人：藍量模式第二、三大關被怪打中（src=mob，含子彈與碰撞，不含灼燒等持續傷害）15% 機率扣 10 MP；設定 DATA.mana.drain（floors／chance／amount），程式在 06c hurtPlayer；大廳說明同步。實測 400 次：第 1 關 0%、第 2 關 17%、第 3 關 11%。
+- 12-01 音樂開關／音量在主人手機（Telegram 內建瀏覽器）無效：有些瀏覽器音樂不走 WebAudio，GainNode 沒用 → 02_audio musApply() 同時設 gain 和 audio.volume（各取平方根，兩邊都生效時相乘＝目標）、0 時 muted；滑桿 setMusicVol 立刻套用；關音樂 pause＋muted。桌面與模擬手機實測正常，真機待主人確認。

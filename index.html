@@ -25,11 +25,27 @@
   .card { background: #171a2c; border: 2px solid #3a3f66; border-radius: 14px; padding: 16px 14px; width: 190px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
   .card:hover, .card:active { border-color: #ffd25a; transform: translateY(-3px); }
   .card .ic { font-size: 34px; color: #ffd25a; } .card span { color: #a8acc4; font-size: 14px; }
-  .card.safe { border-color: #3a8a5a; } .card.safe .ic { color: #7ae8a0; } .card.risk { border-color: #8a3a4a; } .card.risk .ic { color: #ff7a8a; }
+  .panel .card { touch-action: none; } /* 12-01 手機：卡片上不捲動，點擊才不會被取消 */ @media (max-height: 520px) { .card { width: 150px; padding: 8px 10px; gap: 4px; } .card .ic { font-size: 24px; } .card span { font-size: 12px; } } .card.safe { border-color: #3a8a5a; } .card.safe .ic { color: #7ae8a0; } .card.risk { border-color: #8a3a4a; } .card.risk .ic { color: #ff7a8a; }
   .keys { font-size: 13px; color: #8a8ea8; }
   #hud-touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 3; }
   .btn { pointer-events: auto; position: fixed; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.25); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: bold; color: #fff; touch-action: none; }
   .btn:active { background: rgba(255,255,255,0.3); }
+/* 12-01 暫停畫面的持有天賦＋說明視窗 */
+.relicBox { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 560px; }
+.relicBox .rbTitle { width: 100%; font-size: 13px; color: #a8acc4; }
+.relicBtn { position: relative; min-width: 46px; height: 46px; padding: 0 6px; font-size: 22px; background: #1a1d30; border: 2px solid #4a5a46; color: #ffd25a; cursor: pointer; touch-action: none; }
+.relicBtn small { position: absolute; right: 2px; bottom: 0; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
+.relicBtn:active { transform: translateY(2px); filter: brightness(1.3); }
+#relicInfo { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); }
+#relicInfo[hidden] { display: none; }
+#relicInfo .riCard { position: relative; width: min(360px, 86vw); background: #141826; border: 2px solid #ffd25a; padding: 18px 16px 16px; text-align: center; }
+#relicInfo .riIcon { font-size: 40px; color: #ffd25a; } #relicInfo h3 { margin: 4px 0 8px; font-weight: normal; } #relicInfo p { color: #cfd3e6; line-height: 1.6; margin: 0; }
+#relicInfo .riX { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; font-size: 20px; background: #2a3040; color: #fff; border: 0; cursor: pointer; touch-action: none; }
+/* 12-01 按鈕按壓回饋 */
+.btn:active, .btn.press { transform: scale(0.9); filter: brightness(1.5); }
+/* 12-01 手機直拿時提示轉橫向 */
+.rotHint { display: none; color: #ffd25a; border: 1px dashed #ffd25a; padding: 4px 10px; }
+@media (orientation: portrait) and (pointer: coarse) { .rotHint { display: block; } }
   #bFire { width: 92px; height: 92px; right: max(24px, env(safe-area-inset-right)); bottom: 28px; background: rgba(255,90,120,0.25); font-size: 18px; }
   #bRoll { width: 62px; height: 62px; right: 128px; bottom: 22px; }
   #bSwap { width: 54px; height: 54px; right: 34px; bottom: 132px; }
@@ -122,6 +138,21 @@ canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0
 /* 大廳上方加一條牆 */
 #lobby::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 30px; pointer-events: none;
   background: url("art/claude/tiles/s1_wall_front.png") 0 0 / 30px 30px repeat-x; image-rendering: pixelated; opacity: 0.9; }
+/* 12-01 像素圖示（取代 Emoji） */
+img.ic1 { width: 1.15em; height: 1.15em; vertical-align: -0.22em; image-rendering: pixelated; }
+img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align: middle; }
+.relicBtn img.pic { width: 30px; height: 30px; } #riIcon img.pic { width: 56px; height: 56px; }
+/* 12-01 介面轉場：面板淡入、卡片依序彈出（系統設定「減少動態效果」就關掉） */
+@keyframes pnIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(0.92); } to { opacity: 1; transform: none; } }
+.panel { animation: pnIn 0.2s ease-out; }
+.panel .card, .relicBtn { animation: cardIn 0.28s ease-out backwards; }
+.panel .card:nth-child(2), .relicBtn:nth-child(3) { animation-delay: 0.06s; } .panel .card:nth-child(3), .relicBtn:nth-child(4) { animation-delay: 0.12s; } .panel .card:nth-child(4), .relicBtn:nth-child(5) { animation-delay: 0.18s; }
+#relicInfo .riCard { animation: cardIn 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .panel, .panel .card, .relicBtn, #relicInfo .riCard { animation: none; } }
+/* 12-01 觸控按鈕：苔石材質（跟地牢同一套），各按鈕原本的顏色用一層半透明色蓋在石頭上 */
+#hud-touch .btn { background-image: linear-gradient(rgba(10,14,12,0.35), rgba(10,14,12,0.55)), url("art/claude/tiles/s1_wall_top.png"); background-size: auto, 36px 36px; background-blend-mode: normal, luminosity; image-rendering: pixelated; color: var(--paper); text-shadow: 0 2px 0 #000;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.18), inset 0 -4px 0 rgba(0,0,0,0.45), inset 0 0 0 2px rgba(138,176,106,0.5); }
 </style>
 </head>
 <body>
@@ -130,6 +161,7 @@ canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0
 <div id="toast"></div>
 
 <div id="lobby" class="panel">
+  <small id="rotHint" class="rotHint">📱 把手機橫過來玩，戰鬥畫面會大很多</small>
   <h1>深淵房間</h1>
   <p>一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
   <h2 style="font-size:18px;margin-top:2px">🧙 選擇角色</h2>
@@ -167,8 +199,9 @@ canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0
 <div id="choice" class="panel"><h2>★ 選一件遺物</h2><div class="row" id="choiceCards"></div></div>
 <div id="extract" class="panel"><h2>傳送門</h2><p id="extractInfo"></p><div class="row" id="extractBody"></div></div>
 <div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button class="big" id="bAgain">回到大廳</button></div>
-<div id="pause" class="panel"><h2>暫停</h2><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
+<div id="pause" class="panel"><h2>暫停</h2><div id="pauseRelics" class="relicBox"></div><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bMusic">🎵 音樂開</button><label class="meta" id="musVolBox" style="display:flex;align-items:center;gap:10px;justify-content:center">🎚 音樂音量 <input type="range" id="musVol" min="0" max="100" step="5" style="flex:1;max-width:180px"> <span id="musVolTxt">45%</span></label><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
+<div id="relicInfo" hidden><div class="riCard"><button class="riX" id="riX">✕</button><div class="riIcon" id="riIcon"></div><h3 id="riName"></h3><p id="riDesc"></p><small id="riCount" style="color:#a8acc4"></small></div></div>
 <div id="hud-touch">
   <div class="btn" id="bFire">射擊</div><div class="btn" id="bRoll">翻滾</div><div class="btn" id="bSwap">換槍</div><div class="btn" id="bUse">互動</div><div class="btn" id="bSkill">技能</div><div class="btn" id="bPause">❚❚</div>
 </div>
@@ -177,12 +210,12 @@ canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0
 <div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
 <div id="skins" class="panel"><h2>🎭 造型</h2><small id="skinInfo"></small><div id="skinList" class="jlist"></div><button class="meta" id="bSkinBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="data.js?v=20261201e"></script>
-<script src="lore.js?v=20261129i"></script>
-<script src="achieve.js?v=20261130a"></script>
-<script src="skins.js?v=20261129k"></script>
+<script src="data.js?v=202612011626"></script>
+<script src="lore.js?v=202612011626"></script>
+<script src="achieve.js?v=202612011626"></script>
+<script src="skins.js?v=202612011626"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=20261201e"></script>
+<script src="game.js?v=202612011626"></script>
 </body>
 </html>

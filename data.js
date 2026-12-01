@@ -54,6 +54,10 @@ const DATA = {
     reach:   { name: "斬域擴展", desc: "近戰武器攻擊範圍與斬彈範圍 +50%（最多 +100%）", icon: "◠", needMelee: true, apply: (p) => { p.meleeMul = Math.min(DATA.caps.range, (p.meleeMul ?? 1) * 1.5); } },
     mirror:  { name: "鏡面劍刃", desc: "近戰斬到的敵方子彈會反彈回去打敵人", icon: "⟲", needMelee: true, apply: (p) => { p.reflectCut = (p.reflectCut || 0) + 1; } },
     // rollCd floor 0.5: below that you could chain rolls (i-frames) forever
+    // 12-01 藍量模式專用（mana:true＝一般模式不會出現；unique:true＝只能拿一次、極低機率、不算在「全部拿過一輪」裡）
+    manamag: { name: "魔力磁石", desc: "（藍量模式）MP 掉落率 +6%（最多 +30%）", icon: "💧", mana: true, apply: (p) => { p.mpDrop = Math.min(DATA.mana.magnetMax, (p.mpDrop || 0) + 0.06); } },
+    siphon:  { name: "魔力虹吸", desc: "（藍量模式・稀有，只能拿一次）擊殺時 15% 回 1 MP", icon: "🌀", mana: true, unique: true, apply: (p) => { p.siphon = 0.15; } },
+    thrift:  { name: "節能核心", desc: "（藍量模式・稀有，只能拿一次）每次攻擊 15% 不消耗 MP", icon: "🔋", mana: true, unique: true, apply: (p) => { p.thrift = 0.15; } },
     roll:    { name: "幻影披風", desc: "翻滾冷卻 -40%，翻滾後 1 秒傷害 +50%", icon: "☾", apply: (p) => { p.rollCd = Math.max(0.5, p.rollCd * 0.6); p.rollBuff = (p.rollBuff || 0) + 1; } },
   },
   enemies: {
@@ -146,6 +150,15 @@ const DATA = {
   items: { bomb: { r: 130, fuse: 1.6, bossPct: 0.08 } },
   // 11-30 玩家狀態：灼燒每 tick 秒扣 1；冰凍結束後 freezeImmune 秒內不會再被冰凍；孢子長芽上限
   status: { burnTick: 1, freezeImmune: 1.2, sproutCap: 5 },
+  // 12-01 主人：藍量模式（大廳開關，可搭配難度／無盡）。攻擊扣 MP，沒 MP 只能用身體衝撞（自己也會被撞傷）。
+  // cost：每次攻擊扣幾點（rapid＝連射武器每 3 發扣 1，laser 每發 2，cast＝光球／手裡劍每次放出 3）；drop＝一般怪掉 MP 球機率、orb＝一顆幾點；
+  // room＝清完戰鬥房回幾點；crate＝打破木箱掉 MP 機率（主人：1%）；npc＝跟 NPC 第一次對話（每層每位）上限 +幾點；spring＝每層有魔力泉的機率（主人：低一點）；
+  // potion＝商店 MP 藥水（出現機率、價格、每層倍率、無盡每輪倍率、補多少、每家最多）；ram＝衝撞傷害（基礎＋每層、翻滾倍率、同一隻怪的冷卻）；
+  // rareRelic＝魔力虹吸／節能核心（只能拿一次）每次抽天賦時出現的機率（主人：極低）
+  mana: { start: 60, crystals: 1.5, perUp: 10, cost: { normal: 1, rapid: 1 / 3, laser: 2, cast: 3 }, rapidRate: 5, drop: 0.08, dropElite: 0.3, orb: 5, bossOrb: 30,
+    room: 3, crate: 0.01, npc: 10, spring: 0.2, potion: { chance: 0.3, base: 15, perFloor: 1.4, perLoop: 1.6, amount: 20, max: 2 },
+    ram: { base: 3, perDepth: 0.5, rollMul: 2, cd: 0.35 }, rareRelic: 0.03, magnetMax: 0.3,
+    drain: { floors: [2, 3], chance: 0.15, amount: 10 } },   // 12-01 主人：第二、三大關的怪打中你時 15% 機率扣 MP（一次扣 amount 點）
   // 11-30 開局武器（不會出現在武器牌堆）、牌堆抽光時掉的武器
   start: { weapon: "pistol", fallbackDrop: "smg" },
   floors: {
@@ -184,6 +197,7 @@ const DATA = {
       { id: "relic", name: "開局隨機遺物 +1 個", cost: tier(40, 1.25, 20), max: 20 },
       { id: "revive", name: "每局復活 1 次", cost: tier(80, 1.25, 1), max: 1 },   // 11-30 owner: back to max 1 (extra levels refunded)
       { id: "coins", name: "開局金幣 +15", cost: tier(12, 1.12, 40), max: 40 },
+      { id: "mana", name: "藍量模式：初始 MP +10", cost: tier(20, 1.15, 10), max: 10 },   // 12-01 只在藍量模式有效
     ];
   })(),
 };

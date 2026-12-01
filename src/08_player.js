@@ -17,7 +17,7 @@ function roll() { if (!simOn() || G.P.down) return;
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && q.st === "grab"); if (v) { v.rollsN = (v.rollsN ?? 0) + 1; v.grip = (v.grip ?? 0) + DATA.ai.vine.rollPow; G.shake = Math.max(G.shake, 4); burst(G.P.x, G.P.y, "#9aff7a", 8); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "掙扎！", c: "#9aff7a", life: 0.6 }); beep(300, 0.06, "square", 0.03, 120); return; } G.P.grabId = 0; }   // 11-30
   if (G.P.frozenT > 0 || G.P.rollCdT > 0) return; let dx = G.P.mx, dy = G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
 function swapWeapon() { if (!simOn() || G.P.down || G.P.weapons.length < 2) return; G.P.wi = (G.P.wi + 1) % G.P.weapons.length; G.P.fireT = 0.15; G.texts.push({ x: G.P.x, y: G.P.y - 24, t: weapon().name, c: weapon().color, life: 0.9 }); }
-function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!["weapon", "relic", "heart", "chest", "portal", "reroll", "npc"].includes(it.kind)) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
+function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!["weapon", "relic", "heart", "chest", "portal", "reroll", "npc", "mppot"].includes(it.kind)) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
 function interact() {
   if (!simOn() || G.P.down) return; const it = nearItem(); if (!it) return;
   if (it.kind === "npc") { if (G.P === G.ME) npcTalk(it); return; }
@@ -34,6 +34,7 @@ function interact() {
     G.texts.push({ x: G.P.x, y: G.P.y - 24, t: "取得 " + weapon().name, c: weapon().color, life: 1.2 }); SFX.pick();
   } else if (it.kind === "relic") { giveRelic(it.id); G.pickups.splice(G.pickups.indexOf(it), 1); }
   else if (it.kind === "heart") { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 2); G.pickups.splice(G.pickups.indexOf(it), 1); SFX.pick(); }
+  else if (it.kind === "mppot") { G.P.mp = Math.min(G.P.maxMp, (G.P.mp ?? 0) + DATA.mana.potion.amount); G.pickups.splice(G.pickups.indexOf(it), 1); G.room.potBought = (G.room.potBought ?? 0) + 1; stAdd("manaPotions"); G.texts.push({ x: G.P.x, y: G.P.y - 26, t: `+${DATA.mana.potion.amount} MP`, c: "#7ab8ff", life: 1 }); SFX.pick(); }   // 12-01
   else if (it.kind === "chest") { G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
   else if (it.kind === "portal") { floorDone(); }
 }

@@ -1,0 +1,57 @@
+import { G } from './00_setup.js';
+import { NET } from './12_net.js';
+// ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
+// 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
+// 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
+const ANA = { on: localStorage.getItem("abyss_noana") !== "1", q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
+  lastR: null, lastDepth: 0, bossDepth: 0, bossT: 0, wpn: {}, skills: 0, skillCdPrev: 0, errs: 0, sentAt: 0, ended: false, beatT: 0 };
+{
+  const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+  ANA.vid = localStorage.getItem("abyss_vid") || ""; const fresh = !ANA.vid;
+  if (!/^[0-9a-f]{16}$/.test(ANA.vid)) { ANA.vid = rid(8); localStorage.setItem("abyss_vid", ANA.vid); }
+  ANA.sid = rid(6);
+  const first = localStorage.getItem("abyss_vid_first") || (localStorage.setItem("abyss_vid_first", String(Date.now())), String(Date.now()));
+  anaEv("open", { fresh, first: +first, mob: matchMedia("(pointer: coarse)").matches ? 1 : 0, w: innerWidth, h: innerHeight, lang: navigator.language, ref: document.referrer ? new URL(document.referrer).hostname : "" });
+  addEventListener("error", (e) => { if (ANA.errs++ < 5) anaEv("err", { m: String(e.message || e.error || "").slice(0, 160), at: `${(e.filename || "").split("/").pop()}:${e.lineno || 0}` }); });
+  addEventListener("pagehide", () => anaBye("hide"));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) anaBye("bg"); else ANA.ended = false; });
+}
+function anaEv(k, d = {}) { if (!ANA.on) return; ANA.q.push({ k, t: Math.round((Date.now() - ANA.t0) / 1000), d }); if (ANA.q.length >= 20) anaFlush(); }
+function anaFlush(beacon = false) {
+  if (!ANA.on || !ANA.q.length) return;
+  const body = JSON.stringify({ g: "abyss", vid: ANA.vid, sid: ANA.sid, ev: ANA.q.splice(0, 40) }); ANA.sentAt = Date.now();
+  try { if (beacon && navigator.sendBeacon) navigator.sendBeacon("/api/ev", new Blob([body], { type: "application/json" })); else fetch("/api/ev", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => { }); } catch { }
+}
+function runBrief() {
+  const R = G.R, P = G.ME; if (!R || !P) return {};
+  return { mode: R.endless ? "endless" : "normal", diff: R.diff, depth: R.depth, floor: R.floor, t: Math.round(R.t || 0), kills: R.kills ?? 0, ch: P.char,
+    w: P.weapons, r: P.relics?.length ?? 0, mana: R.mana ? 1 : 0, mpv: R.mana ? Math.floor(P.mp ?? 0) : undefined, hp: Math.max(0, Math.round(P.hp)), mhp: P.maxHp, mp: G.PL?.length ?? 1, net: NET.role || "" };
+}
+// 每次離開／切到背景：送一次這段期間的總結（時間、武器使用秒數、技能次數、在哪裡離開）
+function anaBye(why) {
+  if (ANA.ended) return; ANA.ended = true;
+  const inRun = G.R && !["lobby", "mp", "over"].includes(G.state);
+  anaEv("bye", { why, st: G.state, vis: Math.round(ANA.vis), play: Math.round(ANA.play), menu: Math.round(ANA.menu), runs: ANA.runs, skills: ANA.skills,
+    wpn: Object.fromEntries(Object.entries(ANA.wpn).map(([k, v]) => [k, Math.round(v)])), run: inRun ? { ...runBrief(), room: G.room?.type ?? "" } : null });
+  anaFlush(true);
+}
+function anaTick(dt) {
+  if (!ANA.on || document.hidden) return;
+  ANA.vis += dt; ANA.beatT += dt;
+  if (G.state === "play") ANA.play += dt; else ANA.menu += dt;
+  const R = G.R;
+  // 新的一局
+  if (R && R !== ANA.lastR && !["lobby", "mp"].includes(G.state)) { ANA.lastR = R; ANA.lastDepth = 0; ANA.bossDepth = 0; ANA.runs++; anaEv("run", runBrief()); }
+  if (R && R === ANA.lastR) {
+    if (R.depth !== ANA.lastDepth || (R.floor === 4 && ANA.lastDepth !== -4)) { ANA.lastDepth = R.floor === 4 ? -4 : R.depth; anaEv("floor", { depth: R.depth, floor: R.floor }); }
+    const bossOn = G.room?.type === "boss" && G.enemies.some((e) => e.boss);
+    if (bossOn && ANA.bossDepth !== (R.floor === 4 ? -4 : R.depth)) { ANA.bossDepth = R.floor === 4 ? -4 : R.depth; ANA.bossT = R.t; anaEv("boss", { depth: R.depth, floor: R.floor, hp: Math.round(G.ME?.hp ?? 0) }); }
+    if (ANA.bossT >= 0 && ANA.bossDepth && G.room?.type === "boss" && G.room.cleared && !G.enemies.some((e) => e.boss)) { anaEv("bossKill", { depth: R.depth, floor: R.floor, sec: Math.round(R.t - ANA.bossT), hp: Math.round(G.ME?.hp ?? 0) }); ANA.bossT = -1; }
+    if (G.state === "play" && G.ME) { const w = G.ME.weapons?.[G.ME.wi]; if (w) ANA.wpn[w] = (ANA.wpn[w] || 0) + dt; }
+    const cd = G.ME?.skillCd ?? 0; if (cd > ANA.skillCdPrev + 1) ANA.skills++; ANA.skillCdPrev = cd;
+    if (G.state === "over" && !R.anaDone) { R.anaDone = true; anaEv("end", { ...runBrief(), win: !!R.win, ext: !!R.extracted, room: G.room?.type ?? "", rl: G.ME?.relics ?? [], ghost: R.ghostAt ? 1 : 0 }); anaFlush(); }
+  }
+  // 每 60 秒送一次，免得關分頁時漏掉
+  if (ANA.beatT > 60) { ANA.beatT = 0; anaEv("beat", { vis: Math.round(ANA.vis), play: Math.round(ANA.play), st: G.state }); anaFlush(); }
+}
+export { anaTick };

@@ -31,7 +31,7 @@ def _tier(base, growth, n):   # same as data.js tier(): Math.round(base * growth
 
 # 11-29 fix: data.js got 20x the levels (owner) but this table was still the old one, so the website refused level 4+
 # 11-30 owner: revive back to max 1 level (accounts above it are refunded on start, see _shrink_upgrades)
-UPGRADES = {"hp": _tier(10, 1.1, 60), "dmg": _tier(15, 1.1, 60), "relic": _tier(40, 1.25, 20), "revive": _tier(80, 1.25, 1), "coins": _tier(12, 1.12, 40)}
+UPGRADES = {"hp": _tier(10, 1.1, 60), "dmg": _tier(15, 1.1, 60), "relic": _tier(40, 1.25, 20), "revive": _tier(80, 1.25, 1), "coins": _tier(12, 1.12, 40), "mana": _tier(20, 1.15, 10)}   # 12-01 mana＝藍量模式初始 MP
 OLD_COSTS = {"revive": _tier(80, 1.25, 20)}   # what the removed levels cost, for the refund
 LORE_N = 12
 # 11-29 outfits (keep in sync with rogue_web/skins.js): id -> (price, "c" crystals | "r" rubies)
@@ -58,6 +58,8 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "dmg": lambda t, d: t * 500000 + 1000, "chests": lambda t, d: d * 8 + 5, "crates": lambda t, d: t * 3 + 20, "coins": lambda t, d: t * 20 + 100,
             "relics": lambda t, d: d * 12 + 30, "buys": lambda t, d: d * 10 + 10, "curse": lambda t, d: d * 3, "talkXh": lambda t, d: 50,
             # 11-30 幽幽之王（每打完第三關最多挑戰一次）
+            "manaRuns": lambda t, d: 1, "ramKills": lambda t, d: t * 3 + 20, "manaBoss0": lambda t, d: d + 1, "manaWins": lambda t, d: 1, "manaDeep10": lambda t, d: 1, "manaHell": lambda t, d: 1,
+            "manaPotions": lambda t, d: d * 2 + 2, "manaNpc3": lambda t, d: 1, "springs": lambda t, d: d + 1, "manaGhost": lambda t, d: d // 3 + 1,   # 12-01 藍量模式成就
             "ghostTries": lambda t, d: d // 3 + 1, "ghostKills": lambda t, d: d // 3 + 1, "ghostNoSteal": lambda t, d: d // 3 + 1, "ghostBig": lambda t, d: d // 3 + 1,
             "ghostRetakes": lambda t, d: t * 3 + 10}
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
@@ -285,7 +287,7 @@ def handle(h, path):
                 del runs[min(runs, key=lambda r: runs[r]["t"])]
             rid = secrets.token_hex(8)
             diff = d.get("diff") if d.get("diff") in DIFF_MUL else "hell"   # unknown (multiplayer guest) -> most generous
-            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless"))}
+            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}
             m["runs"] += 1
             _save()
             return h.json_out(200, {"ok": True, "run": rid, "meta": _public(a)})
@@ -299,7 +301,7 @@ def handle(h, path):
             depth = _int(d.get("depth"), 1, 999)
             depth_ok = min(depth, took // MIN_FLOOR_S + 1)
             got = _int(d.get("got"), 0, 10 ** 9)
-            cap = run_cap(depth_ok, r["diff"], r["endless"])
+            cap = int(run_cap(depth_ok, r["diff"], r["endless"]) * (1.5 if r.get("mana") else 1))   # 12-01 藍量模式結晶 ×1.5
             capped = got > cap or depth_ok < depth
             got = min(got, cap)
             m["crystals"] += got

@@ -1,4 +1,4 @@
-import { G, T, TAU, VH, VW, animF, blit, clamp, cx, dist, spr, tinted } from './00_setup.js';
+import { G, T, TAU, VH, VW, animF, blit, clamp, cx, dist, icDraw, icSpr, spr, tinted } from './00_setup.js';
 import { REROLL, rerollCost } from './05_rooms.js';
 import { meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { npcLines } from './09_story.js';
@@ -61,6 +61,15 @@ function drawItem(it) {
   if (it.kind === "safe") { cx.fillStyle = "rgba(90,255,140,0.22)"; cx.strokeStyle = "rgba(120,255,160,0.95)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#c8ffd8"; cx.fillText("安全", it.x, it.y + 4); return; }
   if (it.kind === "nuke") { cx.fillStyle = `rgba(255,40,30,${0.08 + 0.18 * (1 - Math.max(0, it.t) / 2.2) + 0.06 * Math.sin(performance.now() / 70)})`; cx.fillRect(0, 0, VW, VH); cx.font = "26px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(`☢ ${Math.max(0, it.t).toFixed(1)}`, VW / 2, 60); return; }
   const bob = Math.sin(performance.now() / 300 + it.x) * 3;
+  if (it.kind === "mp" || it.kind === "mppot") {   // 12-01 藍量模式：藍色 MP 球／藥水瓶
+    const s = it.kind === "mppot" ? 1.3 : it.r / 9, y = it.y + bob; cx.fillStyle = "rgba(90,150,255,0.25)"; cx.beginPath(); cx.arc(it.x, y, 12 * s, 0, TAU); cx.fill();
+    if (it.kind === "mppot") { cx.fillStyle = "#d8e4ff"; cx.fillRect(it.x - 3, y - 14, 6, 5); cx.fillStyle = "#3a6ad8"; cx.beginPath(); cx.arc(it.x, y, 9, 0, TAU); cx.fill(); cx.fillStyle = "#9ac8ff"; cx.fillRect(it.x - 4, y - 4, 3, 3); }
+    else { cx.fillStyle = "#4a8aff"; cx.beginPath(); cx.arc(it.x, y, 6 * s, 0, TAU); cx.fill(); cx.fillStyle = "#cfe4ff"; cx.fillRect(it.x - 2 * s, y - 3 * s, 2 * s, 2 * s); }
+    if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText(`💰${it.price}  +${DATA.mana.potion.amount}MP`, it.x, it.y + 32); }
+    return; }
+  if (it.kind === "spring") { const t = performance.now() / 500; cx.fillStyle = it.used ? "rgba(80,90,110,0.5)" : "rgba(70,130,255,0.35)"; cx.beginPath(); cx.ellipse(it.x, it.y, it.r + 6, (it.r + 6) * 0.6, 0, 0, TAU); cx.fill();
+    if (!it.used) { for (let i = 0; i < 3; i++) { cx.strokeStyle = `rgba(150,200,255,${0.6 - i * 0.18})`; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(it.x, it.y, (it.r - 4) * ((t + i / 3) % 1), (it.r - 4) * 0.6 * ((t + i / 3) % 1), 0, 0, TAU); cx.stroke(); } }
+    cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = it.used ? "#889" : "#9ac8ff"; cx.fillText(it.used ? "乾掉的魔力泉" : "💧 魔力泉（走進去補滿 MP）", it.x, it.y - it.r - 6); return; }
   const isp = { coin: ["items/coin", 20, 0], crystal: ["items/crystal", 22, bob], heartsmall: ["items/heart_small", 22, bob], heart: ["items/heart_big", 32, bob], chest: ["items/chest_closed", 46, bob], portal: ["items/portal", it.r * 2.4, 0], weapon: ["weapons/" + it.id, 0, bob], relic: ["relics/" + it.id, 32, bob] }[it.kind];
   const is = isp && spr(isp[0]);
   if (is) {
@@ -84,7 +93,7 @@ function drawItem(it) {
     return; }
   if (it.kind === "warn") { cx.strokeStyle = `rgba(255,80,80,${1 - it.t})`; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r * (1 - it.t * 0.5), 0, TAU); cx.stroke(); cx.fillStyle = "rgba(255,60,60,0.15)"; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); return; }
   if (it.kind === "weapon") { const w = DATA.weapons[it.id]; cx.save(); cx.translate(it.x, it.y + bob); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 12; cx.fillRect(-14, -4, 28, 8); cx.fillRect(-14, 0, 7, 10); cx.restore(); }
-  if (it.kind === "relic") { const d = DATA.relics[it.id]; cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); cx.font = "22px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffd25a"; cx.fillText(d.icon, it.x, it.y + 8 + bob); }
+  if (it.kind === "relic") { const d = DATA.relics[it.id]; cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); if (icSpr(d.icon)) icDraw(d.icon, it.x - 12, it.y - 12 + bob, 24); else { cx.font = "22px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffd25a"; cx.fillText(d.icon, it.x, it.y + 8 + bob); } }   // 12-01 像素圖示
   if (it.kind === "chest") { cx.fillStyle = "#b8801a"; cx.fillRect(it.x - 20, it.y - 14 + bob, 40, 28); cx.fillStyle = "#ffd25a"; cx.fillRect(it.x - 20, it.y - 4 + bob, 40, 5); cx.fillRect(it.x - 4, it.y - 4 + bob, 8, 10); }
   if (it.kind === "portal") { const t = performance.now() / 400; for (let i = 0; i < 3; i++) { cx.strokeStyle = `hsla(${200 + i * 40},90%,65%,0.8)`; cx.lineWidth = 4; cx.beginPath(); cx.ellipse(it.x, it.y, it.r - i * 7 + Math.sin(t + i) * 3, (it.r - i * 7) * 0.6, t * 0.3, 0, TAU); cx.stroke(); } }
   if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText("💰" + it.price, it.x, it.y + 34); }

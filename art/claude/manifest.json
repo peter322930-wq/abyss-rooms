@@ -953,5 +953,370 @@
   "w": 76,
   "h": 76,
   "frames": 2
+ },
+ "icons/power.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/haste.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/split.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/pierce.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/bounce.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/seek.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/vamp.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/heart.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/shield.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/boots.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/crit.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/burn.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/big.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/magnet.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/frost.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/beam.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/reach.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/mirror.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/manamag.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/siphon.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/thrift.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/roll.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/coin.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/gem.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/gun.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/warn.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/crown.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/skull.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/trophy.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/swords.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/blast.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/ruby.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/book.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/door.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/heal.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/cloud.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/phone.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/note.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/save.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/timer.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/scroll.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/lantern.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/check.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/refresh.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/bomb.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/wizard.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/masks.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/party.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/sound.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/mute.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/vine.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/lock.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/blue_orb.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/play.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/hazard.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/palette.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/ice_cube.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/hourglass.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/slider.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/smile.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/potion.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/speech.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/fountain.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/gift.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/crate.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/orb.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/cart.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/leaf.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/ninja.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/sparkles.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/rainbow.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/sun.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/cat.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
  }
 }

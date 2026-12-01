@@ -3,7 +3,7 @@ import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
 import { DF, alivePL, banner, nearestPL, saveRun, withP } from './04_run.js';
-import { REROLL, rerollCost, addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, spawnWave, stageRelic } from './05_rooms.js';
+import { addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, rerollCost, spawnWave, stageRelic } from './05_rooms.js';
 import { hits, move, solidAt } from './06a_collision.js';
 import { nearestEnemy, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, hurtPlayer } from './06c_damage.js';
@@ -80,6 +80,12 @@ function updateWorld(dt) {
     updateEnemy(e, dt);
     if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
     if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
+    // 12-01 藍量模式：沒 MP 的玩家碰到怪＝衝撞（自己照樣會被撞傷，上一行）；翻滾中撞 ×2、而且翻滾不會受傷
+    if (G.R.mana && !e.dead && e.spawn <= 0) for (const p of alivePL()) if ((p.mp ?? 0) < 1 && dist(e, p) < e.r + p.r + 2) {
+      e.ramT = e.ramT || {}; if ((e.ramT[p.id] ?? 0) > G.R.t) continue; const RM = DATA.mana.ram; e.ramT[p.id] = G.R.t + RM.cd;
+      const dmg = (RM.base + RM.perDepth * (G.R.depth - 1)) * (p.dmgMul || 1) * (p.rollT > 0 ? RM.rollMul : 1);
+      withP(p, () => { e.ramKill = true; damageEnemy(e, dmg, p.rollT > 0, true); if (!e.dead) e.ramKill = false; G.texts.push({ x: e.x, y: e.y - e.r - 8, t: p.rollT > 0 ? "💥 翻滾衝撞！" : "衝撞", c: "#9ad8ff", life: 0.5 }); });
+    }
   }
   G.P = G.ME;
   // keep enemies from stacking
@@ -92,6 +98,7 @@ function updateWorld(dt) {
   if (!G.room.cleared && !G.enemies.length) {
     G.room.cleared = true; SFX.door(); loreRoomCleared(G.room); for (const q of alivePL()) playFx(q.skin, "clear", q.x, q.y); if (G.room.curse) stAdd("curse");
     for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
+    if (G.R.mana && G.room.type !== "start") for (const q of alivePL()) { q.mp = Math.min(q.maxMp, (q.mp ?? 0) + DATA.mana.room); G.texts.push({ x: q.x, y: q.y - 34, t: `+${DATA.mana.room} MP（清房）`, c: "#7ab8ff", life: 1 }); }   // 12-01
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
     if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
@@ -145,14 +152,16 @@ function updateWorld(dt) {
     if (it.kind === "warn") { it.t -= dt; if (it.t <= 0) { it.gone = true; if (it.lava) for (const p of alivePL()) if (!p.lavaImmune && p.rollT <= 0 && Math.hypot(p.x - it.x, p.y - it.y) < it.r + p.r) p.burnT = Math.max(p.burnT ?? 0, 2.5); if (it.lava) { const tx = Math.floor(it.x / T), ty = Math.floor(it.y / T); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addTemp(tx + dx, ty + dy, "lava", 0, 2.5); } explode(it.x, it.y, it.r, 0, it.lava ? "lava" : true); } continue; }
     G.P = nearestPL(it) ?? G.ME; if (G.P.down) continue;
     const d = dist(G.P, it);
-    if ((it.kind === "coin" || it.kind === "crystal" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
+    if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
     if (d < G.P.r + it.r) {
       if (it.kind === "coin") { G.P.coins++; it.gone = true; SFX.coin(); stAdd("coins"); }
       else if (it.kind === "lore") { it.gone = true; loreGain(it.id, true); }
       else if (it.kind === "crystal") { G.R.crystals += it.n * G.R.mult; it.gone = true; G.texts.push({ x: it.x, y: it.y - 20, t: `+${Math.round(it.n * G.R.mult)}💎`, c: "#7ae8ff", life: 1 }); SFX.pick(); }
       else if (it.kind === "heartsmall" && G.P.hp < G.P.maxHp) { G.P.hp++; it.gone = true; SFX.pick(); }
+      else if (it.kind === "mp" && (G.P.mp ?? 0) < G.P.maxMp) { const got = Math.min(it.n, G.P.maxMp - G.P.mp); G.P.mp += got; it.gone = true; G.texts.push({ x: it.x, y: it.y - 20, t: `+${Math.round(got)} MP`, c: "#7ab8ff", life: 0.9 }); SFX.pick(); }   // 12-01
+      else if (it.kind === "spring" && !it.used) { it.used = true; for (const q of G.PL) if (!q.down) q.mp = q.maxMp; stAdd("springs"); burst(it.x, it.y, "#7ab8ff", 30); banner("💧 喝了魔力泉，MP 全滿！"); SFX.pick(); }   // 12-01
       else if (it.kind === "bombitem") { it.gone = true; G.pickups.push({ kind: "fuse", x: it.x, y: it.y, r: DATA.items.bomb.r, t: DATA.items.bomb.fuse }); banner("💣 炸彈點燃了！紅圈內的怪會被炸，你快離開紅圈！"); beep(300, 0.2, "square", 0.05, 400); }
-      else if (it.kind === "magnetitem") { it.gone = true; let n = 0; for (const q of G.pickups) if (["coin", "crystal", "heartsmall"].includes(q.kind)) { q.pull = true; n++; } G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `🧲 吸取 ${n} 個`, c: "#7ad0ff", life: 1 }); SFX.pick(); }
+      else if (it.kind === "magnetitem") { it.gone = true; let n = 0; for (const q of G.pickups) if (["coin", "crystal", "heartsmall", "mp"].includes(q.kind)) { q.pull = true; n++; } G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `🧲 吸取 ${n} 個`, c: "#7ad0ff", life: 1 }); SFX.pick(); }
     }
   }
   G.P = G.ME;

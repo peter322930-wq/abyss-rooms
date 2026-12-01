@@ -88,22 +88,42 @@ function campSetup(c) {
   c.items.push({ kind: "npc", id: "xh", x: xx, y: xy, r: 16 }, { kind: "npc", id: "cat", x: xx + 46, y: xy + 22, r: 12 },
     { kind: "npc", id: "g" + (G.R.seed % LORE.GOSSIP.length), x: gx, y: gy, r: 16 });
 }
+// 12-01 主人：NPC 會看你的職業、這一局的狀況、成就和進度說話（加進原本的台詞池，隨機抽到）
+function npcCtx(full) {
+  const P = G.ME ?? G.P, R = G.R, out = []; if (!P || !R) return out;
+  const ch = { rookie: "見習生啊……第一次下來的人，眼睛都跟你一樣亮。", walker: "遊行者？你走路沒聲音，難怪我剛才沒發現你。", firex: "火力克斯，你身上的火藥味從走廊另一頭就聞到了。", druid: "德魯伊……地底下也長得出你那些小東西嗎？" }[P.char];
+  if (ch) out.push(ch);
+  if (P.hp <= 2) out.push("你在流血。先喘口氣吧，這裡暫時安全。");
+  if (!full) return out;
+  const s = statsNow(false);
+  if ((P.relics?.length ?? 0) >= 8) out.push(`你身上帶著 ${P.relics.length} 件遺物，走路不會叮噹響嗎？`);
+  if (R.mana) out.push((P.mp ?? 0) < 10 ? "你的魔力快見底了。泉水在哪，我也只知道個大概。" : "藍光在你手上流動……省著點用，越深越難補。");
+  if (R.endless && R.loop > 0) out.push(`又繞回來了？這是你第 ${R.loop + 1} 次走過這裡。`);
+  const fl = { 1: "苔蘚底下有東西在動，小心腳邊。", 2: "這裡冷得連說話都會結霜。再往下，就換成燙了。", 3: "熔岩的聲音像在呼吸。最下面那位，一直醒著。" }[R.floor]; if (fl) out.push(fl);
+  if ((meta.wins || 0) === 0 && (meta.runs || 0) >= 5) out.push("你下來好幾次了吧？每次倒下，地窖都記得你。");
+  if ((meta.wins || 0) >= 3) out.push("聽說有人好幾次帶著結晶活著出去。是你吧。");
+  if ((s.bosses || 0) >= 10) out.push("守門者們開始傳你的名字了。不是好話，但聽得出敬意。");
+  if ((s.ghostKills || 0) > 0) out.push("……你見過幽幽之王，而且回來了。");
+  return out;
+}
 function npcLines(id) {
   const n = loreHave().size;
-  if (id === "xh") { let tier = LORE.XIAOHE[0]; for (const t of LORE.XIAOHE) if (n >= t.min) tier = t; return { who: "鎖匠學徒 小禾", lines: tier.lines }; }
+  if (id === "xh") { let tier = LORE.XIAOHE[0]; for (const t of LORE.XIAOHE) if (n >= t.min) tier = t; return { who: "鎖匠學徒 小禾", lines: [...tier.lines, ...npcCtx(false)] }; }   // 小禾的主線台詞照舊，只多職業／受傷兩句
   if (id === "cat") return { who: "麻糬", lines: ["麻糬瞇起眼睛，沒有理你。", "麻糬把頭轉開，看著那盞螢火蟲燈。", "麻糬打了個呵欠。", ...(n >= LORE.N ? ["麻糬讓你摸了一下。小禾看起來有點驚訝。"] : [])] };
-  const g = LORE.GOSSIP[+String(id).slice(1)]; return g ? { who: g.who, lines: g.lines } : null;
+  const g = LORE.GOSSIP[+String(id).slice(1)]; return g ? { who: g.who, lines: [...g.lines, ...npcCtx(true)] } : null;
 }
 function npcTalk(it) {
   const L = npcLines(it.id); if (!L) return;
   let i; do { i = Math.floor(Math.random() * L.lines.length); } while (L.lines.length > 1 && i === npcLast[it.id]);
   npcLast[it.id] = i; G.npcSay = { x: it.x, y: it.y, who: L.who, t: L.lines[i], until: performance.now() + 5500 };
   if (G.R) { G.R.st = G.R.st || {}; if (it.id === "xh") G.R.st.talkXh = (G.R.st.talkXh || 0) + 1; else if (it.id[0] === "g") G.R.st.gmask = (G.R.st.gmask || 0) | (1 << +it.id.slice(1)); }
+  // 12-01 藍量模式：每層每位 NPC 第一次對話，MP 上限 +10 並補 10
+  if (G.R?.mana && G.ME && NET.role !== "guest") { const k = it.id + ":" + G.R.depth; G.R.npcMp = G.R.npcMp || {}; if (!G.R.npcMp[k]) { G.R.npcMp[k] = 1; G.ME.maxMp += DATA.mana.npc; G.ME.mp = Math.min(G.ME.maxMp, (G.ME.mp ?? 0) + DATA.mana.npc); G.R.npcTalks = (G.R.npcTalks ?? 0) + 1; if (G.R.npcTalks === 3) stAdd("manaNpc3"); G.texts.push({ x: G.ME.x, y: G.ME.y - 40, t: `💧 MP 上限 +${DATA.mana.npc}`, c: "#7ab8ff", life: 1.6 }); } }
   beep(520, 0.05, "triangle", 0.03); achCheck();
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
 const ACH_SEEN = "abyss_ach_seen";
-const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell"];
+const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
 function stAdd(k, n = 1) { if (!G.R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; G.R.st = G.R.st || {}; G.R.st[k] = (G.R.st[k] || 0) + n; }
 function statsNow(withRun = true) {   // kept totals (+ the run going on) and the derived numbers
   const s = { ...(meta.stats || {}) };
@@ -125,6 +145,7 @@ function achCheck() {
 function runStats() {   // what this run adds to meta.stats (time is the run clock)
   const st = { ...(G.R?.st || {}) }; st.time = Math.round(G.R?.t || 0);
   if (G.R && !G.R.endless && G.R.win) { if (G.R.diff === "hard") st.winsHard = 1; if (G.R.diff === "hell") st.winsHell = 1; }
+  if (G.R?.mana) { if (!G.R.endless && G.R.win) { st.manaWins = 1; if (G.R.diff === "hell") st.manaHell = 1; } if (G.R.endless && G.R.depth >= 10) st.manaDeep10 = 1; }   // 12-01 藍量模式成就
   return st;
 }
 function statsMerge(st) { meta.stats = meta.stats || {}; for (const [k, v] of Object.entries(st)) { if (!(+v > 0)) continue; meta.stats[k] = k === "gmask" ? (meta.stats.gmask || 0) | v : (meta.stats[k] || 0) + +v; } }

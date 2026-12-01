@@ -1,4 +1,4 @@
-import { $, G, VH, VW, blit, clamp, cx, isTouch, spr } from './00_setup.js';
+import { $, G, TAU, VH, VW, blit, clamp, cx, fillTextIc, icDraw, icSpr, isTouch, spr } from './00_setup.js';
 import { DF, scale, threat } from './04_run.js';
 import { locked } from './05_rooms.js';
 import { weapon } from './06b_weapons.js';
@@ -10,6 +10,9 @@ function pixPanel(x, y, w, h) {
   cx.fillStyle = "rgba(138,176,106,0.55)"; cx.fillRect(x + 2, y, w - 4, 1); cx.fillRect(x, y + 2, 1, h - 4)
   cx.fillStyle = "rgba(0,0,0,0.7)"; cx.fillRect(x + 2, y + h - 1, w - 4, 1); cx.fillRect(x + w - 1, y + 2, 1, h - 4)
 }
+// 12-01 藍量模式：MP 條佔一列（14 像素），下面的東西往下挪
+function MPO() { return G.R?.mana ? 14 : 0; }
+function manaCostTxt(w) { const C = DATA.mana.cost, c = w.laser ? C.laser : w.orbit || w.shuriken ? C.cast : !w.melee && w.rate >= DATA.mana.rapidRate ? C.rapid : C.normal; return c < 1 ? "每 3 發 1 MP" : `每發 ${c} MP`; }
 // 11-30 左上狀態列：[顏色, 文字]
 function hudStatus() {
   const P = G.P, L = [];
@@ -19,13 +22,70 @@ function hudStatus() {
   if (P.curseT > 0) L.push(["#d8a8ff", `☠ 詛咒：射速 -40%（${P.curseT.toFixed(1)}）`]);
   return L;
 }
+// ---------------------------------------------------------------- 12-01 主人：數值平滑變動＋Boss 登場／換階段／倒下演出
+// 只畫在畫面上、不動遊戲邏輯；用畫面上看得到的東西判斷，所以多人連線的客人那邊也一樣看得到
+const SM = { R: null, coins: 0, cT: 0, pc: 0, cry: 0, kT: 0, pk: 0, mp: 0, mpT: 0, bt: 1, bk: "", last: 0 };
+const CIN = { seen: new Set(), ph: new Map(), intro: null, flash: null, dies: [], boss: null };
+function cinTick() {
+  const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - (SM.last || now)) / 1000)); SM.last = now;
+  const P = G.P, R = G.R; if (!P || !R) return;
+  const mp = Math.max(0, P.mp ?? 0);
+  if (SM.R !== R) { Object.assign(SM, { R, coins: P.coins, cT: P.coins, pc: 0, cry: R.crystals, kT: R.crystals, pk: 0, mp, mpT: mp, bt: 1, bk: "" }); CIN.intro = CIN.flash = CIN.boss = null; CIN.dies = []; }
+  const ease = (a, b, k) => Math.abs(b - a) < 0.5 ? b : a + (b - a) * Math.min(1, dt * k);
+  if (P.coins > SM.cT) SM.pc = 0.35; SM.cT = P.coins; SM.coins = ease(SM.coins, P.coins, 9); SM.pc = Math.max(0, SM.pc - dt);
+  if (R.crystals > SM.kT + 0.5) SM.pk = 0.35; SM.kT = R.crystals; SM.cry = ease(SM.cry, R.crystals, 9); SM.pk = Math.max(0, SM.pk - dt);
+  SM.mp = ease(SM.mp, mp, 14); SM.mpT = mp >= SM.mpT ? mp : Math.max(mp, SM.mpT - dt * Math.max(8, (P.maxMp ?? 60) * 0.5));   // 扣掉的那段先留白色殘影再縮回去
+  const b = G.state !== "over" ? G.enemies.find((e) => e.boss && !e.dead && e.hp > 0) : null;
+  if (b) {
+    const k = `${R.seed}|${R.depth}|${R.floor}|${R.loop ?? 0}|${b.name}`, f = clamp(b.hp / b.maxHp, 0, 1), col = b.d?.color ?? "#ff5a5a";
+    if (SM.bk !== k) { SM.bk = k; SM.bt = f; }
+    SM.bt = f >= SM.bt ? f : Math.max(f, SM.bt - dt * 0.3);
+    if (!CIN.seen.has(k)) { CIN.seen.add(k); CIN.ph.set(k, b.phase ?? 1); CIN.intro = { name: b.name, c: col, sub: R.floor === 4 ? "隱藏關・深淵最深處的主人" : `第 ${R.depth} 層的守門者`, t: 0 }; }
+    const ph = b.phase ?? 1; if (ph > (CIN.ph.get(k) ?? 1)) { CIN.ph.set(k, ph); CIN.flash = { t: 0, c: col, txt: ph >= 3 ? "最終階段" : "第二階段" }; }
+    CIN.boss = { x: b.x, y: b.y, r: b.r ?? 30, c: col };
+  } else if (CIN.boss) { if (G.state === "play") CIN.dies.push({ ...CIN.boss, t: 0 }); CIN.boss = null; }
+  if (CIN.intro && (CIN.intro.t += dt) > 2.4) CIN.intro = null;
+  if (CIN.flash && (CIN.flash.t += dt) > 1.4) CIN.flash = null;
+  for (const d of CIN.dies) d.t += dt; CIN.dies = CIN.dies.filter((d) => d.t < 2.2);
+}
+// 數字變多時彈一下、變亮
+function popTxt(g, t, x, y, c, c2, p) {
+  const s = p > 0 ? 1 + 0.3 * (p / 0.35) : 1; cx.save(); cx.translate(x, y - 5); cx.scale(s, s); cx.fillStyle = p > 0.15 ? c2 : c; const w = icDraw(g, 0, -6, 14); cx.fillText(t, w + 3, 5); cx.restore();
+}
+// 12-01 遺物列：像素圖示＋「×n」
+function relW(k, n) { const g = DATA.relics[k].icon; return (icSpr(g) ? 14 : cx.measureText(g).width) + (n > 1 ? cx.measureText("×" + n).width + 1 : 0); }
+function drawCinema() {
+  if (!CIN.dies.length && !CIN.flash && !CIN.intro) return;
+  cx.save(); cx.shadowColor = "transparent"; cx.textAlign = "center";
+  // Boss 倒下：白光一閃＋三圈衝擊波＋旋轉光芒＋往外噴的碎片
+  for (const d of CIN.dies) { const t = d.t;
+    if (t < 0.25) { cx.globalAlpha = (0.25 - t) / 0.25 * 0.7; cx.fillStyle = "#fff"; cx.fillRect(0, 0, VW, VH); }
+    for (let i = 0; i < 3; i++) { const tt = t - i * 0.22; if (tt <= 0 || tt > 1.2) continue; cx.globalAlpha = (1 - tt / 1.2) * 0.9; cx.strokeStyle = i === 1 ? "#fff" : d.c; cx.lineWidth = 6 - i * 1.5; cx.beginPath(); cx.arc(d.x, d.y, d.r + tt * 420, 0, TAU); cx.stroke(); }
+    if (t < 1.4) { cx.globalAlpha = (1 - t / 1.4) * 0.5; cx.fillStyle = d.c; for (let i = 0; i < 12; i++) { const a = t * 0.8 + i / 12 * TAU, L = 80 + t * 600; cx.beginPath(); cx.moveTo(d.x, d.y); cx.lineTo(d.x + Math.cos(a - 0.06) * L, d.y + Math.sin(a - 0.06) * L); cx.lineTo(d.x + Math.cos(a + 0.06) * L, d.y + Math.sin(a + 0.06) * L); cx.fill(); } }
+    const tc = Math.min(t, 1.6); for (let i = 0; i < 28; i++) { const a = i * 2.39996, dd = (90 + (i * 37) % 160) * tc * (1 - tc / 3.2), s = 3 + i % 4; cx.globalAlpha = Math.max(0, 1 - t / 2.2); cx.fillStyle = i % 3 ? d.c : "#fff"; cx.fillRect(Math.round(d.x + Math.cos(a) * dd - s / 2), Math.round(d.y + Math.sin(a) * dd - s / 2 + t * t * 30), s, s); }
+  }
+  // 換階段：畫面四邊泛 Boss 的顏色＋大字
+  if (CIN.flash) { const F = CIN.flash, t = F.t, a = t < 0.15 ? t / 0.15 : Math.max(0, 1 - (t - 0.15) / 1.25);
+    const g = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, F.c);
+    cx.globalAlpha = a * 0.5; cx.fillStyle = g; cx.fillRect(0, 0, VW, VH);
+    const s = 1 + Math.max(0, 0.3 - t) * 2; cx.globalAlpha = a; cx.save(); cx.translate(VW / 2, 108); cx.scale(s, s); cx.font = "34px Cubic11, sans-serif"; cx.fillStyle = "#000"; cx.fillText(F.txt, 3, 3); cx.fillStyle = F.c; cx.fillText(F.txt, 0, 0); cx.restore(); }
+  // 登場：上下黑邊＋名字從左邊滑進來
+  if (CIN.intro) { const I = CIN.intro, t = I.t, inA = Math.min(1, t / 0.35), a = Math.min(inA, Math.min(1, (2.4 - t) / 0.4)), bh = Math.round(40 * a), cy = Math.round(VH * 0.3), sl = (1 - inA) * (1 - inA) * -160;
+    cx.globalAlpha = 1; cx.fillStyle = "#000"; cx.fillRect(0, 0, VW, bh); cx.fillRect(0, VH - bh, VW, bh);
+    cx.globalAlpha = a; cx.fillStyle = "rgba(0,0,0,0.6)"; cx.fillRect(0, cy - 50, VW, 84); cx.fillStyle = I.c; cx.fillRect(0, cy - 50, VW, 3); cx.fillRect(0, cy + 31, VW, 3);
+    cx.font = "15px Cubic11, sans-serif"; cx.fillStyle = "#cfcfd8"; cx.fillText(I.sub, VW / 2 - sl * 0.6, cy - 24);
+    cx.font = "38px Cubic11, sans-serif"; cx.fillStyle = "#000"; cx.fillText(I.name, VW / 2 + sl + 3, cy + 20); cx.fillStyle = I.c; cx.fillText(I.name, VW / 2 + sl, cy + 17); }
+  cx.restore();
+}
 function drawHud() {
-  { let ry = 104, mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;   // 先量遺物排幾行，底板才包得剛好
-      for (const [k, n] of cnt) { const tw = cx.measureText(DATA.relics[k].icon + (n > 1 ? "×" + n : "")).width; if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
-    const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 24 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, G.P.maxShield > 14 ? 120 : 26 + G.P.maxShield * 18);
+  cinTick();
+  const HK = isTouch ? 1.3 : 1; cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
+  { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;   // 先量遺物排幾行，底板才包得剛好
+      for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
+    const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 24 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, G.P.maxShield > 14 ? 120 : 26 + G.P.maxShield * 18, G.R?.mana ? 215 : 0);
     // 11-30 狀態（緩速／詛咒／冰凍／灼燒）和隊友血量都收進同一個底板裡
     cx.font = "12px Cubic11, sans-serif"; for (const [, s] of hudStatus()) mx = Math.max(mx, 18 + cx.measureText(s).width);
-    const bottom = (G.P.relics.length ? ry : 86) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1));
+    const bottom = (G.P.relics.length ? ry : 86) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + MPO();
     pixPanel(4, 6, Math.min(316, Math.ceil(mx)), bottom + 10 - 6) }
   cx.shadowColor = "#000"; cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.shadowBlur = 0
   // hearts + shield
@@ -38,20 +98,27 @@ function drawHud() {
   if (G.P.maxShield > 14) compact(G.P.maxShield, G.P.shield, sF, sE, 38, "⬡", "#7ad0ff");
   else if (sF && sE) for (let i = 0; i < G.P.maxShield; i++) blit(i < G.P.shield ? sF : sE, 18 + i * 18, 38, 0, 16);
   else for (let i = 0; i < G.P.maxShield; i++) { cx.fillStyle = i < G.P.shield ? "#7ad0ff" : "#223040"; cx.fillText("⬡", 10 + i * 18, 44); }
-  cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#ffd25a"; cx.fillText(`💰 ${G.P.coins}`, 10, 66); cx.fillStyle = "#7ae8ff"; cx.fillText(`💎 ${Math.floor(G.R.crystals)}`, 80, 66);
-  const w = weapon(); cx.fillStyle = w.color; cx.fillText(`🔫 ${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}`, 10, 86);
+  // 12-01 藍量模式：護盾下方的藍色 MP 條（快沒了會閃、歸零變灰）；下面的列往下挪 MPO()
+  if (G.R?.mana) { const mp = Math.max(0, G.P.mp ?? 0), mx = Math.max(1, G.P.maxMp ?? 1), f = Math.min(1, SM.mp / mx), low = f < 0.2 && Math.floor(performance.now() / 250) % 2, bw = 130, by = 54;
+    cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(16, by - 1, bw + 4, 10); cx.fillStyle = "#1c2440"; cx.fillRect(18, by + 1, bw, 6); cx.fillStyle = "rgba(220,235,255,0.7)"; cx.fillRect(18, by + 1, Math.round(bw * Math.min(1, SM.mpT / mx)), 6);
+    cx.fillStyle = mp < 1 ? "#4a5060" : low ? "#9ac8ff" : "#3a7aff"; cx.fillRect(18, by + 1, Math.round(bw * f), 6); cx.fillStyle = "rgba(255,255,255,0.35)"; cx.fillRect(18, by + 1, Math.round(bw * f), 1);
+    cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = mp < 1 ? "#aab" : "#9ac8ff"; cx.fillText(`MP ${Math.floor(mp)}/${mx}`, 24 + bw, by + 8); cx.font = "14px Cubic11, sans-serif"; }
+  cx.font = "14px Cubic11, sans-serif"; popTxt("💰", `${Math.round(SM.coins)}`, 10, 66 + MPO(), "#ffd25a", "#fff6c0", SM.pc); popTxt("💎", `${Math.floor(SM.cry)}`, 80, 66 + MPO(), "#7ae8ff", "#e0fbff", SM.pk);
+  const w = weapon(); cx.fillStyle = w.color; const gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); cx.fillText(`${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}`, 10 + gw + 4, 86 + MPO());
   // 11-29 endless: relics stack (same relic many times) -> show "icon×n" and wrap inside 300 px instead of one endless line
   cx.fillStyle = "#aaa"; cx.font = "12px Cubic11, sans-serif";
-  let ry = 104; { const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;
-    for (const [k, n] of cnt) { const t = DATA.relics[k].icon + (n > 1 ? "×" + n : ""), tw = cx.measureText(t).width; if (x > 10 && x + tw > 310) { x = 10; ry += 15; } cx.fillText(t, x, ry); x += tw + 7; } }
-  let sy = (G.P.relics.length ? ry : 86) + 16; for (const [c, s] of hudStatus()) { cx.fillStyle = c; cx.fillText(s, 10, sy); sy += 16; }   // 11-30 狀態在底板裡
-  if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId); const g = Math.min(100, Math.round(v?.grip ?? 0)), bw = 240, bx = VW / 2 - bw / 2, by = VH - 78; cx.textAlign = "center"; cx.font = "16px Cubic11, sans-serif"; cx.fillStyle = "#9aff7a"; cx.fillText("🌿 被纏住了！連按翻滾、射擊或推搖桿掙扎", VW / 2, VH - 86);
+  let ry = 104 + MPO(); { const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;
+    for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } const w = icDraw(DATA.relics[k].icon, x, ry - 11, 14); if (n > 1) cx.fillText("×" + n, x + w + 1, ry); x += tw + 7; } }
+  let sy = (G.P.relics.length ? ry : 86 + MPO()) + 16; for (const [c, s] of hudStatus()) { cx.fillStyle = c; fillTextIc(s, 10, sy, 12); sy += 16; }   // 11-30 狀態在底板裡
+  cx.restore();
+  if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId); const g = Math.min(100, Math.round(v?.grip ?? 0)), bw = 240, bx = VW / 2 - bw / 2, by = VH - 78; cx.textAlign = "center"; cx.font = "16px Cubic11, sans-serif"; cx.fillStyle = "#9aff7a"; fillTextIc("🌿 被纏住了！連按翻滾、射擊或推搖桿掙扎", VW / 2, VH - 86, 16);
     cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 2, by - 2, bw + 4, 14); cx.fillStyle = "#2a3a20"; cx.fillRect(bx, by, bw, 10); cx.fillStyle = "#9aff7a"; cx.fillRect(bx, by, bw * g / 100, 10);   /* 11-30 掙扎值條 */ cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; }
-  { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; cx.fillText(`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
-  if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue; cx.fillStyle = q.col; cx.fillText(`${q.name} ${q.down ? "☠ 倒下" : "♥".repeat(Math.max(0, q.hp)) + (q.shield > 0 ? " ⬡" + q.shield : "")}`, 10, yy); yy += 16; } }
-  { const c = DATA.chars[G.P.char]; if (c?.skill) { cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? `生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? `冷卻 ${G.P.skillCd.toFixed(1)}s` : "就緒！"; cx.fillText(`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? `　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
+  { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; fillTextIc(`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
+  cx.save(); cx.scale(HK, HK); if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue; cx.fillStyle = q.col; cx.fillText(`${q.name} ${q.down ? "☠ 倒下" : "♥".repeat(Math.max(0, q.hp)) + (q.shield > 0 ? " ⬡" + q.shield : "")}`, 10, yy); yy += 16; } }
+  cx.restore();
+  { const c = DATA.chars[G.P.char]; if (c?.skill) { cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? `生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? `冷卻 ${G.P.skillCd.toFixed(1)}s` : "就緒！"; fillTextIc(`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? `　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
     const sb = $("bSkill"); if (sb) { sb.style.display = c?.skill ? "flex" : "none"; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); sb.textContent = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : c?.skill ? c.skill.slice(0, 2) : ""; } }
-  if (G.P.rollCdT > 0) { cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); }
+  if (G.P.rollCdT > 0) { cx.save(); cx.scale(HK, HK); cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86 + MPO()) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); cx.restore(); }
   // minimap
   const S = 12, ox = VW - 9 * S - 8, oy = 8;
   cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; pixPanel(ox - 5, oy - 5, 9 * S + 10, 9 * S + 10); cx.shadowOffsetX = 1; cx.shadowOffsetY = 1;
@@ -63,17 +130,18 @@ function drawHud() {
     if (ic) { cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.type === "boss" ? "#ff5a5a" : "#ffd25a"; cx.fillText(ic, ox + c.x * S + S / 2, oy + c.y * S + S - 3); }
   }
   { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp, fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
-    cx.fillStyle = "#ff9a7a"; cx.fillText(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * 12 + 46); }
+    cx.fillStyle = "#ff9a7a"; fillTextIc(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * 12 + 46); }
   cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? `  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
   // 11-30 幽幽之王：血條下列出吸收的天賦、被奪的武器
-  { const gk = G.enemies.find((e) => e.ghost && !e.dead); if (gk && gk.absorbed?.length) { const by = (isTouch ? 56 : 24) + 34; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#d8c8ff"; cx.fillText("吸收的天賦：" + gk.absorbed.map(([k, n]) => DATA.relics[k].icon + (n > 1 ? "×" + n : "")).join(" "), VW / 2, by); cx.textAlign = "left"; } }
+  { const gk = G.enemies.find((e) => e.ghost && !e.dead); if (gk && gk.absorbed?.length) { const by = (isTouch ? 56 : 24) + 34; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#d8c8ff"; fillTextIc("吸收的天賦：" + gk.absorbed.map(([k, n]) => DATA.relics[k].icon + (n > 1 ? "×" + n : "")).join(" "), VW / 2, by, 12); cx.textAlign = "left"; } }
   // boss bar
   const boss = G.enemies.find((e) => e.boss);
-  if (boss) { const by = isTouch ? 56 : 24, f = clamp(boss.hp / boss.maxHp, 0, 1); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(VW / 2 - 202, by - 2, 404, 20); cx.fillStyle = "rgba(0,0,0,0.65)"; cx.fillRect(VW / 2 - 200, by, 400, 16); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, by + 2, 396 * f, 12); cx.strokeStyle = "rgba(255,255,255,0.5)"; cx.lineWidth = 1; for (const t of [0.66, 0.33]) { cx.beginPath(); cx.moveTo(VW / 2 - 198 + 396 * t, by + 1); cx.lineTo(VW / 2 - 198 + 396 * t, by + 15); cx.stroke(); } cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2 + 1, by - 4 + 1); cx.fillStyle = "#fff"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2, by - 4); }
-  if (G.bannerT > 0) { cx.globalAlpha = clamp(G.bannerT, 0, 1); cx.font = "22px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(G.bannerTxt, VW / 2 + 2, 150 + 2); cx.fillStyle = "#fff"; cx.fillText(G.bannerTxt, VW / 2, 150); cx.globalAlpha = 1; }
+  if (boss) { const by = isTouch ? 56 : 24, f = clamp(boss.hp / boss.maxHp, 0, 1); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(VW / 2 - 202, by - 2, 404, 20); cx.fillStyle = "rgba(0,0,0,0.65)"; cx.fillRect(VW / 2 - 200, by, 400, 16); cx.fillStyle = "rgba(255,240,220,0.75)"; cx.fillRect(VW / 2 - 198, by + 2, 396 * Math.max(f, SM.bt), 12); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, by + 2, 396 * f, 12); cx.strokeStyle = "rgba(255,255,255,0.5)"; cx.lineWidth = 1; for (const t of [0.66, 0.33]) { cx.beginPath(); cx.moveTo(VW / 2 - 198 + 396 * t, by + 1); cx.lineTo(VW / 2 - 198 + 396 * t, by + 15); cx.stroke(); } cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2 + 1, by - 4 + 1); cx.fillStyle = "#fff"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2, by - 4); }
+  if (G.bannerT > 0) { cx.globalAlpha = clamp(G.bannerT, 0, 1); cx.font = "22px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; fillTextIc(G.bannerTxt, VW / 2 + 2, 150 + 2, 22); cx.fillStyle = "#fff"; fillTextIc(G.bannerTxt, VW / 2, 150, 22); cx.globalAlpha = 1; }
   cx.shadowOffsetX = 1; cx.shadowOffsetY = 1
   if (locked() && G.room.type !== "boss") { cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ff8a8a"; cx.fillText(`門已鎖上：剩 ${G.enemies.length} 個敵人`, VW / 2, VH - 8); }
   cx.shadowColor = "transparent"; cx.shadowOffsetX = 0; cx.shadowOffsetY = 0
+  drawCinema();
 }
 
 export { drawHud };

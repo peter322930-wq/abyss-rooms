@@ -1,4 +1,4 @@
-import { G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, spr, tinted } from './00_setup.js';
+import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, spr, tinted } from './00_setup.js';
 import { withP } from './04_run.js';
 import { floorKind, locked } from './05_rooms.js';
 import { isDoorTile } from './06a_collision.js';
@@ -26,6 +26,8 @@ function draw() {
     if (v === 5) drawLavaTile(px, py, floorKind(px + 20, py + 20));
   }
   for (const t of G.temps) { const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
+  drawRoomDecor(F); drawTorches();
+  if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
   // pickups
   for (const it of G.pickups) drawItem(it);
   drawStoryFx();
@@ -62,11 +64,71 @@ function draw() {
   for (const p of G.parts) { cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
   cx.globalAlpha = 1;
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
-  for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; cx.fillText(t.t, t.x + 1, t.y + 1); cx.fillStyle = t.c; cx.fillText(t.t, t.x, t.y); }
+  for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
   cx.globalAlpha = 1;
   cx.restore();
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
+}
+// 12-01 地牢裝飾＋環境動畫＋光影（Codex 初版，Claude 補：每間房不同、火把本體、熔岩氣泡）
+function hashRoom(x, y, salt = 0) { let h = (x * 374761393 + y * 668265263 + G.R.floor * 1442695041 + salt * 1274126177 + ((G.room?.x ?? 0) * 92821 + (G.room?.y ?? 0) * 68917 + (G.R.depth ?? 0) * 7919) * 2654435761) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+function lowVisuals() { return G.autoLow || (typeof CTRL !== "undefined" && CTRL.quality === "low"); }
+function drawRoomDecor(F) {
+  const floor = G.R.floor;
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+    const v = G.room.grid[y][x], r = hashRoom(x, y);
+    if (v === 1 && r < 0.19) { const px = x * T, py = y * T; cx.strokeStyle = floor === 2 ? "rgba(170,225,255,.28)" : floor === 4 ? "rgba(190,170,255,.28)" : "rgba(12,15,12,.48)"; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(px + 9 + Math.floor(r * 20), py + 5); cx.lineTo(px + 15, py + 13); cx.lineTo(px + 12, py + 20); cx.stroke(); }
+    if (v !== 0 || r > 0.12) continue;
+    const px = x * T, py = y * T;
+    if (floor === 1) { cx.fillStyle = "rgba(86,135,68,.25)"; cx.fillRect(px + 7, py + 8, 10, 4); cx.fillRect(px + 12, py + 5, 7, 3); }
+    else if (floor === 2) { cx.fillStyle = "rgba(160,220,245,.26)"; cx.fillRect(px + 8, py + 8, 3, 2); cx.fillRect(px + 22, py + 18, 2, 2); }
+    else if (floor === 3) { cx.fillStyle = "rgba(255,105,40,.18)"; cx.fillRect(px + 8, py + 10, 7, 3); }
+    else { cx.fillStyle = "rgba(185,165,255,.19)"; cx.fillRect(px + 10, py + 12, 5, 3); }
+    if (r < 0.035) { cx.fillStyle = floor === 2 ? "#9cc9d2" : floor === 4 ? "#b7a6c7" : "#827b67"; cx.fillRect(px + 25, py + 27, 4, 2); cx.fillRect(px + 29, py + 28, 3, 1); }
+  }
+}
+function drawAmbient(F) {
+  const sec = performance.now() / 1000, floor = G.R.floor;
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+    if (G.room.grid[y][x] === 5) { const r5 = hashRoom(x, y, 11), ph = (sec * 0.7 + r5 * 5) % 1, bx = x * T + 8 + Math.floor(r5 * 22), by = y * T + 10 + Math.floor((r5 * 97) % 20);   // 熔岩氣泡：慢慢鼓起、破掉冒一點火星
+      if (ph < 0.8) { const s = 1 + Math.floor(ph * 5); cx.fillStyle = "rgba(255,190,80,.85)"; cx.fillRect(bx - (s >> 1), by - (s >> 1), s, s); cx.fillStyle = "rgba(255,240,170,.9)"; cx.fillRect(bx - (s >> 1), by - (s >> 1), 1, 1); }
+      else { const k = (ph - 0.8) * 5; cx.fillStyle = `rgba(255,210,110,${1 - k})`; cx.fillRect(bx - 3, by - Math.round(k * 8), 1, 1); cx.fillRect(bx + 2, by - Math.round(k * 10), 1, 1); cx.fillRect(bx, by - Math.round(k * 12), 1, 1); }
+      continue; }
+    if (G.room.grid[y][x] !== 0) continue;
+    const r = hashRoom(x, y, 7), px = x * T, py = y * T;
+    if (floor === 1 && r < 0.018) { const sway = Math.sin(sec * 1.4 + r * 50) * 3; cx.fillStyle = "#4b8a45"; cx.fillRect(Math.round(px + 18 + sway), py + 2, 3, 12); cx.fillRect(Math.round(px + 21 + sway), py + 9, 4, 2); }
+    if (floor === 2 && r < 0.025) { const gl = .45 + .45 * Math.sin(sec * 4 + r * 60); cx.globalAlpha = gl; cx.fillStyle = "#dcfaff"; cx.fillRect(px + 10, py + 9, 2, 2); cx.fillRect(px + 8, py + 10, 6, 1); cx.globalAlpha = 1; }
+    if (floor === 3 && r < 0.016) { const pulse = Math.max(0, Math.sin(sec * 2.1 + r * 90)); cx.fillStyle = `rgba(255,${Math.floor(110 + pulse * 100)},50,${.35 + pulse * .5})`; cx.fillRect(px + 14, py + 17 - Math.floor(pulse * 3), 4, 3); }
+    if (floor === 4 && r < 0.02) { const drift = Math.sin(sec * .6 + r * 60) * 5; cx.globalAlpha = .3 + .2 * Math.sin(sec + r * 40); cx.fillStyle = "#c8baff"; cx.fillRect(Math.round(px + 18 + drift), Math.round(py + 18 + Math.sin(sec + r * 20) * 4), 4, 3); cx.globalAlpha = 1; }
+    if (r < .008) { const dx = (sec * 7 + r * 100) % T; cx.fillStyle = "rgba(220,220,205,.22)"; cx.fillRect(Math.floor(px + dx), Math.floor(py + (r * 73) % T), 1, 1); }
+  }
+}
+// 牆上的火把位置（朝下那面牆、固定雜湊）；本體在 drawTorches 畫（低畫質也畫，只是火焰不閃）
+function torchSpots() {   // 上方那排牆：每 5 格一支（起點每間房不同），門的旁邊不放
+  const g = G.room.grid, L = [], off = Math.floor(hashRoom(0, 0, 21) * 5);
+  for (let y = 0; y < Math.min(3, RH - 1); y++) for (let x = 2; x < RW - 2; x++) if (g[y][x] === 1 && g[y + 1][x] !== 1 && (x + off) % 5 === 0 && !isDoorTile(x, y) && !isDoorTile(x - 1, y) && !isDoorTile(x + 1, y)) L.push([x * T + 20, y * T + 22, hashRoom(x, y, 20) * TAU]);
+  return L;
+}
+function drawTorches() {
+  const sec = lowVisuals() ? 0 : performance.now() / 1000, flameC = G.R.floor === 2 ? ["#7ad0ff", "#e0fbff"] : G.R.floor === 4 ? ["#b48aff", "#f0e0ff"] : ["#ff8a2a", "#ffe07a"];
+  for (const [x, y, ph] of torchSpots()) {
+    cx.fillStyle = "#2a1c10"; cx.fillRect(x - 2, y, 4, 10); cx.fillStyle = "#5a3a1c"; cx.fillRect(x - 1, y, 2, 9); cx.fillStyle = "#3a3a44"; cx.fillRect(x - 4, y - 1, 8, 3);   // 木柄＋鐵托
+    const f = Math.sin(sec * 9 + ph) > 0.2 ? 1 : 0, f2 = Math.sin(sec * 13 + ph * 2) > 0 ? 1 : 0;   // 火焰逐格跳動（像素風，不做平滑）
+    cx.fillStyle = flameC[0]; cx.fillRect(x - 3, y - 6 - f, 6, 6 + f); cx.fillRect(x - 2 + f2, y - 9 - f, 3, 3);
+    cx.fillStyle = flameC[1]; cx.fillRect(x - 1, y - 4 - f, 2, 3);
+  }
+}
+function drawRoomLighting(F) {
+  const sec = performance.now() / 1000, floor = G.R.floor;
+  cx.save(); cx.globalCompositeOperation = "multiply";
+  const shade = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .22, VW / 2, VH / 2, Math.max(VW, VH) * .72);
+  shade.addColorStop(0, "rgba(255,255,255,.96)"); shade.addColorStop(1, "rgba(28,25,42,.58)"); cx.fillStyle = shade; cx.fillRect(0, 0, VW, VH); cx.restore();
+  const lights = [];
+  if (G.ME) lights.push([G.ME.x, G.ME.y, 165, .28, .12]);
+  for (const [x, y, phase] of torchSpots()) lights.push([x, y + 4, 100, .16, phase]);
+  cx.save(); cx.globalCompositeOperation = "lighter";
+  for (const [x, y, radius, alpha, phase] of lights) { const flick = .82 + .18 * Math.sin(sec * 8 + phase); const g = cx.createRadialGradient(x, y, 2, x, y, radius); g.addColorStop(0, `rgba(255,205,130,${alpha * flick})`); g.addColorStop(1, "rgba(255,155,70,0)"); cx.fillStyle = g; cx.fillRect(x - radius, y - radius, radius * 2, radius * 2); }
+  cx.restore();
 }
 function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses the classic drawing for this cell
   const put = (k, f = 0) => { let s = spr(k); if (!s) { let n = 0; while (spr(k + "_" + n)) n++; if (!n) return false; s = spr(k + "_" + (f % n)); f = 0; }   /* strip "x.png" or separate "x_0.png, x_1.png..." */ cx.drawImage(s.img, (f % s.frames) * s.w, 0, s.w, s.h, px, py, T, T); return true; };

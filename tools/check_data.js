@@ -16,7 +16,7 @@ const SCHEMA = {
       chill: num(0, 10), homing: num(0, 20), laser: T.b, width: num(0, 200), shuriken: T.b, dur: num(0, 120), zap: num(0.05, 30), zapN: num(0, 20), zapR: num(0, 2000), maxOut: num(0, 20),
       orbit: T.b, orbs: num(0, 20), orbR: num(0, 400), spin: num(0, 50), orbSize: num(0, 100), hitCd: num(0, 10) },
   },
-  relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b } },
+  relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b, mana: T.b, unique: T.b } },
   enemies: {
     req: { name: T.s, hp: num(1, 100000), speed: num(0, 1000), r: num(4, 80), color: T.c, ai: T.s, touch: num(0, 20), coins: num(0, 100) },
     opt: { shot: T.o, splitInto: T.s, ghost: T.b, support: T.s, blast: num(0, 400), fireproof: T.b, aiCfg: T.o, lob: T.o },

@@ -31,6 +31,17 @@
     { id: "end25", g: "挑戰", icon: "∞", name: "深淵行者", desc: "無盡模式到達第 25 層", stat: "bestEndless", n: 25 },
     { id: "end50", g: "挑戰", icon: "∞", name: "沒有盡頭", desc: "無盡模式到達第 50 層", stat: "bestEndless", n: 50 },
     { id: "curse5", g: "挑戰", icon: "☠", name: "解咒師", desc: "完成 5 間詛咒房", stat: "curse", n: 5 },
+    // 12-01 藍量模式（主人：攻擊扣 MP、沒 MP 用身體撞）
+    { id: "manaRun", g: "藍量模式", icon: "💧", name: "初嚐魔力", desc: "第一次用藍量模式開局", stat: "manaRuns", n: 1 },
+    { id: "manaRam", g: "藍量模式", icon: "💥", name: "撞出一條路", desc: "用身體衝撞擊倒 50 隻怪", stat: "ramKills", n: 50 },
+    { id: "manaBoss0", g: "藍量模式", icon: "🫗", name: "一滴不剩", desc: "MP 0 的時候打倒任何一隻 Boss", stat: "manaBoss0", n: 1 },
+    { id: "manaWin", g: "藍量模式", icon: "🏆", name: "精打細算", desc: "藍量模式通關（一般模式 3 層）", stat: "manaWins", n: 1 },
+    { id: "manaDeep", g: "藍量模式", icon: "∞", name: "魔力深淵", desc: "藍量模式＋無盡模式到第 10 層", stat: "manaDeep10", n: 1 },
+    { id: "manaHell", g: "藍量模式", icon: "🔥", name: "地獄藍調", desc: "藍量模式＋地獄難度通關", stat: "manaHell", n: 1 },
+    { id: "manaPot", g: "藍量模式", icon: "🧪", name: "貴客", desc: "在商店買 5 瓶 MP 藥水", stat: "manaPotions", n: 5 },
+    { id: "manaNpc", g: "藍量模式", icon: "💬", name: "健談", desc: "一局裡跟 3 位 NPC 對話提升 MP 上限", stat: "manaNpc3", n: 1 },
+    { id: "manaSpring", g: "藍量模式", icon: "⛲", name: "泉水常客", desc: "累計喝 10 次魔力泉", stat: "springs", n: 10 },
+    { id: "manaGhost", g: "藍量模式", icon: "👑", name: "幽幽藍光", desc: "藍量模式打倒幽幽之王", stat: "manaGhost", n: 1 },
     // 11-30 幽幽之王（第三關打完花 5 結晶挑戰的隱藏王）
     { id: "ghostTry", g: "幽幽之王", icon: "🚪", name: "敲門的人", desc: "第一次花結晶挑戰幽幽之王", stat: "ghostTries", n: 1 },
     { id: "ghost1", g: "幽幽之王", icon: "👑", name: "王冠落地", desc: "擊倒幽幽之王", stat: "ghostKills", n: 1 },
