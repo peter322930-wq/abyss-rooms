@@ -1541,6 +1541,9 @@ $("bStart").onclick = () => { if (confirmNew()) startRun(false); };
 if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderLobby(); } };
 if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const ok = saveRun(); G.R = null; G.PL = []; G.ME = null; G.P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? _L("💾 已存檔，") : _L("💾 戰鬥中，保留上一個清完房間的存檔，")) + _L("按「繼續上一局」就能回來。　") + $("lobbyStats").textContent; };
 $("bEndless").onclick = () => { if (confirmNew()) startRun(true); };
+// 12-01 主人：結算畫面「再來一局」＝同一個模式（一般／無盡）直接再開；多人連線時跟「返回主選單」一樣回到房間
+if ($("bRetry")) $("bRetry").onclick = () => { const endless = !!G.R?.endless; if (NET.role && NET.alive) { $("bAgain").click(); return; } renderLobby(); mpReset(); startRun(endless); };
+for (const [id, w] of [["oFb", "feedback"], ["oSup", "support"]]) $(id)?.addEventListener("click", () => anaClick(w));
 $("bAgain").onclick = () => { renderLobby(); if (NET.role && NET.alive) { setState("mp"); mpRender(); mpMsg(NET.role === "host" ? _L("同一個房間，按開始再來一局（房間代碼不變）。") : _L("等房主開下一局…")); } else { mpReset(); setState("lobby"); } };
 function onClick(id, f) { if ($(id)) $(id).onclick = f; }
 onClick("bMp", () => { setState("mp"); mpRender(); mpMsg(_L("建立房間把代碼給朋友，或輸入朋友的代碼加入。電腦和手機都可以一起玩。")); });
@@ -2511,6 +2514,8 @@ function anaTick(dt) {
   // 每 60 秒送一次，免得關分頁時漏掉
   if (ANA.beatT > 60) { ANA.beatT = 0; anaEv("beat", { vis: Math.round(ANA.vis), play: Math.round(ANA.play), st: G.state }); anaFlush(); }
 }
+// 12-01 結算畫面的「提供遊戲意見」「支持遊戲開發」被點了幾次（贊助頁點擊率）
+function anaClick(w) { anaEv("click", { w, st: G.state }); anaFlush(true); }
 // ---------------------------------------------------------------- loop + resize
 function resize() {
   G.lowFx = CTRL.quality === "low" || (CTRL.quality === "auto" && !!G.autoLow);

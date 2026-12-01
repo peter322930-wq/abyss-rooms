@@ -138,3 +138,5 @@
 - src/ 不用改：tools/build.js 組 game.js 時由 tools/i18n_lib.js 把含中文的字串自動包成 _L("…")／_L`…`（範本字串的 key 把 ${} 換成 {0}{1}）；_L 定義在 00_setup.js（名字不能叫 L，04_run 有區域變數 L）。網頁上的中文文字節點由 trNode（MutationObserver）整段查表。
 - 檢查：node tools/i18n_check.js [--all|--keys|--strict]（test_all 目前只顯示進度）；名詞表 lang/GLOSSARY.md。
 - 切換：大廳 #bLang 按鈕 → ABYSS_SETLANG() 記 localStorage abyss_lang 後重新整理。
+- 12-01 宣傳影片：promo\abyss_rooms_gameplay.mp4（1600x960、14 秒、無聲）＋.gif（800x480、15fps）。錄法：chrome-devtools 開 ?lang=en（1280x720），頁內 canvas.captureStream(30)＋MediaRecorder，機器人無敵自動打（第 2 關冰房戰鬥 → 第 3 關 Boss 登場／換階段／倒下），tools/_rec_decode.py 解 webm，ffmpeg 最近鄰放大 2 倍。promo\ 不要同步到 GitHub。
+- 12-01 v1.7 結算畫面大改（照主人示意圖）：#over＝標題＋.overCard 結果卡＋🔄 再來一局（#bRetry，同模式直接再開；多人連線＝回房間）＋返回主選單（#bAgain）＋分隔線＋兩格入口（#oFb → credits.html#feedback、#oSup → credits.html#support），點擊記 anaClick（遊玩紀錄 click 事件 w=feedback/support）。

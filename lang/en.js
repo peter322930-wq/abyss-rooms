@@ -574,3 +574,10 @@ Object.assign(window.ABYSS_EN, {
   "這一局撿到的紙條太多或太快了": "Too many notes picked up this run, or too quickly",
   "稍後再試": "Please try again later",
 });
+// ---------------------------------------------------------------- 12-01 結算畫面大改
+Object.assign(window.ABYSS_EN, {
+  "🔄 再來一局": "🔄 Play Again",
+  "返回主選單": "Main Menu",
+  "提供遊戲意見": "Send Feedback",
+  "支持遊戲開發": "Support the Game",
+});

@@ -54,4 +54,6 @@ function anaTick(dt) {
   // 每 60 秒送一次，免得關分頁時漏掉
   if (ANA.beatT > 60) { ANA.beatT = 0; anaEv("beat", { vis: Math.round(ANA.vis), play: Math.round(ANA.play), st: G.state }); anaFlush(); }
 }
-export { anaTick };
+// 12-01 結算畫面的「提供遊戲意見」「支持遊戲開發」被點了幾次（贊助頁點擊率）
+function anaClick(w) { anaEv("click", { w, st: G.state }); anaFlush(true); }
+export { anaClick, anaTick };
