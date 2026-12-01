@@ -148,6 +148,9 @@ canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0
 .overTile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px; border: 3px solid #3a4a3e; background: rgba(14,20,16,0.85); color: var(--paper); text-decoration: none; font-size: 15px; }
 .overTile .ic { font-size: 22px; } .overTile:active { transform: translateY(2px); filter: brightness(1.3); }
 @media (max-height: 520px) { #over h2 { font-size: 22px; } .overCard { font-size: 13px; padding: 8px 12px; } .overTile { flex-direction: row; justify-content: center; padding: 8px; } }
+/* 12-01 主人：操作說明放進暫停畫面 */
+.pauseKeys { display: flex; flex-direction: column; gap: 4px; max-width: 560px; padding: 8px 12px; border: 2px dashed #3a4a3e; font-size: 13px; line-height: 1.6; } .pauseKeys b { color: #ffd25a; font-weight: normal; } .pauseKeys b:empty { display: none; }
+@media (pointer: coarse) { .pauseKeys .kPc { display: none; } } @media (pointer: fine) { .pauseKeys .kTouch { display: none; } }
 /* 12-01 像素圖示（取代 Emoji） */
 img.ic1 { width: 1.15em; height: 1.15em; vertical-align: -0.22em; image-rendering: pixelated; }
 img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align: middle; }
@@ -213,7 +216,7 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   <div class="overBtns"><button class="big" id="bRetry">🔄 再來一局</button><button class="meta" id="bAgain">返回主選單</button></div>
   <div class="overSep"></div>
   <div class="overLinks"><a class="overTile" id="oFb" href="credits.html#feedback" target="_blank" rel="noopener"><span class="ic">💬</span><span>提供遊戲意見</span></a><a class="overTile" id="oSup" href="credits.html#support" target="_blank" rel="noopener"><span class="ic">❤</span><span>支持遊戲開發</span></a></div></div>
-<div id="pause" class="panel"><h2>暫停</h2><div id="pauseRelics" class="relicBox"></div><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bMusic">🎵 音樂開</button><label class="meta" id="musVolBox" style="display:flex;align-items:center;gap:10px;justify-content:center">🎚 音樂音量 <input type="range" id="musVol" min="0" max="100" step="5" style="flex:1;max-width:180px"> <span id="musVolTxt">45%</span></label><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
+<div id="pause" class="panel"><h2>暫停</h2><div id="pauseRelics" class="relicBox"></div><div class="keys pauseKeys"><b id="pauseSkill"></b><span class="kPc">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停</span><span class="kTouch">手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</span></div><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bMusic">🎵 音樂開</button><label class="meta" id="musVolBox" style="display:flex;align-items:center;gap:10px;justify-content:center">🎚 音樂音量 <input type="range" id="musVol" min="0" max="100" step="5" style="flex:1;max-width:180px"> <span id="musVolTxt">45%</span></label><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
 <div id="relicInfo" hidden><div class="riCard"><button class="riX" id="riX">✕</button><div class="riIcon" id="riIcon"></div><h3 id="riName"></h3><p id="riDesc"></p><small id="riCount" style="color:#a8acc4"></small></div></div>
 <div id="hud-touch">
@@ -224,14 +227,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
 <div id="skins" class="panel"><h2>🎭 造型</h2><small id="skinInfo"></small><div id="skinList" class="jlist"></div><button class="meta" id="bSkinBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612011804"></script>
-<script src="lang/en.js?v=202612011804"></script>
-<script src="data.js?v=202612011804"></script>
-<script src="lore.js?v=202612011804"></script>
-<script src="achieve.js?v=202612011804"></script>
-<script src="skins.js?v=202612011804"></script>
+<script src="i18n.js?v=202612012031"></script>
+<script src="lang/en.js?v=202612012031"></script>
+<script src="data.js?v=202612012031"></script>
+<script src="lore.js?v=202612012031"></script>
+<script src="achieve.js?v=202612012031"></script>
+<script src="skins.js?v=202612012031"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=202612011804"></script>
+<script src="game.js?v=202612012031"></script>
 </body>
 </html>

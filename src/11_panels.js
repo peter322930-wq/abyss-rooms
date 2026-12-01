@@ -73,6 +73,7 @@ function endRun(win, extracted) {
 }
 // 12-01 主人：暫停時列出持有的天賦，點了跳說明視窗（右上角 ✕ 關閉）
 function renderPauseRelics() {
+  { const P = G.ME ?? G.P, c = P && DATA.chars[P.char], el = $("pauseSkill"); if (el) el.textContent = c ? `${c.icon} ${c.name}：${c.desc}${c.skill ? (isTouch ? "（按「技能」按鈕施放）" : "（按 R 鍵施放）") : ""}` : ""; }   // 12-01 主人：暫停畫面顯示目前角色的技能
   const box = $("pauseRelics"); if (!box) return; box.innerHTML = ""; const P = G.ME ?? G.P; if (!P) return;
   const cnt = new Map(); for (const k of P.relics || []) if (DATA.relics[k]) cnt.set(k, (cnt.get(k) ?? 0) + 1);
   const t = document.createElement("div"); t.className = "rbTitle"; t.textContent = cnt.size ? `持有的天賦（${P.relics.length} 個）：點一下看效果` : "還沒有天賦（開寶箱、逛商店可以拿到）"; box.appendChild(t);

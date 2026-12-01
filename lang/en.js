@@ -599,3 +599,8 @@ Object.assign(window.ABYSS_EN, {
   "終焉之下": "Beneath the Doom", "終焉難度＋無盡模式到第 10 層": "Reach floor 10 on Doom in Endless Mode",
   "終焉王座": "Throne of Doom", "在終焉難度打倒幽幽之王": "Defeat the King of Wisps on Doom",
 });
+// ---------------------------------------------------------------- 12-01 暫停畫面操作說明
+Object.assign(window.ABYSS_EN, {
+  "（按「技能」按鈕施放）": " (tap the \"Skill\" button to use)",
+  "（按 R 鍵施放）": " (press R to use)",
+});
