@@ -65,6 +65,7 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
 DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5}
 MIN_FLOOR_S = 20          # nobody clears a whole floor faster than this
+CAP_MUL = 3               # 12-01 每局結晶上限的放寬倍數（見 run_cap）
 RUN_TTL = 3 * 86400       # an unfinished run can be ended up to 3 days later ("continue last run")
 MIGRATE_MAX_CRYSTALS = 300
 ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O/1/I/L
@@ -152,7 +153,9 @@ def run_cap(depth, diff, endless):
         rooms = 6 * (3 + 2 * f) * (1 + 0.25 * loop)
         extra = 10 + 4 * (2 if diff == "hell" else 1)      # elite crystals + curse rooms
         total += (rooms + extra) * mul * (1.4 ** (d - 1))
-    return int(total) + 10
+    # 12-01 主人同意：放寬成 3 倍。11-29 訂的公式沒算到後來加的結晶來源（菁英、幽幽之王、依強度加成、藍量…），
+    # 正常玩家被砍到（記錄裡 5 局 got 比 cap 多 4%～25%）；3 倍仍擋得住灌幾百倍的作弊。
+    return int(total * CAP_MUL) + 10
 
 
 def _ids(v, n):
