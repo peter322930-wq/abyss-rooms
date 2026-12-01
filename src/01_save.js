@@ -1,4 +1,4 @@
-import { $, G } from './00_setup.js';
+import { $, G, i18nAny } from './00_setup.js';
 import { SFX } from './02_audio.js';
 import { achCheck, loreFlush } from './09_story.js';
 import { renderLobby } from './11_panels.js';
@@ -40,7 +40,7 @@ function applyMeta(m) { if (!m || typeof m !== "object") return; Object.assign(m
 async function api(op, body = {}) {
   const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acct: ACC.acct, ...body }) });
   const j = await r.json().catch(() => ({})); if (j.meta) applyMeta(j.meta);
-  if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(i18nAny(j.error) || "HTTP " + r.status), { status: r.status });
   return j;
 }
 async function accInit() {

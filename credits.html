@@ -90,7 +90,7 @@
 f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));d.game='abyss';if((d.msg||'').trim().length<5){m.textContent=EN?'Please write at least 5 characters':'內容至少寫 5 個字喔';return}
 const b=f.querySelector('button');b.disabled=true;m.textContent=EN?'Sending…':'送出中…';
 try{const r=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});const j=await r.json().catch(()=>({}));
-if(r.ok&&j.ok){f.hidden=true;ok.hidden=false;f.reset();m.textContent=''}else m.textContent=j.error||(EN?'Could not send. Please try again later':'送出失敗，請稍後再試')}catch(_){m.textContent=EN?'Connection failed. Please try again later':'連線失敗，請稍後再試'}b.disabled=false};
+if(r.ok&&j.ok){f.hidden=true;ok.hidden=false;f.reset();m.textContent=''}else m.textContent=(EN&&j.error?({'送出太多次了，請過一陣子再試。':'Too many submissions. Please try again later.','內容至少寫 5 個字喔。':'Please write at least 5 characters.'}[j.error]||'Could not send. Please try again later'):j.error)||(EN?'Could not send. Please try again later':'送出失敗，請稍後再試')}catch(_){m.textContent=EN?'Connection failed. Please try again later':'連線失敗，請稍後再試'}b.disabled=false};
 document.getElementById('fbagain').onclick=()=>{ok.hidden=true;f.hidden=false}})()</script>
 <section class="donate">
 <h2><span class="zh">贊助 </span>Support</h2>

@@ -558,3 +558,19 @@ Object.assign(window.ABYSS_EN, {
   "找不到這個房間，請確認代碼": "Room not found. Please check the code",
   "連線失敗：": "Connection failed: ",
 });
+// ---------------------------------------------------------------- 伺服器（server/abyss_api.py）回的錯誤訊息：遊戲端用 i18nAny 翻
+Object.assign(window.ABYSS_EN, {
+  "太頻繁了，請稍後再試": "Too many requests. Please try again later",
+  "建立帳號太多次了，請一小時後再試": "Too many accounts created. Please try again in an hour",
+  "帳號碼錯太多次了，請 10 分鐘後再試": "Too many wrong account codes. Please try again in 10 minutes",
+  "找不到這個帳號碼": "Account code not found",
+  "已經滿級了": "Already at max level",
+  "結晶不足": "Not enough crystals",
+  "紅寶石不足": "Not enough rubies",
+  "不認得的項目": "Unknown item",
+  "開局太頻繁了": "Starting runs too quickly",
+  "這一局沒有在伺服器登記（可能已經結算過）": "This run isn't registered on the server (it may already have been saved)",
+  "不認得的紙條": "Unknown note",
+  "這一局撿到的紙條太多或太快了": "Too many notes picked up this run, or too quickly",
+  "稍後再試": "Please try again later",
+});

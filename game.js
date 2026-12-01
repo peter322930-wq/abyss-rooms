@@ -172,7 +172,7 @@ function applyMeta(m) { if (!m || typeof m !== "object") return; Object.assign(m
 async function api(op, body = {}) {
   const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acct: ACC.acct, ...body }) });
   const j = await r.json().catch(() => ({})); if (j.meta) applyMeta(j.meta);
-  if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(i18nAny(j.error) || "HTTP " + r.status), { status: r.status });
   return j;
 }
 async function accInit() {
