@@ -65,5 +65,5 @@
     { id: "gossip", g: "故事", icon: "🔥", name: "營火邊的閒話", desc: "跟營地的 8 位鄰居都聊過天", stat: "gossip", n: 8 },
   ];
   const freeze = (o) => { Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v); return o; };
-  window.ABYSS_ACH = freeze(A);
+  window.ABYSS_ACH = freeze((window.ABYSS_TR || ((o) => o))(A));   // 12-01 英文模式先翻譯再凍結
 })();

@@ -1,4 +1,4 @@
-import { $, G, clamp, icHtml, isTouch } from './00_setup.js';
+import { $, G, clamp, i18nAny, icHtml, isTouch } from './00_setup.js';
 import { ACC, accRunEnd, accRunStart, meta, saveNow, saveSoon } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { PCOL, banner, startRun, withP } from './04_run.js';
@@ -128,7 +128,7 @@ function guestOnData(m) {
     if (G.R?.st?.talkXh) st.talkXh = G.R.st.talkXh; if (G.R?.st?.gmask) st.gmask = G.R.st.gmask; st.time = Math.round(G.R?.t || 0); if (G.R) G.R.statsDone = true;
     if (!ACC.on) statsMerge(st);
     if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
-    $("overTitle").textContent = m.title; $("overBody").innerHTML = m.body + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
+    $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = i18nAny(m.body) + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info }); }
     achCheck(); return;
@@ -147,17 +147,17 @@ function applySnap(s) {
   G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; } if (!oldP.has(q.id)) { p.x = q.x; p.y = q.y; } return p; });
   G.ME = G.PL.find((p) => p.id === NET.myId) ?? G.PL[0]; G.P = G.ME;
   const oldE = new Map(G.enemies.map((e) => [e.id, e]));
-  G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; Object.assign(e, { type: q.ty, tx: q.x, ty: q.y, r: q.r, hp: q.hp, maxHp: q.mh, boss: !!q.b, name: q.n, st: q.st, hitsN: q.gh, rollsN: q.gr, grip: q.gp, stT: q.sT, t: q.tt, flash: q.fl ? 0.05 : 0, elite: q.el, spawn: q.sp, frozenT: q.fz, slowT: q.sw, burn: q.bu, aimA: q.aa, shield: q.sd, maxShield: q.msd, bz: q.bz, hasteT: q.hs ? 1 : 0, curse: q.cu, d: q.b ? { name: q.n, color: q.c } : DATA.enemies[q.ty] }); if (Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; } return e; });
+  G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; Object.assign(e, { type: q.ty, tx: q.x, ty: q.y, r: q.r, hp: q.hp, maxHp: q.mh, boss: !!q.b, name: i18nAny(q.n), st: q.st, hitsN: q.gh, rollsN: q.gr, grip: q.gp, stT: q.sT, t: q.tt, flash: q.fl ? 0.05 : 0, elite: q.el, spawn: q.sp, frozenT: q.fz, slowT: q.sw, burn: q.bu, aimA: q.aa, shield: q.sd, maxShield: q.msd, bz: q.bz, hasteT: q.hs ? 1 : 0, curse: q.cu, d: q.b ? { name: i18nAny(q.n), color: q.c } : DATA.enemies[q.ty] }); if (Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; } return e; });
   G.bullets = s.B.map(([x, y, vx, vy, r, e, color, slow]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color, slow, life: 1 }));
   G.pickups = s.I.map((q) => ({ kind: q.k, x: q.x, y: q.y, r: q.r, id: q.id, price: q.pr, t: q.t, lava: q.lv, n: q.n, t0: q.t0, sx: q.sx, sy: q.sy }));
-  G.drones = (s.Dr ?? []).map(([x, y, life]) => ({ x, y, life })); G.temps = s.Tm; G.lines = s.L; G.texts = s.X.map(([x, y, t, c, life]) => ({ x, y, t, c, life }));
+  G.drones = (s.Dr ?? []).map(([x, y, life]) => ({ x, y, life })); G.temps = s.Tm; G.lines = s.L; G.texts = s.X.map(([x, y, t, c, life]) => ({ x, y, t: i18nAny(t), c, life }));   // 12-01 房主的語言 → 自己的語言
   for (const [x, y, c, n] of s.fx) burst(x, y, c, n);
   for (const k of s.sfx) SFX[k]?.();
   for (const [sk, kind, x, y] of s.kf ?? []) playFx(sk, kind, x, y);
-  if (s.bn) { G.bannerTxt = s.bn[0]; G.bannerT = s.bn[1]; }
+  if (s.bn) { G.bannerTxt = i18nAny(s.bn[0]); G.bannerT = s.bn[1]; }
   G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd);
   // shared pause for a decision someone else is making
-  if (s.wt && s.wf !== NET.myId) { $("netwaitTxt").textContent = s.wt; if (G.state === "play") setState("netwait"); }
+  if (s.wt && s.wf !== NET.myId) { $("netwaitTxt").textContent = i18nAny(s.wt); if (G.state === "play") setState("netwait"); }
   else if (!s.wt && (G.state === "netwait" || G.state === "choice")) setState("play");
 }
 function guestTick(dt) {

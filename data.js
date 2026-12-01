@@ -201,4 +201,5 @@ const DATA = {
     ];
   })(),
 };
+if (typeof window !== "undefined" && window.ABYSS_TR) window.ABYSS_TR(DATA);   // 12-01 英文模式：資料表換成英文（i18n.js）
 if (typeof module !== "undefined") module.exports = DATA;

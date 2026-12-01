@@ -132,3 +132,9 @@
 - 12-01 結算畫面顯示 [難度] 與「💧 藍量模式（結晶 ×1.5）」，標題加（💧 藍量模式）；runInfo 多送 mana。
 - 12-01 主人：藍量模式第二、三大關被怪打中（src=mob，含子彈與碰撞，不含灼燒等持續傷害）15% 機率扣 10 MP；設定 DATA.mana.drain（floors／chance／amount），程式在 06c hurtPlayer；大廳說明同步。實測 400 次：第 1 關 0%、第 2 關 17%、第 3 關 11%。
 - 12-01 音樂開關／音量在主人手機（Telegram 內建瀏覽器）無效：有些瀏覽器音樂不走 WebAudio，GainNode 沒用 → 02_audio musApply() 同時設 gain 和 audio.volume（各取平方根，兩邊都生效時相乘＝目標）、0 時 muted；滑桿 setMusicVol 立刻套用；關音樂 pause＋muted。桌面與模擬手機實測正常，真機待主人確認。
+
+## 12-01 中英切換（I18N_PLAN.md）
+- 架構：i18n.js（最先載入，決定語言；READY=false 時只有 ?lang=en 才進英文、切換鈕藏起來）→ lang/en.js（window.ABYSS_EN，中文原文→英文）→ data/lore/achieve/skins.js 凍結前呼叫 ABYSS_TR 翻譯資料表。
+- src/ 不用改：tools/build.js 組 game.js 時由 tools/i18n_lib.js 把含中文的字串自動包成 _L("…")／_L`…`（範本字串的 key 把 ${} 換成 {0}{1}）；_L 定義在 00_setup.js（名字不能叫 L，04_run 有區域變數 L）。網頁上的中文文字節點由 trNode（MutationObserver）整段查表。
+- 檢查：node tools/i18n_check.js [--all|--keys|--strict]（test_all 目前只顯示進度）；名詞表 lang/GLOSSARY.md。
+- 切換：大廳 #bLang 按鈕 → ABYSS_SETLANG() 記 localStorage abyss_lang 後重新整理。

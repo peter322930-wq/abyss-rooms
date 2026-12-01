@@ -58,5 +58,5 @@
     { who: "診所的學徒", lines: ["醫生說，那種病不是誰的錯。也不是多愛一點就會好。", "小禾來問過，是不是他早點發現就好了。醫生跟他說：不是的。"] },
   ];
   const freeze = (o) => { Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object" && !Object.isFrozen(v)) freeze(v); return o; };
-  window.ABYSS_LORE = freeze({ FRAGS, ENDING, CHAPTERS, HINT, XIAOHE, GOSSIP, N: FRAGS.length });
+  window.ABYSS_LORE = freeze((window.ABYSS_TR || ((o) => o))({ FRAGS, ENDING, CHAPTERS, HINT, XIAOHE, GOSSIP, N: FRAGS.length }));   // 12-01 英文模式先翻譯再凍結
 })();

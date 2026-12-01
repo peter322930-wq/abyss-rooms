@@ -11,7 +11,9 @@ const extra = fs.readdirSync(dir).filter(f => f.endsWith('.js') && !listed.has(f
 if (extra.length) { console.log('src/ 裡有沒列進 _wrap.json order 的檔：' + extra.join(', ') + '（要加進 order 才會被組進去）'); process.exit(1) }
 // src/ 的 import／export 宣告只給人和工具（TypeScript、編輯器）看：組裝時拿掉，照 _wrap.json 的順序接在同一個閉包裡
 const stripModuleLines = t => t.replace(/^import \{[^}\n]*\} from '\.\/[\w.]+';\n/gm, '').replace(/^export \{[^}\n]*\};\n/gm, '')
-const out = wrap.head + wrap.order.map(f => stripModuleLines(fs.readFileSync(path.join(dir, f), 'utf8'))).join('') + wrap.tail
+// 12-01 中英切換：組裝時把每個含中文的字串自動包上 L(...)（原始碼不用改；規則見 tools/i18n_lib.js）
+const { transform } = require('./i18n_lib.js')
+const out = wrap.head + wrap.order.map(f => transform(stripModuleLines(fs.readFileSync(path.join(dir, f), 'utf8')), null, f)).join('') + wrap.tail
 if (/^(import|export) /m.test(out.slice(wrap.head.length))) { console.log('src/ 裡有格式不對的 import／export（必須是單行 import { a, b } from \'./xx.js\'; 或 export { a, b };）'); process.exit(1) }
 // 語法檢查：組出來的整份要能被解析（不執行）
 try { new Function(out) } catch (e) { console.log('組出來的 game.js 有語法錯誤：' + e.message); process.exit(1) }

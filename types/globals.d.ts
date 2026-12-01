@@ -3,3 +3,5 @@
 declare const DATA: any;
 declare const GEN: any;
 declare const AbyssNet: any;
+// 12-01 中英切換（i18n.js、lang/en.js）
+interface Window { ABYSS_LANG?: string; ABYSS_EN?: Record<string, string>; ABYSS_L?: any; ABYSS_TR?: any; ABYSS_SETLANG?: any; ABYSS_LORE?: any; ABYSS_ACH?: any; ABYSS_SKINS?: any; }

@@ -1,4 +1,6 @@
 "use strict";
+// 12-01 中英切換：連線錯誤訊息照玩家的語言（ABYSS_L 由 game.js 提供）
+function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
 // 11-29 co-op transport. Room code = PeerJS id "abyssrooms-<CODE>" on the free PeerJS broker (only used to exchange WebRTC
 // offers); game data then goes peer-to-peer over a WebRTC data channel. ?nettest=1 swaps in a BroadcastChannel loopback so two
 // tabs/iframes of the same origin can be tested without the internet.
@@ -9,7 +11,7 @@
   let peerjsP = null;
   function loadPeerJS() {
     if (window.Peer) return Promise.resolve();
-    if (!peerjsP) peerjsP = new Promise((ok, bad) => { const s = document.createElement("script"); s.src = "vendor/peerjs.min.js"; s.onload = ok; s.onerror = () => bad(new Error("載入 PeerJS 失敗")); document.head.appendChild(s); });
+    if (!peerjsP) peerjsP = new Promise((ok, bad) => { const s = document.createElement("script"); s.src = "vendor/peerjs.min.js"; s.onload = ok; s.onerror = () => bad(new Error(netT("載入 PeerJS 失敗"))); document.head.appendChild(s); });
     return peerjsP;
   }
   const newCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)]; return s; };
@@ -32,7 +34,7 @@
     let ok = false;
     bc.onmessage = (ev) => { const m = ev.data; if (m.to !== me) return; if (m.kind === "welcome") { ok = true; cb.onConn(link); } else if (m.kind === "data") cb.onData(link, m.o); else if (m.kind === "bye") cb.onClose(link); };
     bc.postMessage({ to: "host", from: me, kind: "hello" });
-    setTimeout(() => { if (!ok) cb.onError(new Error("找不到這個房間")); }, 4000);
+    setTimeout(() => { if (!ok) cb.onError(new Error(netT("找不到這個房間"))); }, 4000);
     return { close() { link.close(); } };
   }
 
@@ -50,7 +52,7 @@
       conn.on("close", () => { const l = links.get(conn.peer); if (l) { links.delete(conn.peer); cb.onClose(l); } });
       conn.on("error", () => { });
     });
-    peer.on("error", (e) => { if (e.type === "unavailable-id") cb.onError(new Error("房間代碼撞到了，請再按一次")); else if (e.type !== "peer-unavailable") cb.onError(e); });
+    peer.on("error", (e) => { if (e.type === "unavailable-id") cb.onError(new Error(netT("房間代碼撞到了，請再按一次"))); else if (e.type !== "peer-unavailable") cb.onError(e); });
     peer.on("disconnected", () => { try { peer.reconnect(); } catch { } });   // broker drop only; live data channels keep working
     return { close() { for (const l of links.values()) l.close(); peer.destroy(); } };
   }
@@ -67,9 +69,9 @@
       conn.on("open", () => { done = true; cb.onConn(l); });
       conn.on("data", (o) => cb.onData(l, o));
       conn.on("close", () => cb.onClose(l));
-      setTimeout(() => { if (!done) fail("連不上房間（代碼錯誤，或雙方網路不允許直連）"); }, 15000);
+      setTimeout(() => { if (!done) fail(netT("連不上房間（代碼錯誤，或雙方網路不允許直連）")); }, 15000);
     });
-    peer.on("error", (e) => fail(e.type === "peer-unavailable" ? "找不到這個房間，請確認代碼" : "連線失敗：" + (e.type || e.message)));
+    peer.on("error", (e) => fail(e.type === "peer-unavailable" ? netT("找不到這個房間，請確認代碼") : netT("連線失敗：") + (e.type || e.message)));
     return { close() { done = true; peer.destroy(); } };
   }
   window.AbyssNet = { host, join, loop: LOOP };

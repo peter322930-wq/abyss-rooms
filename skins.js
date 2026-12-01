@@ -15,5 +15,5 @@
     abyss:    { name: "深淵王冠", cost: 8, cur: "r", icon: "👑", desc: "黑金王袍與王冠（紅寶石限定）。技能時展開虛空法陣與金色符文，身邊環繞暗紫光。", fx: { c: ["#1a0a2a", "#9a4ae0", "#ffd25a"], shape: "rune", aura: "160,80,255" } },
   };
   const freeze = (o) => { Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v); return o; };
-  window.ABYSS_SKINS = freeze(S);
+  window.ABYSS_SKINS = freeze((window.ABYSS_TR || ((o) => o))(S));   // 12-01 英文模式先翻譯再凍結
 })();

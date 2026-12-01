@@ -11,6 +11,8 @@ const step = (name, fn) => { process.stdout.write(`▶ ${name} … `); try { con
 
 step('src/ 與 game.js 一致', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'build.js'), '--check'], { cwd: R, stdio: 'pipe' }) })
 step('資料表檢查（data.js）', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'check_data.js')], { cwd: R, stdio: 'pipe' }); execFileSync(process.execPath, [path.join(R, 'tests', 'check_data_test.js')], { cwd: R, stdio: 'pipe' }) })
+// 12-01 中英切換：程式裡新加的中文沒翻成英文就失敗（node tools/i18n_check.js 看哪些沒翻）
+step('英文翻譯（lang/en.js，有漏翻就失敗）', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'i18n_check.js'), '--strict'], { cwd: R, stdio: 'pipe' }) })
 step('型別檢查（TypeScript）', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'typecheck.js')], { cwd: R, stdio: 'pipe' }) })
 step('地圖生成測試', () => { execFileSync(process.execPath, [path.join(R, 'tests', 'gen_test.js')], { cwd: R, stdio: 'pipe', timeout: 300000 }) })
 step('機器人實玩（無頭瀏覽器）', () => {

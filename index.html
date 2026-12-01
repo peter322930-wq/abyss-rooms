@@ -138,6 +138,7 @@ canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0
 /* 大廳上方加一條牆 */
 #lobby::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 30px; pointer-events: none;
   background: url("art/claude/tiles/s1_wall_front.png") 0 0 / 30px 30px repeat-x; image-rendering: pixelated; opacity: 0.9; }
+.i18n-off #bLang { display: none !important; }   /* 12-01 中英切換：翻譯完成前藏起來 */
 /* 12-01 像素圖示（取代 Emoji） */
 img.ic1 { width: 1.15em; height: 1.15em; vertical-align: -0.22em; image-rendering: pixelated; }
 img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align: middle; }
@@ -161,6 +162,7 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="toast"></div>
 
 <div id="lobby" class="panel">
+  <button class="meta" id="bLang" translate="no" onclick="ABYSS_SETLANG(ABYSS_LANG==='en'?'zh':'en')" style="align-self:flex-end">🌐 中文 / English</button>
   <small id="rotHint" class="rotHint">📱 把手機橫過來玩，戰鬥畫面會大很多</small>
   <h1>深淵房間</h1>
   <p>一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
@@ -210,12 +212,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
 <div id="skins" class="panel"><h2>🎭 造型</h2><small id="skinInfo"></small><div id="skinList" class="jlist"></div><button class="meta" id="bSkinBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="data.js?v=202612011626"></script>
-<script src="lore.js?v=202612011626"></script>
-<script src="achieve.js?v=202612011626"></script>
-<script src="skins.js?v=202612011626"></script>
+<script src="i18n.js?v=202612011734"></script>
+<script src="lang/en.js?v=202612011734"></script>
+<script src="data.js?v=202612011734"></script>
+<script src="lore.js?v=202612011734"></script>
+<script src="achieve.js?v=202612011734"></script>
+<script src="skins.js?v=202612011734"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=202612011626"></script>
+<script src="game.js?v=202612011734"></script>
 </body>
 </html>

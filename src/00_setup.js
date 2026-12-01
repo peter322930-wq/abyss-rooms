@@ -1,7 +1,43 @@
-import { artLabel } from './11_panels.js';
+import { artLabel, esc } from './11_panels.js';
 import { last } from './15_main.js';
 // 11-30 共用遊戲狀態：各模組之間會互相改的狀態都放在這裡（玩家 P、這一局 R、目前房間 room、子彈／敵人清單…）
 const G = {};
+// 12-01 中英切換：build.js 會把程式裡每個中文字串自動包成 _L("…")／_L`…`。中文模式原樣回傳；英文模式查 lang/en.js（找不到就顯示中文並記進 I18N_MISS）。
+// 語言在 i18n.js 決定（網址 ?lang= ＞ 玩家選過的 ＞ 瀏覽器語言），切換語言會重新整理頁面。
+const LANG = window.ABYSS_LANG === "en" ? "en" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : null, I18N_MISS = new Set();
+function _L(s, ...v) {
+  if (Array.isArray(s) && /** @type {any} */ (s).raw) {
+    const join = () => s.reduce((a, p, i) => a + p + (i < v.length ? v[i] : ""), "");
+    if (!I18N_EN) return join();
+    const key = s.reduce((a, p, i) => a + p + (i < v.length ? "{" + i + "}" : ""), ""), t = i18nGet(key);
+    if (t == null) { I18N_MISS.add(key); return join(); }
+    return t.replace(/\{(\d+)\}/g, (m, k) => (+k < v.length ? String(v[+k]) : m));
+  }
+  if (!I18N_EN || typeof s !== "string") return s;
+  const t = i18nGet(s); if (t == null) { I18N_MISS.add(s); return s; } return t;
+}
+// 12-01 多人連線：房主傳來的文字（橫幅、飄字、等待訊息、結算）是房主的語言 → 客人這邊自動認出來、換成自己的語言。
+// 不管房主是中文還是英文都可以（英文→中文用反查表）；有數字的句子用範本比對（{0}{1} 的值也會再翻一次，例如 Boss 名字）。
+const I18N_ANY = new Map(); let I18N_PAT = null;
+function i18nAny(s) {
+  if (typeof s !== "string" || !s) return s;
+  const EN = window.ABYSS_EN || {}, toEn = LANG === "en", cjk = I18N_CJK.test(s);
+  if (toEn ? !cjk : cjk) return s;   // 已經是自己的語言
+  if (I18N_ANY.has(s)) return I18N_ANY.get(s);
+  if (!I18N_PAT) {   // 第一次用到才建：[來源 regex, 來源 placeholder 順序, 目標範本]，兩個方向
+    I18N_PAT = { en: [], zh: [], revExact: new Map() };
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const mk = (src, dst) => { const order = []; const re = new RegExp("^" + esc(src).replace(/\\\{(\d+)\\\}/g, (m, k) => { order.push(+k); return "([\\s\\S]*?)"; }) + "$"); return [re, order, dst]; };
+    for (const [k, v] of Object.entries(EN)) { I18N_PAT.revExact.set(v, k); if (/\{\d+\}/.test(k)) { I18N_PAT.en.push(mk(k, v)); I18N_PAT.zh.push(mk(v, k)); } }
+  }
+  let out = toEn ? i18nGet(s) : I18N_PAT.revExact.get(s) ?? I18N_PAT.revExact.get(s.trim());
+  if (out == null) for (const [re, order, dst] of I18N_PAT[toEn ? "en" : "zh"]) { const m = re.exec(s); if (!m) continue; const vals = []; order.forEach((k, i) => { vals[k] = i18nAny(m[i + 1]); }); out = dst.replace(/\{(\d+)\}/g, (x, k) => vals[+k] ?? x); break; }
+  if (out == null) out = s;
+  if (I18N_ANY.size > 800) I18N_ANY.clear(); I18N_ANY.set(s, out); return out;
+}
+// 查表：先查原文，查不到就去掉前後空白再查（保留原本的空白）
+function i18nGet(k) { let t = I18N_EN[k]; if (t != null) return t; const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(k); t = I18N_EN[m[2]]; return t == null ? null : m[1] + t + m[3]; }
+window.ABYSS_L = _L;   // net.js 等沒有被 build 包到的檔案用
 // 11-29 anti-tamper (owner's engineer friend changed DATA.weapons from the browser console): the game tables are frozen, so
 // console edits such as DATA.weapons.pistol.dmg = 999 do nothing. Everything else (player, run, saves) already lives inside this
 // closure; the test hook below is only exposed when the page is opened from disk (file://), never on the website.
@@ -57,7 +93,19 @@ function icNode(root) {
     if (last < s.length) frag.append(s.slice(last)); n.replaceWith(frag);
   }
 }
-new MutationObserver((ms) => { for (const m of ms) { if (m.type === "characterData") icNode(m.target); else for (const n of m.addedNodes) icNode(n); } }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+// 12-01 英文模式：網頁上（index.html 寫死的、innerHTML 塞進來的）還是中文的文字節點和 title／placeholder，整段查 lang/en.js 換掉
+const I18N_CJK = /[㐀-鿿豈-﫿]/;   // 只看漢字（全形空白、標點不算，英文句子裡也會有）
+function trNode(root) {
+  if (!I18N_EN || !root) return;
+  const one = (n) => { const s = n.nodeValue, k = s.trim(); if (!k || !I18N_CJK.test(k)) return; const p = n.parentElement; if (!p || p.closest("script,style,textarea,[translate=no]")) return; const t = I18N_EN[k]; if (t == null) { I18N_MISS.add(k); return; } n.nodeValue = s.replace(k, t); };
+  if (root.nodeType === 3) one(root);
+  else if (root.nodeType === 1) {
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = []; while (tw.nextNode()) list.push(tw.currentNode); list.forEach(one);
+    for (const el of [root, ...root.querySelectorAll("[title],[placeholder],[aria-label]")]) for (const a of ["title", "placeholder", "aria-label"]) { const v = el.getAttribute?.(a); if (v && I18N_CJK.test(v) && I18N_EN[v.trim()] != null) el.setAttribute(a, I18N_EN[v.trim()]); }
+  }
+}
+trNode(document.body); if (I18N_EN) document.title = I18N_EN[document.title] ?? document.title;
+new MutationObserver((ms) => { for (const m of ms) { if (m.type === "characterData") { trNode(m.target); icNode(m.target); } else for (const n of m.addedNodes) { trNode(n); icNode(n); } } }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 // 12-01 畫布上的文字（橫幅、飄字、狀態）：字元換成像素圖示，照目前 textAlign 對齊；黑色字影那一次只留位置不畫圖
 function fillTextIc(t, x, y, size = parseInt(cx.font) || 14) {
   ICON_RE.lastIndex = 0; if (!ART.ok[ART.mode] || !ICON_RE.test(String(t))) { cx.fillText(t, x, y); return; }
@@ -85,4 +133,4 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
-export { $, ART, ART_SETS, CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, icDraw, icHtml, icSpr, isTouch, saveCtrl, spr, tinted };
+export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, saveCtrl, spr, tinted };
