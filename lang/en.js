@@ -581,3 +581,21 @@ Object.assign(window.ABYSS_EN, {
   "提供遊戲意見": "Send Feedback",
   "支持遊戲開發": "Support the Game",
 });
+// ---------------------------------------------------------------- 12-01 終焉難度 Doom
+Object.assign(window.ABYSS_EN, {
+  "⟲ 被傳送了！": "⟲ Teleported!",
+  "紅寶石不足：解鎖「{0}」要 {1} 顆（你有 {2}）。達成成就就能拿到紅寶石。": "Not enough rubies: unlocking {0} costs {1} (you have {2}). Earn rubies by unlocking achievements.",
+  "<b>🔒 {0}</b><span>🔴 {1} 解鎖</span>": "<b>🔒 {0}</b><span>Unlock: 🔴 {1}</span>",
+  "｜☠ 怪物移動速度 ×{0}、攻擊速度 ×{1}，部分怪物會瞬移，被怪打中會被隨機傳送": " | ☠ Monster move speed ×{0}, attack speed ×{1}. Some monsters teleport, and monster hits teleport you to a random spot",
+  "終焉": "Doom", "終焉難度": "Doom",
+  "踏入終焉": "Into the Doom", "第一次用終焉難度開局": "Start your first Doom run",
+  "終焉初陣": "First Blood of Doom", "在終焉難度打倒任何一隻 Boss": "Defeat any boss on Doom",
+  "時空亂流": "Spacetime Turbulence", "在終焉難度累計被傳送 50 次": "Get teleported 50 times on Doom",
+  "屠戮終焉": "Doom Slayer", "在終焉難度累計擊倒 500 隻怪物": "Defeat 500 monsters on Doom",
+  "全身而退": "Walked Away Clean", "在終焉難度打完 Boss 後成功撤離": "Extract after beating a boss on Doom",
+  "終焉生還者": "Doom Survivor", "在終焉難度通關（一般模式 3 層）": "Win on Doom (Normal Mode, 3 floors)",
+  "終焉常客": "Doom Regular", "在終焉難度通關 5 次": "Win on Doom 5 times",
+  "枯竭的終焉": "Doom Run Dry", "終焉難度＋藍量模式通關": "Win on Doom in Mana Mode",
+  "終焉之下": "Beneath the Doom", "終焉難度＋無盡模式到第 10 層": "Reach floor 10 on Doom in Endless Mode",
+  "終焉王座": "Throne of Doom", "在終焉難度打倒幽幽之王": "Defeat the King of Wisps on Doom",
+});

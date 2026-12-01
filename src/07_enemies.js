@@ -1,10 +1,10 @@
 import { G, RH, RW, T, TAU, VH, VW, dist } from './00_setup.js';
 import { beep } from './02_audio.js';
-import { alivePL, banner, scale, withP } from './04_run.js';
+import { DF, alivePL, banner, scale, withP } from './04_run.js';
 import { addEnemy, addTemp, floorKind } from './05_rooms.js';
 import { hits, los, move } from './06a_collision.js';
 import { burst, damageEnemy, enemyShot, explode, hurtPlayer } from './06c_damage.js';
-import { lorePlace, stAdd } from './09_story.js';
+import { stAdd } from './09_story.js';
 // ---------------------------------------------------------------- enemy AI
 // 11-30 資料驅動：AI 參數＝DATA.ai[ai] 預設值，再用敵人自己的 aiCfg 蓋掉（依敵人種類快取，不放在敵人物件上，所以不影響連線同步／存檔）
 const aiCache = new WeakMap();
@@ -16,6 +16,8 @@ function updateEnemy(e, dt) {
   e.bz = e.berserk && e.hp < e.maxHp * 0.4 ? 1 : 0;
   { const ak = scale().atk ?? 1; if (ak > 1) { const ex = dt * (ak - 1); e.stT -= ex; if (e.shT !== undefined) e.shT -= ex; } }   // endless: attack timers run faster
   if (!e.boss && (e.bz || e.hasteT > 0)) { const extra = dt * (e.bz ? 0.7 : 0.4); e.stT -= extra; if (e.shT !== undefined) e.shT -= extra; }
+  // 12-01 終焉難度：不定時瞬移到你附近（前 0.4 秒先冒紫光提示）
+  if (e.doomTp && e.spawn <= 0 && !(e.frozenT > 0)) { e.doomTpT -= dt; if (e.doomTpT <= 0.4 && !e.doomTpWarn) { e.doomTpWarn = 1; burst(e.x, e.y, "#c050ff", 8); } if (e.doomTpT <= 0) { const D = DF(); e.doomTpT = D.tpEvery[0] + Math.random() * (D.tpEvery[1] - D.tpEvery[0]); e.doomTpWarn = 0; for (let k = 0; k < 12; k++) { const a = Math.random() * TAU, rr = 90 + Math.random() * 90, x = G.P.x + Math.cos(a) * rr, y = G.P.y + Math.sin(a) * rr; if (x > T && x < VW - T && y > T && y < VH - T && !hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#c050ff", 12); e.x = x; e.y = y; burst(x, y, "#c050ff", 12); break; } } } }
   if (e.blink && e.spawn <= 0 && !e.frozenT) { e.blinkT -= dt; if (e.blinkT <= 0.4 && !e.blinkWarn) { e.blinkWarn = 1; burst(e.x, e.y, "#d8a8ff", 6); } if (e.blinkT <= 0) { e.blinkT = 3.5 + Math.random(); e.blinkWarn = 0; const a = Math.atan2(e.y - G.P.y, e.x - G.P.x) + Math.PI, x = G.P.x + Math.cos(a) * 70, y = G.P.y + Math.sin(a) * 70; if (!hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#d8a8ff", 12); e.x = x; e.y = y; burst(x, y, "#d8a8ff", 12); } } }
   if (e.d.support && e.spawn <= 0) supportTick(e, dt);
   if (!e.boss && floorKind(e.x, e.y) === "lava" && !e.d.fireproof) e.burn = Math.max(e.burn, 1);   // non-fire monsters get burnt by lava too
@@ -30,7 +32,7 @@ function updateEnemy(e, dt) {
   const LB = e.d.lob; if (LB) { e.lobT = (e.lobT ?? LB.every * (0.4 + Math.random() * 0.6)) - dt; if (e.lobT <= 0) { e.lobT = LB.every + Math.random(); if (dP < LB.range && los(e, G.P) && G.pickups.filter((q) => q.kind === "ebomb").length < 6) {
     const x = Math.max(T * 1.5, Math.min(VW - T * 1.5, G.P.x + (G.P.mx || 0) * 60)), y = Math.max(T * 1.5, Math.min(VH - T * 1.5, G.P.y + (G.P.my || 0) * 60));
     G.pickups.push({ kind: "ebomb", x, y, r: LB.r, t: LB.delay, t0: LB.delay, sx: Math.round(e.x), sy: Math.round(e.y), dmg: LB.dmg, burn: LB.burn }); beep(520, 0.06, "triangle", 0.03, -260); } } }
-  if (SH && (e.d.ai === "chase" || e.d.ai === "swoop")) { e.shT = (e.shT ?? 1 + Math.random()) - dt; if (e.shT <= 0 && los(e, G.P)) { e.shT = 1 / SH.rate; fire(toP); } }
+  if (SH && (e.d.ai === "chase" || e.d.ai === "swoop")) { e.shT = (e.shT ?? 1 + Math.random()) - dt; if (e.shT <= 0 && los(e, G.P)) { e.shT = 1 / (SH.rate * (DF().rate ?? 1)); fire(toP); } }
   switch (e.d.ai) {
     case "chase": move(e, Math.cos(toP) * sp, Math.sin(toP) * sp, mode); break;
     case "wisp": { const a = toP + Math.sin(e.t * A.wobbleHz) * A.wobble; move(e, Math.cos(a) * sp, Math.sin(a) * sp, mode); break; }
@@ -44,7 +46,7 @@ function updateEnemy(e, dt) {
     }
     case "turret": {
       e.stT -= dt;
-      if (e.stT <= 0) { e.ang = (e.ang ?? 0) + 0.2; if (SH.ring !== false && !SH.spread) for (let i = 0; i < SH.count; i++) enemyShot(e, e.ang + i / SH.count * TAU, SH.speed); else if (los(e, G.P)) fire(toP); e.stT = 1 / SH.rate; }
+      if (e.stT <= 0) { e.ang = (e.ang ?? 0) + 0.2; if (SH.ring !== false && !SH.spread) for (let i = 0; i < SH.count; i++) enemyShot(e, e.ang + i / SH.count * TAU, SH.speed); else if (los(e, G.P)) fire(toP); e.stT = 1 / (SH.rate * (DF().rate ?? 1)); }
       break;
     }
     case "charge": {
@@ -67,7 +69,7 @@ function updateEnemy(e, dt) {
       if (e.stT <= 0) {
         for (let k = 0; k < 20; k++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20, d = Math.hypot(x - G.P.x, y - G.P.y); if (d > A.minD && d < A.maxD && G.room.grid[Math.floor(y / T)][Math.floor(x / T)] === 0) { burst(e.x, e.y, "#cfe8ff", 10); e.x = x; e.y = y; burst(x, y, "#cfe8ff", 10); break; } }
         if (los(e, G.P)) fire(Math.atan2(G.P.y - e.y, G.P.x - e.x));
-        e.stT = 1 / SH.rate + A.extra;
+        e.stT = 1 / (SH.rate * (DF().rate ?? 1)) + A.extra;
       }
       break;
     }
@@ -119,9 +121,9 @@ function bossPhase(e) {
 function updateBoss(e, dt, toP) {
   bossPhase(e); e.inv = (e.inv ?? 0) - dt;
   e.stT -= dt; e.ang += dt;
-  const BR = DATA.bossRules, rage = BR.rage[Math.min(BR.rage.length, e.phase ?? 1) - 1] * (e.rateMul ?? 1);
+  const BR = DATA.bossRules, rage = BR.rage[Math.min(BR.rage.length, e.phase ?? 1) - 1] * (e.rateMul ?? 1) * (DF().rate ?? 1);   // 12-01 終焉：Boss 出招也快 2 倍
   if (e.ghost) ghostTick(e, dt);
-  if (e.st === "move") { const a = toP + Math.sin(e.t) * 0.8; move(e, Math.cos(a) * e.speed * dt, Math.sin(a) * e.speed * dt, "walk"); if (e.stT <= 0) { e.st = nextPattern(e); e.stT = DATA.bossPatterns[e.st]; e.k = 0; e.aimA = toP; } return; }
+  if (e.st === "move") { const a = toP + Math.sin(e.t) * 0.8, bs = e.speed * (DF().spd ?? 1); move(e, Math.cos(a) * bs * dt, Math.sin(a) * bs * dt, "walk"); if (e.stT <= 0) { e.st = nextPattern(e); e.stT = DATA.bossPatterns[e.st]; e.k = 0; e.aimA = toP; } return; }
   switch (e.st) {
     case "ring": if (e.k < 3 && e.stT < 1.2 - e.k * 0.4) { const n = Math.round(14 * rage); for (let i = 0; i < n; i++) enemyShot(e, i / n * TAU + e.k * 0.2, 170, 1, 7, e.d.color); e.k++; } break;
     case "spiral": e.k += dt; while (e.k > 0.07 / rage) { e.k -= 0.07 / rage; enemyShot(e, e.ang * 4, 190, 1, 6, e.d.color); enemyShot(e, e.ang * 4 + Math.PI, 190, 1, 6, e.d.color); } break;
@@ -160,7 +162,7 @@ function ghostTick(e, dt) {
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
 function bossDown() {
-  G.room.cleared = true; stAdd("bosses"); if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);
+  G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就 if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1));
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
   G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });

@@ -6,6 +6,7 @@ import { DF, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRu
 import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
 import { giveRelic, renderChars } from './08_player.js';
 import { ACH, LORE, achCheck, achDone, achQueue, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
+import { rubies } from './10_skins.js';
 import { NET, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd } from './12_net.js';
 import { anaClick } from './14d_analytics.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
@@ -81,12 +82,21 @@ function showRelicInfo(k, n) { const d = DATA.relics[k]; $("riIcon").innerHTML =
 function hideRelicInfo() { if ($("relicInfo")) $("relicInfo").hidden = true; }
 if ($("riX")) { $("riX").onclick = hideRelicInfo; $("relicInfo").onclick = (e) => { if (e.target === $("relicInfo")) hideRelicInfo(); }; }
 function togglePause() { hideRelicInfo(); if (G.state === "play") { renderPauseRelics(); setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = G.R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && G.PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (G.state === "pause") setState("play"); }
+// 12-01 終焉難度要花紅寶石解鎖（DATA.difficulty.xxx.lock）；伺服器模式由伺服器扣紅寶石，離線模式記在 meta.diffs
+function diffUnlocked(k) { const v = DATA.difficulty[k]; return !v?.lock || !!meta.diffs?.[k]; }
+function unlockDiff(k) {
+  const v = DATA.difficulty[k], done = () => { meta.diff = k; saveNow(); renderDiff(); SFX.pick(); };
+  if (ACC.on) { if (!ACC.ok) { $("diffInfo").textContent = "⚠ 連不到進度伺服器，現在不能購買。"; return; } api("buy", { kind: "diff", id: k }).then(() => { api("set", { diff: k }).catch(() => { }); done(); }).catch((e) => { $("diffInfo").textContent = "⚠ " + e.message; }); return; }
+  if (rubies() < v.lock) { $("diffInfo").textContent = `紅寶石不足：解鎖「${v.name}」要 ${v.lock} 顆（你有 ${rubies()}）。達成成就就能拿到紅寶石。`; return; }
+  meta.rubySpent = (meta.rubySpent || 0) + v.lock; meta.diffs = { ...(meta.diffs || {}), [k]: true }; done();
+}
 function renderDiff() {
   const box = $("diffRow"); if (!box) return; box.innerHTML = "";
-  for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; b.innerHTML = `<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; b.onclick = () => { meta.diff = k; saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
+  for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; const lk = !diffUnlocked(k); b.innerHTML = lk ? `<b>🔒 ${v.name}</b><span>🔴 ${v.lock} 解鎖</span>` : `<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; if (lk) b.style.opacity = "0.8";
+    b.onclick = () => { if (lk) { unlockDiff(k); return; } meta.diff = k; saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
   { const on = manaOn(), b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; b.style.borderColor = on ? "#4a8aff" : "#33385a"; b.style.color = on ? "#9ac8ff" : "";   // 12-01 藍量模式開關
     b.innerHTML = `<b>💧 藍量模式：${on ? "開" : "關"}</b><span>結晶 ×${DATA.mana.crystals}</span>`; b.onclick = () => { setManaOn(!manaOn()); renderDiff(); }; box.appendChild(b); }
-  const v = DATA.difficulty[meta.diff ?? "normal"]; $("diffInfo").textContent = `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (manaOn() ? `｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
+  const v = DATA.difficulty[meta.diff ?? "normal"]; $("diffInfo").textContent = `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? `｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? `｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
 }
 function renderLobby() {
   renderDiff(); renderChars();
@@ -222,4 +232,4 @@ function artLabel() { const ms = artModes(), cur = ART.ok[ART.mode] ? ART_SETS[A
 function toggleArt() { const ms = artModes(); ART.mode = ms[(ms.indexOf(ART.mode) + 1) % ms.length]; try { localStorage.setItem("abyss_art", ART.mode); } catch { } artLabel(); }
 for (const id of ["bArt", "bArt2"]) if ($(id)) $(id).onclick = toggleArt; artLabel();
 
-export { artLabel, die, endRun, esc, floorDone, onClick, openChoice, openPanel, panelBack, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };
+export { artLabel, die, diffUnlocked, endRun, esc, floorDone, onClick, openChoice, openPanel, panelBack, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };

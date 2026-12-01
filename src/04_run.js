@@ -4,7 +4,7 @@ import { goRoom, relicBan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
 import { lorePlanFloor, stAdd } from './09_story.js';
 import { SKINS, ownedSkin } from './10_skins.js';
-import { setState } from './11_panels.js';
+import { diffUnlocked, setState } from './11_panels.js';
 import { NET } from './12_net.js';
 // ---------------------------------------------------------------- run state
 G.state = "lobby"; G.R = null; G.P = null; G.room = null; G.floorMap = null;
@@ -69,7 +69,7 @@ addEventListener("pagehide", () => saveRun());
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveRun(); });
 function DF() { return DATA.difficulty[G.R?.diff] ?? DATA.difficulty.normal; }
 function startRun(endless = false) {
-  G.R = { diff: DATA.difficulty[meta.diff] ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
+  G.R = { diff: DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
     ...makeDecks() };
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
@@ -78,7 +78,7 @@ function startRun(endless = false) {
   G.P = G.ME = G.PL[0];
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));
-  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana); if (G.R.mana) stAdd("manaRuns");
+  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
 }

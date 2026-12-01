@@ -1,7 +1,8 @@
-import { CTRL, G, T, TAU } from './00_setup.js';
+import { CTRL, G, RH, RW, T, TAU } from './00_setup.js';
 import { SFX } from './02_audio.js';
 import { DF, alivePL, banner, scale, threat, withP } from './04_run.js';
 import { addEnemy } from './05_rooms.js';
+import { hits } from './06a_collision.js';
 import { bossDown } from './07_enemies.js';
 import { simOn } from './08_player.js';
 import { lorePlace, stAdd } from './09_story.js';
@@ -27,6 +28,8 @@ function hurtPlayer(n, src = "mob") {
   if (G.P.shield > 0) { G.P.shield--; const left = Math.max(0, n - DATA.armor.shieldBlock); G.P.hp -= left; if (left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `護盾擋 ${DATA.armor.shieldBlock}，穿透 ${left}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }   // 12-01 每格護盾最多擋 3 點
   if (src === "mob" && G.R.floor === 4 && !G.R.stolen && Math.random() < DATA.ghost.steal && G.enemies.some((q) => q.ghost && !q.dead)) stealWeapon(G.P);   // 11-30
   { const MD = DATA.mana.drain; if (src === "mob" && G.R.mana && MD.floors.includes(G.R.floor) && (G.P.mp ?? 0) > 0 && Math.random() < MD.chance) { const d = Math.min(G.P.mp, MD.amount); G.P.mp -= d; G.texts.push({ x: G.P.x, y: G.P.y - 46, t: `💧 MP -${d}`, c: "#7ab8ff", life: 1 }); burst(G.P.x, G.P.y, "#3a7aff", 8); } }   // 12-01 主人：藍量模式第二、三大關被怪打中 15% 扣 MP
+  // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
+  if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110)) { burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: "⟲ 被傳送了！", c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
   G.P.inv = 1; G.shake = 8; SFX.hurt();
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
   if (G.P.hp <= 0) {
@@ -76,7 +79,7 @@ function returnWeapon(why) {
   G.texts.push({ x: p.x, y: p.y - 40, t: `${why} ${DATA.weapons[s.id].name}！`, c: "#ffd25a", life: 1.6 });
 }
 function killEnemy(e) {
-  e.dead = true; if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  e.dead = true; if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
   const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
@@ -95,7 +98,7 @@ function killEnemy(e) {
   if (Math.random() < G.P.lifesteal) { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 1); G.texts.push({ x: G.P.x, y: G.P.y - 20, t: "+1❤", c: "#ff7a9a", life: 0.8 }); }
   if (e.d.splitInto) for (let i = 0; i < 2; i++) { const s = addEnemy(e.d.splitInto, e.x + (i ? 10 : -10), e.y, Math.random, { instant: true, noElite: true }); s.spawn = 0; }
   if (e.deathBurst) for (let i = 0; i < e.deathBurst; i++) enemyShot(e, i / e.deathBurst * TAU, 160);
-  if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon("👑 幽幽之王倒下，拿回了"); } bossDown(); }
+  if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (G.R.diff === "doom") stAdd("doomGhost"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon("👑 幽幽之王倒下，拿回了"); } bossDown(); }
 }
 function explode(x, y, rad, dmgE, hurtsPlayer) {
   burst(x, y, "#ffb04a", 30); G.shake = Math.max(G.shake, 10); SFX.boom();

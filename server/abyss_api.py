@@ -61,9 +61,15 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "manaRuns": lambda t, d: 1, "ramKills": lambda t, d: t * 3 + 20, "manaBoss0": lambda t, d: d + 1, "manaWins": lambda t, d: 1, "manaDeep10": lambda t, d: 1, "manaHell": lambda t, d: 1,
             "manaPotions": lambda t, d: d * 2 + 2, "manaNpc3": lambda t, d: 1, "springs": lambda t, d: d + 1, "manaGhost": lambda t, d: d // 3 + 1,   # 12-01 藍量模式成就
             "ghostTries": lambda t, d: d // 3 + 1, "ghostKills": lambda t, d: d // 3 + 1, "ghostNoSteal": lambda t, d: d // 3 + 1, "ghostBig": lambda t, d: d // 3 + 1,
-            "ghostRetakes": lambda t, d: t * 3 + 10}
+            "ghostRetakes": lambda t, d: t * 3 + 10,
+            # 12-01 終焉難度成就
+            "doomRuns": lambda t, d: 1, "doomBosses": lambda t, d: d + 1, "doomTps": lambda t, d: t + 10, "doomKills": lambda t, d: t * 6 + 50,
+            "doomExtract": lambda t, d: 1, "doomWins": lambda t, d: 1, "doomMana": lambda t, d: 1, "doomDeep10": lambda t, d: 1, "doomGhost": lambda t, d: d // 3 + 1}
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
-DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5}
+DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
+DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
+def diff_ok(m, k):
+    return k in DIFF_MUL and (k not in DIFF_UNLOCK or bool((m.get("diffs") or {}).get(k)))
 MIN_FLOOR_S = 20          # nobody clears a whole floor faster than this
 CAP_MUL = 3               # 12-01 每局結晶上限的放寬倍數（見 run_cap）
 RUN_TTL = 3 * 86400       # an unfinished run can be ended up to 3 days later ("continue last run")
@@ -139,8 +145,8 @@ def _public(a):
     m = a["meta"]
     m.setdefault("lore", [])
     m.setdefault("stats", {})
-    m.setdefault("skins", {}); m.setdefault("skin", "explorer"); m.setdefault("rubySpent", 0)
-    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent")}
+    m.setdefault("skins", {}); m.setdefault("skin", "explorer"); m.setdefault("rubySpent", 0); m.setdefault("diffs", {})
+    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs")}
 
 
 def run_cap(depth, diff, endless):
@@ -151,7 +157,7 @@ def run_cap(depth, diff, endless):
         f = (d - 1) % 3 + 1
         loop = (d - 1) // 3 if endless else 0
         rooms = 6 * (3 + 2 * f) * (1 + 0.25 * loop)
-        extra = 10 + 4 * (2 if diff == "hell" else 1)      # elite crystals + curse rooms
+        extra = 10 + 4 * (2 if diff in ("hell", "doom") else 1)      # elite crystals + curse rooms
         total += (rooms + extra) * mul * (1.4 ** (d - 1))
     # 12-01 主人同意：放寬成 3 倍。11-29 訂的公式沒算到後來加的結晶來源（菁英、幽幽之王、依強度加成、藍量…），
     # 正常玩家被砍到（記錄裡 5 局 got 比 cap 多 4%～25%）；3 倍仍擋得住灌幾百倍的作弊。
@@ -264,6 +270,14 @@ def handle(h, path):
                         m["crystals"] -= cost
                     sk[k] = True
                 m["skin"] = k
+            elif kind == "diff" and k in DIFF_UNLOCK:   # 12-01 終焉難度：花紅寶石解鎖
+                dd = m.setdefault("diffs", {})
+                if not dd.get(k):
+                    if rubies_of(m) < DIFF_UNLOCK[k]:
+                        return h.json_out(400, {"error": "紅寶石不足", "meta": _public(a)})
+                    m["rubySpent"] = int(m.get("rubySpent", 0)) + DIFF_UNLOCK[k]
+                    dd[k] = True
+                m["diff"] = k
             else:
                 return h.json_out(400, {"error": "不認得的項目"})
             _save()
@@ -273,7 +287,7 @@ def handle(h, path):
         if op == "set":
             if d.get("char") in CHARS and (CHARS[d["char"]] == 0 or m["chars"].get(d["char"])):
                 m["char"] = d["char"]
-            if d.get("diff") in DIFF_MUL:
+            if diff_ok(m, d.get("diff")):
                 m["diff"] = d["diff"]
             if d.get("skin") in SKINS and (SKINS[d["skin"]][0] == 0 or (m.get("skins") or {}).get(d["skin"])):
                 m["skin"] = d["skin"]
@@ -289,7 +303,7 @@ def handle(h, path):
             while len(runs) >= 20:
                 del runs[min(runs, key=lambda r: runs[r]["t"])]
             rid = secrets.token_hex(8)
-            diff = d.get("diff") if d.get("diff") in DIFF_MUL else "hell"   # unknown (multiplayer guest) -> most generous
+            diff = d.get("diff") if diff_ok(m, d.get("diff")) else ("hell" if d.get("diff") not in DIFF_MUL or d.get("diff") in DIFF_UNLOCK else "normal")   # unknown (multiplayer guest) -> generous; 終焉沒解鎖的（例如當別人的隊友）照地獄算
             runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}
             m["runs"] += 1
             _save()

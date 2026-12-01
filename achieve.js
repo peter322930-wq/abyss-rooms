@@ -42,6 +42,17 @@
     { id: "manaNpc", g: "藍量模式", icon: "💬", name: "健談", desc: "一局裡跟 3 位 NPC 對話提升 MP 上限", stat: "manaNpc3", n: 1 },
     { id: "manaSpring", g: "藍量模式", icon: "⛲", name: "泉水常客", desc: "累計喝 10 次魔力泉", stat: "springs", n: 10 },
     { id: "manaGhost", g: "藍量模式", icon: "👑", name: "幽幽藍光", desc: "藍量模式打倒幽幽之王", stat: "manaGhost", n: 1 },
+    // 12-01 終焉難度（主人：5 紅寶石解鎖；血量／攻速／移速都是地獄 2 倍、怪會瞬移、被打中會被傳送）
+    { id: "doomRun", g: "終焉難度", icon: "☠", name: "踏入終焉", desc: "第一次用終焉難度開局", stat: "doomRuns", n: 1 },
+    { id: "doomBoss", g: "終焉難度", icon: "⚔", name: "終焉初陣", desc: "在終焉難度打倒任何一隻 Boss", stat: "doomBosses", n: 1 },
+    { id: "doomTp", g: "終焉難度", icon: "🌀", name: "時空亂流", desc: "在終焉難度累計被傳送 50 次", stat: "doomTps", n: 50 },
+    { id: "doomKill", g: "終焉難度", icon: "💥", name: "屠戮終焉", desc: "在終焉難度累計擊倒 500 隻怪物", stat: "doomKills", n: 500 },
+    { id: "doomExt", g: "終焉難度", icon: "⇧", name: "全身而退", desc: "在終焉難度打完 Boss 後成功撤離", stat: "doomExtract", n: 1 },
+    { id: "doomWin", g: "終焉難度", icon: "🏆", name: "終焉生還者", desc: "在終焉難度通關（一般模式 3 層）", stat: "doomWins", n: 1 },
+    { id: "doomWin5", g: "終焉難度", icon: "👑", name: "終焉常客", desc: "在終焉難度通關 5 次", stat: "doomWins", n: 5 },
+    { id: "doomMana", g: "終焉難度", icon: "💧", name: "枯竭的終焉", desc: "終焉難度＋藍量模式通關", stat: "doomMana", n: 1 },
+    { id: "doomDeep", g: "終焉難度", icon: "∞", name: "終焉之下", desc: "終焉難度＋無盡模式到第 10 層", stat: "doomDeep10", n: 1 },
+    { id: "doomGhost", g: "終焉難度", icon: "🔮", name: "終焉王座", desc: "在終焉難度打倒幽幽之王", stat: "doomGhost", n: 1 },
     // 11-30 幽幽之王（第三關打完花 5 結晶挑戰的隱藏王）
     { id: "ghostTry", g: "幽幽之王", icon: "🚪", name: "敲門的人", desc: "第一次花結晶挑戰幽幽之王", stat: "ghostTries", n: 1 },
     { id: "ghost1", g: "幽幽之王", icon: "👑", name: "王冠落地", desc: "擊倒幽幽之王", stat: "ghostKills", n: 1 },

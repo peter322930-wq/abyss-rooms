@@ -123,7 +123,7 @@ function npcTalk(it) {
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
 const ACH_SEEN = "abyss_ach_seen";
-const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
+const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
 function stAdd(k, n = 1) { if (!G.R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; G.R.st = G.R.st || {}; G.R.st[k] = (G.R.st[k] || 0) + n; }
 function statsNow(withRun = true) {   // kept totals (+ the run going on) and the derived numbers
   const s = { ...(meta.stats || {}) };
@@ -145,6 +145,7 @@ function achCheck() {
 function runStats() {   // what this run adds to meta.stats (time is the run clock)
   const st = { ...(G.R?.st || {}) }; st.time = Math.round(G.R?.t || 0);
   if (G.R && !G.R.endless && G.R.win) { if (G.R.diff === "hard") st.winsHard = 1; if (G.R.diff === "hell") st.winsHell = 1; }
+  if (G.R?.diff === "doom") { if (!G.R.endless && G.R.win) { st.doomWins = 1; if (G.R.mana) st.doomMana = 1; } if (G.R.endless && G.R.depth >= 10) st.doomDeep10 = 1; if (G.R.extracted) st.doomExtract = 1; }   // 12-01 終焉成就
   if (G.R?.mana) { if (!G.R.endless && G.R.win) { st.manaWins = 1; if (G.R.diff === "hell") st.manaHell = 1; } if (G.R.endless && G.R.depth >= 10) st.manaDeep10 = 1; }   // 12-01 藍量模式成就
   return st;
 }
