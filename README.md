@@ -1,5 +1,7 @@
 # 深淵房間 Abyss Rooms
 
+**▶ 線上試玩 Play now：https://abyss.wujiegames.com**
+
 一款原創的網頁版俯視射擊肉鴿（roguelike shooter），來自「無界伺服器」。純 HTML5 Canvas＋原生 JavaScript，沒有任何套件或建置步驟，手機觸控和電腦鍵鼠都能玩。
 
 *An original top-down roguelike shooter for the browser. Plain HTML5 canvas and vanilla JS, no runtime dependencies (a small Node build step joins the `src/` modules). Works with touch and keyboard/mouse. English summary below.*
