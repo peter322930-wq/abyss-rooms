@@ -102,6 +102,7 @@ function updateWorld(dt) {
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
     if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
+    for (const [aid, A] of Object.entries(DATA.artifacts)) if (G.room.type === "normal" && !G.PL.some((q) => q.weapons.includes(aid)) && !G.pickups.some((q) => q.id === aid) && Math.random() < A.drop) { G.pickups.push({ kind: "weapon", id: aid, x: VW / 2 + 40, y: VH / 2 - 40, r: 16 }); burst(VW / 2 + 40, VH / 2 - 40, "#ff3a3a", 40); G.shake = Math.max(G.shake, 6); banner(`✦ 傳說中的神器出現了：${DATA.weapons[aid].name}！`); break; }   // 12-02 神器：清房時極低機率出現
   }
   // co-op: downed players get back up 1.5 s after the room is clear
   if (G.room.cleared && !G.enemies.length) for (const p of G.PL) if (p.down && (p.downT = (p.downT ?? 0) + dt) > 1.5) { p.down = false; p.downT = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 2; G.texts.push({ x: p.x, y: p.y - 30, t: `✚ ${p.name} 復活`, c: "#7affc8", life: 1.6 }); SFX.pick(); }
@@ -180,6 +181,7 @@ function updateWorld(dt) {
 }
 function itemLabel(it) {
   const pr = it.price ? `　💰${it.price}` : "";
+  if (it.kind === "weapon" && DATA.weapons[it.id]?.artifact) { const w = DATA.weapons[it.id]; return `✦ ${w.name}：${w.desc}（${w.note}）${pr}`; }   // 12-02 神器
   if (it.kind === "weapon") { const w = DATA.weapons[it.id], tag = w.laser ? "瞬發激光、穿透整條直線" : w.shuriken ? `穿牆、${w.dur} 秒內每 ${w.zap} 秒電擊 ${w.zapN} 個敵人` : w.orbit ? `${w.orbs} 顆光球環繞 ${w.dur} 秒、可擋子彈、換武器也持續` : w.melee ? "近戰、可斬斷子彈" : w.chain ? `連鎖 ${w.chain} 個敵人` : w.spinup ? "越射越快" : w.ignite ? "點燃敵人" : w.chill ? "命中緩速" : w.bounceW ? `反彈 ${w.bounceW} 次` : w.pierce ? `穿透 ${w.pierce}` : ""; return `${w.name}（傷害 ${w.dmg}×${w.count}、射速 ${w.rate}${tag ? "、" + tag : ""}）${pr}`; }
   if (it.kind === "relic") return `${DATA.relics[it.id].icon} ${DATA.relics[it.id].name}：${DATA.relics[it.id].desc}${pr}`;
   if (it.kind === "heart") return `回復 2 點生命${pr}`;

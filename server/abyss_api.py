@@ -96,7 +96,8 @@ def rubies_of(m):
     st.update(runs=m.get("runs", 0), wins=m.get("wins", 0), best=m.get("best", 0), bestEndless=m.get("bestEndless", 0), lore=len(m.get("lore") or []),
               chars=sum(1 for k, v in (m.get("chars") or {}).items() if v and CHARS.get(k)), upTotal=sum(int(v) for v in (m.get("up") or {}).values()),
               gossip=bin(int(st.get("gmask", 0))).count("1"))
-    got = sum(1 for stat, need in _ach_defs() if st.get(stat, 0) >= need)
+    st.update({"codex" + k.upper(): len((m.get("codex") or {}).get(k) or []) for k in CODEX_N})   # 12-02 收藏圖鑑成就
+    got =sum(1 for stat, need in _ach_defs() if st.get(stat, 0) >= need)
     return max(0, got - int(m.get("rubySpent", 0)))
 # per-run stat caps: lambda took_seconds, depth -> max the run can add (generous - only stops nonsense; rubies are not spent on anything yet)
 STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elites": lambda t, d: t * 2 + 10, "bosses": lambda t, d: d + 1,
@@ -109,8 +110,11 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "ghostRetakes": lambda t, d: t * 3 + 10,
             # 12-01 終焉難度成就
             "doomRuns": lambda t, d: 1, "doomBosses": lambda t, d: d + 1, "doomTps": lambda t, d: t + 10, "doomKills": lambda t, d: t * 6 + 50,
-            "doomExtract": lambda t, d: 1, "doomWins": lambda t, d: 1, "doomMana": lambda t, d: 1, "doomDeep10": lambda t, d: 1, "doomGhost": lambda t, d: d // 3 + 1}
+            "doomExtract": lambda t, d: 1, "doomWins": lambda t, d: 1, "doomMana": lambda t, d: 1, "doomDeep10": lambda t, d: 1, "doomGhost": lambda t, d: d // 3 + 1,
+            "sweeps": lambda t, d: t * 4 + 20}   # 12-02 sweeps＝神器•掃帚擊飛次數
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
+ARTIFACTS = {"broom": 1000}   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
+CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
 DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
 DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
 def diff_ok(m, k):
@@ -191,7 +195,8 @@ def _public(a):
     m.setdefault("lore", [])
     m.setdefault("stats", {})
     m.setdefault("skins", {}); m.setdefault("skin", "explorer"); m.setdefault("rubySpent", 0); m.setdefault("diffs", {})
-    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs")}
+    m.setdefault("arts", {}); m.setdefault("carry", ""); m.setdefault("codex", {})   # 12-02 神器、收藏圖鑑
+    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex")}
 
 
 def run_cap(depth, diff, endless):
@@ -324,6 +329,14 @@ def handle(h, path):
                         m["crystals"] -= cost
                     sk[k] = True
                 m["skin"] = k
+            elif kind == "art" and k in ARTIFACTS:   # 12-02 神器：買過就永久擁有，買下後預設開場攜帶
+                arts = m.setdefault("arts", {})
+                if not arts.get(k):
+                    if m["crystals"] < ARTIFACTS[k]:
+                        return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
+                    m["crystals"] -= ARTIFACTS[k]
+                    arts[k] = True
+                m["carry"] = k
             elif kind == "diff" and k in DIFF_UNLOCK:   # 12-01 終焉難度：花紅寶石解鎖
                 dd = m.setdefault("diffs", {})
                 if not dd.get(k):
@@ -343,6 +356,9 @@ def handle(h, path):
                 m["char"] = d["char"]
             if diff_ok(m, d.get("diff")):
                 m["diff"] = d["diff"]
+            if "carry" in d:   # 12-02 開場要不要帶神器（只能選自己買過的；空字串＝不帶）
+                c = d.get("carry")
+                m["carry"] = c if c in ARTIFACTS and (m.get("arts") or {}).get(c) else ""
             if d.get("skin") in SKINS and (SKINS[d["skin"]][0] == 0 or (m.get("skins") or {}).get(d["skin"])):
                 m["skin"] = d["skin"]
             _save()
@@ -383,6 +399,15 @@ def handle(h, path):
                 if v:
                     ms[k] = ms.get(k, 0) + min(v, int(capf(took, depth_ok)))
             ms["gmask"] = ms.get("gmask", 0) | (_int(st.get("gmask"), 0, 255))
+            cxin = d.get("codex") if isinstance(d.get("codex"), dict) else {}   # 12-02 收藏圖鑑：只收合法格式的 id，每類有上限
+            cx = m.setdefault("codex", {})
+            for k, lim in CODEX_N.items():
+                have = list(cx.get(k) or [])
+                for i in _ids(cxin.get(k), lim):
+                    if i not in have and len(have) < lim:
+                        have.append(i)
+                if have:
+                    cx[k] = have
             if d.get("win") and not r["endless"] and depth_ok >= 3 and r["diff"] in ("hard", "hell"):
                 key = "winsHard" if r["diff"] == "hard" else "winsHell"
                 ms[key] = ms.get(key, 0) + 1

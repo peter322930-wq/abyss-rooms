@@ -67,6 +67,7 @@ body.ctl-left #bSwap { right: auto; left: 34px; } body.ctl-left #bUse { right: a
 .jcard span { font-size: 12px; color: #6a7090; } .jcard.got { border-color: #6a8a4a; color: #f0ead0; cursor: pointer; background: #1c2018; } .jcard.on { border-color: #c8f0a0; box-shadow: 0 0 8px #c8f0a066; }
 .jread { max-width: 560px; width: 100%; background: #efe6cc; color: #3a3020; border-radius: 6px; padding: 16px 18px; text-align: left; box-shadow: 0 4px 0 #a8987a; }
 .jread b { font-size: 18px; display: block; } .jread small { color: #7a6a4a; display: block; margin: 2px 0 10px; } #journal .jread p { color: #3a3020; white-space: pre-wrap; line-height: 1.75; margin: 0; font-size: 15px; }
+.cxgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; width: min(640px, 94vw); } .cxcard { background: #141726; border: 2px solid #2e3354; border-radius: 6px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #f0ead0; font: inherit; font-size: 12px; cursor: pointer; min-height: 86px; } .cxcard canvas, .cxread canvas { image-rendering: pixelated; box-shadow: none; border-radius: 0; } .cxread canvas { background: #11131f; border: 2px solid #2e3354; } .cxread .meta { flex-direction: row; align-items: center; justify-content: center; } .cxcard.no { opacity: 0.45; cursor: default; color: #6a7090; } .cxcard.no canvas { filter: brightness(0); opacity: 0.6; } .cxcard.art { border-color: #b83a3a; background: #221416; } .cxcard.art b { color: #ff5a5a; } .cxcard.on { box-shadow: 0 0 0 2px #ffd25a; } .cxcard .cxq { font-size: 26px; line-height: 40px; } .cxread { width: min(560px, 94vw); background: #1c1f30; border: 2px solid #4a5080; border-radius: 6px; padding: 12px 14px; text-align: left; display: flex; gap: 14px; align-items: flex-start; } .cxread b { font-size: 18px; display: block; } .cxread .cxnote { color: #ff9a8a; font-size: 12px; display: block; margin-top: 4px; } .cxread p { margin: 4px 0 0; color: #c8cce0; font-size: 14px; line-height: 1.6; } .cxread .row { justify-content: flex-start; margin-top: 8px; } .btab small { color: #9aa0bc; }
 .blist { display: flex; flex-direction: column; gap: 4px; width: min(520px, 92vw); } .brow { display: grid; grid-template-columns: 40px 1fr auto auto; gap: 10px; align-items: center; background: #141726; border: 1px solid #2e3354; border-radius: 8px; padding: 6px 10px; text-align: left; } .brow b { color: #ffd25a; } .brow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .brow small { color: #7a80a0; font-size: 11px; } .brow i { font-style: normal; color: #7ae8ff; } .brow.me { border-color: #ffd25a; background: #2a2414; } .btab.on { border-color: #ffd25a; color: #ffd25a; }
 .ach { display: flex; gap: 10px; align-items: center; background: #141726; border: 1px solid #2e3354; border-radius: 10px; padding: 8px 10px; width: 330px; text-align: left; opacity: 0.75; }
 .ach .ic { font-size: 24px; width: 32px; text-align: center; } .ach > div:last-child { flex: 1; display: flex; flex-direction: column; gap: 2px; } .ach span { font-size: 12px; color: #9aa0bc; } .ach small { font-size: 11px; color: #7a80a0; }
@@ -184,7 +185,8 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   box-shadow: inset 3px 3px 0 #8ab06a, inset -3px -3px 0 #2a3a2e; min-height: 36px; }
 ::-webkit-scrollbar-thumb:hover { background-color: #5a7e48; } ::-webkit-scrollbar-thumb:active { background-color: #6a8e52; }
 ::-webkit-scrollbar-button { display: none; height: 0; } ::-webkit-scrollbar-corner { background: #0e1410; }
-@supports (-moz-appearance: none) { * { scrollbar-color: #6a8e52 #0e1410; } }</style>
+@supports (-moz-appearance: none) { * { scrollbar-color: #6a8e52 #0e1410; } }#codex canvas { box-shadow: none; border-radius: 0; }
+</style>
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas></div><canvas id="hudTop" style="position:fixed;display:none;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"></canvas><!-- 12-02 手機直立：角色資訊＋小地圖放在遊戲畫面上方 -->
@@ -204,7 +206,7 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
   <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
   <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
-  <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bBoard" style="border-color:#ffd25a">🥇 本週排行</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
+  <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bBoard" style="border-color:#ffd25a">🥇 本週排行</button><button class="meta" id="bCodex" style="border-color:#ff5a5a">📚 收藏圖鑑</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
   <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
   <small>無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
   <details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details>
@@ -244,16 +246,17 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 
 <div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
 <div id="skins" class="panel"><h2>🎭 造型</h2><small id="skinInfo"></small><div id="skinList" class="jlist"></div><button class="meta" id="bSkinBack">返回</button></div>
+<div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612021317"></script>
-<script src="lang/en.js?v=202612021317"></script>
-<script src="data.js?v=202612021317"></script>
-<script src="lore.js?v=202612021317"></script>
-<script src="achieve.js?v=202612021317"></script>
-<script src="skins.js?v=202612021317"></script>
+<script src="i18n.js?v=202612021418"></script>
+<script src="lang/en.js?v=202612021418"></script>
+<script src="data.js?v=202612021418"></script>
+<script src="lore.js?v=202612021418"></script>
+<script src="achieve.js?v=202612021418"></script>
+<script src="skins.js?v=202612021418"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=202612021317"></script>
+<script src="game.js?v=202612021418"></script>
 </body>
 </html>

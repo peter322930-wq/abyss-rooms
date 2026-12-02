@@ -2,6 +2,7 @@ import { G, T, TAU, VH, VW, clamp, dist } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { los, solidAt } from './06a_collision.js';
 import { breakCrate, burst, damageEnemy } from './06c_damage.js';
+import { stAdd } from './09_story.js';
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
 // 11-30 黏性瞄準：上一個目標還活著、看得到、距離沒超過最近敵人的 1.35 倍，就繼續打它（不會在兩隻怪之間一直換）
 const aimLock = new WeakMap();
@@ -69,7 +70,7 @@ function slashAll(w) {
 function slash(w, aim, hit, mul) {
   const crit = Math.random() < G.P.crit, dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? 2 : 1), R2 = meleeR(w), A = meleeArc(w);
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
-  for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); damageEnemy(e, dmg, crit, true, { ignite: false }); }
+  for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) knockEnemy(e, w.kb); else damageEnemy(e, dmg, crit, true, { ignite: false }); }
   // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius
   const CR = (w.cutR ?? w.melee * 1.7) * (G.P.sizeMul || 1) * (G.P.meleeMul ?? 1), CA = Math.min(Math.PI, A / 2 + (w.cutArc ?? 0.35));
   const inCut = (b) => { const d = Math.hypot(b.x - G.P.x, b.y - G.P.y), r = b.r || 6; if (d > CR + r) return false; let da = Math.atan2(b.y - G.P.y, b.x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= CA + r / Math.max(d, 1); };
@@ -86,6 +87,15 @@ function slash(w, aim, hit, mul) {
   for (let i = 0; i <= 10; i++) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
   for (let i = 0; i <= 10; i++) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
   return cut;
+}
+// 12-02 神器•掃帚：把敵人往遠離玩家的方向擊飛（不扣血）；Boss 只推一點點；正在纏住玩家的藤蔓不會被掃走
+function knockEnemy(e, power) {
+  e.flash = 0.1; if (e.st === "grab") return;
+  const a = Math.atan2(e.y - G.P.y, e.x - G.P.x), k = e.boss ? 0.15 : 1;
+  e.kvx = Math.cos(a) * power * k; e.kvy = Math.sin(a) * power * k; e.kbT = 0.55; e.kbHit = 0;
+  burst(e.x, e.y, "#ff6a5a", 10); stAdd("sweeps");
+  if (!e.boss) G.texts.push({ x: e.x, y: e.y - e.r - 12, t: "肘飛！", c: "#ff6a5a", life: 0.7 });
+  G.shake = Math.max(G.shake, 3);
 }
 // 11-29 裂空激光: instant beam from the muzzle to the first wall / crate, hits every enemy whose body touches the line
 function pDmgBase(w) { const crit = Math.random() < G.P.crit; return [w.dmg * G.P.dmgMul * pBuff() * (crit ? 2 : 1), crit]; }

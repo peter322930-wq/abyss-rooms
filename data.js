@@ -25,8 +25,12 @@ const DATA = {
     // shuriken: thrown, flies through walls, no hit damage; for dur s it zaps the zapN nearest enemies every zap s (through walls too)
     shuriken: { name: "電子手裡劍", color: "#5ad8ff", dmg: 6, rate: 0.9, shuriken: true, dur: 10, zap: 2, zapN: 2, zapR: 320, maxOut: 3, speed: 460, spread: 0, count: 1, size: 0, range: 0, price: 26 },
     // orbit staff: summons orbs that circle the player for dur s; they keep going after you switch to the other weapon
+    // 12-02 主人：神器（紅字）。不會出現在商店和寶箱，只會在清房時極低機率掉落，或在大廳用結晶買下後開場帶進去（見 artifacts）
+    broom:    { name: "神器•掃帚", artifact: true, color: "#ff3a3a", dmg: 0, rate: 1.8, melee: 104, arc: 2.4, kb: 900, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 0, desc: "掃一下就把敵人擊飛到很遠的地方，但完全不會造成傷害", note: "可以把敵人肘飛喔！" },
     orbstaff: { name: "光球法杖", color: "#fff27a", dmg: 9, rate: 0.5, orbit: true, dur: 12, orbs: 2, orbR: 70, spin: 5, orbSize: 11, hitCd: 0.35, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 26 },
   },
+  // 12-02 神器：price＝大廳買斷的結晶（伺服器 abyss_api.py ARTIFACTS 要同步），drop＝每清一間普通房掉落的機率
+  artifacts: { broom: { price: 1000, drop: 0.004 } },
   // passive relics (pick 1 of 3 in treasure rooms; shop sells them too)
   relics: {
     // 12-01：同一種遺物的加成改成加法疊加（疊 n 個＝1＋每個×n），用 stack() 換算成「這一個多乘多少」

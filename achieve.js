@@ -68,6 +68,16 @@
     { id: "buy30", g: "收集", icon: "🛒", name: "老主顧", desc: "在商店買 30 次東西", stat: "buys", n: 30 },
     { id: "chars", g: "收集", icon: "🧙", name: "全員到齊", desc: "買下全部 3 個角色", stat: "chars", n: 3 },
     { id: "up50", g: "收集", icon: "💎", name: "越來越強", desc: "永久升級合計 50 級", stat: "upTotal", n: 50 },
+    // 12-02 收藏圖鑑（大廳 →📚 收藏圖鑑）
+    { id: "cxW5", g: "圖鑑", icon: "🔫", name: "武器愛好者", desc: "拿過 5 種不同的武器", stat: "codexW", n: 5 },
+    { id: "cxW17", g: "圖鑑", icon: "🔫", name: "移動軍火庫", desc: "拿過全部 17 種武器", stat: "codexW", n: 17 },
+    { id: "cxR10", g: "圖鑑", icon: "✨", name: "遺物收藏家", desc: "拿過 10 種不同的遺物", stat: "codexR", n: 10 },
+    { id: "cxR23", g: "圖鑑", icon: "✨", name: "深淵博物館", desc: "拿過全部 23 種遺物", stat: "codexR", n: 23 },
+    { id: "cxE10", g: "圖鑑", icon: "📖", name: "怪物觀察員", desc: "遇過 10 種不同的怪物", stat: "codexE", n: 10 },
+    { id: "cxE21", g: "圖鑑", icon: "📖", name: "深淵生態學家", desc: "遇過全部 21 種怪物", stat: "codexE", n: 21 },
+    { id: "cxB4", g: "圖鑑", icon: "👑", name: "首領全圖鑑", desc: "遇過全部 4 位首領", stat: "codexB", n: 4 },
+    { id: "cxA1", g: "圖鑑", icon: "🧹", name: "神器持有者", desc: "第一次拿到神器", stat: "codexA", n: 1 },
+    { id: "sweep100", g: "圖鑑", icon: "🧹", name: "深淵清潔隊", desc: "用神器•掃帚把怪物肘飛 100 次", stat: "sweeps", n: 100 },
     // story 〈螢火與骰子〉
     { id: "lore1", g: "故事", icon: "📜", name: "不屬於你的信", desc: "撿到第一張〈螢火與骰子〉的紙條", stat: "lore", n: 1 },
     { id: "lore6", g: "故事", icon: "📜", name: "拼到一半", desc: "找到 6 張〈螢火與骰子〉的紙條", stat: "lore", n: 6 },

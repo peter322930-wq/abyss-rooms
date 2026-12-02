@@ -6,7 +6,7 @@ import { locked } from './05_rooms.js';
 import { nearestEnemy } from './06b_weapons.js';
 import { burst } from './06c_damage.js';
 import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } from './08_player.js';
-import { ST_KEYS, achCheck, loreGain, statsMerge } from './09_story.js';
+import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
 import { renderLobby, setState } from './11_panels.js';
 import { itemLabel, readLocalInput } from './13_update.js';
@@ -126,11 +126,12 @@ function guestOnData(m) {
   if (m.t === "over") {
     const st = {}; for (const k of ST_KEYS) if (+m.st?.[k] > 0 && k !== "talkXh") st[k] = +m.st[k];   // the run as the host counted it + my own chats
     if (G.R?.st?.talkXh) st.talkXh = G.R.st.talkXh; if (G.R?.st?.gmask) st.gmask = G.R.st.gmask; st.time = Math.round(G.R?.t || 0); if (G.R) G.R.statsDone = true;
+    codexMerge();   // 12-02 客人自己的收藏圖鑑
     if (!ACC.on) statsMerge(st);
     if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = i18nAny(m.body) + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
     setState("over");
-    if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info }); }
+    if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
     achCheck(); return;
   }
 }

@@ -14,7 +14,8 @@ const SCHEMA = {
     req: { name: T.s, color: T.c, dmg: num(0, 500), rate: num(0.05, 60), speed: num(0, 5000), spread: num(0, 3.2), count: num(0, 30), size: num(0, 60), range: num(0, 5000), price: num(0, 999) },
     opt: { pierce: num(0, 999), blast: num(0, 400), fan: num(0, 3.2), melee: num(0, 400), arc: num(0, 6.3), ignite: T.b, spinup: num(0, 10), chain: num(0, 20), bounceW: num(0, 20),
       chill: num(0, 10), homing: num(0, 20), laser: T.b, width: num(0, 200), shuriken: T.b, dur: num(0, 120), zap: num(0.05, 30), zapN: num(0, 20), zapR: num(0, 2000), maxOut: num(0, 20),
-      orbit: T.b, orbs: num(0, 20), orbR: num(0, 400), spin: num(0, 50), orbSize: num(0, 100), hitCd: num(0, 10) },
+      orbit: T.b, orbs: num(0, 20), orbR: num(0, 400), spin: num(0, 50), orbSize: num(0, 100), hitCd: num(0, 10),
+      artifact: T.b, kb: num(0, 3000), desc: T.s, note: T.s },   // 12-02 神器
   },
   relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b, mana: T.b, unique: T.b } },
   enemies: {

@@ -337,7 +337,7 @@ function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "exp
 }
 function makeDecks() {
   return { relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, 2]))),
-           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon).map((k) => [k, 2]))) };
+           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon && !DATA.weapons[k].artifact).map((k) => [k, 2]))) };   // 12-02 神器不進商店／寶箱
 }
 // ---------------------------------------------------------------- 11-29 run save (single player): leave mid-run, continue later from the lobby.
 // Saved only at safe moments (no living enemy, player standing): every few seconds, when the tab is hidden, and from the pause menu.
@@ -383,6 +383,7 @@ function startRun(endless = false) {
   G.PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin); p.link = g.link; g.p = p; G.PL.push(p); }
   G.P = G.ME = G.PL[0];
+  { const c = meta.carry; if (c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));
   meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
@@ -676,7 +677,7 @@ function slashAll(w) {
 function slash(w, aim, hit, mul) {
   const crit = Math.random() < G.P.crit, dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? 2 : 1), R2 = meleeR(w), A = meleeArc(w);
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
-  for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); damageEnemy(e, dmg, crit, true, { ignite: false }); }
+  for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) knockEnemy(e, w.kb); else damageEnemy(e, dmg, crit, true, { ignite: false }); }
   // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius
   const CR = (w.cutR ?? w.melee * 1.7) * (G.P.sizeMul || 1) * (G.P.meleeMul ?? 1), CA = Math.min(Math.PI, A / 2 + (w.cutArc ?? 0.35));
   const inCut = (b) => { const d = Math.hypot(b.x - G.P.x, b.y - G.P.y), r = b.r || 6; if (d > CR + r) return false; let da = Math.atan2(b.y - G.P.y, b.x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= CA + r / Math.max(d, 1); };
@@ -693,6 +694,15 @@ function slash(w, aim, hit, mul) {
   for (let i = 0; i <= 10; i++) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
   for (let i = 0; i <= 10; i++) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
   return cut;
+}
+// 12-02 神器•掃帚：把敵人往遠離玩家的方向擊飛（不扣血）；Boss 只推一點點；正在纏住玩家的藤蔓不會被掃走
+function knockEnemy(e, power) {
+  e.flash = 0.1; if (e.st === "grab") return;
+  const a = Math.atan2(e.y - G.P.y, e.x - G.P.x), k = e.boss ? 0.15 : 1;
+  e.kvx = Math.cos(a) * power * k; e.kvy = Math.sin(a) * power * k; e.kbT = 0.55; e.kbHit = 0;
+  burst(e.x, e.y, "#ff6a5a", 10); stAdd("sweeps");
+  if (!e.boss) G.texts.push({ x: e.x, y: e.y - e.r - 12, t: _L("肘飛！"), c: "#ff6a5a", life: 0.7 });
+  G.shake = Math.max(G.shake, 3);
 }
 // 11-29 裂空激光: instant beam from the muzzle to the first wall / crate, hits every enemy whose body touches the line
 function pDmgBase(w) { const crit = Math.random() < G.P.crit; return [w.dmg * G.P.dmgMul * pBuff() * (crit ? 2 : 1), crit]; }
@@ -918,6 +928,11 @@ function updateEnemy(e, dt) {
   if (e.burn > 0) { e.burn -= dt; e.burnT -= dt; if (e.burnT <= 0) { e.burnT = 0.5; damageEnemy(e, 1.2 * Math.max(1, G.P.burn) * (G.P.burnMul ?? 1), false, false); G.parts.push({ x: e.x, y: e.y - e.r, vx: 0, vy: -40, life: 0.4, c: "#ff8a2a", s: 3 }); } if (e.dead) return; }
   if (e.regen) e.hp = Math.min(e.maxHp, e.hp + e.regen * dt);
   const toP = Math.atan2(G.P.y - e.y, G.P.x - e.x), dP = dist(e, G.P), mode = e.d.ghost ? "ghost" : "walk";
+  if (e.kbT > 0) {   // 12-02 被神器•掃帚擊飛中：越飛越慢，撞牆就停（撞牆冒白煙），飛行中不能行動
+    const f = e.kbT / 0.55; e.kbT -= dt;
+    if (move(e, e.kvx * dt * f * 1.6, e.kvy * dt * f * 1.6, mode)) { if (!e.kbHit) { e.kbHit = 1; burst(e.x, e.y, "#ffffff", 8); } e.kbT = Math.min(e.kbT, 0.05); }
+    return;
+  }
   if (e.frozenT > 0) { e.frozenT -= dt; return; }
   const sp = e.speed * dt * (e.slowT > 0 ? 0.5 : 1) * (e.bz ? 1.6 : 1) * (e.hasteT > 0 ? 1.4 : 1);
   if (e.boss) return updateBoss(e, dt, toP);
@@ -1311,7 +1326,7 @@ function npcTalk(it) {
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
 const ACH_SEEN = "abyss_ach_seen";
-const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
+const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost", "sweeps"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
 function stAdd(k, n = 1) { if (!G.R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; G.R.st = G.R.st || {}; G.R.st[k] = (G.R.st[k] || 0) + n; }
 function statsNow(withRun = true) {   // kept totals (+ the run going on) and the derived numbers
   const s = { ...(meta.stats || {}) };
@@ -1319,7 +1334,7 @@ function statsNow(withRun = true) {   // kept totals (+ the run going on) and th
   if (withRun && G.R && !G.R.st?.time) s.time = (s.time || 0) + (G.R.t || 0);
   let gm = s.gmask || 0, g = 0; while (gm) { g += gm & 1; gm >>>= 1; }
   return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size,
-    chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g };
+    chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g, ...codexCounts() };
 }
 function achDone(s = statsNow()) { return ACH.filter((a) => (s[a.stat] || 0) >= a.n); }
 G.achT = 2; let achQueue = [];
@@ -1339,6 +1354,29 @@ function runStats() {   // what this run adds to meta.stats (time is the run clo
 }
 function statsMerge(st) { meta.stats = meta.stats || {}; for (const [k, v] of Object.entries(st)) { if (!(+v > 0)) continue; meta.stats[k] = k === "gmask" ? (meta.stats.gmask || 0) | v : (meta.stats[k] || 0) + +v; } }
 
+// 12-02 收藏圖鑑：w 武器、a 神器、r 遺物、e 怪物、b 首領（DATA.bosses 的層號）。這局新看到的先放 G.R.cx，結算時併進 meta.codex（網站版由伺服器存）
+const CODEX_KINDS = ["w", "a", "r", "e", "b"];
+function codexHave(k) { return new Set([...(meta.codex?.[k] || []), ...(G.R?.cx?.[k] || [])]); }
+function codexCounts() { const c = {}; for (const k of CODEX_KINDS) c["codex" + k.toUpperCase()] = codexHave(k).size; return c; }
+function codexName(k, id) { return k === "w" || k === "a" ? DATA.weapons[id]?.name : k === "r" ? DATA.relics[id]?.name : k === "e" ? DATA.enemies[id]?.name : DATA.bosses[id]?.name; }
+G.codexT = 1;
+function codexTick(dt) {
+  if (!G.R || !G.ME || !["play", "pause"].includes(G.state)) return;
+  G.codexT -= dt; if (G.codexT > 0) return; G.codexT = 1;
+  const cx = G.R.cx || (G.R.cx = { w: [], a: [], r: [], e: [], b: [] });
+  const add = (k, id) => {
+    if (id == null || !codexName(k, id)) return; id = String(id);
+    if (cx[k].includes(id) || meta.codex?.[k]?.includes(id)) return;
+    cx[k].push(id); G.texts.push({ x: G.ME.x, y: G.ME.y - 44, t: _L`📚 圖鑑新增：${codexName(k, id)}`, c: k === "a" ? "#ff5a5a" : "#ffe08a", life: 1.6 });
+  };
+  for (const w of G.ME.weapons || []) add(DATA.weapons[w]?.artifact ? "a" : "w", w);
+  for (const r of G.ME.relics || []) add("r", r);
+  for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; if (e.boss) add("b", G.R.floor); else add("e", e.type); }
+}
+function codexMerge() {   // 結算：這局的新收藏併進永久紀錄（離線版直接存；網站版之後會被伺服器回傳的覆蓋，伺服器也會併）
+  if (!G.R?.cx) return; meta.codex = meta.codex || {};
+  for (const k of CODEX_KINDS) meta.codex[k] = [...new Set([...(meta.codex[k] || []), ...(G.R.cx[k] || [])])];
+}
 // ---------------------------------------------------------------- 11-29 outfits (skins.js): look + skill effects only, bought with crystals / rubies
 const SKINS = window.ABYSS_SKINS ?? { explorer: { name: _L("深淵探索者"), cost: 0, cur: "c", icon: "🔵", desc: "", fx: { c: ["#4a8aff", "#7ad0ff", "#e8eeff"], shape: "sq" } } };
 const ownedSkin = (k) => (SKINS[k] && (SKINS[k].cost === 0 || meta.skins?.[k]) ? k : "explorer");
@@ -1406,7 +1444,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? _L`等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? _L("等待房主決定：撤離，還是繼續深入…") : s === "netwait" && NET.pick ? _L`等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
 function openChoice() {
   const r = G.R.rng, ids = []; for (let i = 0; i < 3; i++) { const k = G.R.relicDeck.draw(r, relicExclude(ids)); if (k) ids.push(k); }
   const sr = stageRelic(); if (sr && !hasRelic(sr) && Math.random() < 0.6) ids[0] = sr;
@@ -1454,13 +1492,14 @@ function endRun(win, extracted) {
   if (!NET.role) clearRunSave();
   const got = Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3)); G.R.got = got;   // 12-02 戰績卡用
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
+  codexMerge();   // 12-02 收藏圖鑑
   if (!ACC.on) { statsMerge(st); meta.crystals += got; if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? _L("🏆 通關！") : extracted ? (G.R.endless ? _L`⇧ 結束無盡模式（第 ${G.R.depth} 層）` : _L("⇧ 成功撤離")) : G.R.endless ? _L`☠ 無盡模式止步第 ${G.R.depth} 層` : _L("☠ 倒下了");
   if (G.R.mana) $("overTitle").textContent += _L("（💧 藍量模式）");   // 12-01 主人：結算要看得出是藍量模式打的
   $("overBody").innerHTML = _L`<b>[${DF().name}]${G.R.mana ? _L`　💧 藍量模式（結晶 ×${DATA.mana.crystals}）` : ""}</b><br>${G.R.endless ? _L("∞ 無盡模式　") : ""}到達第 ${G.R.depth} 層${G.R.endless ? _L`（最佳 ${meta.bestEndless ?? G.R.depth} 層）` : ""}　擊殺 ${G.R.kills}　時間 ${Math.floor(G.R.t / 60)}:${String(Math.floor(G.R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? _L("（死亡只留下 30%）") : ""}<br>遺物：${teamRelics()}${G.R.mods.length ? _L("<br>修飾：") + G.R.mods.join(_L("、")) : ""}<br><small>種子 ${G.R.seed}</small>`;
   setState("over");
   if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "") });
-  if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: G.R.depth, floor: G.R.floor, win: !!win, endless: !!G.R.endless, st, info: runInfo() }); }
+  if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: G.R.depth, floor: G.R.floor, win: !!win, endless: !!G.R.endless, st, info: runInfo(), codex: G.R.cx }); }
   achCheck();
 }
 // 12-01 主人：暫停時列出持有的天賦，點了跳說明視窗（右上角 ✕ 關閉）
@@ -1496,6 +1535,7 @@ function renderLobby() {
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = _L`▶ 繼續上一局（${s.R.endless ? _L("∞ 無盡 ") : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? _L("普通")}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
   { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { a.append(ACC.ok ? _L`☁ 進度存在伺服器　帳號碼 ${acctFmt(ACC.acct)}（換裝置時輸入，別給別人看）　` : ACC.err || _L("☁ 連線到進度伺服器中…　")); const b = document.createElement("button"); b.textContent = _L("換裝置／輸入帳號碼"); b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
   if ($("bJournal")) $("bJournal").textContent = _L`📖 冒險者手記（${loreHave().size} / ${LORE?.N ?? 12}）`;
+  if ($("bCodex")) { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } $("bCodex").textContent = _L`📚 收藏圖鑑（${n} / ${all}）` + (meta.carry && meta.arts?.[meta.carry] ? _L`　✦ 帶著${DATA.weapons[meta.carry].name}` : ""); }   // 12-02
   if ($("bBoard")) $("bBoard").style.display = ACC.on ? "" : "none";   // 12-02 排行榜要伺服器
   if ($("bAch")) $("bAch").textContent = _L`🏆 成就（${achDone().length} / ${ACH.length}）　🔴 紅寶石 ${achDone().length}`;
   $("lobbyStats").textContent = (ACC.msg || "") + G.saveWarn + _L`結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`; ACC.msg = "";
@@ -1509,7 +1549,7 @@ function renderLobby() {
 }
 // ---------------------------------------------------------------- 11-29 冒險者手記 / 成就 panels
 G.panelFrom = "lobby";
-function openPanel(id) { G.panelFrom = G.state === "pause" ? "pause" : "lobby"; if (id === "journal") renderJournal(); else if (id === "board") { BOARD.data = null; renderBoard(); } else renderAch(); setState(id); }
+function openPanel(id) { G.panelFrom = G.state === "pause" ? "pause" : "lobby"; if (id === "journal") renderJournal(); else if (id === "board") { BOARD.data = null; renderBoard(); } else if (id === "codex") { CX.sel = null; renderCodex(); } else renderAch(); setState(id); }
 function panelBack() { if (G.panelFrom === "pause" && G.R) setState("pause"); else { renderLobby(); setState("lobby"); } }
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function renderJournal(readId) {
@@ -1568,6 +1608,72 @@ async function renderBoard() {
   });
   const inp = /** @type {HTMLInputElement} */ ($("boardName")); if (inp && d.myName !== undefined && document.activeElement !== inp) inp.value = d.myName;
 }
+// 12-02 收藏圖鑑（展示櫃）：拿過的武器／神器／遺物、遇過的怪物和首領，有圖、名字和說明；神器可以在這裡用結晶買下、選擇開場要不要帶
+const CX = { tab: "a", sel: null };
+const CX_TABS = [["a", _L("神器")], ["w", _L("武器")], ["r", _L("遺物")], ["e", _L("怪物")], ["b", _L("首領")]];
+function cxIds(k) { return k === "a" ? Object.keys(DATA.artifacts) : k === "w" ? Object.keys(DATA.weapons).filter((id) => !DATA.weapons[id].artifact) : k === "r" ? Object.keys(DATA.relics) : k === "e" ? Object.keys(DATA.enemies) : Object.keys(DATA.bosses); }
+function cxSprite(k, id) { return k === "w" || k === "a" ? spr("weapons/" + id) : k === "r" ? spr("relics/" + id) : k === "e" ? spr("enemies/" + id) : spr(`bosses/boss${id}_idle`); }
+function cxIcon(k, id, size) {   // 第一格畫成固定大小的小圖；沒有圖就用圖示字元
+  const s = cxSprite(k, id), c = document.createElement("canvas"); c.width = c.height = size;
+  const g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+  if (s) { const sc = Math.min(size / s.w, size / s.h); g.drawImage(s.img, 0, 0, s.w, s.h, (size - s.w * sc) / 2, (size - s.h * sc) / 2, s.w * sc, s.h * sc); return c; }
+  const d = k === "w" || k === "a" ? DATA.weapons[id] : k === "r" ? DATA.relics[id] : k === "e" ? DATA.enemies[id] : DATA.bosses[id];
+  g.font = `${Math.round(size * 0.6)}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  if (k === "r") { g.fillStyle = "#ffe08a"; g.fillText(d.icon, size / 2, size / 2); }
+  else { g.fillStyle = d.color || "#aaa"; g.beginPath(); g.arc(size / 2, size / 2, size * 0.32, 0, Math.PI * 2); g.fill(); }
+  return c;
+}
+function cxDesc(k, id) {
+  if (k === "a") { const w = DATA.weapons[id]; return [w.desc, w.note]; }
+  if (k === "w") { const w = DATA.weapons[id], tag = w.laser ? _L("瞬發激光，穿透整條直線") : w.shuriken ? _L("穿牆飛行，持續電擊附近的敵人") : w.orbit ? _L("光球環繞身邊，可以擋子彈") : w.melee ? _L("近戰揮砍，可以斬斷子彈") : w.chain ? _L`電流連鎖 ${w.chain} 個敵人` : w.spinup ? _L("越射越快") : w.ignite ? _L("點燃敵人") : w.chill ? _L("命中讓敵人變慢") : w.bounceW ? _L`子彈反彈 ${w.bounceW} 次` : w.pierce ? _L`子彈穿透 ${w.pierce} 個敵人` : w.blast ? _L("命中會爆炸") : "";
+    return [_L`傷害 ${w.dmg}${w.count > 1 ? `×${w.count}` : ""}・射速 ${w.rate}` + (tag ? "・" + tag : "")]; }
+  if (k === "r") return [DATA.relics[id].desc];
+  if (k === "e") { const d = DATA.enemies[id], t = [d.splitInto ? _L("死掉會分裂") : "", d.support ? _L("會支援身邊的怪物，先打它") : "", d.ghost ? _L("可以穿牆") : "", d.fireproof ? _L("不怕岩漿") : ""].filter(Boolean).join("・");
+    return [_L`血量 ${d.hp}・移動速度 ${d.speed}` + (t ? "・" + t : "")]; }
+  const b = DATA.bosses[id]; return [id === "4" ? _L("藏在幽幽之境的王，會偷走你的武器") : _L`第 ${id} 層的守護者`, _L`血量 ${b.hp}`];
+}
+function cxName(k, id) { return k === "w" || k === "a" ? DATA.weapons[id].name : k === "r" ? DATA.relics[id].name : k === "e" ? DATA.enemies[id].name : DATA.bosses[id].name; }
+function cxOwnedArt(id) { return !!meta.arts?.[id]; }
+function renderCodex() {
+  const tabs = $("cxTabs"), box = $("cxList"), rd = $("cxRead"); if (!box) return;
+  let total = 0, got = 0; tabs.innerHTML = "";
+  for (const [k, label] of CX_TABS) {
+    const ids = cxIds(k), have = codexHave(k), n = ids.filter((id) => have.has(id) || (k === "a" && cxOwnedArt(id))).length; total += ids.length; got += n;
+    const b = document.createElement("button"); b.className = "meta btab" + (CX.tab === k ? " on" : ""); b.textContent = `${label} ${n}/${ids.length}`;
+    b.onclick = () => { CX.tab = k; CX.sel = null; renderCodex(); }; tabs.appendChild(b);
+  }
+  $("cxInfo").textContent = _L`已收藏 ${got} / ${total}　拿過的武器、遺物和遇過的怪物都會留在這裡`;
+  const k = CX.tab, have = codexHave(k); box.innerHTML = "";
+  for (const id of cxIds(k)) {
+    const ok = have.has(id) || (k === "a" && cxOwnedArt(id)), show = ok || k === "a", c = document.createElement("button");
+    c.className = "cxcard" + (ok ? "" : " no") + (k === "a" ? " art" : "") + (CX.sel === id ? " on" : "");
+    c.appendChild(cxIcon(k, id, 40)); const nm = document.createElement("b"); nm.textContent = show ? cxName(k, id) : _L("？？？"); c.appendChild(nm);
+    if (show) c.onclick = () => { CX.sel = CX.sel === id ? null : id; renderCodex(); };
+    box.appendChild(c);
+  }
+  if (!CX.sel) { rd.style.display = "none"; return; }
+  const id = CX.sel, desc = cxDesc(k, id); rd.style.display = ""; rd.innerHTML = "";
+  rd.appendChild(cxIcon(k, id, 72));
+  const txt = document.createElement("div"); txt.style.flex = "1";
+  txt.innerHTML = `<b style="color:${k === "a" ? "#ff5a5a" : "#f0ead0"}">${esc(cxName(k, id))}</b><p>${esc(desc[0])}</p>` + (k === "a" ? `<span class="cxnote">${esc(desc[1])}</span>` : desc[1] ? `<p>${esc(desc[1])}</p>` : "");
+  if (k === "a") {
+    const row = document.createElement("div"), price = DATA.artifacts[id].price; row.className = "row";
+    const btn = document.createElement("button"); btn.className = "meta";
+    if (!cxOwnedArt(id)) {
+      btn.textContent = _L`💎 ${price} 買下（之後每局開場都能帶）`;
+      btn.onclick = () => { if (meta.crystals < price) { $("cxInfo").textContent = _L`結晶不足：還差 ${price - meta.crystals} 顆`; return; }
+        if (ACC.on) { if (!ACC.ok) { $("cxInfo").textContent = _L("⚠ 連不到進度伺服器，現在不能購買。"); return; } api("buy", { kind: "art", id }).then(() => { SFX.pick(); renderCodex(); }).catch((e) => { $("cxInfo").textContent = "⚠ " + e.message; }); return; }
+        meta.crystals -= price; meta.arts = { ...(meta.arts || {}), [id]: true }; meta.carry = id; saveNow(); SFX.pick(); renderCodex(); };
+    } else {
+      const on = meta.carry === id; btn.textContent = on ? _L("✔ 開場會帶著它（點一下改成不帶）") : _L("開場不帶（點一下改成帶著它）");
+      btn.onclick = () => { const v = on ? "" : id; if (ACC.on) { api("set", { carry: v }).then(renderCodex).catch((e) => { $("cxInfo").textContent = "⚠ " + e.message; }); return; } meta.carry = v; saveNow(); renderCodex(); };
+    }
+    row.appendChild(btn); txt.appendChild(row);
+    if (!cxOwnedArt(id)) { const s = document.createElement("small"); s.textContent = _L("也可能在冒險途中清完房間時極低機率撿到（只能用在那一局）。"); s.style.color = "#9aa0bc"; txt.appendChild(s); }
+  }
+  rd.appendChild(txt);
+}
+onClick("bCodex", () => openPanel("codex")); onClick("bCxBack", panelBack);
 onClick("bBoard", () => openPanel("board")); onClick("bBoardBack", panelBack);
 onClick("bBoardN", () => { BOARD.kind = "normal"; renderBoard(); }); onClick("bBoardE", () => { BOARD.kind = "endless"; renderBoard(); });
 onClick("bBoardName", async () => {
@@ -1788,11 +1894,12 @@ function guestOnData(m) {
   if (m.t === "over") {
     const st = {}; for (const k of ST_KEYS) if (+m.st?.[k] > 0 && k !== "talkXh") st[k] = +m.st[k];   // the run as the host counted it + my own chats
     if (G.R?.st?.talkXh) st.talkXh = G.R.st.talkXh; if (G.R?.st?.gmask) st.gmask = G.R.st.gmask; st.time = Math.round(G.R?.t || 0); if (G.R) G.R.statsDone = true;
+    codexMerge();   // 12-02 客人自己的收藏圖鑑
     if (!ACC.on) statsMerge(st);
     if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = i18nAny(m.body) + _L`<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join(_L("、")) || _L("無")}`;
     setState("over");
-    if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info }); }
+    if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
     achCheck(); return;
   }
 }
@@ -1941,6 +2048,7 @@ function updateWorld(dt) {
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: _L`詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner(_L("☠ 詛咒房完成！打開寶箱")); }
     if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(_L`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
+    for (const [aid, A] of Object.entries(DATA.artifacts)) if (G.room.type === "normal" && !G.PL.some((q) => q.weapons.includes(aid)) && !G.pickups.some((q) => q.id === aid) && Math.random() < A.drop) { G.pickups.push({ kind: "weapon", id: aid, x: VW / 2 + 40, y: VH / 2 - 40, r: 16 }); burst(VW / 2 + 40, VH / 2 - 40, "#ff3a3a", 40); G.shake = Math.max(G.shake, 6); banner(_L`✦ 傳說中的神器出現了：${DATA.weapons[aid].name}！`); break; }   // 12-02 神器：清房時極低機率出現
   }
   // co-op: downed players get back up 1.5 s after the room is clear
   if (G.room.cleared && !G.enemies.length) for (const p of G.PL) if (p.down && (p.downT = (p.downT ?? 0) + dt) > 1.5) { p.down = false; p.downT = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 2; G.texts.push({ x: p.x, y: p.y - 30, t: _L`✚ ${p.name} 復活`, c: "#7affc8", life: 1.6 }); SFX.pick(); }
@@ -2019,6 +2127,7 @@ function updateWorld(dt) {
 }
 function itemLabel(it) {
   const pr = it.price ? _L`　💰${it.price}` : "";
+  if (it.kind === "weapon" && DATA.weapons[it.id]?.artifact) { const w = DATA.weapons[it.id]; return _L`✦ ${w.name}：${w.desc}（${w.note}）${pr}`; }   // 12-02 神器
   if (it.kind === "weapon") { const w = DATA.weapons[it.id], tag = w.laser ? _L("瞬發激光、穿透整條直線") : w.shuriken ? _L`穿牆、${w.dur} 秒內每 ${w.zap} 秒電擊 ${w.zapN} 個敵人` : w.orbit ? _L`${w.orbs} 顆光球環繞 ${w.dur} 秒、可擋子彈、換武器也持續` : w.melee ? _L("近戰、可斬斷子彈") : w.chain ? _L`連鎖 ${w.chain} 個敵人` : w.spinup ? _L("越射越快") : w.ignite ? _L("點燃敵人") : w.chill ? _L("命中緩速") : w.bounceW ? _L`反彈 ${w.bounceW} 次` : w.pierce ? _L`穿透 ${w.pierce}` : ""; return _L`${w.name}（傷害 ${w.dmg}×${w.count}、射速 ${w.rate}${tag ? _L("、") + tag : ""}）${pr}`; }
   if (it.kind === "relic") return _L`${DATA.relics[it.id].icon} ${DATA.relics[it.id].name}：${DATA.relics[it.id].desc}${pr}`;
   if (it.kind === "heart") return _L`回復 2 點生命${pr}`;
@@ -2664,7 +2773,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function tick(dt) {
-  toastTick(dt); musicTick(dt); anaTick(dt);
+  toastTick(dt); musicTick(dt); anaTick(dt); codexTick(dt);
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) guestTick(dt); }
   else if (simOn()) { if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; } update(dt); }
   if (NET.role === "host") hostNet(dt);

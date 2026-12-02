@@ -5,7 +5,7 @@ import { enterFloor, resumeRun, saveRun, startRun } from './04_run.js';
 import { addEnemy, floorKind, goRoom, spawnBoss } from './05_rooms.js';
 import { breakCrate, damageEnemy } from './06c_damage.js';
 import { doAct, giveRelic, interact, simOn } from './08_player.js';
-import { achDone, campSetup, loreGain, lorePlanFloor, npcTalk, runStats, statsNow } from './09_story.js';
+import { achDone, campSetup, codexTick, loreGain, lorePlanFloor, npcTalk, runStats, statsNow } from './09_story.js';
 import { ownedSkin, playFx, renderSkins, rubies } from './10_skins.js';
 import { endRun, floorDone, openPanel, renderAch, renderJournal, renderLobby, setState, toastTick } from './11_panels.js';
 import { NET, guestTick, hostNet, makeSnap, mpHost, mpJoin, mpStartRun } from './12_net.js';
@@ -51,7 +51,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function tick(dt) {
-  toastTick(dt); musicTick(dt); anaTick(dt);
+  toastTick(dt); musicTick(dt); anaTick(dt); codexTick(dt);
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) guestTick(dt); }
   else if (simOn()) { if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; } update(dt); }
   if (NET.role === "host") hostNet(dt);

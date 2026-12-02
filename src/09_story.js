@@ -1,4 +1,4 @@
-import { G, RH, RW, T, VH, VW } from './00_setup.js';
+import { G, RH, RW, T, VH, VW, cx } from './00_setup.js';
 import { ACC, api, meta, saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { banner } from './04_run.js';
@@ -123,7 +123,7 @@ function npcTalk(it) {
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
 const ACH_SEEN = "abyss_ach_seen";
-const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
+const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost", "sweeps"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
 function stAdd(k, n = 1) { if (!G.R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; G.R.st = G.R.st || {}; G.R.st[k] = (G.R.st[k] || 0) + n; }
 function statsNow(withRun = true) {   // kept totals (+ the run going on) and the derived numbers
   const s = { ...(meta.stats || {}) };
@@ -131,7 +131,7 @@ function statsNow(withRun = true) {   // kept totals (+ the run going on) and th
   if (withRun && G.R && !G.R.st?.time) s.time = (s.time || 0) + (G.R.t || 0);
   let gm = s.gmask || 0, g = 0; while (gm) { g += gm & 1; gm >>>= 1; }
   return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size,
-    chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g };
+    chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g, ...codexCounts() };
 }
 function achDone(s = statsNow()) { return ACH.filter((a) => (s[a.stat] || 0) >= a.n); }
 G.achT = 2; let achQueue = [];
@@ -151,4 +151,27 @@ function runStats() {   // what this run adds to meta.stats (time is the run clo
 }
 function statsMerge(st) { meta.stats = meta.stats || {}; for (const [k, v] of Object.entries(st)) { if (!(+v > 0)) continue; meta.stats[k] = k === "gmask" ? (meta.stats.gmask || 0) | v : (meta.stats[k] || 0) + +v; } }
 
-export { ACH, LORE, ST_KEYS, achCheck, achDone, achQueue, campSetup, loreFlush, loreGain, loreHave, lorePlace, lorePlanFloor, loreRoomCleared, npcLines, npcTalk, runStats, stAdd, statsMerge, statsNow };
+// 12-02 收藏圖鑑：w 武器、a 神器、r 遺物、e 怪物、b 首領（DATA.bosses 的層號）。這局新看到的先放 G.R.cx，結算時併進 meta.codex（網站版由伺服器存）
+const CODEX_KINDS = ["w", "a", "r", "e", "b"];
+function codexHave(k) { return new Set([...(meta.codex?.[k] || []), ...(G.R?.cx?.[k] || [])]); }
+function codexCounts() { const c = {}; for (const k of CODEX_KINDS) c["codex" + k.toUpperCase()] = codexHave(k).size; return c; }
+function codexName(k, id) { return k === "w" || k === "a" ? DATA.weapons[id]?.name : k === "r" ? DATA.relics[id]?.name : k === "e" ? DATA.enemies[id]?.name : DATA.bosses[id]?.name; }
+G.codexT = 1;
+function codexTick(dt) {
+  if (!G.R || !G.ME || !["play", "pause"].includes(G.state)) return;
+  G.codexT -= dt; if (G.codexT > 0) return; G.codexT = 1;
+  const cx = G.R.cx || (G.R.cx = { w: [], a: [], r: [], e: [], b: [] });
+  const add = (k, id) => {
+    if (id == null || !codexName(k, id)) return; id = String(id);
+    if (cx[k].includes(id) || meta.codex?.[k]?.includes(id)) return;
+    cx[k].push(id); G.texts.push({ x: G.ME.x, y: G.ME.y - 44, t: `📚 圖鑑新增：${codexName(k, id)}`, c: k === "a" ? "#ff5a5a" : "#ffe08a", life: 1.6 });
+  };
+  for (const w of G.ME.weapons || []) add(DATA.weapons[w]?.artifact ? "a" : "w", w);
+  for (const r of G.ME.relics || []) add("r", r);
+  for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; if (e.boss) add("b", G.R.floor); else add("e", e.type); }
+}
+function codexMerge() {   // 結算：這局的新收藏併進永久紀錄（離線版直接存；網站版之後會被伺服器回傳的覆蓋，伺服器也會併）
+  if (!G.R?.cx) return; meta.codex = meta.codex || {};
+  for (const k of CODEX_KINDS) meta.codex[k] = [...new Set([...(meta.codex[k] || []), ...(G.R.cx[k] || [])])];
+}
+export { ACH, LORE, ST_KEYS, achCheck, achDone, achQueue, campSetup, codexHave, codexMerge, codexTick, loreFlush, loreGain, loreHave, lorePlace, lorePlanFloor, loreRoomCleared, npcLines, npcTalk, runStats, stAdd, statsMerge, statsNow };

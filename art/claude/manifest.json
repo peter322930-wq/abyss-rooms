@@ -1318,5 +1318,10 @@
   "w": 16,
   "h": 16,
   "frames": 1
+ },
+ "weapons/broom.png": {
+  "w": 32,
+  "h": 10,
+  "frames": 1
  }
 }
