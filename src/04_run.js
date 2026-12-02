@@ -51,7 +51,7 @@ function resumeRun() {
   const s = loadRunSave(); if (!s) return false;
   try {
     G.R = Object.assign({}, s.R, makeDecks()); G.R.relicDeck.load(s.rd); G.R.weaponDeck.load(s.wd);
-    G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1);
+    G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1); DATA.setMode(G.R.diff);
     const p = Object.assign(newPlayer(meta.up, 0, ""), s.P);
     { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance, p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
     p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.fireT = 0.3;
@@ -71,6 +71,8 @@ function DF() { return DATA.difficulty[G.R?.diff] ?? DATA.difficulty.normal; }
 function startRun(endless = false) {
   G.R = { diff: DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
     ...makeDecks() };
+  if (DF().ultra) G.R.endless = false;   // 12-03 究極簡單不能開無盡
+  DATA.setMode(G.R.diff);
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
   G.PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
@@ -78,7 +80,7 @@ function startRun(endless = false) {
   G.P = G.ME = G.PL[0];
   { const c = meta.carry; if (c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
-  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));
+  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
   meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
@@ -119,7 +121,7 @@ function enterGhost() {
   banner("👑 幽幽之境：幽幽之王現身了");
 }
 // 12-01 依玩家強度成長：回傳 { n＝算進去的遺物數, hp, dmg 倍率 }
-function threat() { const A = DATA.adaptive, top = Math.max(0, ...(G.PL ?? []).map((p) => p.relics?.length ?? 0)), n = Math.max(0, top - A.free); return { n, hp: 1 + A.hp * n, dmg: 1 + A.dmg * n }; }
+function threat() { if (DF().ultra) return { n: 0, hp: 1, dmg: 1 };   /* 12-03 究極簡單不跟著變強 */ const A = DATA.adaptive, top = Math.max(0, ...(G.PL ?? []).map((p) => p.relics?.length ?? 0)), n = Math.max(0, top - A.free); return { n, hp: 1 + A.hp * n, dmg: 1 + A.dmg * n }; }
 function banner(t) { G.bannerTxt = t; G.bannerT = 2.6; }
 // 12-01 藍量模式開關（大廳，記在這台瀏覽器）
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }

@@ -377,7 +377,7 @@ function resumeRun() {
   const s = loadRunSave(); if (!s) return false;
   try {
     G.R = Object.assign({}, s.R, makeDecks()); G.R.relicDeck.load(s.rd); G.R.weaponDeck.load(s.wd);
-    G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1);
+    G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1); DATA.setMode(G.R.diff);
     const p = Object.assign(newPlayer(meta.up, 0, ""), s.P);
     { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance, p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
     p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.fireT = 0.3;
@@ -397,6 +397,8 @@ function DF() { return DATA.difficulty[G.R?.diff] ?? DATA.difficulty.normal; }
 function startRun(endless = false) {
   G.R = { diff: DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
     ...makeDecks() };
+  if (DF().ultra) G.R.endless = false;   // 12-03 究極簡單不能開無盡
+  DATA.setMode(G.R.diff);
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
   G.PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
@@ -404,7 +406,7 @@ function startRun(endless = false) {
   G.P = G.ME = G.PL[0];
   { const c = meta.carry; if (c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
-  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));
+  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
   meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
@@ -445,7 +447,7 @@ function enterGhost() {
   banner(_L("👑 幽幽之境：幽幽之王現身了"));
 }
 // 12-01 依玩家強度成長：回傳 { n＝算進去的遺物數, hp, dmg 倍率 }
-function threat() { const A = DATA.adaptive, top = Math.max(0, ...(G.PL ?? []).map((p) => p.relics?.length ?? 0)), n = Math.max(0, top - A.free); return { n, hp: 1 + A.hp * n, dmg: 1 + A.dmg * n }; }
+function threat() { if (DF().ultra) return { n: 0, hp: 1, dmg: 1 };   /* 12-03 究極簡單不跟著變強 */ const A = DATA.adaptive, top = Math.max(0, ...(G.PL ?? []).map((p) => p.relics?.length ?? 0)), n = Math.max(0, top - A.free); return { n, hp: 1 + A.hp * n, dmg: 1 + A.dmg * n }; }
 function banner(t) { G.bannerTxt = t; G.bannerT = 2.6; }
 // 12-01 藍量模式開關（大廳，記在這台瀏覽器）
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
@@ -589,9 +591,9 @@ function stageRelic() { return Object.keys(DATA.relics).find((k) => DATA.relics[
 function hasRelic(id) { return G.P.relics.includes(id); }
 // 11-30 主人：一般模式優先給沒拿過的遺物；一般遺物全部拿過一輪之後，就開放重複（效果可以一直往上疊）。extra＝這次已經抽出來、不要再重複的
 function relicExclude(extra = []) {
-  const ban = relicBan(); if (G.R.endless) { const C = DATA.caps, P = G.P; if (P.crit >= C.chance) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split) ban.push("split"); return [...extra, ...ban]; }
+  const ban = relicBan(); if (G.R.endless) { const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split"); return [...extra, ...ban]; }
   // 12-01：已經到上限、拿了也沒效果的不給（巨彈封頂後還有 +10% 傷害，照給）
-  const C = DATA.caps, P = G.P; if (P.crit >= C.chance) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split) ban.push("split");
+  const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split");
   const fresh = Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage && !DATA.relics[k].unique && !ban.includes(k) && !G.P.relics.includes(k) && !extra.includes(k));   // 12-01 只能拿一次的稀有天賦不算在「一輪」裡
   return fresh.length ? [...G.P.relics, ...extra, ...ban] : [...extra, ...ban];
 }
@@ -656,7 +658,7 @@ function shoot(dt) {
     if (w.fan) a += (i - (n - 1) / 2) * w.fan; else if (n > 1) a += (i - (n - 1) / 2) * (w.spread > 0.2 ? w.spread / n : 0.12);
     a += (Math.random() - 0.5) * w.spread;
     const crit = Math.random() < G.P.crit, buff = pBuff();
-    G.bullets.push({ x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? 2 : 1), crit,
+    G.bullets.push({ x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1), crit,
       own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P });
   }
   for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
@@ -694,7 +696,7 @@ function slashAll(w) {
   beep(820, 0.06, "sawtooth", 0.03, -500);
 }
 function slash(w, aim, hit, mul) {
-  const crit = Math.random() < G.P.crit, dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? 2 : 1), R2 = meleeR(w), A = meleeArc(w);
+  const crit = Math.random() < G.P.crit, dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = meleeArc(w);
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
   for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) knockEnemy(e, w.kb); else damageEnemy(e, dmg, crit, true, { ignite: false }); }
   // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius
@@ -724,7 +726,7 @@ function knockEnemy(e, power) {
   G.shake = Math.max(G.shake, 3);
 }
 // 11-29 裂空激光: instant beam from the muzzle to the first wall / crate, hits every enemy whose body touches the line
-function pDmgBase(w) { const crit = Math.random() < G.P.crit; return [w.dmg * G.P.dmgMul * pBuff() * (crit ? 2 : 1), crit]; }
+function pDmgBase(w) { const crit = Math.random() < G.P.crit; return [w.dmg * G.P.dmgMul * pBuff() * (crit ? (G.P.critMul ?? 2) : 1), crit]; }
 // 11-30: 回彈彈簧 = the beam reflects off walls (P.bounce times), 貫穿之針 = it goes through inner walls (P.pierce walls),
 // 尋蹤之眼 = it bends toward a nearby enemy, 巨彈模組 = wider. Every enemy is hit at most once per beam.
 function fireLaser(w, a) {
@@ -864,7 +866,7 @@ function damageEnemy(e, dmg, crit, src, b) {
     if (G.R.stolen && Math.random() < DATA.ghost.retake) { returnWeapon(_L("⚔ 奪回了")); stAdd("ghostRetakes"); }
     if (e.dodge && (e.dodgeCd ?? 0) <= 0 && Math.random() < e.dodge && e.hp > 0) { e.dodgeCd = 3; const a = Math.random() * TAU, x = e.x + Math.cos(a) * 110, y = e.y + Math.sin(a) * 110; if (x > 80 && y > 80 && x < G.room.grid[0].length * T - 80 && y < G.room.grid.length * T - 80) { burst(e.x, e.y, "#b8a8ff", 14); e.x = x; e.y = y; burst(x, y, "#b8a8ff", 14); } }
   }
-  G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + Math.round(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
+  G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
 }
@@ -928,6 +930,8 @@ function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) NET.
   if (G.lowFx) n = Math.ceil(n / 2); n = Math.min(n, (G.lowFx ? 160 : 420) - G.parts.length);   // 11-30 省電畫質：粒子減半＋總數上限
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 40 + Math.random() * 180; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, c, s: 2 + Math.random() * 3 }); } }
 
+// 12-03 究極簡單：傷害數字很大時縮寫（中文 1.2萬／3.4億／5.6兆，英文 1.2K／3.4M／5.6B）
+function bigNum(v) { v = Math.round(v); if (!isFinite(v)) return "∞"; const en = LANG === "en", N = en ? [1e12, 1e9, 1e6, 1e3] : [1e12, 1e8, 1e4], S = en ? ["T", "B", "M", "K"] : [_L("兆"), _L("億"), _L("萬")]; for (let i = 0; i < N.length; i++) { const n = N[i]; if (v >= (en ? n * 10 : n)) return (v / n).toFixed(v >= n * 100 ? 0 : 1).replace(".0", "") + S[i]; } return String(v); }
 // ---------------------------------------------------------------- enemy AI
 // 11-30 資料驅動：AI 參數＝DATA.ai[ai] 預設值，再用敵人自己的 aiCfg 蓋掉（依敵人種類快取，不放在敵人物件上，所以不影響連線同步／存檔）
 const aiCache = new WeakMap();
@@ -1346,7 +1350,7 @@ function npcTalk(it) {
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
 const ACH_SEEN = "abyss_ach_seen";
 const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost", "sweeps"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
-function stAdd(k, n = 1) { if (!G.R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; G.R.st = G.R.st || {}; G.R.st[k] = (G.R.st[k] || 0) + n; }
+function stAdd(k, n = 1) { if (!G.R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; /* 12-03 究極簡單不累積成就統計 */ if (DATA.difficulty[G.R.diff]?.ultra) return; G.R.st = G.R.st || {}; G.R.st[k] = (G.R.st[k] || 0) + n; }
 function statsNow(withRun = true) {   // kept totals (+ the run going on) and the derived numbers
   const s = { ...(meta.stats || {}) };
   if (withRun && G.R?.st) for (const [k, v] of Object.entries(G.R.st)) s[k] = k === "gmask" ? (s.gmask || 0) | v : (s[k] || 0) + v;
@@ -1512,7 +1516,7 @@ function endRun(win, extracted) {
   const got = Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3)); G.R.got = got;   // 12-02 戰績卡用
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
   codexMerge();   // 12-02 收藏圖鑑
-  if (!ACC.on) { statsMerge(st); meta.crystals += got; if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
+  if (!ACC.on) { statsMerge(st); meta.crystals += got; if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? _L("🏆 通關！") : extracted ? (G.R.endless ? _L`⇧ 結束無盡模式（第 ${G.R.depth} 層）` : _L("⇧ 成功撤離")) : G.R.endless ? _L`☠ 無盡模式止步第 ${G.R.depth} 層` : _L("☠ 倒下了");
   if (G.R.mana) $("overTitle").textContent += _L("（💧 藍量模式）");   // 12-01 主人：結算要看得出是藍量模式打的
   $("overBody").innerHTML = _L`<b>[${DF().name}]${G.R.mana ? _L`　💧 藍量模式（結晶 ×${DATA.mana.crystals}）` : ""}</b><br>${G.R.endless ? _L("∞ 無盡模式　") : ""}到達第 ${G.R.depth} 層${G.R.endless ? _L`（最佳 ${meta.bestEndless ?? G.R.depth} 層）` : ""}　擊殺 ${G.R.kills}　時間 ${Math.floor(G.R.t / 60)}:${String(Math.floor(G.R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? _L("（死亡只留下 30%）") : ""}<br>遺物：${teamRelics()}${G.R.mods.length ? _L("<br>修飾：") + G.R.mods.join(_L("、")) : ""}<br><small>種子 ${G.R.seed}</small>`;
@@ -1543,11 +1547,13 @@ function unlockDiff(k) {
 }
 function renderDiff() {
   const box = $("diffRow"); if (!box) return; box.innerHTML = "";
+  // 12-03 主人：第一次玩的人自動選究極簡單（自己點過難度就不再動）
+  { let picked = false; try { picked = localStorage.getItem("abyss_diff_picked") === "1"; } catch { } if (!picked && !(meta.runs > 0) && meta.diff !== "ultra") { meta.diff = "ultra"; if (ACC.on && ACC.ok) api("set", { diff: "ultra" }).catch(() => { }); } }
   for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; const lk = !diffUnlocked(k); b.innerHTML = lk ? _L`<b>🔒 ${v.name}</b><span>🔴 ${v.lock} 解鎖</span>` : _L`<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; if (lk) b.style.opacity = "0.8";
-    b.onclick = () => { if (lk) { unlockDiff(k); return; } meta.diff = k; saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
+    b.onclick = () => { if (lk) { unlockDiff(k); return; } meta.diff = k; try { localStorage.setItem("abyss_diff_picked", "1"); } catch { } saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
   { const on = manaOn(), b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; b.style.borderColor = on ? "#4a8aff" : "#33385a"; b.style.color = on ? "#9ac8ff" : "";   // 12-01 藍量模式開關
     b.innerHTML = _L`<b>💧 藍量模式：${on ? _L("開") : _L("關")}</b><span>結晶 ×${DATA.mana.crystals}</span>`; b.onclick = () => { setManaOn(!manaOn()); renderDiff(); }; box.appendChild(b); }
-  const v = DATA.difficulty[meta.diff ?? "normal"]; $("diffInfo").textContent = _L`怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? _L`｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? _L`｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
+  const v = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; if ($("bEndless")) $("bEndless").style.opacity = v.ultra ? "0.45" : ""; $("diffInfo").textContent = (v.ultra ? _L`⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；結晶 ×${v.crystals}、不能開無盡、不上排行榜、不算成就｜` : "") + _L`怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? _L`｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? _L`｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
 }
 function renderLobby() {
   renderDiff(); renderChars();
@@ -1714,7 +1720,7 @@ function toastTick(dt) {
 $("bStart").onclick = () => { if (confirmNew()) startRun(false); };
 if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderLobby(); } };
 if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const ok = saveRun(); G.R = null; G.PL = []; G.ME = null; G.P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? _L("💾 已存檔，") : _L("💾 戰鬥中，保留上一個清完房間的存檔，")) + _L("按「繼續上一局」就能回來。　") + $("lobbyStats").textContent; };
-$("bEndless").onclick = () => { if (confirmNew()) startRun(true); };
+$("bEndless").onclick = () => { if (DATA.difficulty[meta.diff]?.ultra) { $("diffInfo").textContent = _L("⚠ 究極簡單模式不能開無盡模式，先換成普通以上的難度。"); return; } if (confirmNew()) startRun(true); };
 // 12-01 主人：結算畫面「再來一局」＝同一個模式（一般／無盡）直接再開；多人連線時跟「返回主選單」一樣回到房間
 // 12-02 貪心賭注：結算後一鍵產生戰績卡（手機用系統分享，電腦直接下載）
 function shareCard() {
@@ -1899,7 +1905,7 @@ function guestOnData(m) {
   if (m.t === "deny") { mpMsg("⚠ " + m.why); mpReset(); mpRender(); return; }
   if (m.t === "start") {
     meta.runs++; saveSoon(); NET.myId = m.you;
-    G.R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [], mana: !!m.mn }; accRunStart(m.endless, m.df, !!m.mn);
+    G.R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [], mana: !!m.mn, diff: m.df }; DATA.setMode(m.df); accRunStart(m.endless, m.df, !!m.mn);
     G.PL = []; G.ME = null; G.P = null; G.enemies = []; G.bullets = []; G.pickups = []; G.temps = []; G.lines = []; G.drones = []; G.texts = []; G.parts = []; G.floorMap = null; G.room = null; NET.gridMap = new Map();
     setState("play"); return;
   }
@@ -1973,7 +1979,7 @@ function mpStartRun(endless) {
   if (NET.role !== "host") return;
   startRun(endless);
   NET.gridSig = ""; NET.snapN = 0; NET.sendT = 0;
-  for (const g of NET.guests) g.link.send({ t: "start", endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
+  for (const g of NET.guests) g.link.send({ t: "start", endless: G.R.endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
 }
 
 // ---------------------------------------------------------------- update
@@ -2067,6 +2073,7 @@ function updateWorld(dt) {
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: _L`詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner(_L("☠ 詛咒房完成！打開寶箱")); }
     if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(_L`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
+    if (DF().roomRelic && G.room.type === "normal" && Math.random() < DF().roomRelic) { const rid = G.R.relicDeck.draw(G.R.rng, relicExclude()); if (rid && DATA.relics[rid]) { G.pickups.push({ kind: "relic", id: rid, x: VW / 2 - 40, y: VH / 2 + 30, r: 16 }); burst(VW / 2 - 40, VH / 2 + 30, "#ffe14a", 18); } }   // 12-03 究極簡單：清房掉遺物
     for (const [aid, A] of Object.entries(DATA.artifacts)) if (G.room.type === "normal" && !G.PL.some((q) => q.weapons.includes(aid)) && !G.pickups.some((q) => q.id === aid) && Math.random() < A.drop) { G.pickups.push({ kind: "weapon", id: aid, x: VW / 2 + 40, y: VH / 2 - 40, r: 16 }); burst(VW / 2 + 40, VH / 2 - 40, "#ff3a3a", 40); G.shake = Math.max(G.shake, 6); banner(_L`✦ 傳說中的神器出現了：${DATA.weapons[aid].name}！`); break; }   // 12-02 神器：清房時極低機率出現
   }
   // co-op: downed players get back up 1.5 s after the room is clear
@@ -2100,6 +2107,7 @@ function updateWorld(dt) {
   }
   G.P = G.ME;
   G.bullets = G.bullets.filter((b) => b.life > 0);
+  if (G.bullets.length > 600) { let over = G.bullets.length - 600; G.bullets = G.bullets.filter((b) => !(over > 0 && b.own === "p" && over-- > 0)); }   // 12-03 防手機卡：玩家子彈太多時刪最舊的
   // pickups
   for (const it of G.pickups) {
   if (it.kind === "safe") { it.t -= dt; if (it.t <= -0.3) it.gone = true; continue; }

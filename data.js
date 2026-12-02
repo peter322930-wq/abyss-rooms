@@ -1,5 +1,7 @@
 // 深淵房間 - game data (all original). Data-driven layout inspired by abyssal-walker (MIT, EeroLai): every weapon / relic /
 // enemy / elite affix / run modifier is a table row, the engine only reads these.
+// 12-03 究極簡單的模式開關放在 DATA 外面（DATA 載入後會被整個凍結，見 00_setup.js deepFreeze）
+var ABYSS_MODE = { ultra: false };
 const DATA = {
   // 11-29 owner: "not hard enough" - every hit the player takes is multiplied by this per stage (rounded up)
   enemyDmgMul: [1.5, 1.75, 2, 2],   // 第 4 個＝幽幽之境
@@ -37,15 +39,15 @@ const DATA = {
     power:   { name: "猛擊徽記", desc: "傷害 +25%（多個是相加：2 個 +50%、4 個 +100%）", icon: "✦", apply: (p) => { p.dmgMul *= DATA.stack(p, "power", 0.25); } },
     haste:   { name: "連射齒輪", desc: "射速 +20%（多個是相加）", icon: "⚙", apply: (p) => { p.rateMul *= DATA.stack(p, "haste", 0.2); } },
     // 11-30 owner: every relic must work on every weapon (laser / melee / shuriken / orbs each get their own version), and stack when picked again
-    split:   { name: "分光稜鏡", desc: "每次多射 1 發（傷害略降，最多多 6 發）；激光多 1 道、光劍多斬 1 刀、光球多 1 顆、手裡劍多丟 1 把", icon: "◈", apply: (p) => { if (p.extraShots >= DATA.caps.split) return; p.extraShots += 1; p.dmgMul *= 0.9; } },
+    split:   { name: "分光稜鏡", desc: "每次多射 1 發（傷害略降，最多多 6 發）；激光多 1 道、光劍多斬 1 刀、光球多 1 顆、手裡劍多丟 1 把", icon: "◈", apply: (p) => { if (p.extraShots >= DATA.caps.split) { if (DATA.ultra) p.dmgMul *= DATA.caps.overflow; return; } p.extraShots += 1; p.dmgMul *= DATA.ultra ? 1 : 0.9; } },
     pierce:  { name: "貫穿之針", desc: "子彈多穿透 1 個敵人；激光多穿 1 面牆、光劍傷害 +15%、光球打得更快、手裡劍多電 1 個", icon: "➹", apply: (p) => { p.pierce += 1; } },
-    bounce:  { name: "回彈彈簧", desc: "子彈碰牆反彈 2 次；激光碰牆折射 2 次、光劍和光球把敵彈彈回去、手裡劍電流多跳 1 個", icon: "↯", apply: (p) => { p.bounce += 2; } },
-    seek:    { name: "尋蹤之眼", desc: "子彈微微追蹤敵人；激光和光劍自動偏向敵人、手裡劍飛向敵人、光球吸引敵人", icon: "◉", apply: (p) => { p.homing += 1.4; } },
+    bounce:  { name: "回彈彈簧", desc: "子彈碰牆反彈 2 次；激光碰牆折射 2 次、光劍和光球把敵彈彈回去、手裡劍電流多跳 1 個", icon: "↯", apply: (p) => { if (DATA.ultra && p.bounce >= DATA.caps.bounce) { p.dmgMul *= DATA.caps.overflow; return; } p.bounce += 2; } },
+    seek:    { name: "尋蹤之眼", desc: "子彈微微追蹤敵人；激光和光劍自動偏向敵人、手裡劍飛向敵人、光球吸引敵人", icon: "◉", apply: (p) => { p.homing = DATA.ultra ? Math.min(DATA.caps.homing, p.homing + 1.4) : p.homing + 1.4; } },
     vamp:    { name: "血契戒指", desc: "擊殺時 12% 回 1 血（最多 50%）", icon: "♥", apply: (p) => { p.lifesteal = Math.min(DATA.caps.chance, p.lifesteal + 0.12); } },
     heart:   { name: "強韌心臟", desc: "最大生命 +2 並回滿", icon: "❤", apply: (p) => { p.maxHp += 2; p.hp = p.maxHp; } },
-    shield:  { name: "護盾電池", desc: "護盾 +1（每格最多擋 3 點傷害），回充更快", icon: "⬡", apply: (p) => { p.maxShield += 1; p.shieldDelay *= 0.8; } },
-    boots:   { name: "疾風靴", desc: "移動速度 +15%", icon: "»", apply: (p) => { p.speed *= 1.15; } },
-    crit:    { name: "幸運骰", desc: "15% 機率造成雙倍傷害（最多 50%）", icon: "⚅", apply: (p) => { p.crit = Math.min(DATA.caps.chance, p.crit + 0.15); } },
+    shield:  { name: "護盾電池", desc: "護盾 +1（每格最多擋 3 點傷害），回充更快", icon: "⬡", apply: (p) => { p.maxShield += 1; p.shieldDelay = Math.max(DATA.caps.shieldDelay ?? 0, p.shieldDelay * 0.8); } },
+    boots:   { name: "疾風靴", desc: "移動速度 +15%", icon: "»", apply: (p) => { if (DATA.ultra && p.speed * 1.15 > 190 * DATA.caps.speed) { p.dmgMul *= DATA.caps.overflow; p.speed = Math.max(p.speed, 190 * DATA.caps.speed); return; } p.speed *= 1.15; } },
+    crit:    { name: "幸運骰", desc: "15% 機率造成雙倍傷害（最多 50%）", icon: "⚅", apply: (p) => { if (DATA.ultra && p.crit + 0.15 > 1) { p.critMul = Math.min(6, (p.critMul ?? 2) + (p.crit + 0.15 - 1)); p.crit = 1; if (p.critMul >= 6) p.dmgMul *= DATA.caps.overflow; return; } p.crit = Math.min(DATA.caps.chance, p.crit + 0.15); } },
     burn:    { name: "餘燼核心", desc: "命中使敵人燃燒", icon: "♨", apply: (p) => { p.burn += 1; } },
     big:     { name: "巨彈模組", desc: "子彈和攻擊範圍 +50%（最多 +100%）、傷害 +10%（激光變粗、光劍範圍、光球、手裡劍電擊距離、爆炸都算）", icon: "●", apply: (p) => { p.sizeMul = Math.min(DATA.caps.range, p.sizeMul + 0.5); p.dmgMul *= DATA.stack(p, "big", 0.1); } },
     magnet:  { name: "金幣磁鐵", desc: "自動吸金幣，金幣掉落 +30%（多個是相加）", icon: "⊕", apply: (p) => { p.magnet = true; p.coinMul *= DATA.stack(p, "magnet", 0.3); } },
@@ -139,9 +141,15 @@ const DATA = {
   // rotateEvery＝幾招換模仿下一個王；reward＝打倒後額外結晶（乘本局倍率）；bulletCap＝場上子彈超過這個數就不再放（防卡）
   ghost: { cost: 5, steal: 0.15, retake: 0.15, rotateEvery: 3, reward: 10, bulletCap: 320 },
   // 12-01 主人：天賦上限。chance＝機率類最多（暴擊、擊殺回血）；range＝攻擊範圍倍率最多（巨彈、斬域、聚能透鏡寬度）
-  caps: { chance: 0.5, range: 2, split: 6 },   // split＝分光稜鏡最多多幾發
+  capsBase: { chance: 0.5, range: 2, split: 6 },   // split＝分光稜鏡最多多幾發；一般模式用這組（DATA.caps 依模式自動換）
+  // 12-03 究極簡單的上限（DATA.setMode 會換掉 caps）：bounce／speed／homing 只在究極簡單檢查；超過畫面上限的部分轉成傷害 overflow 倍
+  capsUltra: { chance: 1, range: 3, split: 12, bounce: 8, speed: 2.2, homing: 7, shieldDelay: 0.3, overflow: 1.08 },
+  get ultra() { return ABYSS_MODE.ultra; },
+  get caps() { return ABYSS_MODE.ultra ? this.capsUltra : this.capsBase; },
+  setMode(diff) { ABYSS_MODE.ultra = !!DATA.difficulty[diff]?.ultra; },
   // 12-01 加法疊加：玩家已經有 n 個 id（含這一個），回傳這一個要再乘的倍率，使總加成＝1＋per×n
-  stack: (p, id, per) => { const n = p.relics.filter((k) => k === id).length; return (1 + per * n) / (1 + per * (n - 1)); },
+  // 12-03 究極簡單：複利疊加（每一個都再乘 1＋per）
+  stack: (p, id, per) => { if (DATA.ultra) return 1 + per; const n = p.relics.filter((k) => k === id).length; return (1 + per * n) / (1 + per * (n - 1)); },
   // 12-01 商店刷新：同一家商店第 k 次刷新費用＝base×2^k；無盡打王成長（加法）
   reroll: { coins: 5, crystals: 5, growth: 2 },
   endlessGrowth: { dmg: 0.08, rate: 0.03 },
@@ -182,6 +190,9 @@ const DATA = {
     druid:  { name: "德魯伊", price: 15, color: "#7ae87a", icon: "🌿", skill: "召喚森靈", cd: 20, dur: 0, desc: "技能「召喚森靈」：召喚一隻森靈跟著你，會對敵人發射圓形子彈，有自己的血量；倒下後可以再召喚。冷卻 20 秒。" },
   },
   difficulty: {
+    // 12-03 主人：究極簡單（Ultra Easy）。遺物複利疊加、上限放寬（超過畫面上限的轉成傷害）；不能開無盡、不上排行榜、不累積成就；
+    // relics＝開局多送幾個遺物、roomRelic＝清完戰鬥房掉遺物的機率（伺服器 abyss_api.py DIFF_MUL.ultra 要同 crystals）
+    ultra:  { name: "究極簡單", hp: 0.6, dmg: 0.5, bullet: 0.8, heal: 2, elite: 0, support: 0.15, curse: 0, crystals: 0.5, color: "#ffe14a", ultra: true, relics: 3, roomRelic: 0.35 },
     normal: { name: "普通", hp: 1, dmg: 1, bullet: 1, heal: 1, elite: 0, support: 0.35, curse: 1, crystals: 1, color: "#7affc8" },
     hard:   { name: "困難", hp: 1.35, dmg: 1.25, bullet: 1.15, heal: 0.6, elite: 0.08, support: 0.55, curse: 1, crystals: 1.6, color: "#ffb84a" },
     hell:   { name: "地獄", hp: 1.8, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 2, crystals: 2.5, color: "#ff5a5a" },

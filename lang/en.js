@@ -713,3 +713,5 @@ Object.assign(window.ABYSS_EN, {
   "用神器•掃帚把怪物肘飛 100 次": "Sweep monsters away 100 times with the Artifact • Broom",
 });Object.assign(window.ABYSS_EN, { "📚 收藏圖鑑": "📚 Collection" });
 Object.assign(window.ABYSS_EN, { "☁ 網路不穩，重新結算中…": "☁ Connection is unstable, retrying…", "⚠ 現在連不到伺服器，結晶先存在這台裝置，下次打開遊戲會自動補存。": "⚠ Can't reach the server right now. Your crystals are kept on this device and will be saved next time you open the game.", "☁ 補存了上次沒存到的結晶 {0} 顆": "☁ Saved {0} crystals from your last run" });
+
+Object.assign(window.ABYSS_EN, { "究極簡單": "Ultra Easy", "兆": "T", "⚠ 究極簡單模式不能開無盡模式，先換成普通以上的難度。": "⚠ Endless Mode isn't available on Ultra Easy. Pick Normal or higher first.", "⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；結晶 ×{0}、不能開無盡、不上排行榜、不算成就｜": "⭐ Recommended for your first run! Relics stack multiplicatively with higher caps - the more you stack, the crazier it gets. Crystals ×{0}, no Endless Mode, no leaderboard, no achievements | " });

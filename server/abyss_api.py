@@ -115,7 +115,7 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
 ARTIFACTS = {"broom": 1000}   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
-DIFF_MUL = {"normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
+DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
 DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
 def diff_ok(m, k):
     return k in DIFF_MUL and (k not in DIFF_UNLOCK or bool((m.get("diffs") or {}).get(k)))
@@ -374,7 +374,7 @@ def handle(h, path):
                 del runs[min(runs, key=lambda r: runs[r]["t"])]
             rid = secrets.token_hex(8)
             diff = d.get("diff") if diff_ok(m, d.get("diff")) else ("hell" if d.get("diff") not in DIFF_MUL or d.get("diff") in DIFF_UNLOCK else "normal")   # unknown (multiplayer guest) -> generous; 終焉沒解鎖的（例如當別人的隊友）照地獄算
-            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}
+            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")) and diff != "ultra", "mana": bool(d.get("mana"))}   # 12-03 究極簡單不能開無盡
             m["runs"] += 1
             _save()
             return h.json_out(200, {"ok": True, "run": rid, "meta": _public(a)})
@@ -394,6 +394,9 @@ def handle(h, path):
             m["crystals"] += got
             a["earned"] = a.get("earned", 0) + got
             st, ms = d.get("st") if isinstance(d.get("st"), dict) else {}, m.setdefault("stats", {})
+            ultra = r["diff"] == "ultra"   # 12-03 究極簡單：不累積成就統計、不更新最佳紀錄、不上排行榜（圖鑑照收）
+            if ultra:
+                st = {}
             for k, capf in STAT_CAP.items():
                 v = _int(st.get(k), 0, 10 ** 12)
                 if v:
@@ -411,7 +414,9 @@ def handle(h, path):
             if d.get("win") and not r["endless"] and depth_ok >= 3 and r["diff"] in ("hard", "hell"):
                 key = "winsHard" if r["diff"] == "hard" else "winsHell"
                 ms[key] = ms.get(key, 0) + 1
-            if r["endless"]:
+            if ultra:
+                pass
+            elif r["endless"]:
                 m["bestEndless"] = max(m["bestEndless"], depth_ok)
             else:
                 m["best"] = max(m["best"], min(3, _int(d.get("floor"), 1, 3), depth_ok))
@@ -419,7 +424,7 @@ def handle(h, path):
                     m["wins"] += 1
             rank = 0
             try:   # 12-02 排行榜：只記帶回 1 顆以上的局，每個帳號每週只留最好的一局
-                if got > 0:
+                if got > 0 and not ultra:
                     b = _board_load()
                     kind = "endless" if r["endless"] else "normal"
                     old = b[kind].get(acct)

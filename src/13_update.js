@@ -3,7 +3,7 @@ import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
 import { DF, alivePL, banner, nearestPL, saveRun, withP } from './04_run.js';
-import { addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, rerollCost, spawnWave, stageRelic } from './05_rooms.js';
+import { addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, relicExclude, rerollCost, spawnWave, stageRelic } from './05_rooms.js';
 import { hits, move, solidAt } from './06a_collision.js';
 import { nearestEnemy, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, hurtPlayer } from './06c_damage.js';
@@ -102,6 +102,7 @@ function updateWorld(dt) {
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
     if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
+    if (DF().roomRelic && G.room.type === "normal" && Math.random() < DF().roomRelic) { const rid = G.R.relicDeck.draw(G.R.rng, relicExclude()); if (rid && DATA.relics[rid]) { G.pickups.push({ kind: "relic", id: rid, x: VW / 2 - 40, y: VH / 2 + 30, r: 16 }); burst(VW / 2 - 40, VH / 2 + 30, "#ffe14a", 18); } }   // 12-03 究極簡單：清房掉遺物
     for (const [aid, A] of Object.entries(DATA.artifacts)) if (G.room.type === "normal" && !G.PL.some((q) => q.weapons.includes(aid)) && !G.pickups.some((q) => q.id === aid) && Math.random() < A.drop) { G.pickups.push({ kind: "weapon", id: aid, x: VW / 2 + 40, y: VH / 2 - 40, r: 16 }); burst(VW / 2 + 40, VH / 2 - 40, "#ff3a3a", 40); G.shake = Math.max(G.shake, 6); banner(`✦ 傳說中的神器出現了：${DATA.weapons[aid].name}！`); break; }   // 12-02 神器：清房時極低機率出現
   }
   // co-op: downed players get back up 1.5 s after the room is clear
@@ -135,6 +136,7 @@ function updateWorld(dt) {
   }
   G.P = G.ME;
   G.bullets = G.bullets.filter((b) => b.life > 0);
+  if (G.bullets.length > 600) { let over = G.bullets.length - 600; G.bullets = G.bullets.filter((b) => !(over > 0 && b.own === "p" && over-- > 0)); }   // 12-03 防手機卡：玩家子彈太多時刪最舊的
   // pickups
   for (const it of G.pickups) {
   if (it.kind === "safe") { it.t -= dt; if (it.t <= -0.3) it.gone = true; continue; }

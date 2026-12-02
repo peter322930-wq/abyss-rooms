@@ -131,6 +131,23 @@ check("codex: counts feed achievements (codexA 1 -> +1 ruby)", A.rubies_of(A.DB[
 c, j = call("start", acct=acct, endless=False, diff="normal")
 c, j = call("end", acct=acct, run=j["run"], got=0, depth=1, codex={"w": ["pistol", "sniper"] + ["w%d" % i for i in range(100)]})
 check("codex: no duplicates, capped per kind", j["meta"]["codex"]["w"].count("pistol") == 1 and len(j["meta"]["codex"]["w"]) <= 60, len(j["meta"]["codex"]["w"]))
+# 12-03 究極簡單（Codex 寫的測試，Claude 調整）：不用解鎖、強制不能無盡、結晶上限減半、不進排行榜／最佳紀錄／成就統計，圖鑑照收
+c, uj = call("new")
+ua = uj["acct"]
+c, sj = call("start", acct=ua, endless=True, diff="ultra")
+urid = sj["run"]
+check("ultra: diff accepted and endless forced off", A.DB["acct"][ua]["runs"][urid]["diff"] == "ultra" and not A.DB["acct"][ua]["runs"][urid]["endless"], A.DB["acct"][ua]["runs"][urid])
+A.DB["acct"][ua]["runs"][urid]["t"] -= 600
+before_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.path.exists(os.environ["ABYSS_BOARD"]) else ""
+c, uj = call("end", acct=ua, run=urid, got=10 ** 9, depth=3, floor=3, win=True, st={"kills": 500, "time": 600, "gmask": 7, "winsHard": 9}, codex={"w": ["rail"]})
+ultra_cap = A.run_cap(3, "ultra", False)
+check("ultra: half of normal cap at same depth", uj["got"] == ultra_cap and ultra_cap * 2 <= A.run_cap(3, "normal", False) + 10, (uj["got"], ultra_cap, A.run_cap(3, "normal", False)))
+after_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.path.exists(os.environ["ABYSS_BOARD"]) else ""
+check("ultra: no board rank or board update", uj["rank"] == 0 and after_board == before_board, uj["rank"])
+um = uj["meta"]
+check("ultra: no best, wins, or per-run stats; codex merged", um["best"] == 0 and um["bestEndless"] == 0 and um["wins"] == 0 and not any(um["stats"].values()) and um["codex"].get("w") == ["rail"], um)
+check("ultra: run count still increments", um["runs"] == 1, um["runs"])
+check("ultra: analytics log retains srvDiff", '"srvDiff": "ultra"' in open(os.environ["ABYSS_RUNS"], encoding="utf-8").read())
 print("caps: normal d1=%d d3=%d, hell d3=%d" % (A.run_cap(1, "normal", False), A.run_cap(3, "normal", False), A.run_cap(3, "hell", False)))
 print("ALL PASS" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)
