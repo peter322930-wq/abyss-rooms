@@ -712,3 +712,4 @@ Object.assign(window.ABYSS_EN, {
   "深淵清潔隊": "Abyss Cleanup Crew",
   "用神器•掃帚把怪物肘飛 100 次": "Sweep monsters away 100 times with the Artifact • Broom",
 });Object.assign(window.ABYSS_EN, { "📚 收藏圖鑑": "📚 Collection" });
+Object.assign(window.ABYSS_EN, { "☁ 網路不穩，重新結算中…": "☁ Connection is unstable, retrying…", "⚠ 現在連不到伺服器，結晶先存在這台裝置，下次打開遊戲會自動補存。": "⚠ Can't reach the server right now. Your crystals are kept on this device and will be saved next time you open the game.", "☁ 補存了上次沒存到的結晶 {0} 顆": "☁ Saved {0} crystals from your last run" });

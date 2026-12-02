@@ -43,7 +43,7 @@ function anaTick(dt) {
   // 新的一局
   if (R && R !== ANA.lastR && !["lobby", "mp"].includes(G.state)) { ANA.lastR = R; ANA.lastDepth = 0; ANA.bossDepth = 0; ANA.runs++; anaEv("run", runBrief()); }
   if (R && R === ANA.lastR) {
-    if (R.depth !== ANA.lastDepth || (R.floor === 4 && ANA.lastDepth !== -4)) { ANA.lastDepth = R.floor === 4 ? -4 : R.depth; anaEv("floor", { depth: R.depth, floor: R.floor }); }
+    { const mark = R.floor === 4 ? -4 : R.depth; if (mark !== ANA.lastDepth) { ANA.lastDepth = mark; anaEv("floor", { depth: R.depth, floor: R.floor }); } }   // 12-02 修：幽幽之境以前每一格畫面都送一次（-4 和 depth 一直不相等），手機網路會被塞爆
     const bossOn = G.room?.type === "boss" && G.enemies.some((e) => e.boss);
     if (bossOn && ANA.bossDepth !== (R.floor === 4 ? -4 : R.depth)) { ANA.bossDepth = R.floor === 4 ? -4 : R.depth; ANA.bossT = R.t; anaEv("boss", { depth: R.depth, floor: R.floor, hp: Math.round(G.ME?.hp ?? 0) }); }
     if (ANA.bossT >= 0 && ANA.bossDepth && G.room?.type === "boss" && G.room.cleared && !G.enemies.some((e) => e.boss)) { anaEv("bossKill", { depth: R.depth, floor: R.floor, sec: Math.round(R.t - ANA.bossT), hp: Math.round(G.ME?.hp ?? 0) }); ANA.bossT = -1; }

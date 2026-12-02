@@ -187,7 +187,7 @@ async function accInit() {
       const j = await api("new", { migrate: mig }); ACC.acct = j.acct;
       try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
     }
-    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck();
+    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck(); endPendingFlush();
   } catch (e) { ACC.ok = false; ACC.err = _L("⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。"); }
   if (G.state === "lobby") renderLobby();
 }
@@ -208,8 +208,27 @@ function accRunEnd(res) {   // -> shows what the server actually booked under th
   if (!ACC.on) return;
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = _L("⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"); return; }
   const sid = run.sid; run.sid = null;
-  api("end", { run: sid, ...res }).then((j) => { achCheck(); if (el()) el().textContent = j.capped ? _L`⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : _L`✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? _L`　🥇 本週${j.endless ? _L("無盡") : _L("一般")}排行第 ${j.rank} 名` : ""); })
-    .catch((e) => { if (el()) el().textContent = _L("⚠ 結算失敗：") + e.message; });
+  const body = { run: sid, ...res }; endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
+  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (el()) el().textContent = j.capped ? _L`⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : _L`✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? _L`　🥇 本週${j.endless ? _L("無盡") : _L("一般")}排行第 ${j.rank} 名` : ""); })
+    .catch((e) => {
+      if (e.status && e.status < 500 && e.status !== 429) { endPendingDel(sid); if (el()) el().textContent = _L("⚠ 結算失敗：") + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
+      if (n < 3) { if (el()) el().textContent = _L("☁ 網路不穩，重新結算中…"); setTimeout(() => send(n + 1), 4000 * (n + 1)); }
+      else if (el()) el().textContent = _L("⚠ 現在連不到伺服器，結晶先存在這台裝置，下次打開遊戲會自動補存。");
+    });
+  send(0);
+}
+// 12-02 結算補送：朋友回報死在幽幽之王結晶沒存到（那局的結算沒送到伺服器）。送出前先記在 localStorage，成功或被明確拒收才刪
+const END_PENDING = "abyss_end_pending";
+function endPendingGet() { try { const a = JSON.parse(localStorage.getItem(END_PENDING) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
+function endPendingAdd(b) { try { const a = endPendingGet().filter((x) => x.run !== b.run); a.push({ ...b, acct: ACC.acct, at: Date.now() }); localStorage.setItem(END_PENDING, JSON.stringify(a.slice(-5))); } catch { } }
+function endPendingDel(sid) { try { const a = endPendingGet().filter((x) => x.run !== sid); if (a.length) localStorage.setItem(END_PENDING, JSON.stringify(a)); else localStorage.removeItem(END_PENDING); } catch { } }
+function endPendingFlush() {
+  for (const b of endPendingGet()) {
+    if (b.acct !== ACC.acct || Date.now() - (b.at || 0) > 2.5 * 86400000) { endPendingDel(b.run); continue; }   // 換了帳號或太舊（伺服器只保留 3 天）就丟掉
+    const { acct, at, ...body } = b;
+    api("end", body).then((j) => { endPendingDel(b.run); ACC.msg = _L`☁ 補存了上次沒存到的結晶 ${j.got} 顆　`; if (G.state === "lobby") renderLobby(); })
+      .catch((e) => { if (e.status && e.status < 500 && e.status !== 429) endPendingDel(b.run); });
+  }
 }
 function accDo(op, body, okMsg) { api(op, body).then(() => { if (okMsg) SFX.pick(); }).catch((e) => { ACC.msg = "⚠ " + e.message + _L("　"); }).finally(() => { if (G.state === "lobby") renderLobby(); }); }
 const lv = (id) => meta.up[id] ?? 0;
@@ -2722,7 +2741,7 @@ function anaTick(dt) {
   // 新的一局
   if (R && R !== ANA.lastR && !["lobby", "mp"].includes(G.state)) { ANA.lastR = R; ANA.lastDepth = 0; ANA.bossDepth = 0; ANA.runs++; anaEv("run", runBrief()); }
   if (R && R === ANA.lastR) {
-    if (R.depth !== ANA.lastDepth || (R.floor === 4 && ANA.lastDepth !== -4)) { ANA.lastDepth = R.floor === 4 ? -4 : R.depth; anaEv("floor", { depth: R.depth, floor: R.floor }); }
+    { const mark = R.floor === 4 ? -4 : R.depth; if (mark !== ANA.lastDepth) { ANA.lastDepth = mark; anaEv("floor", { depth: R.depth, floor: R.floor }); } }   // 12-02 修：幽幽之境以前每一格畫面都送一次（-4 和 depth 一直不相等），手機網路會被塞爆
     const bossOn = G.room?.type === "boss" && G.enemies.some((e) => e.boss);
     if (bossOn && ANA.bossDepth !== (R.floor === 4 ? -4 : R.depth)) { ANA.bossDepth = R.floor === 4 ? -4 : R.depth; ANA.bossT = R.t; anaEv("boss", { depth: R.depth, floor: R.floor, hp: Math.round(G.ME?.hp ?? 0) }); }
     if (ANA.bossT >= 0 && ANA.bossDepth && G.room?.type === "boss" && G.room.cleared && !G.enemies.some((e) => e.boss)) { anaEv("bossKill", { depth: R.depth, floor: R.floor, sec: Math.round(R.t - ANA.bossT), hp: Math.round(G.ME?.hp ?? 0) }); ANA.bossT = -1; }
