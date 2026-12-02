@@ -2162,21 +2162,13 @@ function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
   if (G.shake > 0) cx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
-  // floor + tiles
-  cx.fillStyle = F.floor; cx.fillRect(0, 0, VW, VH);
+  // 12-02 手機順暢度：地板、牆、木箱、裝飾、四周暗角每間房只畫一次存起來（BGC），之後每格只貼一張圖；會動的岩漿格照常即時畫
   const st = "tiles/s" + G.R.floor + "_", pixFloor = spr(st + "floor_0");
-  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
-    const v = G.room.grid[y][x], px = x * T, py = y * T;
-    if (pixFloor && drawPixTile(st, v, x, y, px, py)) continue;
-    if (v === 0) { if ((x + y) % 2) { cx.fillStyle = "rgba(255,255,255,0.025)"; cx.fillRect(px, py, T, T); } if (isDoorTile(x, y)) { cx.fillStyle = locked() ? "#8a2a2a" : F.accent; cx.fillRect(px + 2, py + 2, T - 4, T - 4); } continue; }
-    if (v === 1) { cx.fillStyle = F.wall; cx.fillRect(px, py, T, T); cx.fillStyle = "rgba(0,0,0,0.25)"; cx.fillRect(px, py + T - 8, T, 8); cx.fillStyle = "rgba(255,255,255,0.06)"; cx.fillRect(px, py, T, 4); }
-    if (v === 2) { cx.fillStyle = "#b07a3a"; cx.fillRect(px + 5, py + 5, T - 10, T - 10); cx.strokeStyle = "#4a3418"; cx.lineWidth = 3; cx.strokeRect(px + 5, py + 5, T - 10, T - 10); cx.beginPath(); cx.moveTo(px + 5, py + 5); cx.lineTo(px + T - 5, py + T - 5); cx.stroke(); crateMark(px, py); }
-    if (v === 3) { cx.fillStyle = "#07070c"; cx.fillRect(px + 2, py + 2, T - 4, T - 4); }
-    if (v === 4) { cx.fillStyle = "#a8dcf0"; cx.globalAlpha = 0.55; cx.fillRect(px + 1, py + 1, T - 2, T - 2); cx.globalAlpha = 1; cx.strokeStyle = "rgba(255,255,255,0.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(px + 8, py + 30); cx.lineTo(px + 20, py + 12); cx.lineTo(px + 32, py + 28); cx.moveTo(px + 14, py + 22); cx.lineTo(px + 26, py + 22); cx.stroke(); }
-    if (v === 5) drawLavaTile(px, py, floorKind(px + 20, py + 20));
-  }
+  const key = roomKey(pixFloor); if (BGC.key !== key) bakeRoom(F, st, pixFloor, key);
+  cx.drawImage(BGC.cv, 0, 0, VW, VH);
+  for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
   for (const t of G.temps) { const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
-  drawRoomDecor(F); drawTorches();
+  drawTorches();
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
   // pickups
   for (const it of G.pickups) drawItem(it);
@@ -2220,6 +2212,51 @@ function draw() {
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
 }
+// 12-02 靜態房間圖層快取：房間、門鎖狀態、木箱有沒有被打破、像素圖載好了沒、畫質、解析度，任何一個變了才重畫
+const BGC = { cv: null, ctx: null, key: "", lava: [], torches: [], amb: [] };
+function roomKey(pix) {
+  const g = G.room.grid; let h = 0;
+  for (let y = 0; y < RH; y++) { const r = g[y]; for (let x = 0; x < RW; x++) h = (Math.imul(h, 31) + r[x]) | 0; }
+  return `${G.R.floor}|${G.R.depth}|${G.room.x},${G.room.y}|${locked() ? 1 : 0}|${h}|${pix ? 1 : 0}|${lowVisuals() ? 1 : 0}|${cx.canvas.width}x${cx.canvas.height}`;
+}
+function bakeRoom(F, st, pixFloor, key) {
+  const main = cx, W = main.canvas.width, H = main.canvas.height;
+  if (!BGC.cv) { BGC.cv = document.createElement("canvas"); BGC.ctx = BGC.cv.getContext("2d"); }
+  if (BGC.cv.width !== W || BGC.cv.height !== H) { BGC.cv.width = W; BGC.cv.height = H; }
+  const c = BGC.ctx; c.setTransform(W / VW, 0, 0, H / VH, 0, 0); c.imageSmoothingEnabled = false; c.clearRect(0, 0, VW, VH);
+  setCx(c);
+  try {
+    cx.fillStyle = F.floor; cx.fillRect(0, 0, VW, VH);
+    BGC.lava = [];
+    for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+      const v = G.room.grid[y][x], px = x * T, py = y * T;
+      if (v === 5) { BGC.lava.push([x, y]); continue; }   // 岩漿格會動，留給每格即時畫
+      if (pixFloor && drawPixTile(st, v, x, y, px, py)) continue;
+      if (v === 0) { if ((x + y) % 2) { cx.fillStyle = "rgba(255,255,255,0.025)"; cx.fillRect(px, py, T, T); } if (isDoorTile(x, y)) { cx.fillStyle = locked() ? "#8a2a2a" : F.accent; cx.fillRect(px + 2, py + 2, T - 4, T - 4); } continue; }
+      if (v === 1) { cx.fillStyle = F.wall; cx.fillRect(px, py, T, T); cx.fillStyle = "rgba(0,0,0,0.25)"; cx.fillRect(px, py + T - 8, T, 8); cx.fillStyle = "rgba(255,255,255,0.06)"; cx.fillRect(px, py, T, 4); }
+      if (v === 2) { cx.fillStyle = "#b07a3a"; cx.fillRect(px + 5, py + 5, T - 10, T - 10); cx.strokeStyle = "#4a3418"; cx.lineWidth = 3; cx.strokeRect(px + 5, py + 5, T - 10, T - 10); cx.beginPath(); cx.moveTo(px + 5, py + 5); cx.lineTo(px + T - 5, py + T - 5); cx.stroke(); crateMark(px, py); }
+      if (v === 3) { cx.fillStyle = "#07070c"; cx.fillRect(px + 2, py + 2, T - 4, T - 4); }
+      if (v === 4) { cx.fillStyle = "#a8dcf0"; cx.globalAlpha = 0.55; cx.fillRect(px + 1, py + 1, T - 2, T - 2); cx.globalAlpha = 1; cx.strokeStyle = "rgba(255,255,255,0.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(px + 8, py + 30); cx.lineTo(px + 20, py + 12); cx.lineTo(px + 32, py + 28); cx.moveTo(px + 14, py + 22); cx.lineTo(px + 26, py + 22); cx.stroke(); }
+    }
+    drawRoomDecor(F);
+    if (!lowVisuals()) {   // 四周暗角（以前每格畫一次全畫面的漸層）
+      cx.save(); cx.globalCompositeOperation = "multiply";
+      const shade = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .22, VW / 2, VH / 2, Math.max(VW, VH) * .72);
+      shade.addColorStop(0, "rgba(255,255,255,.96)"); shade.addColorStop(1, "rgba(28,25,42,.58)"); cx.fillStyle = shade; cx.fillRect(0, 0, VW, VH); cx.restore();
+    }
+  } finally { setCx(main); }
+  BGC.torches = torchSpots();
+  BGC.amb = []; for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { const v = G.room.grid[y][x]; if (v === 5 || (v === 0 && hashRoom(x, y, 7) < 0.025)) BGC.amb.push([x, y]); }
+  BGC.key = key;
+}
+// 12-02 火把／玩家的光：先畫好一張光暈圖，之後縮放貼上（以前每盞燈每格都新建一個漸層）
+let GLOW = null;
+function glowImg() {
+  if (GLOW) return GLOW;
+  GLOW = document.createElement("canvas"); GLOW.width = GLOW.height = 128; const g = GLOW.getContext("2d");
+  const gr = g.createRadialGradient(64, 64, 1.5, 64, 64, 64); gr.addColorStop(0, "rgba(255,205,130,1)"); gr.addColorStop(1, "rgba(255,155,70,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return GLOW;
+}
 // 12-01 地牢裝飾＋環境動畫＋光影（Codex 初版，Claude 補：每間房不同、火把本體、熔岩氣泡）
 function hashRoom(x, y, salt = 0) { let h = (x * 374761393 + y * 668265263 + G.R.floor * 1442695041 + salt * 1274126177 + ((G.room?.x ?? 0) * 92821 + (G.room?.y ?? 0) * 68917 + (G.R.depth ?? 0) * 7919) * 2654435761) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
 function lowVisuals() { return G.autoLow || (typeof CTRL !== "undefined" && CTRL.quality === "low"); }
@@ -2239,7 +2276,7 @@ function drawRoomDecor(F) {
 }
 function drawAmbient(F) {
   const sec = performance.now() / 1000, floor = G.R.floor;
-  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+  for (const [x, y] of BGC.amb) {   // 12-02 只跑會動的格子（烘焙時挑好）
     if (G.room.grid[y][x] === 5) { const r5 = hashRoom(x, y, 11), ph = (sec * 0.7 + r5 * 5) % 1, bx = x * T + 8 + Math.floor(r5 * 22), by = y * T + 10 + Math.floor((r5 * 97) % 20);   // 熔岩氣泡：慢慢鼓起、破掉冒一點火星
       if (ph < 0.8) { const s = 1 + Math.floor(ph * 5); cx.fillStyle = "rgba(255,190,80,.85)"; cx.fillRect(bx - (s >> 1), by - (s >> 1), s, s); cx.fillStyle = "rgba(255,240,170,.9)"; cx.fillRect(bx - (s >> 1), by - (s >> 1), 1, 1); }
       else { const k = (ph - 0.8) * 5; cx.fillStyle = `rgba(255,210,110,${1 - k})`; cx.fillRect(bx - 3, by - Math.round(k * 8), 1, 1); cx.fillRect(bx + 2, by - Math.round(k * 10), 1, 1); cx.fillRect(bx, by - Math.round(k * 12), 1, 1); }
@@ -2261,7 +2298,7 @@ function torchSpots() {   // 上方那排牆：每 5 格一支（起點每間房
 }
 function drawTorches() {
   const sec = lowVisuals() ? 0 : performance.now() / 1000, flameC = G.R.floor === 2 ? ["#7ad0ff", "#e0fbff"] : G.R.floor === 4 ? ["#b48aff", "#f0e0ff"] : ["#ff8a2a", "#ffe07a"];
-  for (const [x, y, ph] of torchSpots()) {
+  for (const [x, y, ph] of BGC.torches) {
     cx.fillStyle = "#2a1c10"; cx.fillRect(x - 2, y, 4, 10); cx.fillStyle = "#5a3a1c"; cx.fillRect(x - 1, y, 2, 9); cx.fillStyle = "#3a3a44"; cx.fillRect(x - 4, y - 1, 8, 3);   // 木柄＋鐵托
     const f = Math.sin(sec * 9 + ph) > 0.2 ? 1 : 0, f2 = Math.sin(sec * 13 + ph * 2) > 0 ? 1 : 0;   // 火焰逐格跳動（像素風，不做平滑）
     cx.fillStyle = flameC[0]; cx.fillRect(x - 3, y - 6 - f, 6, 6 + f); cx.fillRect(x - 2 + f2, y - 9 - f, 3, 3);
@@ -2270,14 +2307,12 @@ function drawTorches() {
 }
 function drawRoomLighting(F) {
   const sec = performance.now() / 1000, floor = G.R.floor;
-  cx.save(); cx.globalCompositeOperation = "multiply";
-  const shade = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .22, VW / 2, VH / 2, Math.max(VW, VH) * .72);
-  shade.addColorStop(0, "rgba(255,255,255,.96)"); shade.addColorStop(1, "rgba(28,25,42,.58)"); cx.fillStyle = shade; cx.fillRect(0, 0, VW, VH); cx.restore();
+  // 12-02 四周暗角改在 bakeRoom 畫一次
   const lights = [];
   if (G.ME) lights.push([G.ME.x, G.ME.y, 165, .28, .12]);
-  for (const [x, y, phase] of torchSpots()) lights.push([x, y + 4, 100, .16, phase]);
+  for (const [x, y, phase] of BGC.torches) lights.push([x, y + 4, 100, .16, phase]);
   cx.save(); cx.globalCompositeOperation = "lighter";
-  for (const [x, y, radius, alpha, phase] of lights) { const flick = .82 + .18 * Math.sin(sec * 8 + phase); const g = cx.createRadialGradient(x, y, 2, x, y, radius); g.addColorStop(0, `rgba(255,205,130,${alpha * flick})`); g.addColorStop(1, "rgba(255,155,70,0)"); cx.fillStyle = g; cx.fillRect(x - radius, y - radius, radius * 2, radius * 2); }
+  const gl = glowImg(); for (const [x, y, radius, alpha, phase] of lights) { const flick = .82 + .18 * Math.sin(sec * 8 + phase); cx.globalAlpha = alpha * flick; cx.drawImage(gl, x - radius, y - radius, radius * 2, radius * 2); } cx.globalAlpha = 1;
   cx.restore();
 }
 function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses the classic drawing for this cell
