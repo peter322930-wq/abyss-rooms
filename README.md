@@ -17,7 +17,7 @@ I'm a university student studying applied foreign languages, and I can't write c
 I used to really love Soul Knight. The game has changed a lot since then, and I don't enjoy what it is now, but I still love how it used to play.
 So I wanted to make a roguelike that's actually fun for me today, and that works on both PC and phone.
 
-I design the game, play it, and decide what goes in. The code is written with an AI assistant (Claude), more on that [below](#how-it-was-made).
+I design the game, play it, and decide what goes in. The whole thing is vibe coded (with Claude), more on that [below](#how-it-was-made).
 
 > 我是一個應用外語系在讀的大學生，本人不會寫程式。
 > 以前我很喜歡元氣騎士這款遊戲，但這款遊戲變了很多，導致我不太喜歡它現在的樣子，但以前的玩法我真的很喜歡。
@@ -93,7 +93,7 @@ On the official site, crystals, upgrades and characters are stored on a small pr
 
 ## How it was made
 
-I'm not a programmer. I come up with the ideas, play every build, and bring in feedback from my friends and players. The code, the code-drawn pixel art and the English translation are written with an AI coding assistant (Claude), and every release has to pass the automated tests above. The music is made by real people on OpenGameArt (CC0 / CC-BY) and credited in `CREDITS.md` and in the game.
+I'm not a programmer, this game is vibe coded. I come up with the ideas, play every build, and bring in feedback from my friends and players. Claude writes the code, the code-drawn pixel art and the English translation, and every release has to pass the automated tests above. The music is made by real people on OpenGameArt (CC0 / CC-BY) and credited in `CREDITS.md` and in the game.
 
 ## Feedback
 
@@ -126,6 +126,6 @@ If you like the game, you can buy me a coffee: [ko-fi.com/peter322930](https://k
 - 本週排行（網站版才有）
 - 繁體中文和英文
 
-製作方式：我不會寫程式，遊戲的點子、測試和要加什麼是我決定的，也會參考朋友和玩家的意見；程式、用程式畫的像素美術和英文翻譯是用 AI（Claude）幫忙寫的，每次更新都要先通過自動測試。音樂是 OpenGameArt 上真人做的免費授權曲。
+製作方式：我不會寫程式，這款遊戲是用 vibe coding 完成的。遊戲的點子、測試和要加什麼是我決定的，也會參考朋友和玩家的意見；程式、用程式畫的像素美術和英文翻譯是 Claude 寫的，每次更新都要先通過自動測試。音樂是 OpenGameArt 上真人做的免費授權曲。
 
 開發方式：改 `src/` → `node tools/build.js` → `node tools/test_all.js`，開發紀錄在 `DEV.md`。
