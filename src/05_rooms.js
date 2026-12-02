@@ -52,7 +52,7 @@ function pickElite(r) {
   return cand[0][0];
 }
 function addEnemy(type, x, y, r, opts = {}) {
-  const d = DATA.enemies[type], hpScale = scale().hp * G.R.hpMul * DF().hp * threat().hp;   // 12-01 依玩家強度
+  const d = DATA.enemies[type], hpScale = scale().hp * G.R.hpMul * DF().hp * threat().hp * (altarOn() ? DATA.altar.hp : 1);   // 12-01 依玩家強度
   const e = { type, d, x, y, r: d.r, hp: d.hp * hpScale, maxHp: d.hp * hpScale, speed: d.speed * (scale().spd ?? 1) * (DF().spd ?? 1), spawn: opts.instant ? 0 : 0.7, t: r() * 2, flash: 0, burn: 0, burnT: 0, vx: 0, vy: 0, st: "idle", stT: 0, elite: null };
   const ec = 0.1 + 0.06 * G.R.floor + G.R.eliteBonus + scale().elite + DF().elite + (opts.eliteBonus ?? 0);
   if (!opts.noElite && (opts.forceElite || r() < ec)) {
@@ -65,7 +65,7 @@ function addEnemy(type, x, y, r, opts = {}) {
   e.id = NET.eid++; G.enemies.push(e); return e;
 }
 function spawnBoss() {
-  const b = DATA.bosses[G.R.floor]; let hp = b.hp * G.R.hpMul * scale().boss * DF().hp * threat().hp;
+  const b = DATA.bosses[G.R.floor]; let hp = b.hp * G.R.hpMul * scale().boss * DF().hp * threat().hp * (altarOn() ? DATA.altar.hp : 1);
   // 11-30 幽幽之王吸收全隊天賦（玩家當下有幾層它就吸幾層，連線時每種取隊上最多的那個人；巨彈模組不吸）
   const ab = {}; if (b.rotate) { for (const p of G.PL) { const m = {}; for (const k of p.relics) m[k] = (m[k] ?? 0) + 1; for (const k in m) if (k !== "big" && DATA.relics[k]) ab[k] = Math.max(ab[k] ?? 0, m[k]); } hp *= 1 + 0.2 * (ab.heart ?? 0); }
   G.enemies.push({ id: NET.eid++, type: "boss", boss: true, d: { name: b.name, color: b.color, touch: 2, coins: 12, freeze: b.freeze ?? 0 }, name: b.name, x: VW / 2, y: VH / 2 - 60, r: b.r, hp, maxHp: hp, speed: 70 * (scale().spd ?? 1),
@@ -154,4 +154,6 @@ function relicBan() { const melee = G.P.weapons.some((w) => DATA.weapons[w]?.mel
   // 12-01 藍量模式：mana 遺物只在藍量模式出現；unique（魔力虹吸、節能核心）只能拿一次，而且每次抽只有 rareRelic 的機率會放進來
   return Object.keys(DATA.relics).filter((k) => { const d = DATA.relics[k]; return (d.needW && !G.P.weapons.includes(d.needW)) || (d.needMelee && !melee) || (d.mana && !G.R?.mana) || (d.unique && (G.P.relics.includes(k) || Math.random() >= DATA.mana.rareRelic)); }); }   // e.g. 聚能透鏡 only while holding the laser
 
-export { DOOR, REROLL, addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, relicBan, relicExclude, rerollCost, rerollShop, spawnBoss, spawnWave, stageRelic };
+// 12-02 貪婪祭壇：這一層（第一層）接受了詛咒
+function altarOn() { return !!G.R && G.R.altar === G.R.depth && G.R.floor !== 4; }
+export { DOOR, REROLL, addEnemy, addTemp, altarOn, floorKind, goRoom, hasRelic, locked, relicBan, relicExclude, rerollCost, rerollShop, spawnBoss, spawnWave, stageRelic };

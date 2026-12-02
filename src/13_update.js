@@ -153,6 +153,7 @@ function updateWorld(dt) {
     G.P = nearestPL(it) ?? G.ME; if (G.P.down) continue;
     const d = dist(G.P, it);
     if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
+    if (it.kind === "altar" && !it.used && d >= G.P.r + it.r) it.hold = 0;   // 12-02 離開祭壇就重來
     if (d < G.P.r + it.r) {
       if (it.kind === "coin") { G.P.coins++; it.gone = true; SFX.coin(); stAdd("coins"); }
       else if (it.kind === "lore") { it.gone = true; loreGain(it.id, true); }
@@ -160,6 +161,7 @@ function updateWorld(dt) {
       else if (it.kind === "heartsmall" && G.P.hp < G.P.maxHp) { G.P.hp++; it.gone = true; SFX.pick(); }
       else if (it.kind === "mp" && (G.P.mp ?? 0) < G.P.maxMp) { const got = Math.min(it.n, G.P.maxMp - G.P.mp); G.P.mp += got; it.gone = true; G.texts.push({ x: it.x, y: it.y - 20, t: `+${Math.round(got)} MP`, c: "#7ab8ff", life: 0.9 }); SFX.pick(); }   // 12-01
       else if (it.kind === "spring" && !it.used) { it.used = true; for (const q of G.PL) if (!q.down) q.mp = q.maxMp; stAdd("springs"); burst(it.x, it.y, "#7ab8ff", 30); banner("💧 喝了魔力泉，MP 全滿！"); SFX.pick(); }   // 12-01
+      else if (it.kind === "altar" && !it.used) { it.hold = (it.hold ?? 0) + dt; if (it.hold >= DATA.altar.hold) { it.used = true; it.hold = 0; G.R.altar = G.R.depth; burst(it.x, it.y, "#ff3a4a", 40); burst(it.x, it.y, "#ffd25a", 16); G.shake = Math.max(G.shake, 8); G.fade = Math.max(G.fade, 0.1); SFX.boom(); banner("☠ 你接受了貪婪的詛咒：這層怪物更強，Boss 結晶 ×2！"); } }   // 12-02 貪婪祭壇（只有房主在算，客人看快照）
       else if (it.kind === "bombitem") { it.gone = true; G.pickups.push({ kind: "fuse", x: it.x, y: it.y, r: DATA.items.bomb.r, t: DATA.items.bomb.fuse }); banner("💣 炸彈點燃了！紅圈內的怪會被炸，你快離開紅圈！"); beep(300, 0.2, "square", 0.05, 400); }
       else if (it.kind === "magnetitem") { it.gone = true; let n = 0; for (const q of G.pickups) if (["coin", "crystal", "heartsmall", "mp"].includes(q.kind)) { q.pull = true; n++; } G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `🧲 吸取 ${n} 個`, c: "#7ad0ff", life: 1 }); SFX.pick(); }
     }

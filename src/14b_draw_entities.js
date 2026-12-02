@@ -70,6 +70,14 @@ function drawItem(it) {
   if (it.kind === "spring") { const t = performance.now() / 500; cx.fillStyle = it.used ? "rgba(80,90,110,0.5)" : "rgba(70,130,255,0.35)"; cx.beginPath(); cx.ellipse(it.x, it.y, it.r + 6, (it.r + 6) * 0.6, 0, 0, TAU); cx.fill();
     if (!it.used) { for (let i = 0; i < 3; i++) { cx.strokeStyle = `rgba(150,200,255,${0.6 - i * 0.18})`; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(it.x, it.y, (it.r - 4) * ((t + i / 3) % 1), (it.r - 4) * 0.6 * ((t + i / 3) % 1), 0, 0, TAU); cx.stroke(); } }
     cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = it.used ? "#889" : "#9ac8ff"; cx.fillText(it.used ? "乾掉的魔力泉" : "💧 魔力泉（走進去補滿 MP）", it.x, it.y - it.r - 6); return; }
+  if (it.kind === "altar") {   // 12-02 貪婪祭壇：暗紅石台＋骷髏，站上去會跑一圈進度
+    const t = performance.now() / 400, R = it.r; cx.fillStyle = it.used ? "rgba(70,40,50,0.55)" : `rgba(150,20,40,${0.3 + 0.08 * Math.sin(t)})`; cx.beginPath(); cx.ellipse(it.x, it.y, R + 10, (R + 10) * 0.6, 0, 0, TAU); cx.fill();
+    cx.fillStyle = it.used ? "#3a2a30" : "#5a1a24"; cx.fillRect(it.x - 16, it.y - 14, 32, 22); cx.fillStyle = it.used ? "#4a3a40" : "#8a2a36"; cx.fillRect(it.x - 20, it.y - 18, 40, 6);
+    cx.font = "18px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(it.used ? "💀" : "☠", it.x, it.y + 2);
+    if (!it.used && it.hold > 0) { cx.strokeStyle = "#ff4a5a"; cx.lineWidth = 4; cx.beginPath(); cx.arc(it.x, it.y - 4, R + 4, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, it.hold / DATA.altar.hold)); cx.stroke(); }
+    cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = it.used ? "#a88" : "#ff8a9a"; cx.fillText(it.used ? "祭壇已接受詛咒" : "☠ 貪婪祭壇", it.x, it.y - R - 14);
+    if (!it.used) { cx.fillStyle = "#ffd0d6"; cx.fillText("站上去 1.5 秒：這層怪物更強、Boss 結晶 ×2", it.x, it.y + R + 22); }
+    return; }
   const isp = { coin: ["items/coin", 20, 0], crystal: ["items/crystal", 22, bob], heartsmall: ["items/heart_small", 22, bob], heart: ["items/heart_big", 32, bob], chest: ["items/chest_closed", 46, bob], portal: ["items/portal", it.r * 2.4, 0], weapon: ["weapons/" + it.id, 0, bob], relic: ["relics/" + it.id, 32, bob] }[it.kind];
   const is = isp && spr(isp[0]);
   if (is) {

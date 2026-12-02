@@ -99,10 +99,12 @@ function enterFloor(depth) {
   { const cr = GEN.rng(G.R.seed + depth * 131), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 2); cr.shuffle(cand); for (const c of cand.slice(0, DF().curse)) c.curse = true; }
   lorePlanFloor();   // 11-29 side story
   if (G.R.mana && G.R.rng() < DATA.mana.spring) { const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1); if (cand.length) { const c = cand[Math.floor(G.R.rng() * cand.length)]; c.items.push({ kind: "spring", x: VW / 2, y: VH / 2 + 50, r: 22 }); c.spring = true; } }   // 12-01 魔力泉
+  if (!G.R.endless && depth === 1) { const ar = GEN.rng(G.R.seed + 777), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring); if (cand.length) { const c = cand[Math.floor(ar() * cand.length)]; c.items.push({ kind: "altar", x: VW / 2, y: VH / 2 + 50, r: 24 }); c.altar = true; } }   // 12-02 貪婪祭壇（用自己的亂數，不影響這局其他隨機）
   const start = [...G.floorMap.values()].find((c) => c.type === "start");
   goRoom(start, null);
   const tr = DATA.floors[n].trap;
   if (tr) setTimeout(() => banner(tr === "frost" ? "❄ 冰霜地板會讓你大幅減速，繞開它！（寒霜之心可以免疫）" : "♨ 發光的地板會噴出岩漿，等它退了再走！（熔心護符可以免疫）"), 2700);
+  if (!G.R.endless && depth === 1) setTimeout(() => banner("💎 打倒這層的守護者後：帶著結晶撤離，還是賭一把繼續深入？"), 2700);   // 12-02 主打「貪心賭注」：第一局就讓玩家知道有這個抉擇
   if (G.R.endless && depth === 10) setTimeout(() => banner("⚠ 從這層開始：每被怪物打中一次，扣 1 金幣和 1 結晶！"), 5400);
   banner(G.R.endless ? `∞ 第 ${depth} 層　${DATA.floors[n].name}（第 ${G.R.loop + 1} 輪）` : `第 ${n} 層　${DATA.floors[n].name}`);
 }

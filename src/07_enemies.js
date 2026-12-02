@@ -1,7 +1,7 @@
 import { G, RH, RW, T, TAU, VH, VW, dist } from './00_setup.js';
 import { beep } from './02_audio.js';
 import { DF, alivePL, banner, scale, withP } from './04_run.js';
-import { addEnemy, addTemp, floorKind } from './05_rooms.js';
+import { addEnemy, addTemp, altarOn, floorKind } from './05_rooms.js';
 import { hits, los, move } from './06a_collision.js';
 import { burst, damageEnemy, enemyShot, explode, hurtPlayer } from './06c_damage.js';
 import { stAdd } from './09_story.js';
@@ -163,7 +163,7 @@ function ghostTick(e, dt) {
 }
 function bossDown() {
   G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就 if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);
-  const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1));
+  const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
   G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
   G.pickups.push({ kind: "portal", x: VW / 2, y: VH / 2 + 110, r: 26 });

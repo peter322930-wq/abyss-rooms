@@ -1,6 +1,6 @@
 import { $, G, TAU, VH, VW, blit, clamp, cx, fillTextIc, icDraw, icSpr, isTouch, setCx, spr } from './00_setup.js';
 import { DF, scale, threat } from './04_run.js';
-import { locked } from './05_rooms.js';
+import { altarOn, locked } from './05_rooms.js';
 import { weapon } from './06b_weapons.js';
 import { NET } from './12_net.js';
 // 11-30 像素風 HUD：深色缺角底板、1 像素黑色字影（跟大廳介面同一套風格）
@@ -104,7 +104,7 @@ function drawHud() {
   const HK = isTouch ? 1.3 : 1; cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
   { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;   // 先量遺物排幾行，底板才包得剛好
       for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
-    const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 24 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, G.P.maxShield > 14 ? 120 : 26 + G.P.maxShield * 18, G.R?.mana ? 215 : 0);
+    const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 24 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, G.P.maxShield > 14 ? 120 : 26 + G.P.maxShield * 18, G.R?.mana ? 215 : 0);
     // 11-30 狀態（緩速／詛咒／冰凍／灼燒）和隊友血量都收進同一個底板裡
     cx.font = "12px Cubic11, sans-serif"; for (const [, s] of hudStatus()) mx = Math.max(mx, 18 + cx.measureText(s).width);
     const bottom = (G.P.relics.length ? ry : 86) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + MPO();
@@ -126,6 +126,8 @@ function drawHud() {
     cx.fillStyle = mp < 1 ? "#4a5060" : low ? "#9ac8ff" : "#3a7aff"; cx.fillRect(18, by + 1, Math.round(bw * f), 6); cx.fillStyle = "rgba(255,255,255,0.35)"; cx.fillRect(18, by + 1, Math.round(bw * f), 1);
     cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = mp < 1 ? "#aab" : "#9ac8ff"; cx.fillText(`MP ${Math.floor(mp)}/${mx}`, 24 + bw, by + 8); cx.font = "14px Cubic11, sans-serif"; }
   cx.font = "14px Cubic11, sans-serif"; popTxt("💰", `${Math.round(SM.coins)}`, 10, 66 + MPO(), "#ffd25a", "#fff6c0", SM.pc); popTxt("💎", `${Math.floor(SM.cry)}`, 80, 66 + MPO(), "#7ae8ff", "#e0fbff", SM.pk);
+  // 12-02 貪心賭注看得見：結晶旁邊顯示「倒下只剩多少」（死亡保留 30%）
+  if (G.R && G.R.crystals >= 1) { const w0 = cx.measureText(`${Math.floor(SM.cry)}`).width; cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#c98080"; cx.fillText(`☠${Math.floor(G.R.crystals * 0.3)}`, 80 + 17 + w0 + 6, 66 + MPO()); cx.font = "14px Cubic11, sans-serif"; }
   const w = weapon(); cx.fillStyle = w.color; const gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); cx.fillText(`${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}`, 10 + gw + 4, 86 + MPO());
   // 11-29 endless: relics stack (same relic many times) -> show "icon×n" and wrap inside 300 px instead of one endless line
   cx.fillStyle = "#aaa"; cx.font = "12px Cubic11, sans-serif";
@@ -155,8 +157,8 @@ function drawHud() {
     const showInfo = !isTouch || HL.dock || now - HL.keyT < 6000;   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
     HL.mapH = oy + 9 * S + 8 + (showInfo ? 44 : 0);
     if (showInfo) {
-      { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp, fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
-        cx.fillStyle = "#ff9a7a"; fillTextIc(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * S + 46); }
+      { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
+        cx.fillStyle = "#ff9a7a"; fillTextIc(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * S + 46); if (altarOn()) { cx.fillStyle = "#ff6a7a"; fillTextIc("☠ 貪婪詛咒：這層 Boss 結晶 ×2", VW - 8, 9 * S + 62); } }
       cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? `  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
     } }
   cx.textAlign = "left"; hudEnd();

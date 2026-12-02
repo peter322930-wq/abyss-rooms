@@ -22,6 +22,51 @@ import json, math, os, re as _re, secrets, threading, time
 
 DATA_FILE = os.environ.get("ABYSS_DATA", "/root/webmap/abyss_accounts.json")
 RUNS_FILE = os.environ.get("ABYSS_RUNS", "/root/webmap/abyss_runs.jsonl")   # 11-30 每局一行（種子碼查詢：abyss_admin.py seed <種子碼>）
+BOARD_FILE = os.environ.get("ABYSS_BOARD", "/root/webmap/abyss_board.json")   # 12-02 每週「單局帶回最多結晶」排行榜
+
+# ---- 12-02 排行榜：一般／無盡分開、每週一 00:00（台灣時間）重置；只用伺服器結算後的 got；每個帳號每週只留最好的一局
+BOARD_TOP = 10
+NAME_RE = _re.compile(r"^[0-9A-Za-z_一-鿿㐀-䶿]{1,12}$")
+NAME_BAD = ("幹你", "幹妳", "幹林", "操你", "操妳", "操他", "屄", "屌", "雞巴", "鸡巴", "肏", "婊", "fuck", "shit", "bitch", "cunt", "nigg", "admin", "官方", "管理員", "gm")
+
+
+def _week_key(t=None):
+    s = int(t if t is not None else time.time()) + 8 * 3600   # 台灣時間（跟主機時區無關）
+    tw = time.gmtime(s)
+    return time.strftime("%Y-%m-%d", time.gmtime(s - s % 86400 - tw.tm_wday * 86400))
+
+
+def _board_load():
+    try:
+        b = json.load(open(BOARD_FILE, encoding="utf-8"))
+    except Exception:
+        b = {}
+    if b.get("week") != _week_key():
+        b = {"week": _week_key(), "normal": {}, "endless": {}}
+    return b
+
+
+def _board_save(b):
+    tmp = BOARD_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(b, f, ensure_ascii=False)
+    os.replace(tmp, BOARD_FILE)
+
+
+def _disp_name(acct, a):
+    n = (a or {}).get("name")
+    return n if n else "無名冒險者#" + acct[-4:]
+
+
+def _board_view(b, acct=None):
+    out = {"week": b["week"]}
+    for kind in ("normal", "endless"):
+        rows = sorted(b[kind].items(), key=lambda kv: (-kv[1]["got"], kv[1]["at"]))
+        out[kind] = [{"name": _disp_name(k, DB["acct"].get(k)), "got": v["got"], "depth": v["depth"], "diff": v["diff"], "me": k == acct} for k, v in rows[:BOARD_TOP]]
+        if acct:
+            rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
+            out[kind + "Rank"] = rank
+    return out
 LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
 
 
@@ -227,6 +272,15 @@ def handle(h, path):
             _log("new", ip, acct)
             return h.json_out(200, {"ok": True, "acct": acct, "meta": _public(a)})
 
+        if op == "board":   # 12-02 排行榜：不用帳號也能看；有帶帳號就多回自己的名次和暱稱
+            acct0 = _norm_acct(d.get("acct"))
+            a0 = DB["acct"].get(acct0)
+            v = _board_view(_board_load(), acct0 if a0 else None)
+            if a0:
+                v["myName"] = a0.get("name", "")
+                v["myDefault"] = _disp_name(acct0, None)
+            return h.json_out(200, {"ok": True, **v})
+
         acct = _norm_acct(d.get("acct"))
         a = DB["acct"].get(acct)
         if not a:
@@ -338,6 +392,19 @@ def handle(h, path):
                 m["best"] = max(m["best"], min(3, _int(d.get("floor"), 1, 3), depth_ok))
                 if d.get("win") and depth_ok >= 3:
                     m["wins"] += 1
+            rank = 0
+            try:   # 12-02 排行榜：只記帶回 1 顆以上的局，每個帳號每週只留最好的一局
+                if got > 0:
+                    b = _board_load()
+                    kind = "endless" if r["endless"] else "normal"
+                    old = b[kind].get(acct)
+                    if not old or got > old["got"]:
+                        b[kind][acct] = {"got": got, "depth": depth_ok, "diff": r["diff"], "at": int(now)}
+                        _board_save(b)
+                    rows = sorted(b[kind].items(), key=lambda kv: (-kv[1]["got"], kv[1]["at"]))
+                    rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
+            except Exception as e:
+                _log("board_fail", acct, str(e)[:120])
             _save()
             _log("end", ip, acct, "took=%ds depth=%d/%d got=%s cap=%d%s" % (took, depth_ok, depth, d.get("got"), cap, " CAPPED" if capped else ""))
             try:   # 11-30 這一局的紀錄（種子碼查詢）；寫不進去也不影響結算
@@ -347,7 +414,21 @@ def handle(h, path):
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             except Exception as e:
                 _log("runlog_fail", acct, str(e)[:120])
-            return h.json_out(200, {"ok": True, "got": got, "capped": capped, "meta": _public(a)})
+            return h.json_out(200, {"ok": True, "got": got, "capped": capped, "rank": rank, "endless": r["endless"], "meta": _public(a)})
+
+        if op == "name":   # 12-02 排行榜暱稱：1～12 字，中英數字底線；空字串＝改回匿名
+            if _limited(acct, "name", 10, 86400):
+                return h.json_out(429, {"error": "今天改名太多次了，明天再試"})
+            n = str(d.get("name", "")).strip()
+            if n and (not NAME_RE.match(n) or any(w in n.lower() for w in NAME_BAD)):
+                return h.json_out(400, {"error": "暱稱只能用 1～12 個中文、英文、數字或底線，也不能有不雅字"})
+            if n:
+                a["name"] = n
+            else:
+                a.pop("name", None)
+            _save()
+            _log("name", ip, acct, n)
+            return h.json_out(200, {"ok": True, "name": a.get("name", ""), "meta": _public(a)})
 
         if op == "lore":
             i = d.get("id")

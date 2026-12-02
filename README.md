@@ -22,6 +22,8 @@ A free top-down roguelike shooter that runs in the browser — on PC and on your
 
 - **17 weapons, 23 relics** (pick one of three), 21 enemy types, 4 three-phase bosses (one is hidden)
 - **Extract or go deeper** after every boss — going deeper raises the crystal multiplier, but you keep only 30% if you die
+- **Altar of Greed** on floor 1 — take the curse for tougher enemies and double boss crystals
+- **Weekly leaderboard** for the most crystals brought back in one run (normal and endless, optional nickname; website version only)
 - **Normal run** (3 floors) and **Endless mode** (the dungeon loops and keeps getting harder)
 - **4 difficulties** — Normal, Hard, Hell and Doom (enemies teleport, and getting hit teleports *you*) — plus **Mana mode**, where every shot costs MP
 - 10 elite affixes, support monsters, cursed challenge rooms
@@ -101,7 +103,7 @@ If you enjoy the game, you can buy me a coffee: [ko-fi.com/peter322930](https://
 
 **深淵房間**是「無界伺服器」做的原創網頁遊戲，純 HTML5 Canvas＋原生 JavaScript。
 
-- **玩法**：房間制地城，清完房間才開門；每層有 Boss、寶箱、商店、詛咒挑戰房。打完 Boss 選擇撤離（帶走結晶）或繼續深入（倍率提高，但死了只留 30%）。結晶可以買永久升級和角色。
+- **玩法**：房間制地城，清完房間才開門；每層有 Boss、寶箱、商店、詛咒挑戰房。打完 Boss 選擇撤離（帶走結晶）或繼續深入（倍率提高，但死了只留 30%）。第 1 層有「貪婪祭壇」：接受詛咒，這層怪物變強、Boss 結晶 ×2。網站版有「本週排行」：單局帶回最多結晶（一般／無盡分開，可取暱稱）。結晶可以買永久升級和角色。
 - **內容**：17 把武器、23 種遺物、21 種怪物、4 隻 Boss（含隱藏關）、3 大關＋1 個隱藏關、10 種菁英詞條、3 種支援怪、4 個角色、61 個成就、10 種造型、6 種永久升級。
 - **模式與難度**：一般模式（3 層通關）、無盡模式；普通／困難／地獄／終焉（5 紅寶石解鎖），另有藍量模式（每次攻擊扣 MP）。
 - **多人連線**：輸入房間代碼，最多 4 人合作。

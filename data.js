@@ -155,6 +155,7 @@ const DATA = {
   // room＝清完戰鬥房回幾點；crate＝打破木箱掉 MP 機率（主人：1%）；npc＝跟 NPC 第一次對話（每層每位）上限 +幾點；spring＝每層有魔力泉的機率（主人：低一點）；
   // potion＝商店 MP 藥水（出現機率、價格、每層倍率、無盡每輪倍率、補多少、每家最多）；ram＝衝撞傷害（基礎＋每層、翻滾倍率、同一隻怪的冷卻）；
   // rareRelic＝魔力虹吸／節能核心（只能拿一次）每次抽天賦時出現的機率（主人：極低）
+  altar: { hp: 1.3, bossCry: 2, hold: 1.5 },   // 12-02 第一層貪婪祭壇：站上去 1.5 秒接受詛咒 → 這層怪物血量 ×1.3、這層 Boss 結晶 ×2
   mana: { start: 60, crystals: 1.5, perUp: 10, cost: { normal: 1, rapid: 1 / 3, laser: 2, cast: 3 }, rapidRate: 5, drop: 0.08, dropElite: 0.3, orb: 5, bossOrb: 30,
     room: 3, crate: 0.01, npc: 10, spring: 0.2, potion: { chance: 0.3, base: 15, perFloor: 1.4, perLoop: 1.6, amount: 20, max: 2 },
     ram: { base: 3, perDepth: 0.5, rollMul: 2, cd: 0.35 }, rareRelic: 0.03, magnetMax: 0.3,

@@ -2,7 +2,7 @@
 import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 tmp = tempfile.mkdtemp()
-os.environ["ABYSS_DATA"] = os.path.join(tmp, "acc.json"); os.environ["ABYSS_LOG"] = os.path.join(tmp, "log.txt")
+os.environ["ABYSS_DATA"] = os.path.join(tmp, "acc.json"); os.environ["ABYSS_LOG"] = os.path.join(tmp, "log.txt"); os.environ["ABYSS_BOARD"] = os.path.join(tmp, "board.json"); os.environ["ABYSS_RUNS"] = os.path.join(tmp, "runs.jsonl")
 sys.path.insert(0, HERE)
 import abyss_api as A  # noqa: E402
 
@@ -91,6 +91,21 @@ c, j = call("buy", acct=acct, kind="skin", id="lantern")
 check("skin: ruby skin bought when rubies are enough", c == 200 and j["meta"]["rubySpent"] == sp0 + 3 and A.rubies_of(A.DB["acct"][acct]["meta"]) == r2 - 3, (c, r2, j.get("meta", {}).get("rubySpent")))
 c, j = call("set", acct=acct, skin="frost")
 check("skin: cannot wear an outfit not bought", j["meta"]["skin"] != "frost", j["meta"]["skin"])
+# 12-02 weekly board + nickname
+c, j = call("board")
+check("board: public view without account", c == 200 and isinstance(j["normal"], list) and "normalRank" not in j, j)
+c, j = call("board", acct=acct)
+mine = [x for x in j["endless"] + j["normal"] if x["me"]]
+check("board: my best runs are listed with a default name", c == 200 and mine and mine[0]["name"].startswith("無名冒險者#") and acct not in json.dumps(j, ensure_ascii=False), j)
+check("board: rank given", j["normalRank"] >= 1, j)
+c, j = call("name", acct=acct, name="幹你")
+check("name: bad word refused", c == 400, j)
+c, j = call("name", acct=acct, name="a b<script>")
+check("name: bad chars refused", c == 400, j)
+c, j = call("name", acct=acct, name="深淵勇者_01")
+c, j = call("board", acct=acct)
+check("name: shows on board", any(x["name"] == "深淵勇者_01" and x["me"] for x in j["normal"]), j)
+check("week key is a Monday", time.strptime(A._week_key(), "%Y-%m-%d").tm_wday == 0 and A._week_key(1764547200 - 8 * 3600 - 1) == "2025-11-24" and A._week_key(1764547200 - 8 * 3600) == "2025-12-01", A._week_key())
 print("caps: normal d1=%d d3=%d, hell d3=%d" % (A.run_cap(1, "normal", False), A.run_cap(3, "normal", False), A.run_cap(3, "hell", False)))
 print("ALL PASS" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

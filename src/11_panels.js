@@ -15,7 +15,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? "等待房主決定：撤離，還是繼續深入…" : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
 function openChoice() {
   const r = G.R.rng, ids = []; for (let i = 0; i < 3; i++) { const k = G.R.relicDeck.draw(r, relicExclude(ids)); if (k) ids.push(k); }
   const sr = stageRelic(); if (sr && !hasRelic(sr) && Math.random() < 0.6) ids[0] = sr;
@@ -43,13 +43,14 @@ function floorDone() {
   }
   const box = $("extractBody"); box.innerHTML = "";
   const bank = Math.floor(G.R.crystals);
-  $("extractInfo").textContent = `本局結晶 ${bank}。撤離就全部帶走；繼續深入要選一個危險修飾，之後結晶倍率提高，但死亡只能留下 30%。`;
-  const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = `<div class="ic">⇧</div><b>撤離</b><span>帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
+  const lose = bank - Math.floor(bank * 0.3);   // 12-02 貪心賭注：把「賭上多少」直接寫出來
+  $("extractInfo").textContent = `本局結晶 ${bank}。撤離就全部帶走；繼續深入要選一個危險修飾，之後結晶倍率提高，但倒下會失去 ${lose} 結晶（只剩 30%）。`;
+  const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = `<div class="ic">⇧</div><b>撤離</b><span>穩穩帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   if (G.R.endless) $("extractInfo").textContent = `無盡模式：已經到第 ${G.R.depth} 層。撤離就帶走 ${bank} 結晶；繼續往下，敵人會更強，你也會繼續成長。`;
   if (G.R.endless) { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = `<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層，不加額外修飾</span>`; c.onclick = () => { setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); }
   if (G.R.endless && ghostOk) $("extractBody").appendChild(ghostBtn());
   const opts = GEN.rng(G.R.seed + G.R.depth).shuffle([...DATA.modifiers]).slice(0, 2);
-  for (const m of opts) { const b = document.createElement("button"); b.className = "card risk"; b.innerHTML = `<div class="ic">⇩</div><b>深入：${m.name}</b><span>${m.desc}</span>`; b.onclick = () => { applyMod(m); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(b); }
+  for (const m of opts) { const b = document.createElement("button"); b.className = "card risk"; b.innerHTML = `<div class="ic">⇩</div><b>深入：${m.name}</b><span>${m.desc}</span><span style="color:#ff9a9a">倒下只剩 ${Math.floor(bank * 0.3)} 結晶</span>`; b.onclick = () => { applyMod(m); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(b); }
   setState("extract");
 }
 function applyMod(m) { G.R.mods.push(m.name); G.R.mult *= m.crystals; if (m.hp) G.R.hpMul *= m.hp; if (m.count) G.R.countBonus += m.count; if (m.elite) G.R.eliteBonus += m.elite; if (m.bullet) G.R.bulletMul *= m.bullet; }
@@ -60,7 +61,7 @@ function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loo
 function endRun(win, extracted) {
   if (G.R) G.R.extracted = !!extracted;
   if (!NET.role) clearRunSave();
-  const got = Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3));
+  const got = Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3)); G.R.got = got;   // 12-02 戰績卡用
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
   if (!ACC.on) { statsMerge(st); meta.crystals += got; if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? "🏆 通關！" : extracted ? (G.R.endless ? `⇧ 結束無盡模式（第 ${G.R.depth} 層）` : "⇧ 成功撤離") : G.R.endless ? `☠ 無盡模式止步第 ${G.R.depth} 層` : "☠ 倒下了";
@@ -104,6 +105,7 @@ function renderLobby() {
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
   { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { a.append(ACC.ok ? `☁ 進度存在伺服器　帳號碼 ${acctFmt(ACC.acct)}（換裝置時輸入，別給別人看）　` : ACC.err || "☁ 連線到進度伺服器中…　"); const b = document.createElement("button"); b.textContent = "換裝置／輸入帳號碼"; b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
   if ($("bJournal")) $("bJournal").textContent = `📖 冒險者手記（${loreHave().size} / ${LORE?.N ?? 12}）`;
+  if ($("bBoard")) $("bBoard").style.display = ACC.on ? "" : "none";   // 12-02 排行榜要伺服器
   if ($("bAch")) $("bAch").textContent = `🏆 成就（${achDone().length} / ${ACH.length}）　🔴 紅寶石 ${achDone().length}`;
   $("lobbyStats").textContent = (ACC.msg || "") + G.saveWarn + `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`; ACC.msg = "";
   const box = $("metaShop"); box.innerHTML = "";
@@ -116,7 +118,7 @@ function renderLobby() {
 }
 // ---------------------------------------------------------------- 11-29 冒險者手記 / 成就 panels
 G.panelFrom = "lobby";
-function openPanel(id) { G.panelFrom = G.state === "pause" ? "pause" : "lobby"; if (id === "journal") renderJournal(); else renderAch(); setState(id); }
+function openPanel(id) { G.panelFrom = G.state === "pause" ? "pause" : "lobby"; if (id === "journal") renderJournal(); else if (id === "board") { BOARD.data = null; renderBoard(); } else renderAch(); setState(id); }
 function panelBack() { if (G.panelFrom === "pause" && G.R) setState("pause"); else { renderLobby(); setState("lobby"); } }
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function renderJournal(readId) {
@@ -157,6 +159,31 @@ function renderAch() {
 onClick("bJournal", () => openPanel("journal")); onClick("bJournal2", () => openPanel("journal"));
 onClick("bAch", () => openPanel("ach")); onClick("bAch2", () => openPanel("ach"));
 onClick("bJBack", panelBack); onClick("bAchBack", panelBack);
+// 12-02 本週排行榜：單局帶回最多結晶（伺服器核對後的數字，一般／無盡分開，每週一 00:00 台灣時間重置）；沒有伺服器的版本（itch.io）不顯示
+const BOARD = { kind: "normal", data: null };
+async function renderBoard() {
+  const box = $("boardList"); if (!box) return;
+  $("bBoardN").classList.toggle("on", BOARD.kind === "normal"); $("bBoardE").classList.toggle("on", BOARD.kind === "endless");
+  if (!BOARD.data) { box.textContent = "讀取中…"; try { BOARD.data = await api("board"); } catch { box.textContent = "排行榜讀取失敗，等一下再試"; return; } }
+  const d = BOARD.data, rows = d[BOARD.kind] || [], my = d[BOARD.kind + "Rank"];
+  $("boardInfo").textContent = `本週從 ${d.week} 開始，每週一 00:00（台灣時間）重置　` + (my ? `你目前第 ${my} 名` : "你這週還沒上榜");
+  box.innerHTML = "";
+  if (!rows.length) box.textContent = "這週還沒有人上榜：帶著結晶活著撤離就能上榜！";
+  rows.forEach((r, i) => {
+    const el = document.createElement("div"); el.className = "brow" + (r.me ? " me" : "");
+    el.innerHTML = `<b>${["🥇", "🥈", "🥉"][i] ?? i + 1}</b><span></span><small>${esc(DATA.difficulty[r.diff]?.name ?? "")}　${BOARD.kind === "endless" ? `第 ${r.depth} 層` : `${Math.min(3, r.depth)} 層`}</small><i>${r.got} 💎</i>`;
+    el.querySelector("span").textContent = String(r.name).replace(/^無名冒險者#/, "無名冒險者#");   // 暱稱是玩家打的，一律當純文字
+    box.appendChild(el);
+  });
+  const inp = /** @type {HTMLInputElement} */ ($("boardName")); if (inp && d.myName !== undefined && document.activeElement !== inp) inp.value = d.myName;
+}
+onClick("bBoard", () => openPanel("board")); onClick("bBoardBack", panelBack);
+onClick("bBoardN", () => { BOARD.kind = "normal"; renderBoard(); }); onClick("bBoardE", () => { BOARD.kind = "endless"; renderBoard(); });
+onClick("bBoardName", async () => {
+  const inp = /** @type {HTMLInputElement} */ ($("boardName")), msg = $("boardMsg"); if (!inp) return;
+  try { const j = await api("name", { name: inp.value.trim() }); msg.textContent = j.name ? `✔ 暱稱改成「${j.name}」` : "✔ 已改回匿名"; BOARD.data = null; renderBoard(); }
+  catch (e) { msg.textContent = "⚠ " + e.message; }
+});
 // toasts (story fragment / achievement): bottom of the screen, never over the boss bar or the buttons
 let toastUntil = 0;
 function toastTick(dt) {
@@ -173,6 +200,27 @@ if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderL
 if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const ok = saveRun(); G.R = null; G.PL = []; G.ME = null; G.P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? "💾 已存檔，" : "💾 戰鬥中，保留上一個清完房間的存檔，") + "按「繼續上一局」就能回來。　" + $("lobbyStats").textContent; };
 $("bEndless").onclick = () => { if (confirmNew()) startRun(true); };
 // 12-01 主人：結算畫面「再來一局」＝同一個模式（一般／無盡）直接再開；多人連線時跟「返回主選單」一樣回到房間
+// 12-02 貪心賭注：結算後一鍵產生戰績卡（手機用系統分享，電腦直接下載）
+function shareCard() {
+  const R = G.R; if (!R) return;
+  const c = document.createElement("canvas"); c.width = 1200; c.height = 630; const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 630); g.addColorStop(0, "#12161f"); g.addColorStop(1, "#1d2a22"); x.fillStyle = g; x.fillRect(0, 0, 1200, 630);
+  x.fillStyle = "#2a3a2e"; x.fillRect(0, 0, 1200, 12); x.fillRect(0, 618, 1200, 12);
+  x.textAlign = "center"; x.fillStyle = "#f0ead0"; x.font = "64px Cubic11, sans-serif"; x.fillText("深淵房間 Abyss Rooms", 600, 110);
+  const res = R.win ? "通關！" : R.extracted ? `撤離成功・帶回 ${R.got ?? 0} 結晶` : `倒下了・只帶回 ${R.got ?? 0} 結晶`;
+  x.fillStyle = R.win || R.extracted ? "#ffd25a" : "#ff8a8a"; x.font = "52px Cubic11, sans-serif"; x.fillText(res, 600, 220);
+  x.fillStyle = "#cfe3b0"; x.font = "34px Cubic11, sans-serif";
+  x.fillText(`${DF().name}${R.endless ? "・無盡模式" : ""}${R.mana ? "・藍量模式" : ""}　到達第 ${R.depth ?? 1} 層`, 600, 300);
+  x.fillText(`擊殺 ${R.kills ?? 0}　時間 ${Math.floor((R.t || 0) / 60)}:${String(Math.floor((R.t || 0) % 60)).padStart(2, "0")}`, 600, 355);
+  x.fillStyle = "#e8eaf4"; x.font = "40px Cubic11, sans-serif"; x.fillText("打完 Boss，帶走還是賭下去？", 600, 465);
+  x.fillStyle = "#7ae8ff"; x.font = "32px Cubic11, sans-serif"; x.fillText("abyss.wujiegames.com", 600, 545);
+  c.toBlob(async (blob) => {
+    if (!blob) return; const file = new File([blob], "abyss-rooms.png", { type: "image/png" });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: "深淵房間 Abyss Rooms：https://abyss.wujiegames.com" }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "abyss-rooms.png"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }, "image/png");
+}
+if ($("bShare")) $("bShare").onclick = () => { shareCard(); };
 if ($("bRetry")) $("bRetry").onclick = () => { const endless = !!G.R?.endless; if (NET.role && NET.alive) { $("bAgain").click(); return; } renderLobby(); mpReset(); startRun(endless); };
 for (const [id, w] of [["oFb", "feedback"], ["oSup", "support"]]) $(id)?.addEventListener("click", () => anaClick(w));
 $("bAgain").onclick = () => { renderLobby(); if (NET.role && NET.alive) { setState("mp"); mpRender(); mpMsg(NET.role === "host" ? "同一個房間，按開始再來一局（房間代碼不變）。" : "等房主開下一局…"); } else { mpReset(); setState("lobby"); } };
