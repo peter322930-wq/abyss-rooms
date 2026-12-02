@@ -24,15 +24,16 @@
 | `src/06c_damage.js` | 受傷、擊殺、爆炸、打破箱子、粒子 |
 | `src/07_enemies.js` | 敵人 AI |
 | `src/08_player.js` | 玩家動作、角色技能 |
-| `src/09_story.js` | 支線故事〈螢火與骰子〉、成就判定 |
+| `src/09_story.js` | 支線故事〈螢火與骰子〉、成就判定、收藏圖鑑紀錄 |
 | `src/10_skins.js` | 造型 |
-| `src/11_panels.js` | 選單面板（遺物三選一、撤離、手記、成就） |
+| `src/11_panels.js` | 選單面板（遺物三選一、撤離、結算、難度、手記、成就、收藏圖鑑、排行榜、戰績卡） |
 | `src/12_net.js` | 多人：房主同步、客人端 |
 | `src/13_update.js` | 每一幀的遊戲更新 |
 | `src/14a_draw_world.js` | 畫面：主繪製流程、地磚、岩漿、螢火蟲、紙條 |
 | `src/14b_draw_entities.js` | 畫面：NPC、道具、敵人、揮砍、玩家 |
 | `src/14c_draw_hud.js` | 畫面：血量、金幣、小地圖等 HUD |
-| `src/15_main.js` | 主迴圈、啟動 |
+| `src/14d_analytics.js` | 匿名遊玩紀錄（12-01，見下方） |
+| `src/15_main.js` | 主迴圈、啟動、手機 HUD 版面 |
 | `src/00_setup.js` 開頭的 `G` | **共用遊戲狀態**：玩家 `G.P`、這一局 `G.R`、目前房間 `G.room`、`G.state`、子彈／敵人／道具清單…（11-30 第 2 階段：別的模組要改這些狀態一律透過 G） |
 | `src/_wrap.json` | 閉包頭尾＋**組裝順序**（新增模組檔要加進 `order`） |
 | `index.html` | 介面（11-30 改成像素風：Cubic 11 字型、苔石磚、缺角按鈕） |
@@ -143,6 +144,29 @@
 - 12-01 v1.9 終焉難度（主人）：DATA.difficulty.doom（hp 3.6＝地獄 2 倍、spd 2、rate 2、tp 0.35 一般怪不定時瞬移、hitTp 1 被打中隨機傳送、lock 5 紅寶石、結晶 ×4）；05_rooms addEnemy（速度、doomTp）、07_enemies（瞬移、1/(SH.rate*DF().rate)、Boss rage×rate、Boss 移速）、06c hurtPlayer（傳送＋doomTps）；11_panels diffUnlocked/unlockDiff（伺服器 buy kind=diff；離線 meta.diffs＋rubySpent）；10 個成就（achieve.js 終焉難度）；伺服器 DIFF_MUL doom 4、DIFF_UNLOCK、diff_ok、STAT_CAP（VPS 備份 .bak_20261201doom）。
 - 12-01 v2.0 暫停畫面加操作說明（.pauseKeys：目前角色技能 #pauseSkill＋電腦／手機操作，依 pointer 只顯示對應那行）。
 
-- 12-01 翻譯品質檢查：`tools/i18n_check.js` 除了 {0} 之外，也檢查 HTML 標籤、換行數要跟原文一樣、英文裡不能殘留中文（這幾項在 --strict 下會失敗）；詞彙表譯名只提醒，`--glossary` 列出全部。
-- 12-02 手機版面（玩家回報角色資訊、暫停、地圖擋畫面）：直立且上方空白 ≥120px → 角色資訊框＋小地圖畫到 #hudTop（00_setup 的 cx 改成 let＋setCx，14c 的 hudBegin/hudEnd 切換畫布，15_main 的 hudLayout 決定版面）；橫向 → 兩塊半透明，玩家／怪物／敵彈靠近變淡，小地圖縮小，樓層與怪物血量兩行只在進新樓層 6 秒內顯示；暫停鈕移到側邊黑邊，不再擋門。電腦版不變。
-- 12-02 像素風音量滑桿（#musVol）和全頁捲動條（::-webkit-scrollbar；Firefox 用 scrollbar-color），CSS 在 index.html 尾端。
+- 12-01 翻譯品質檢查（參考 bokucho 的 qa.py 做法自己寫）：`tools/i18n_check.js` 除了 {0} 之外，也檢查 HTML 標籤、換行數要跟原文一樣、英文裡不能殘留中文（這幾項在 --strict 下會失敗）；詞彙表譯名只提醒，`--glossary` 列出全部。
+- 12-02 手機版面（朋友回報角色資訊、暫停、地圖擋畫面）：直立且上方空白 ≥120px → 角色資訊框＋小地圖畫到 #hudTop（00_setup 的 cx 改成 let＋setCx，14c 的 hudBegin/hudEnd 切換畫布，15_main 的 hudLayout 決定版面）；橫向 → 兩塊半透明，玩家／怪物／敵彈靠近變淡，小地圖縮小，樓層與怪物血量兩行只在進新樓層 6 秒內顯示；暫停鈕移到側邊黑邊，不再擋門。電腦版不變。
+- 12-02 像素風音量滑桿（#musVol，--p 由 11_panels 設定已調比例）和全頁捲動條（::-webkit-scrollbar；Firefox 用 scrollbar-color），CSS 在 index.html 尾端。
+- 12-02 主打「貪心賭注」第一步（不動經濟數值）：第一層開場提示有撤離／深入抉擇；角色資訊結晶旁顯示 ☠＝倒下剩多少（30%）；撤離畫面寫出會失去多少、深入卡片寫倒下剩多少；結算加「📸 分享戰績」產生 1200×630 戰績卡（手機系統分享、電腦下載）。本機測試入口 window.__abyss 多了 G／floorDone／endRun。
+
+## 12-02～12-03 版本紀錄（v2.3～v2.9）
+- **v2.3 貪婪祭壇＋本週排行榜**
+  - 貪婪祭壇：只在一般模式第一層，隨機放在一間普通戰鬥房（用 `seed+777` 自己的亂數，不影響這局其他隨機）。站上去 `DATA.altar.hold`（1.5 秒）接受詛咒 → 這層怪物血量 ×1.3、Boss 結晶 ×2（`DATA.altar`，05_rooms `altarOn()`、07_enemies 結晶計算、13_update 站立判定、14b 畫祭壇）。只有房主在算，客人看快照。
+  - 排行榜：伺服器 `server/abyss_api.py`（`BOARD_FILE`，`op=board`／`op=name`）。只記伺服器結算後帶回 ≥1 顆的局，一般／無盡分開，每個帳號每週只留最好的一局，每週一 00:00（台灣時間）重置；暱稱 1～12 字（中英數字底線，空字串＝匿名）。沒有伺服器的版本（itch.io）不顯示排行按鈕。
+- **v2.4 神器•掃帚＋收藏圖鑑**
+  - 神器（紅字武器）：`data.js` weapons 的 `artifact` 旗標＋`DATA.artifacts`（price 大廳買斷、drop 每清一間普通房掉落機率）。不進商店／寶箱牌堆；買下後永久擁有，可選開場帶不帶（`meta.arts`／`meta.carry`；伺服器 `ARTIFACTS` 要同步價格）。
+  - 掃帚：把敵人往遠離玩家方向擊飛、不扣血（06b `knockEnemy`），Boss 只推一點點，正在纏人的藤蔓掃不走；被擊飛的怪越飛越慢、撞牆停（07_enemies `e.kbT`）。統計 `sweeps`。圖：`python -I art/claude_src/artifact_1202.py`。
+  - 收藏圖鑑：w 武器／a 神器／r 遺物／e 怪物／b 首領，這局新看到的先放 `G.R.cx`，結算時併進 `meta.codex`（網站版由伺服器存，每類上限 `CODEX_N` 防灌爆）。9 個收藏成就（achieve.js 分類「收藏圖鑑」，現在共 70 個成就）。
+- **v2.7 修遊玩紀錄洪水＋結算補送**
+  - 14d：幽幽之境（floor 4）以前每一格畫面都送一次 floor 事件，手機網路會被塞爆；改成只在層數變化時送。
+  - 01_save：結算送出前先存 localStorage `abyss_end_pending`（最多 5 筆），網路不穩重試 3 次；失敗就等下次打開遊戲（登入成功後 `endPendingFlush()`）自動補送。伺服器明確拒收（4xx、非 429）或超過 2.5 天就丟掉。起因：朋友回報死在幽幽之王，結晶沒存到。
+- **v2.8 手機順暢度**
+  - 14a：地板、牆、木箱、裝飾、四周暗角每間房只畫一次存成圖層（`BGC`／`bakeRoom`），之後每格只貼一張圖；房間、門鎖、木箱破損、像素圖載入、畫質、解析度任一變了才重畫。岩漿和會動的格子（`BGC.lava`／`BGC.amb`）照常即時畫。
+  - 火把／玩家的光改成先畫好一張光暈圖再縮放貼上（以前每盞燈每格新建漸層）。
+- **v2.9 究極簡單難度（主人 12-03）**
+  - `DATA.difficulty.ultra`：怪物血量 ×0.6、傷害 ×0.5、結晶 ×0.5、沒有精英和詛咒房、開局多送 3 個遺物（`relics`）、清完戰鬥房 35% 掉遺物（`roomRelic`）。
+  - 遺物改複利疊加（`DATA.stack` 在 ultra 下每個都再乘 1＋per），上限換成 `DATA.capsUltra`（暴擊／吸血 100%、範圍 ×3、分光最多 12 發、反彈 8、移速 ×2.2、追蹤 7）；超過上限的部分轉成傷害 ×1.08（`overflow`）；幸運骰滿 100% 後改加暴擊倍率（`p.critMul`，最多 ×6）；不跟著玩家強度變強（`threat()` 回 1）。
+  - 模式開關 `ABYSS_MODE` 放在 DATA 外面（DATA 會被 deepFreeze），`DATA.setMode(diff)` 在 startRun／resumeRun／客人收到 start 時呼叫；`DATA.caps` 是 getter，依模式回傳 `capsBase` 或 `capsUltra`。
+  - 限制：不能開無盡（大廳按鈕變淡、伺服器也強制 endless=false）、不累積成就統計（`stAdd` 直接 return）、不更新最佳紀錄、不上排行榜；收藏圖鑑照收。伺服器 `DIFF_MUL.ultra` 要跟 data.js 的 crystals 一致。
+  - 第一次玩（`meta.runs` 為 0 且沒自己點過難度，localStorage `abyss_diff_picked`）自動選究極簡單。
+  - 傷害數字很大時縮寫（06c `bigNum`：中文 萬／億／兆，英文 K／M／B／T）；玩家子彈超過 600 顆刪最舊的，防手機卡。

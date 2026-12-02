@@ -36,10 +36,12 @@ Right now there are 17 weapons, 23 relics, 21 kinds of enemies and 4 bosses (one
 - On floor 1 there's an Altar of Greed. Stand on it and the floor gets harder, but the boss drops twice the crystals.
 - Artifacts are rare red-named weapons. The first one is a broom. It knocks enemies across the room and does zero damage. You can find it, or buy it for 1000 crystals.
 - A collection screen keeps everything you've picked up or run into, with pictures.
-- Endless mode, 4 difficulties, and a Mana mode where every shot costs MP.
+- 5 difficulties. New players start on Ultra Easy: relics multiply each other instead of adding up and the caps go way higher, so a run gets silly fast (half crystals, no Endless, no leaderboard, no achievements). The hardest one, Doom, unlocks with 5 rubies.
+- Endless mode, and a Mana mode where every shot costs MP.
 - 4 characters, permanent upgrades, 70 achievements, 10 skins.
 - Online co-op for up to 4 people with a room code.
-- A weekly leaderboard for the most crystals brought back in one run (website only).
+- A weekly leaderboard for the most crystals brought back in one run (website only). If the connection drops at the end of a run, the result is kept on your device and sent next time.
+- After a run you can make a result card to share.
 - English and Traditional Chinese.
 
 ## Controls
@@ -81,11 +83,12 @@ On the official site, crystals, upgrades and characters are stored on a small pr
 |---|---|
 | `index.html` | Page, menus and styles |
 | `src/` | Game source (input, rooms, weapons, damage, enemy AI, bosses, co-op, rendering…) |
-| `data.js` | Data tables: weapons, enemies, bosses, relics, floors, difficulties |
+| `data.js` | Data tables: weapons, artifacts, enemies, bosses, relics, floors, difficulties, caps |
 | `gen.js` | Dungeon generator |
 | `net.js` | Online co-op (room codes, host sync) |
 | `lang/en.js` | English translation (key = Chinese source text) |
-| `server/` | Progress server, local dev server and tests |
+| `lore.js`, `achieve.js`, `skins.js` | Lore notes, achievements, skins |
+| `server/` | Progress server (accounts, leaderboard, analytics), local dev server and tests |
 | `tools/` | Build, tests, data checks, translation check |
 | `art/` | Pixel art and the code that generates it |
 | `vendor/` | PeerJS (MIT, unmodified) |
@@ -120,10 +123,12 @@ If you like the game, you can buy me a coffee: [ko-fi.com/peter322930](https://k
 - 第 1 層的貪婪祭壇：站上去這層會變難，但 Boss 掉的結晶變兩倍
 - 紅字的「神器」：第一把是掃帚，可以把怪掃飛但完全沒傷害，可以撿到，也可以用 1000 結晶買
 - 收藏圖鑑：拿過的東西、遇過的怪都會記下來，有圖有說明
-- 無盡模式、4 種難度、藍量模式（每次攻擊扣 MP）
+- 5 種難度：第一次玩會自動選「究極簡單」，遺物效果改成互相相乘、上限放很寬，越疊越爆（結晶減半、不能開無盡、不上排行榜、不算成就）；最難的「終焉」要 5 顆紅寶石解鎖
+- 無盡模式、藍量模式（每次攻擊扣 MP）
 - 4 個角色、永久升級、70 個成就、10 種造型
 - 最多 4 人連線（房間代碼）
-- 本週排行（網站版才有）
+- 本週排行（網站版才有）；結算時網路斷掉，結晶會先存在手機上，下次打開自動補存
+- 結算後可以產生戰績卡分享
 - 繁體中文和英文
 
 製作方式：我不會寫程式，這款遊戲是用 vibe coding 完成的。遊戲的點子、測試和要加什麼是我決定的，也會參考朋友和玩家的意見；程式、用程式畫的像素美術和英文翻譯是 Claude 寫的，每次更新都要先通過自動測試。音樂是 OpenGameArt 上真人做的免費授權曲。
