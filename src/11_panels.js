@@ -209,7 +209,7 @@ function renderCtl() {
 renderCtl();
 $("bMute").onclick = () => { G.muted = !G.muted; $("bMute").textContent = G.muted ? "🔇 音效關" : "🔊 音效開"; };
 { const mb = $("bMusic"), lab = () => { mb.textContent = MUS.on ? "🎵 音樂開" : "🎵 音樂關"; }; if (mb) { lab(); mb.onclick = () => { musicToggle(); lab(); }; } }
-{ const s = /** @type {HTMLInputElement} */ ($("musVol")), tx = $("musVolTxt"); if (s) { s.value = String(Math.round(MUS.vol * 100)); tx.textContent = s.value + "%"; s.oninput = () => { setMusicVol(+s.value / 100); tx.textContent = s.value + "%"; }; } }   // 12-01 音樂音量（0～100%，記在 localStorage）   // 12-01 背景音樂開關（記在 localStorage）
+{ const s = /** @type {HTMLInputElement} */ ($("musVol")), tx = $("musVolTxt"); if (s) { s.value = String(Math.round(MUS.vol * 100)); tx.textContent = s.value + "%"; s.style.setProperty("--p", s.value + "%"); s.oninput = () => { setMusicVol(+s.value / 100); tx.textContent = s.value + "%"; s.style.setProperty("--p", s.value + "%"); }; } }   // 12-01 音樂音量（0～100%，記在 localStorage）   // 12-01 背景音樂開關（記在 localStorage）
 addEventListener("blur", () => { if (G.state === "play") togglePause(); });
 // 12-01 手機點卡片修正（朋友回報：選遺物「點得下去但選不了」；遊玩紀錄也有 3 位玩家卡在第一個寶箱的選遺物畫面後離開）
 // 原因：選擇畫面在手機上可以捲動，手指按下去稍微一動，瀏覽器就當成捲動、取消這次點擊。

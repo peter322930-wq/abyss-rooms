@@ -45,7 +45,9 @@ window.ABYSS_L = _L;   // net.js 等沒有被 build 包到的檔案用
 // NOTE: this stops casual console cheats only - a determined player can still edit the code; real rewards need a server check.
 (function deepFreeze(o) { if (!o || typeof o !== "object" || Object.isFrozen(o)) return; Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); })(DATA);
 const T = 40, RW = GEN.RW, RH = GEN.RH, VW = RW * T, VH = RH * T;
-const cv = document.getElementById("game"), cx = cv.getContext("2d");
+const cv = document.getElementById("game"); let cx = cv.getContext("2d");
+// 12-02 手機直立：HUD 畫到遊戲畫面上方的另一張畫布（#hudTop），畫完再切回來（14c_draw_hud.js 的 hudDock）
+const cxMain = cx; function setCx(c) { cx = c || cxMain; }
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
@@ -1594,7 +1596,7 @@ function renderCtl() {
 renderCtl();
 $("bMute").onclick = () => { G.muted = !G.muted; $("bMute").textContent = G.muted ? _L("🔇 音效關") : _L("🔊 音效開"); };
 { const mb = $("bMusic"), lab = () => { mb.textContent = MUS.on ? _L("🎵 音樂開") : _L("🎵 音樂關"); }; if (mb) { lab(); mb.onclick = () => { musicToggle(); lab(); }; } }
-{ const s = /** @type {HTMLInputElement} */ ($("musVol")), tx = $("musVolTxt"); if (s) { s.value = String(Math.round(MUS.vol * 100)); tx.textContent = s.value + "%"; s.oninput = () => { setMusicVol(+s.value / 100); tx.textContent = s.value + "%"; }; } }   // 12-01 音樂音量（0～100%，記在 localStorage）   // 12-01 背景音樂開關（記在 localStorage）
+{ const s = /** @type {HTMLInputElement} */ ($("musVol")), tx = $("musVolTxt"); if (s) { s.value = String(Math.round(MUS.vol * 100)); tx.textContent = s.value + "%"; s.style.setProperty("--p", s.value + "%"); s.oninput = () => { setMusicVol(+s.value / 100); tx.textContent = s.value + "%"; s.style.setProperty("--p", s.value + "%"); }; } }   // 12-01 音樂音量（0～100%，記在 localStorage）   // 12-01 背景音樂開關（記在 localStorage）
 addEventListener("blur", () => { if (G.state === "play") togglePause(); });
 // 12-01 手機點卡片修正（朋友回報：選遺物「點得下去但選不了」；遊玩紀錄也有 3 位玩家卡在第一個寶箱的選遺物畫面後離開）
 // 原因：選擇畫面在手機上可以捲動，手指按下去稍微一動，瀏覽器就當成捲動、取消這次點擊。
@@ -2409,8 +2411,30 @@ function drawCinema() {
     cx.font = "38px Cubic11, sans-serif"; cx.fillStyle = "#000"; cx.fillText(I.name, VW / 2 + sl + 3, cy + 20); cx.fillStyle = I.c; cx.fillText(I.name, VW / 2 + sl, cy + 17); }
   cx.restore();
 }
+// 12-02 主人的朋友（手機）：角色資訊、暫停、地圖擋畫面 →
+//  直立（上方有大片空白）：角色資訊框和小地圖畫到遊戲畫面上方的 #hudTop 畫布（HL.dock，15_main.js 的 resize 決定）
+//  橫向：兩塊半透明，玩家／怪物／敵彈靠近就變得更淡；小地圖縮小；樓層與怪物血量那兩行只在進新樓層時顯示 6 秒
+const HL = { dock: false, el: null, ctx: null, a: 0.88, mapA: 0.88, boxW: 330, boxH: 140, mapX: 0, mapH: 130, key: "", keyT: 0, used: false, dirty: false };
+function hudBegin(region) {
+  if (HL.dock && HL.ctx) { setCx(HL.ctx); return; }
+  if (isTouch) cx.globalAlpha = region === "map" ? HL.mapA : HL.a;
+}
+function hudEnd() { cx.globalAlpha = 1; if (HL.dock) setCx(null); }
+function hudFrameStart() { HL.used = false; }
+function hudFrameEnd() { if (!HL.used && HL.dirty && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = false; } }
+function hudNear(x0, y0, x1, y1) {
+  const hit = (o, p) => !!o && o.x > x0 - p && o.x < x1 + p && o.y > y0 - p && o.y < y1 + p;
+  return G.PL.some((q) => hit(q, 26)) || G.enemies.some((e) => !e.dead && hit(e, e.r ?? 14)) || G.bullets.some((b) => b.own === "e" && hit(b, 8));
+}
 function drawHud() {
   cinTick();
+  HL.used = true;
+  if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
+  else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
+    HL.a += ((hudNear(0, 0, HL.boxW, HL.boxH) ? 0.22 : 0.78) - HL.a) * 0.2;
+    HL.mapA += ((hudNear(HL.mapX, 0, VW, HL.mapH) ? 0.22 : 0.78) - HL.mapA) * 0.2;
+  }
+  hudBegin("box");
   const HK = isTouch ? 1.3 : 1; cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
   { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;   // 先量遺物排幾行，底板才包得剛好
       for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
@@ -2418,7 +2442,7 @@ function drawHud() {
     // 11-30 狀態（緩速／詛咒／冰凍／灼燒）和隊友血量都收進同一個底板裡
     cx.font = "12px Cubic11, sans-serif"; for (const [, s] of hudStatus()) mx = Math.max(mx, 18 + cx.measureText(s).width);
     const bottom = (G.P.relics.length ? ry : 86) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + MPO();
-    pixPanel(4, 6, Math.min(316, Math.ceil(mx)), bottom + 10 - 6) }
+    pixPanel(4, 6, Math.min(316, Math.ceil(mx)), bottom + 10 - 6); HL.boxW = (8 + Math.min(316, Math.ceil(mx))) * HK; HL.boxH = (bottom + 14) * HK; }
   cx.shadowColor = "#000"; cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.shadowBlur = 0
   // hearts + shield
   cx.font = "18px Cubic11, sans-serif"; cx.textAlign = "left";
@@ -2442,17 +2466,17 @@ function drawHud() {
   let ry = 104 + MPO(); { const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;
     for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } const w = icDraw(DATA.relics[k].icon, x, ry - 11, 14); if (n > 1) cx.fillText("×" + n, x + w + 1, ry); x += tw + 7; } }
   let sy = (G.P.relics.length ? ry : 86 + MPO()) + 16; for (const [c, s] of hudStatus()) { cx.fillStyle = c; fillTextIc(s, 10, sy, 12); sy += 16; }   // 11-30 狀態在底板裡
-  cx.restore();
+  if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue; cx.fillStyle = q.col; cx.fillText(`${q.name} ${q.down ? _L("☠ 倒下") : "♥".repeat(Math.max(0, q.hp)) + (q.shield > 0 ? " ⬡" + q.shield : "")}`, 10, yy); yy += 16; } }
+  if (G.P.rollCdT > 0) { cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86 + MPO()) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); }
+  cx.restore(); hudEnd();
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId); const g = Math.min(100, Math.round(v?.grip ?? 0)), bw = 240, bx = VW / 2 - bw / 2, by = VH - 78; cx.textAlign = "center"; cx.font = "16px Cubic11, sans-serif"; cx.fillStyle = "#9aff7a"; fillTextIc(_L("🌿 被纏住了！連按翻滾、射擊或推搖桿掙扎"), VW / 2, VH - 86, 16);
     cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 2, by - 2, bw + 4, 14); cx.fillStyle = "#2a3a20"; cx.fillRect(bx, by, bw, 10); cx.fillStyle = "#9aff7a"; cx.fillRect(bx, by, bw * g / 100, 10);   /* 11-30 掙扎值條 */ cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; }
   { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; fillTextIc(_L`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
-  cx.save(); cx.scale(HK, HK); if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue; cx.fillStyle = q.col; cx.fillText(`${q.name} ${q.down ? _L("☠ 倒下") : "♥".repeat(Math.max(0, q.hp)) + (q.shield > 0 ? " ⬡" + q.shield : "")}`, 10, yy); yy += 16; } }
-  cx.restore();
   { const c = DATA.chars[G.P.char]; if (c?.skill) { cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? _L`生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? _L`冷卻 ${G.P.skillCd.toFixed(1)}s` : _L("就緒！"); fillTextIc(_L`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? _L`　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
     const sb = $("bSkill"); if (sb) { sb.style.display = c?.skill ? "flex" : "none"; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); sb.textContent = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : c?.skill ? c.skill.slice(0, 2) : ""; } }
-  if (G.P.rollCdT > 0) { cx.save(); cx.scale(HK, HK); cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86 + MPO()) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); cx.restore(); }
-  // minimap
-  const S = 12, ox = VW - 9 * S - 8, oy = 8;
+  // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
+  hudBegin("map");
+  const S = isTouch && !HL.dock ? 9 : 12, ox = VW - 9 * S - 8, oy = 8; HL.mapX = ox - 8;
   cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; pixPanel(ox - 5, oy - 5, 9 * S + 10, 9 * S + 10); cx.shadowOffsetX = 1; cx.shadowOffsetY = 1;
   for (const c of G.floorMap.values()) {
     if (!c.seen) continue;
@@ -2461,9 +2485,15 @@ function drawHud() {
     const ic = { boss: "☠", treasure: "★", shop: "$" }[c.type];
     if (ic) { cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.type === "boss" ? "#ff5a5a" : "#ffd25a"; cx.fillText(ic, ox + c.x * S + S / 2, oy + c.y * S + S - 3); }
   }
-  { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp, fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
-    cx.fillStyle = "#ff9a7a"; fillTextIc(_L`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? _L`、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? _L`，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * 12 + 46); }
-  cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? _L("隱藏關") : _L`第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? _L` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? _L`  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
+  { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
+    const showInfo = !isTouch || HL.dock || now - HL.keyT < 6000;   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
+    HL.mapH = oy + 9 * S + 8 + (showInfo ? 44 : 0);
+    if (showInfo) {
+      { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp, fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
+        cx.fillStyle = "#ff9a7a"; fillTextIc(_L`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? _L`、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? _L`，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * S + 46); }
+      cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? _L("隱藏關") : _L`第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? _L` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? _L`  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
+    } }
+  cx.textAlign = "left"; hudEnd();
   // 11-30 幽幽之王：血條下列出吸收的天賦、被奪的武器
   { const gk = G.enemies.find((e) => e.ghost && !e.dead); if (gk && gk.absorbed?.length) { const by = (isTouch ? 56 : 24) + 34; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#d8c8ff"; fillTextIc(_L("吸收的天賦：") + gk.absorbed.map(([k, n]) => DATA.relics[k].icon + (n > 1 ? "×" + n : "")).join(" "), VW / 2, by, 12); cx.textAlign = "left"; } }
   // boss bar
@@ -2537,6 +2567,26 @@ function resize() {
   G.lowFx = CTRL.quality === "low" || (CTRL.quality === "auto" && !!G.autoLow);
   const s = Math.min(innerWidth / VW, innerHeight / VH), dpr = G.lowFx ? 1 : Math.min(2, devicePixelRatio || 1);
   cv.style.width = VW * s + "px"; cv.style.height = VH * s + "px"; cv.width = VW * dpr; cv.height = VH * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingEnabled = false;
+  hudLayout(s, dpr);
+}
+// 12-02 手機版面：直立且上方空白夠大 → 角色資訊和小地圖畫到上方的 #hudTop；橫向 → 暫停鈕移到旁邊黑邊（沒有黑邊就放在小地圖左邊），不再擋住上面的門
+function hudLayout(s, dpr) {
+  const el = /** @type {HTMLCanvasElement|null} */ (document.getElementById("hudTop")), pb = document.getElementById("bPause");
+  const top = (innerHeight - VH * s) / 2, side = (innerWidth - VW * s) / 2;
+  HL.dock = !!el && isTouch && innerHeight > innerWidth && top >= 120;
+  if (el) {
+    if (HL.dock) {
+      const h = Math.floor(top - 56);
+      el.style.display = "block"; el.style.left = side + "px"; el.style.top = (top - h - 2) + "px"; el.style.width = VW * s + "px"; el.style.height = h + "px";
+      el.width = Math.round(VW * dpr); el.height = Math.round(h / s * dpr);
+      HL.el = el; HL.ctx = el.getContext("2d"); HL.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); HL.ctx.imageSmoothingEnabled = false;
+    } else { el.style.display = "none"; HL.ctx = null; HL.el = null; }
+  }
+  if (pb) {
+    if (!isTouch || HL.dock) { pb.style.left = ""; pb.style.right = ""; pb.style.top = ""; pb.style.transform = ""; }
+    else if (side >= 52) { pb.style.left = Math.round(side / 2 - 20) + "px"; pb.style.right = "auto"; pb.style.top = "8px"; pb.style.transform = "none"; }
+    else { pb.style.left = "auto"; pb.style.right = Math.round(side + (9 * 9 + 20) * s + 8) + "px"; pb.style.top = "6px"; pb.style.transform = "none"; }
+  }
 }
 addEventListener("resize", resize); resize();
 let last = performance.now(); const perf = { avg: 16, slow: 0 };
@@ -2545,7 +2595,8 @@ function frame(now) {
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
   if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
-  try { tick(dt); } catch (err) { if (!G.tickErrT || now - G.tickErrT > 5000) { G.tickErrT = now; console.error(err); } try { cx.reset?.(); } catch { } resize(); }
+  hudFrameStart();
+  try { tick(dt); hudFrameEnd(); } catch (err) { if (!G.tickErrT || now - G.tickErrT > 5000) { G.tickErrT = now; console.error(err); } try { cx.reset?.(); } catch { } resize(); }
   requestAnimationFrame(frame);
 }
 function tick(dt) {

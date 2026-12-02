@@ -44,7 +44,9 @@ window.ABYSS_L = _L;   // net.js 等沒有被 build 包到的檔案用
 // NOTE: this stops casual console cheats only - a determined player can still edit the code; real rewards need a server check.
 (function deepFreeze(o) { if (!o || typeof o !== "object" || Object.isFrozen(o)) return; Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); })(DATA);
 const T = 40, RW = GEN.RW, RH = GEN.RH, VW = RW * T, VH = RH * T;
-const cv = document.getElementById("game"), cx = cv.getContext("2d");
+const cv = document.getElementById("game"); let cx = cv.getContext("2d");
+// 12-02 手機直立：HUD 畫到遊戲畫面上方的另一張畫布（#hudTop），畫完再切回來（14c_draw_hud.js 的 hudDock）
+const cxMain = cx; function setCx(c) { cx = c || cxMain; }
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
@@ -133,4 +135,4 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
-export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, saveCtrl, spr, tinted };
+export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, saveCtrl, setCx, spr, tinted };

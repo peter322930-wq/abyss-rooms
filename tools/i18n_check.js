@@ -38,4 +38,35 @@ if (process.argv.includes('--keys')) { const o = {}; for (const [k, fs2] of keys
 // 英文翻譯的 {0}{1} 數量要跟原文一樣
 const bad = Object.entries(EN).filter(([k, v]) => keys.has(k) && (k.match(/\{\d+\}/g) || []).sort().join() !== (String(v).match(/\{\d+\}/g) || []).sort().join())
 if (bad.length) { console.log(`有 ${bad.length} 條翻譯的 {0}{1} 跟原文對不上：`); for (const [k, v] of bad.slice(0, 20)) console.log('  ' + JSON.stringify(k) + ' → ' + JSON.stringify(v)) }
-if (process.argv.includes('--strict') && (miss.length || bad.length)) process.exit(1)
+// 12-01 品質檢查（參考 bokucho qa.py 的做法，自己寫）：HTML 標籤、換行數要跟原文一樣；英文裡不能殘留中文
+const sig = (s, re) => (String(s).match(re) || []).sort().join('|')
+const TAG = /<\/?[a-z][^>]*>/gi, IDEO = /[㐀-鿿豈-﫿]/
+const badTag = [], badNl = [], residue = []
+for (const [k, v] of Object.entries(EN)) {
+  if (!keys.has(k)) continue
+  if (sig(k, TAG) !== sig(v, TAG)) badTag.push([k, v])
+  if ((k.match(/\n/g) || []).length !== (String(v).match(/\n/g) || []).length) badNl.push([k, v])
+  if (IDEO.test(String(v))) residue.push([k, v])
+}
+const show = (title, arr) => { if (!arr.length) return; console.log(`有 ${arr.length} 條${title}：`); for (const [k, v] of arr.slice(0, 20)) console.log('  ' + JSON.stringify(k) + ' → ' + JSON.stringify(v)) }
+show('翻譯的 HTML 標籤跟原文對不上', badTag); show('翻譯的換行數跟原文對不上', badNl); show('英文翻譯裡還有中文', residue)
+// 詞彙表：原文有詞彙表裡的詞，英文就要用指定譯名（只提醒，不算失敗；--glossary 列全部）
+const gloss = []
+try {
+  for (const line of fs.readFileSync(path.join(R, 'lang/GLOSSARY.md'), 'utf8').split('\n')) {
+    const m = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/); if (!m || !CJK.test(m[1]) || /^-+$/.test(m[2])) continue
+    const en = m[2].split(/[／/、]/)[0].replace(/[*`（(].*$/, '').trim(); if (en.length >= 3) gloss.push([m[1].trim(), en])
+  }
+} catch (e) { }
+const stem = w => w.toLowerCase().replace(/(es|s)$/, '')
+const glossWarn = []
+for (const [k, v] of Object.entries(EN)) {
+  if (!keys.has(k)) continue
+  for (const [zh, en] of gloss) if (k.includes(zh) && !String(v).toLowerCase().includes(stem(en))) glossWarn.push([k, v, zh, en])
+}
+if (glossWarn.length) {
+  console.log(`提醒：有 ${glossWarn.length} 條沒用詞彙表的譯名（不算失敗）`)
+  for (const [k, v, zh, en] of process.argv.includes('--glossary') ? glossWarn : glossWarn.slice(0, 8)) console.log(`  ${zh}→${en}：` + JSON.stringify(k) + ' → ' + JSON.stringify(v))
+}
+if (!bad.length && !badTag.length && !badNl.length && !residue.length) console.log('品質檢查：{0}、HTML 標籤、換行、中文殘留都沒問題' + `（詞彙表 ${gloss.length} 個詞）`)
+if (process.argv.includes('--strict') && (miss.length || bad.length || badTag.length || badNl.length || residue.length)) process.exit(1)

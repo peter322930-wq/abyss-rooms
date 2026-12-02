@@ -1,4 +1,4 @@
-import { CTRL, G, I18N_MISS, VH, VW, cv, cx } from './00_setup.js';
+import { CTRL, G, I18N_MISS, VH, VW, cv, cx, isTouch } from './00_setup.js';
 import { accInit, meta } from './01_save.js';
 import { musicTick } from './02_audio.js';
 import { enterFloor, resumeRun, saveRun, startRun } from './04_run.js';
@@ -11,12 +11,33 @@ import { endRun, floorDone, openPanel, renderAch, renderJournal, renderLobby, se
 import { NET, guestTick, hostNet, makeSnap, mpHost, mpJoin, mpStartRun } from './12_net.js';
 import { update } from './13_update.js';
 import { draw } from './14a_draw_world.js';
+import { HL, hudFrameEnd, hudFrameStart } from './14c_draw_hud.js';
 import { anaTick } from './14d_analytics.js';
 // ---------------------------------------------------------------- loop + resize
 function resize() {
   G.lowFx = CTRL.quality === "low" || (CTRL.quality === "auto" && !!G.autoLow);
   const s = Math.min(innerWidth / VW, innerHeight / VH), dpr = G.lowFx ? 1 : Math.min(2, devicePixelRatio || 1);
   cv.style.width = VW * s + "px"; cv.style.height = VH * s + "px"; cv.width = VW * dpr; cv.height = VH * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingEnabled = false;
+  hudLayout(s, dpr);
+}
+// 12-02 手機版面：直立且上方空白夠大 → 角色資訊和小地圖畫到上方的 #hudTop；橫向 → 暫停鈕移到旁邊黑邊（沒有黑邊就放在小地圖左邊），不再擋住上面的門
+function hudLayout(s, dpr) {
+  const el = /** @type {HTMLCanvasElement|null} */ (document.getElementById("hudTop")), pb = document.getElementById("bPause");
+  const top = (innerHeight - VH * s) / 2, side = (innerWidth - VW * s) / 2;
+  HL.dock = !!el && isTouch && innerHeight > innerWidth && top >= 120;
+  if (el) {
+    if (HL.dock) {
+      const h = Math.floor(top - 56);
+      el.style.display = "block"; el.style.left = side + "px"; el.style.top = (top - h - 2) + "px"; el.style.width = VW * s + "px"; el.style.height = h + "px";
+      el.width = Math.round(VW * dpr); el.height = Math.round(h / s * dpr);
+      HL.el = el; HL.ctx = el.getContext("2d"); HL.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); HL.ctx.imageSmoothingEnabled = false;
+    } else { el.style.display = "none"; HL.ctx = null; HL.el = null; }
+  }
+  if (pb) {
+    if (!isTouch || HL.dock) { pb.style.left = ""; pb.style.right = ""; pb.style.top = ""; pb.style.transform = ""; }
+    else if (side >= 52) { pb.style.left = Math.round(side / 2 - 20) + "px"; pb.style.right = "auto"; pb.style.top = "8px"; pb.style.transform = "none"; }
+    else { pb.style.left = "auto"; pb.style.right = Math.round(side + (9 * 9 + 20) * s + 8) + "px"; pb.style.top = "6px"; pb.style.transform = "none"; }
+  }
 }
 addEventListener("resize", resize); resize();
 let last = performance.now(); const perf = { avg: 16, slow: 0 };
@@ -25,7 +46,8 @@ function frame(now) {
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
   if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
-  try { tick(dt); } catch (err) { if (!G.tickErrT || now - G.tickErrT > 5000) { G.tickErrT = now; console.error(err); } try { cx.reset?.(); } catch { } resize(); }
+  hudFrameStart();
+  try { tick(dt); hudFrameEnd(); } catch (err) { if (!G.tickErrT || now - G.tickErrT > 5000) { G.tickErrT = now; console.error(err); } try { cx.reset?.(); } catch { } resize(); }
   requestAnimationFrame(frame);
 }
 function tick(dt) {

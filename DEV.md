@@ -142,3 +142,7 @@
 - 12-01 v1.7 結算畫面大改（照主人示意圖）：#over＝標題＋.overCard 結果卡＋🔄 再來一局（#bRetry，同模式直接再開；多人連線＝回房間）＋返回主選單（#bAgain）＋分隔線＋兩格入口（#oFb → credits.html#feedback、#oSup → credits.html#support），點擊記 anaClick（遊玩紀錄 click 事件 w=feedback/support）。
 - 12-01 v1.9 終焉難度（主人）：DATA.difficulty.doom（hp 3.6＝地獄 2 倍、spd 2、rate 2、tp 0.35 一般怪不定時瞬移、hitTp 1 被打中隨機傳送、lock 5 紅寶石、結晶 ×4）；05_rooms addEnemy（速度、doomTp）、07_enemies（瞬移、1/(SH.rate*DF().rate)、Boss rage×rate、Boss 移速）、06c hurtPlayer（傳送＋doomTps）；11_panels diffUnlocked/unlockDiff（伺服器 buy kind=diff；離線 meta.diffs＋rubySpent）；10 個成就（achieve.js 終焉難度）；伺服器 DIFF_MUL doom 4、DIFF_UNLOCK、diff_ok、STAT_CAP（VPS 備份 .bak_20261201doom）。
 - 12-01 v2.0 暫停畫面加操作說明（.pauseKeys：目前角色技能 #pauseSkill＋電腦／手機操作，依 pointer 只顯示對應那行）。
+
+- 12-01 翻譯品質檢查：`tools/i18n_check.js` 除了 {0} 之外，也檢查 HTML 標籤、換行數要跟原文一樣、英文裡不能殘留中文（這幾項在 --strict 下會失敗）；詞彙表譯名只提醒，`--glossary` 列出全部。
+- 12-02 手機版面（玩家回報角色資訊、暫停、地圖擋畫面）：直立且上方空白 ≥120px → 角色資訊框＋小地圖畫到 #hudTop（00_setup 的 cx 改成 let＋setCx，14c 的 hudBegin/hudEnd 切換畫布，15_main 的 hudLayout 決定版面）；橫向 → 兩塊半透明，玩家／怪物／敵彈靠近變淡，小地圖縮小，樓層與怪物血量兩行只在進新樓層 6 秒內顯示；暫停鈕移到側邊黑邊，不再擋門。電腦版不變。
+- 12-02 像素風音量滑桿（#musVol）和全頁捲動條（::-webkit-scrollbar；Firefox 用 scrollbar-color），CSS 在 index.html 尾端。
