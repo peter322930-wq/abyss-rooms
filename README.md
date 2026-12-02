@@ -1,101 +1,111 @@
-# 深淵房間 Abyss Rooms
+# Abyss Rooms 深淵房間
 
-**▶ 線上試玩 Play now：https://abyss.wujiegames.com**　｜　itch.io：https://peter322930-wc.itch.io/abyss-rooms
+[![Play in browser](https://img.shields.io/badge/▶_Play-abyss.wujiegames.com-6a5acd)](https://abyss.wujiegames.com)
+[![itch.io](https://img.shields.io/badge/itch.io-abyss--rooms-fa5c5c?logo=itch.io&logoColor=white)](https://peter322930-wc.itch.io/abyss-rooms)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/peter322930-wq/abyss-rooms)](https://github.com/peter322930-wq/abyss-rooms/releases)
 
-一款原創的網頁版俯視射擊肉鴿（roguelike shooter），來自「無界伺服器」。純 HTML5 Canvas＋原生 JavaScript，沒有任何套件或建置步驟，手機觸控和電腦鍵鼠都能玩。
+![Abyss Rooms](docs/cover.png)
 
-*An original top-down roguelike shooter for the browser. Plain HTML5 canvas and vanilla JS, no runtime dependencies (a small Node build step joins the `src/` modules). Works with touch and keyboard/mouse. English summary below.*
+A free top-down roguelike shooter that runs in the browser — on PC and on your phone. Clear a room to open the doors, grab weapons and relics, beat the boss at the bottom of each floor, then decide: **extract with your crystals, or risk them and go deeper.**
 
-![第 1 關 苔石地窖](docs/claude_scene1.png)
-![第 3 關 熔岩神殿](docs/claude_scene3.png)
+一款免費的網頁版俯視射擊肉鴿，電腦和手機都能玩。清完房間才開門，撿武器、選遺物，打倒每層的守護者後要決定：**帶著結晶撤離，還是賭一把繼續往下。**
 
-## 玩法
+- **Play / 線上試玩：** [abyss.wujiegames.com](https://abyss.wujiegames.com)
+- **itch.io：** [peter322930-wc.itch.io/abyss-rooms](https://peter322930-wc.itch.io/abyss-rooms)
 
-- 房間制地城：清完房間才開門，每層有 Boss、寶箱、商店。
-- 三大關：苔石地窖、冰晶礦坑（冰霜地板會減速）、熔岩神殿（岩漿噴口會定時噴發），另外還有一個隱藏關。每關有自己的小怪和 Boss 招式，共 21 種怪物、4 隻 Boss。
-- 17 把武器（手槍、霰彈、衝鋒槍、電磁槍、火箭、光弩、光劍、噴火、加特林、狙擊、雷霆法杖、寒冰法杖、激光、電子手裡劍、光球法杖…）、23 種遺物（三選一）、關卡天賦。
-- 打完 Boss 選擇撤離（帶走結晶）或繼續深入；結晶可以買永久升級。
-- 一般模式（3 層通關）和無盡模式（難度一直往上疊，紀錄最深層數）。
-- 難度：普通／困難／地獄（怪物血量、傷害、子彈速度、補血掉落不同，結晶獎勵 ×1／×1.6／×2.5）；終焉（v1.9，5 紅寶石解鎖：血量、攻速、移速都是地獄 2 倍，怪物會瞬移，被打中會被傳送，結晶 ×4）。
-- 10 種菁英詞條（反射、狂暴、護盾、詛咒、閃現…）、3 種支援怪（治療祭司、號角兵、哨兵之眼）、每層的詛咒挑戰房（撐過 3 波拿寶箱），Boss 有三個階段，最終階段會全場轟炸、要躲進安全圈。
-- 角色：見習生（免費）、遊行者、火力克斯、德魯伊（各 15 結晶），R 鍵／手機「技能」按鈕放角色技能；單人模式可以存檔，下次從大廳繼續。
-- 61 個成就（每個給 1 顆紅寶石）、10 種造型、6 種永久升級。
-- 多人連線：房間代碼、最多 4 人合作（PeerJS 點對點，房主的電腦跑遊戲）。
-- 藍量模式（可搭配難度／無盡）：每次攻擊扣 MP，沒 MP 只能用身體撞怪（自己也會受傷）；MP 從怪物掉落、清房、商店藥水、NPC 對話、魔力泉、木箱補；專屬遺物、永久升級與 10 個成就，結晶 ×1.5。
-- 每關與每隻 Boss 有自己的背景音樂（CC0／CC-BY，見 `CREDITS.md`），可調音量。
-- 中英切換（v1.6）：依瀏覽器語言自動選，大廳按鈕切換；遊戲內與授權說明頁全部有英文版。翻譯在 `lang/en.js`（中文原文→英文），`node tools/i18n_check.js` 檢查漏翻。
-- 自製像素圖示取代 Emoji、地牢裝飾與火把光影、Boss 登場／換階段／倒下演出、暫停畫面可查看持有天賦和操作說明。
-- 手機版面（v2.1）：直拿時角色資訊和小地圖移到畫面上方空白處；橫拿時半透明、角色或怪物靠近會自動變淡，暫停鈕不擋門；像素風音量滑桿與捲動條。
-- 操作：WASD／方向鍵移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換槍、E 互動、Esc 暫停；手機左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人。
+| | |
+|---|---|
+| ![Floor 1 – Mossy Cellar](docs/claude_scene1.png) | ![Floor 3 – Lava Temple](docs/claude_scene3.png) |
 
-## 怎麼跑
+## Features
 
-直接用任何靜態網頁伺服器開這個資料夾就行，例如：
+- **17 weapons, 23 relics** (pick one of three), 21 enemy types, 4 three-phase bosses (one is hidden)
+- **Extract or go deeper** after every boss — going deeper raises the crystal multiplier, but you keep only 30% if you die
+- **Normal run** (3 floors) and **Endless mode** (the dungeon loops and keeps getting harder)
+- **4 difficulties** — Normal, Hard, Hell and Doom (enemies teleport, and getting hit teleports *you*) — plus **Mana mode**, where every shot costs MP
+- 10 elite affixes, support monsters, cursed challenge rooms
+- 4 characters with skills, permanent upgrades, 61 achievements, 10 skins
+- **Online co-op for up to 4 players** with a room code (PeerJS, peer-to-peer)
+- Touch controls built for phones, keyboard and mouse on PC
+- English and Traditional Chinese (auto-detected, switchable in the lobby)
+
+## Controls
+
+| | PC | Phone |
+|---|---|---|
+| Move | WASD / arrow keys | Drag on the left half |
+| Shoot | Hold mouse (aim with mouse) | Hold **Fire** (auto-aims the nearest enemy) |
+| Roll | Space | **Roll** button |
+| Skill | R | **Skill** button |
+| Switch weapon / interact | Q / E | **Swap** / **Use** buttons |
+| Pause | Esc | ❚❚ button |
+
+## Run it locally
+
+No install needed — serve the folder with any static web server:
 
 ```
 python -m http.server 8000
 ```
 
-再打開 http://localhost:8000/ 。用 `file://` 直接開 `index.html` 也能玩，但瀏覽器不讓網頁讀圖片，會變成程式畫的簡單圖形。
+Then open <http://localhost:8000/>. Locally, progress is saved in the browser.
 
-### 進度伺服器（結晶、升級、角色）
+On the official site, crystals, upgrades and characters are stored on a small progress server (`server/abyss_api.py`, Python standard library only). The server applies its own price list and caps the crystals per run, so editing values in the browser console is not kept. To test it locally: `python server/dev_server.py`, then open <http://127.0.0.1:8765/?api=1>.
 
-正式網站上，結晶、永久升級、角色和紀錄都存在伺服器（`server/abyss_api.py`，網址 `/api/abyss/*`），網頁只負責顯示；購買由伺服器照自己的價目表扣款，每局結晶由伺服器依層數、難度和真實經過時間設上限，所以在主控台改存檔或變數都不會被保存。圖片、數值表留在瀏覽器。
+## Development
 
-- 本機測伺服器版：`python server/dev_server.py`，打開 http://127.0.0.1:8765/?api=1 （localhost 預設走瀏覽器存檔，方便跑測試）
-- API 單元測試：`python server/test_api.py`；整合測試：dev_server 開著時打開 `test_api.html?acct=<帳號碼>`
-- 改 `data.js` 的升級價格、角色價格、難度倍率時，`server/abyss_api.py` 的價目表要一起改
+- Source code lives in `src/` (21 modules). `game.js` is **generated** — edit `src/`, then run `node tools/build.js`.
+- `node tools/test_all.js` runs every check before a release:
+  - `src/` and `game.js` in sync
+  - data-table checks (typos, broken references)
+  - English translation check (missing strings, placeholders, HTML tags)
+  - TypeScript type check
+  - map generator test (6,000 floors)
+  - a headless browser bot that actually plays the game and fails on any JS error
+- All pixel art is drawn by code: `pip install pillow`, then `python art/claude_src/gen.py`.
 
-## 檔案
-
-| 檔案 | 內容 |
+| Path | What it is |
 |---|---|
-| `index.html` | 畫面與選單 |
-| `game.js` | 遊戲主程式（**由 `src/` 組出來的成品，不要直接改**） |
-| `src/` | 遊戲原始碼，21 個模組（輸入、房間、武器、傷害、敵人 AI、Boss、連線、畫面…）；改完 `node tools/build.js` 組回 `game.js` |
-| `tools/` | `build.js` 組裝、`test_all.js` 一鍵全測（一致性＋型別＋資料表＋地圖＋無頭機器人實玩）、`run_pages.js` 跑全部測試頁、`check_data.js` 檢查 `data.js` 打錯字與引用、`data_sheet.js` 產生平衡總表 `DATA_SHEET.md` |
-| `DEV.md` | 開發規則與各次改動紀錄 |
-| `data.js` | 數值表：武器、敵人、Boss、遺物、樓層 |
-| `gen.js` | 地城產生器 |
-| `server/` | 進度伺服器 API（Python 標準函式庫，免安裝套件）、本機測試伺服器、測試、管理工具 |
-| `net.js` | 多人連線（房間代碼配對、主機同步）；配對用 PeerJS 官方公開伺服器 0.peerjs.com，遊戲資料走玩家直連 |
-| `vendor/` | PeerJS（MIT，原封不動，授權在 `PEERJS_LICENSE.txt`） |
-| `art/claude/` | 像素美術（半尺寸、2 倍顯示，1 格 20px），`manifest.json` 記每張圖的寬高與格數 |
-| `art/claude_src/` | 美術產生器：`gen.py`＋`px.py`（Python＋Pillow，程式畫出全部像素圖）；`score.py` 品質評分（需要外部 quality_check 腳本，可略） |
-| `tests/gen_test.js` | `node tests/gen_test.js`：跑 6000 層檢查地城不變量 |
-| `test_*.html` | 瀏覽器自動測試（機器人通關、無盡模式、陷阱、內容、難度與菁英機制、輸入法按鍵、多人連線）；可用無頭 Edge/Chrome 的 `--dump-dom --virtual-time-budget` 跑，`test_mp.html` 要再加 `--allow-file-access-from-files` |
+| `index.html` | Page, menus and styles |
+| `src/` | Game source (input, rooms, weapons, damage, enemy AI, bosses, co-op, rendering…) |
+| `data.js` | Data tables: weapons, enemies, bosses, relics, floors, difficulties |
+| `gen.js` | Dungeon generator |
+| `net.js` | Online co-op (room codes, host sync) |
+| `lang/en.js` | English translation (key = Chinese source text) |
+| `server/` | Progress server, local dev server and tests |
+| `tools/` | Build, tests, data checks, translation check |
+| `art/` | Pixel art and the code that generates it |
+| `vendor/` | PeerJS (MIT, unmodified) |
+| `DEV.md` | Development notes and change log (Chinese) |
 
-重畫美術：`pip install pillow` 後 `python art/claude_src/gen.py`。
+## How it was made
 
-## 授權
+Abyss Rooms is made by a solo hobby developer from Taiwan, with heavy help from an AI coding assistant (Claude). The game design, testing direction and feedback come from people; the code, the code-drawn pixel art and the English translation were produced with AI and checked by the automated tests above. Music is human-made, from OpenGameArt (CC0 / CC-BY), credited in `CREDITS.md` and in-game.
 
-MIT，見 `LICENSE`。程式、數值、名稱和美術都是原創；參考過的開源專案（只借設計做法，沒有複製程式碼）列在 `CREDITS.md`。
+## Contributing
+
+Bug reports and feedback are welcome — open an issue, or use the feedback button in the game's credits page. Pull requests are welcome too; please run `node tools/test_all.js` and include the result.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). Design references (ideas only, no copied code) and music credits are listed in [`CREDITS.md`](CREDITS.md).
+
+## Support
+
+If you enjoy the game, you can buy me a coffee: [ko-fi.com/peter322930](https://ko-fi.com/peter322930)
 
 ---
 
-## English summary
+## 中文說明
 
-**Abyss Rooms** is a room-based dungeon shooter: clear a room to open its doors, fight a boss on each floor, then choose to extract with your crystals or dive deeper. Three themed stages plus a hidden one (Mossy Cellar, Crystal Ice Mine with slippery frost, Lava Temple with erupting vents), 21 enemy types and 4 bosses, 17 weapons, 23 pick-one-of-three relics, permanent upgrades, a 3-floor normal mode and an endless mode, four difficulty levels (Normal, Hard, Hell, Doom) plus Mana mode, 10 elite affixes, support monsters, cursed challenge rooms, three-phase bosses, 61 achievements, 10 skins, English and Traditional Chinese, and up to 4-player online co-op via room codes (PeerJS).
+**深淵房間**是「無界伺服器」做的原創網頁遊戲，純 HTML5 Canvas＋原生 JavaScript。
 
-- Run: serve the folder with any static server (`python -m http.server 8000`) and open it. Opening `index.html` via `file://` works but falls back to simple shapes because images cannot be loaded.
-- Controls: WASD/arrows to move, hold the mouse to aim and shoot, Space to roll, Q to switch weapon, E to interact, Esc to pause. On mobile, drag on the left half to move and hold Fire to auto-aim.
-- Art: all pixel sprites are generated by code (`art/claude_src/gen.py`, needs Pillow).
-- Source: edit `src/` (21 modules), then `node tools/build.js` rebuilds `game.js`; `node tools/test_all.js` runs every check (data tables, types, map generator, headless bot playthrough).
-- Tests: `node tests/gen_test.js`, `node tools/run_pages.js` and the `test_*.html` pages.
-- License: MIT. Design references are credited in `CREDITS.md`.
-
-## 參與貢獻
-
-歡迎 Bedrock 開發者協助改善效能。
-歡迎回報 Bug 和相容性問題。
-歡迎提出架構改善建議。
-Pull Request 請附上測試結果。
-請保留原有授權與第三方來源聲明。
-
-## 贊助
-
-如果這個專案對你有幫助，歡迎請我喝杯咖啡支持開發：
-
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-支持這個專案-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/peter322930)
-
-https://ko-fi.com/peter322930
+- **玩法**：房間制地城，清完房間才開門；每層有 Boss、寶箱、商店、詛咒挑戰房。打完 Boss 選擇撤離（帶走結晶）或繼續深入（倍率提高，但死了只留 30%）。結晶可以買永久升級和角色。
+- **內容**：17 把武器、23 種遺物、21 種怪物、4 隻 Boss（含隱藏關）、3 大關＋1 個隱藏關、10 種菁英詞條、3 種支援怪、4 個角色、61 個成就、10 種造型、6 種永久升級。
+- **模式與難度**：一般模式（3 層通關）、無盡模式；普通／困難／地獄／終焉（5 紅寶石解鎖），另有藍量模式（每次攻擊扣 MP）。
+- **多人連線**：輸入房間代碼，最多 4 人合作。
+- **操作**：電腦用 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 技能、Q 換槍、E 互動、Esc 暫停；手機左半邊拖曳移動、按住「射擊」自動瞄準。
+- **語言**：繁體中文、英文，依瀏覽器自動選，大廳可以切換。
+- **開發**：改 `src/` → `node tools/build.js` → `node tools/test_all.js`；開發紀錄在 `DEV.md`。
+- **製作方式**：由台灣的個人開發者主導設計和測試，程式、用程式畫的像素美術和英文翻譯是用 AI（Claude）協助完成；音樂是 OpenGameArt 上真人創作的免費授權曲。
