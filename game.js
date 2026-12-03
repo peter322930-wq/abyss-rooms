@@ -705,7 +705,17 @@ function unstick(o, mode) {
     if (!moved) return;
   }
 }
+// 12-04 主人：玩家有時卡在房間最上面（尤其左邊）只能左右走。原因：站在門口時門剛好鎖上（房間有怪），角色卡在門框格子裡，
+// 或被 unstick 往外推到房間外面（y<0），之後上下都會撞到門框。修法：角色在外框那一圈（門口沒開的地方）就直接推回房間裡面。
+function pushInside(o) {
+  const r = o.r ?? 12, open = (tx, ty) => !solidAt(tx, ty, "player");
+  if (o.y < T && !(open(9, 0) && o.x > 9 * T && o.x < 11 * T)) o.y = T + r + 0.5;
+  else if (o.y > (RH - 1) * T && !(open(9, RH - 1) && o.x > 9 * T && o.x < 11 * T)) o.y = (RH - 1) * T - r - 0.5;
+  if (o.x < T && !(open(0, 5) && o.y > 5 * T && o.y < 7 * T)) o.x = T + r + 0.5;
+  else if (o.x > (RW - 1) * T && !(open(RW - 1, 5) && o.y > 5 * T && o.y < 7 * T)) o.x = (RW - 1) * T - r - 0.5;
+}
 function move(o, dx, dy, mode) {
+  if (mode === "player") pushInside(o);
   if (mode === "player" && hits(o.x, o.y, o.r, mode)) unstick(o, mode);
   let hitW = false;
   if (!hits(o.x + dx, o.y, o.r, mode)) o.x += dx; else hitW = true;
