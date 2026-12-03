@@ -8,16 +8,21 @@ import { hits, move, solidAt } from './06a_collision.js';
 import { nearestEnemy, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, hurtPlayer } from './06c_damage.js';
 import { updateEnemy } from './07_enemies.js';
-import { nearItem, petHit, petHurt, petTick } from './08_player.js';
+import { nearItem, petHit, petHurt, petTick, simOn } from './08_player.js';
 import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
+import { NET } from './12_net.js';
+import { anaErr } from './14d_analytics.js';
 // ---------------------------------------------------------------- update
 function update(dt) {
   G.R.t += dt;
   G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
   if (G.saveT > 0) { G.saveT -= dt; if (G.saveT <= 0) saveNow(); }
   readLocalInput(G.ME);
-  for (const p of G.PL) { if (p.down) continue; G.P = p; if (updatePlayer(p, dt) === "room") { G.P = G.ME; return; } if (G.state !== "play" && G.state !== "pause") { G.P = G.ME; return; } }
+  // 12-03 連線：房主在選單裡（選遺物／撤離）時世界照跑 → 房主原地不動、暫時無敵；正在選遺物的房客也無敵
+  if (G.state !== "play") { const i = G.ME.inp; i.mx = 0; i.my = 0; i.fire = false; G.ME.inv = Math.max(G.ME.inv || 0, 0.3); }
+  if (NET.pick?.p) NET.pick.p.inv = Math.max(NET.pick.p.inv || 0, 0.3);
+  for (const p of G.PL) { if (p.down) continue; G.P = p; if (updatePlayer(p, dt) === "room") { G.P = G.ME; return; } if (!simOn()) { G.P = G.ME; return; } }
   G.P = G.ME;
   for (const t of G.temps) { if (t.warn > 0) t.warn -= dt; else t.life -= dt; }
   G.temps = G.temps.filter((t) => t.warn > 0 || t.life > 0);
@@ -75,7 +80,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
 }
 function updateWorld(dt) {
   // enemies (each one chases / shoots at the nearest standing player)
-  for (const e of G.enemies) if (!e.dead) {
+  for (const e of G.enemies) if (!e.dead) try {   // 12-03 單隻怪出錯：記錄錯誤；一般怪連錯 3 次就移除（不給獎勵），Boss 只跳過這一格
     G.P = nearestPL(e) ?? G.ME;
     updateEnemy(e, dt);
     if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
@@ -86,7 +91,7 @@ function updateWorld(dt) {
       const dmg = (RM.base + RM.perDepth * (G.R.depth - 1)) * (p.dmgMul || 1) * (p.rollT > 0 ? RM.rollMul : 1);
       withP(p, () => { e.ramKill = true; damageEnemy(e, dmg, p.rollT > 0, true); if (!e.dead) e.ramKill = false; G.texts.push({ x: e.x, y: e.y - e.r - 8, t: p.rollT > 0 ? "💥 翻滾衝撞！" : "衝撞", c: "#9ad8ff", life: 0.5 }); });
     }
-  }
+  } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
   // keep enemies from stacking
   for (let i = 0; i < G.enemies.length; i++) for (let j = i + 1; j < G.enemies.length; j++) {

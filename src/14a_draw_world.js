@@ -7,6 +7,7 @@ import { drawPet } from './08_player.js';
 import { drawPart } from './10_skins.js';
 import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entities.js';
 import { drawHud } from './14c_draw_hud.js';
+import { anaErr } from './14d_analytics.js';
 // ---------------------------------------------------------------- draw
 function draw() {
   const F = DATA.floors[G.R.floor];
@@ -24,7 +25,7 @@ function draw() {
   for (const it of G.pickups) drawItem(it);
   drawStoryFx();
   // enemies
-  for (const e of G.enemies) drawEnemy(e);
+  for (const e of G.enemies) { cx.save(); try { drawEnemy(e); } catch (err) { anaErr("drawEnemy:" + (e.type || "?"), err); } cx.restore(); }   // 12-03 單隻怪畫壞了只跳過那隻
   // players (co-op: everyone; the local player last so it is on top)
   for (const p of G.PL) if (p !== G.ME) withP(p, drawPlayer);
   if (G.ME) withP(G.ME, drawPlayer);

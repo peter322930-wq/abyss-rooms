@@ -95,6 +95,7 @@ function hudNear(x0, y0, x1, y1) {
 function drawHud() {
   cinTick();
   HL.used = true;
+  if (G.waitTxt) { cx.save(); cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(G.waitTxt).width + 18; cx.globalAlpha = 0.72; cx.fillStyle = "#0b0c14"; cx.fillRect(VW / 2 - w / 2, 4, w, 20); cx.globalAlpha = 1; cx.fillStyle = "#ffd25a"; cx.fillText(G.waitTxt, VW / 2, 14); cx.restore(); }   // 12-03 連線：誰在做選擇（不擋畫面）
   if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
   else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
     HL.a += ((hudNear(0, 0, HL.boxW, HL.boxH) ? 0.22 : 0.78) - HL.a) * 0.2;

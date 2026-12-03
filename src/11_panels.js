@@ -22,7 +22,7 @@ function openChoice() {
   // 11-30 防呆：萬一一張天賦都抽不到，改給金幣＋結晶，不開空的選擇畫面（沒按鈕可按會整個卡住）
   if (!ids.length) { const c = 20 + 5 * G.R.depth, k = Math.round(3 * G.R.mult); G.P.coins += c; G.R.crystals += k; G.texts.push({ x: G.P.x, y: G.P.y - 36, t: `寶箱裡沒有新天賦，改拿 +${c}💰 +${k}💎`, c: "#ffd25a", life: 1.8 }); SFX.pick(); return; }
   if (NET.role === "host" && G.P !== G.ME && G.P.link) {   // a guest opened the chest: they choose, everyone waits
-    NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids }); $("netwaitTxt").textContent = `等待 ${G.P.name} 選遺物…`; setState("netwait"); return;
+    NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids }); return;   // 12-03 其他人不用停下來等（上方小字提示）
   }
   const box = $("choiceCards"); box.innerHTML = "";
   for (const id of ids) { const d = DATA.relics[id], b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { giveRelic(id); setState("play"); }; box.appendChild(b); }
