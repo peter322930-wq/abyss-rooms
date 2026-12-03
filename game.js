@@ -438,6 +438,8 @@ function coach(id, txt, sec = 6) {
 // 12-03 每日挑戰：台灣時間的日期 → 固定種子（全服同一張地圖）
 function dailyDay() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
 function dailySeed(day) { let h = 2166136261; for (const ch of "abyss-daily-" + day) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 1e9; }
+// 12-03 每日深淵狀態：依台灣日期固定抽一個（全服一樣）
+function todayState() { const L = DATA.dailyStates; return L[dailySeed("state-" + dailyDay()) % L.length]; }
 function startRun(endless = false, daily = false) {
   if (daily) endless = false;
   G.R = { diff: daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
@@ -450,6 +452,9 @@ function startRun(endless = false, daily = false) {
   G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin); p.link = g.link; g.p = p; G.PL.push(p); }
   G.P = G.ME = G.PL[0];
+  { const S = todayState(); G.R.ds = S.id; G.R.mult *= S.crystals ?? 1; G.R.eliteBonus += S.elite ?? 0; G.R.hpMul *= S.hp ?? 1; G.R.healMul = S.heal ?? 1;   // 12-03 每日深淵狀態
+    for (const p of G.PL) { p.dmgMul *= S.dmg ?? 1; p.speed *= S.speed ?? 1; p.coinMul *= S.coin ?? 1; }
+    setTimeout(() => { if (G.R && G.state === "play") banner(_L`🌑 今日深淵：${S.name}（${S.desc}）`); }, 5200); }
   { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
@@ -960,7 +965,7 @@ function killEnemy(e) {
   const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
-  if (Math.random() < 0.06 * DF().heal && !e.boss) G.pickups.push({ kind: "heartsmall", x: e.x, y: e.y, r: 9 });
+  if (Math.random() < 0.06 * DF().heal * (G.R.healMul ?? 1) && !e.boss) G.pickups.push({ kind: "heartsmall", x: e.x, y: e.y, r: 9 });
   // 11-29 owner: rare one-shot items - bomb (blows up every monster in the room, hurts you if you stay close) and magnet (pulls in all drops)
   if (!e.boss && Math.random() < 0.015) G.pickups.push({ kind: "bombitem", x: e.x + 8, y: e.y, r: 12 });
   if (!e.boss && Math.random() < 0.02) G.pickups.push({ kind: "magnetitem", x: e.x - 8, y: e.y, r: 12 });
@@ -990,7 +995,7 @@ function breakCrate(tx, ty) {
   const r = Math.random();
   if (G.R?.mana && Math.random() < DATA.mana.crate) G.pickups.push({ kind: "mp", n: DATA.mana.orb, x: tx * T + 20, y: ty * T + 20, r: 9 });   // 12-01 木箱 1% 掉 MP
   if (r < 0.35) G.pickups.push({ kind: "coin", x: tx * T + 20, y: ty * T + 20, r: 7 });
-  else if (r < 0.35 + 0.07 * DF().heal) G.pickups.push({ kind: "heartsmall", x: tx * T + 20, y: ty * T + 20, r: 9 });
+  else if (r < 0.35 + 0.07 * DF().heal * (G.R.healMul ?? 1)) G.pickups.push({ kind: "heartsmall", x: tx * T + 20, y: ty * T + 20, r: 9 });
   else if (r < 0.45) G.pickups.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng, G.P.weapons) ?? DATA.start.fallbackDrop, x: tx * T + 20, y: ty * T + 20, r: 16 });
 }
 function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) NET.fx.push([Math.round(x), Math.round(y), c, n]);
@@ -1634,6 +1639,7 @@ function renderDiff() {
     b.onclick = () => { if (lk) { unlockDiff(k); return; } meta.diff = k; try { localStorage.setItem("abyss_diff_picked", "1"); } catch { } saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
   { const on = manaOn(), b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; b.style.borderColor = on ? "#4a8aff" : "#33385a"; b.style.color = on ? "#9ac8ff" : "";   // 12-01 藍量模式開關
     b.innerHTML = _L`<b>💧 藍量模式：${on ? _L("開") : _L("關")}</b><span>結晶 ×${DATA.mana.crystals}</span>`; b.onclick = () => { setManaOn(!manaOn()); renderDiff(); }; box.appendChild(b); }
+  { const S = todayState(), el = $("todayState"); if (el) el.textContent = _L`🌑 今日深淵：${S.name}（${S.desc}）・每天台灣時間 00:00 換`; }   // 12-03
   const v = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; if ($("bEndless")) $("bEndless").style.opacity = v.ultra ? "0.45" : ""; $("diffInfo").textContent = (v.ultra ? _L`⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；結晶 ×${v.crystals}、不能開無盡、不上排行榜、不算成就｜` : "") + _L`怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? _L`｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? _L`｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
 }
 function renderLobby() {
@@ -2174,7 +2180,7 @@ function updateWorld(dt) {
     for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (G.R.mana && G.room.type !== "start") for (const q of alivePL()) { q.mp = Math.min(q.maxMp, (q.mp ?? 0) + DATA.mana.room); G.texts.push({ x: q.x, y: q.y - 34, t: _L`+${DATA.mana.room} MP（清房）`, c: "#7ab8ff", life: 1 }); }   // 12-01
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: _L`詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner(_L("☠ 詛咒房完成！打開寶箱")); }
-    if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
+    if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal * (G.R.healMul ?? 1) ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(_L`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
     if (DF().roomRelic && G.room.type === "normal" && Math.random() < DF().roomRelic) { const rid = G.R.relicDeck.draw(G.R.rng, relicExclude()); if (rid && DATA.relics[rid]) { G.pickups.push({ kind: "relic", id: rid, x: VW / 2 - 40, y: VH / 2 + 30, r: 16 }); burst(VW / 2 - 40, VH / 2 + 30, "#ffe14a", 18); } }   // 12-03 究極簡單：清房掉遺物
     for (const [aid, A] of Object.entries(DATA.artifacts)) if (G.room.type === "normal" && !G.PL.some((q) => q.weapons.includes(aid)) && !G.pickups.some((q) => q.id === aid) && Math.random() < A.drop) { G.pickups.push({ kind: "weapon", id: aid, x: VW / 2 + 40, y: VH / 2 - 40, r: 16 }); burst(VW / 2 + 40, VH / 2 - 40, "#ff3a3a", 40); G.shake = Math.max(G.shake, 6); banner(_L`✦ 傳說中的神器出現了：${DATA.weapons[aid].name}！`); break; }   // 12-02 神器：清房時極低機率出現
@@ -2870,7 +2876,7 @@ function anaFlush(beacon = false) {
 function runBrief() {
   const R = G.R, P = G.ME; if (!R || !P) return {};
   return { mode: R.endless ? "endless" : "normal", diff: R.diff, depth: R.depth, floor: R.floor, t: Math.round(R.t || 0), kills: R.kills ?? 0, ch: P.char,
-    w: P.weapons, r: P.relics?.length ?? 0, mana: R.mana ? 1 : 0, mpv: R.mana ? Math.floor(P.mp ?? 0) : undefined, hp: Math.max(0, Math.round(P.hp)), mhp: P.maxHp, mp: G.PL?.length ?? 1, net: NET.role || "" };
+    w: P.weapons, r: P.relics?.length ?? 0, mana: R.mana ? 1 : 0, mpv: R.mana ? Math.floor(P.mp ?? 0) : undefined, hp: Math.max(0, Math.round(P.hp)), mhp: P.maxHp, mp: G.PL?.length ?? 1, net: NET.role || "", ds: R.ds || "", dy: R.daily ? 1 : 0 };
 }
 // 每次離開／切到背景：送一次這段期間的總結（時間、武器使用秒數、技能次數、在哪裡離開）
 function anaBye(why) {

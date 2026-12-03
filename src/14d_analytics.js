@@ -25,7 +25,7 @@ function anaFlush(beacon = false) {
 function runBrief() {
   const R = G.R, P = G.ME; if (!R || !P) return {};
   return { mode: R.endless ? "endless" : "normal", diff: R.diff, depth: R.depth, floor: R.floor, t: Math.round(R.t || 0), kills: R.kills ?? 0, ch: P.char,
-    w: P.weapons, r: P.relics?.length ?? 0, mana: R.mana ? 1 : 0, mpv: R.mana ? Math.floor(P.mp ?? 0) : undefined, hp: Math.max(0, Math.round(P.hp)), mhp: P.maxHp, mp: G.PL?.length ?? 1, net: NET.role || "" };
+    w: P.weapons, r: P.relics?.length ?? 0, mana: R.mana ? 1 : 0, mpv: R.mana ? Math.floor(P.mp ?? 0) : undefined, hp: Math.max(0, Math.round(P.hp)), mhp: P.maxHp, mp: G.PL?.length ?? 1, net: NET.role || "", ds: R.ds || "", dy: R.daily ? 1 : 0 };
 }
 // 每次離開／切到背景：送一次這段期間的總結（時間、武器使用秒數、技能次數、在哪裡離開）
 function anaBye(why) {

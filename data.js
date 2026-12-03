@@ -150,6 +150,17 @@ const DATA = {
   // 12-01 加法疊加：玩家已經有 n 個 id（含這一個），回傳這一個要再乘的倍率，使總加成＝1＋per×n
   // 12-03 究極簡單：複利疊加（每一個都再乘 1＋per）
   stack: (p, id, per) => { if (DATA.ultra) return 1 + per; const n = p.relics.filter((k) => k === id).length; return (1 + per * n) / (1 + per * (n - 1)); },
+  // 12-03 主人：每日深淵狀態（學星露谷的每日運勢）。依台灣日期固定抽一個，全服一樣；效果都很小（結晶最多 +15%）。
+  // crystals／hp 乘在這局，elite 加菁英機率，heal 乘補血掉落，dmg／speed／coin 乘在每個玩家身上
+  dailyStates: [
+    { id: "tide", name: "結晶潮汐", desc: "結晶 +10%", crystals: 1.1 },
+    { id: "gold", name: "金幣雨", desc: "金幣掉落 +30%", coin: 1.3 },
+    { id: "elite", name: "菁英出沒", desc: "菁英怪 +10%，結晶 +5%", elite: 0.1, crystals: 1.05 },
+    { id: "power", name: "火力日", desc: "傷害 +10%", dmg: 1.1 },
+    { id: "swift", name: "疾風日", desc: "移動速度 +10%", speed: 1.1 },
+    { id: "spring", name: "生命之泉", desc: "補血掉落 +50%", heal: 1.5 },
+    { id: "frenzy", name: "狂暴深淵", desc: "怪物血量 +15%，結晶 +15%", hp: 1.15, crystals: 1.15 },
+  ],
   // 12-01 商店刷新：同一家商店第 k 次刷新費用＝base×2^k；無盡打王成長（加法）
   reroll: { coins: 5, crystals: 5, growth: 2 },
   endlessGrowth: { dmg: 0.08, rate: 0.03 },
