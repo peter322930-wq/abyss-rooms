@@ -15,8 +15,10 @@ ID_RE = re.compile(r"^[a-z0-9]{8}$")
 ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 BAD = ("幹你", "幹妳", "操你", "屄", "屌", "雞巴", "鸡巴", "肉", "婊", "fuck", "shit", "bitch", "cunt", "nigg")
 EVENTS = {"start", "every", "hpBelow", "hurt", "kill"}
-CONDS = {"chance", "hp", "count", "flag"}
-ACTS = {"bullets", "summon", "heal", "speed", "power", "hit", "say", "flag", "wait"}
+CONDS = {"chance", "hp", "count", "flag", "cvar"}
+ACTS = {"bullets", "summon", "heal", "speed", "power", "hit", "say", "flag", "wait", "cset"}
+NAME_RE = re.compile(r"^[0-9A-Za-z_\u4e00-\u9fff\u3400-\u4dbf]{1,12}$")   # 跟 abyss_api 的暱稱規則一樣
+NAME_BAD = BAD + ("\u5e79\u6797", "\u64cd\u59b3", "\u64cd\u4ed6", "admin", "\u5b98\u65b9", "\u7ba1\u7406\u54e1", "gm")
 LIM = {"rules": 12, "conds": 3, "acts": 4, "branches": 4, "bytes": 12000, "mods_per_code": 30}
 
 
@@ -64,7 +66,9 @@ def validate(m):
         if len(conds) > LIM["conds"] or not acts or len(acts) > LIM["acts"]:
             return None
         clean = lambda o: {k: (_text(v, 20) if isinstance(v, str) else v) for k, v in o.items() if isinstance(k, str) and len(k) <= 8 and isinstance(v, (int, float, str, dict)) and not (isinstance(v, dict) and len(v) > 3)}
-        ok_c = lambda L: isinstance(L, list) and len(L) <= LIM["conds"] and all(isinstance(c, dict) and c.get("c") in CONDS for c in L)
+        one_ok = lambda c: isinstance(c, dict) and (c.get("c") in CONDS or (c.get("c") == "any" and isinstance(c.get("of"), list) and 0 < len(c["of"]) <= LIM["conds"] and all(isinstance(x, dict) and x.get("c") in CONDS for x in c["of"])))   # 12-03 any＝或（只一層）
+        ok_c = lambda L: isinstance(L, list) and len(L) <= LIM["conds"] and all(one_ok(c) for c in L)
+        clean_c = lambda c: {"c": "any", "of": [clean(x) for x in c["of"]], "neg": bool(c.get("neg"))} if c.get("c") == "any" else clean(c)
         ok_a = lambda L: isinstance(L, list) and len(L) <= LIM["acts"] and all(isinstance(a, dict) and a.get("a") in ACTS for a in L)   # 分支裡不准再放分支（ACTS 沒有 if）
         if not ok_c(conds):
             return None
@@ -74,14 +78,19 @@ def validate(m):
                 b_if, b_do, b_else = a.get("if") or [], a.get("do") or [], a.get("else") or []
                 if not (ok_c(b_if) and ok_a(b_do) and ok_a(b_else)) or not (b_do or b_else):
                     return None
-                do.append({"a": "if", "if": [clean(c) for c in b_if], "do": [clean(x) for x in b_do], "else": [clean(x) for x in b_else]})
+                do.append({"a": "if", "if": [clean_c(c) for c in b_if], "do": [clean(x) for x in b_do], "else": [clean(x) for x in b_else]})
+            elif isinstance(a, dict) and a.get("a") == "repeat":   # 12-03 重複 N 次（只一層）
+                r_do = a.get("do") or []
+                if not ok_a(r_do) or not r_do:
+                    return None
+                do.append({"a": "repeat", "n": a.get("n") if isinstance(a.get("n"), (int, float, dict)) else 1, "do": [clean(x) for x in r_do]})
             elif isinstance(a, dict) and a.get("a") in ACTS:
                 do.append(clean(a))
             else:
                 return None
-        if sum(1 for a in do if a["a"] == "if") > LIM["branches"]:
+        if sum(1 for a in do if a["a"] in ("if", "repeat")) > LIM["branches"]:
             return None
-        out["rules"].append({"who": r["who"], "on": clean(on), "if": [clean(c) for c in conds], "do": do})
+        out["rules"].append({"who": r["who"], "on": clean(on), "if": [clean_c(c) for c in conds], "do": do})
     return out
 
 
@@ -139,7 +148,8 @@ def handle(h, op, d, ip):
         if not x:
             return h.json_out(404, {"error": "找不到這個模組"})
         s = x.get("stats", {})
-        return h.json_out(200, {"ok": True, "mod": x["mod"], "author": x.get("author", ""), "plays": s.get("plays", 0), "players": len(s.get("devs", [])),
+        author = (_load(MOD_CODES, {}).get(x.get("code"), {}) or {}).get("name", "")   # 12-03 作者名用這組邀請碼目前取的名字（改名會跟著變）
+        return h.json_out(200, {"ok": True, "mod": x["mod"], "author": author, "plays": s.get("plays", 0), "players": len(s.get("devs", [])),
                                 "clear": round(100 * s.get("wins", 0) / max(1, s.get("plays", 0))), "avgSec": round(s.get("sec", 0) / max(1, s.get("plays", 0)))})
     if op == "mod/play":   # 只記數字：遊玩次數、不重複玩過人數（裝置碼的雜湊，最多 5000 個）、通關次數、總秒數
         mid = str(d.get("id", ""))
@@ -156,6 +166,21 @@ def handle(h, op, d, ip):
             s["devs"].append(dev)
         _save(p, x)
         return h.json_out(200, {"ok": True})
+    if op == "mod/name":   # 12-03 創作者自己取名（沿用遊戲暱稱規則：1～12 個中英數字或底線、擋不雅字），存在這組邀請碼底下
+        codes, c = _code_ok(str(d.get("code", "")).strip().upper())
+        if not c:
+            return h.json_out(403, {"error": "邀請碼不對，或已經收回了"})
+        name = str(d.get("name", "")).strip()
+        if not NAME_RE.match(name) or any(b in name.lower() for b in NAME_BAD):
+            return h.json_out(400, {"error": "名字要 1～12 個中英文、數字或底線，不能有不雅字"})
+        c["name"] = name
+        _save(MOD_CODES, codes)
+        return h.json_out(200, {"ok": True, "name": name})
+    if op == "mod/me":   # 這組碼目前的創作者名字
+        codes, c = _code_ok(str(d.get("code", "")).strip().upper())
+        if not c:
+            return h.json_out(403, {"error": "邀請碼不對，或已經收回了"})
+        return h.json_out(200, {"ok": True, "name": c.get("name", "")})
     if op == "mod/want":   # RISKS_PLAN 第 12 項：「我想要但做不到」
         t = _text(d.get("text"), 200)
         if not t:

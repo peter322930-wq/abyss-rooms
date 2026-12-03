@@ -50,7 +50,7 @@
 | `node tools/phase3_modules.js --write --regen` | 新增／搬動函式後重算所有模組的 import／export |
 
 ## 上線
-把改過的檔 scp 到 VPS `/root/wujie-site/rogue/`，記得改 `index.html` 裡 `game.js?v=` 的版本號讓手機重新抓。
+把改過的檔 scp 到 VPS `/root/wujie-site/rogue/`（金鑰 `%USERPROFILE%\.ssh\swiss_vps_ed25519`），記得改 `index.html` 裡 `game.js?v=` 的版本號讓手機重新抓。
 
 ## 重整路線（主人 11-30 選 C：原地拆檔重整，不換引擎）
 1. ✅ 第 1 階段：拆成 16 個模組＋組裝工具＋一鍵測試（組回來跟原本一個位元組都不差）。

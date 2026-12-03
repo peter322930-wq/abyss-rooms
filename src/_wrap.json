@@ -23,6 +23,7 @@
   "14c_draw_hud.js",
   "14d_analytics.js",
   "16_mods.js",
+  "16b_mod_blockly.js",
   "15_main.js"
  ]
 }

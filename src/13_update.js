@@ -15,6 +15,7 @@ import { NET } from './12_net.js';
 import { anaErr } from './14d_analytics.js';
 import { modTick } from './16_mods.js';
 // ---------------------------------------------------------------- update
+const DOOR_WAIT = 3, DOOR_NEAR = 170;   /* 12-04 連線出門集合：最多等 3 秒；隊友都在 170 內就直接走 */
 function update(dt) {
   G.R.t += dt;
   G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
@@ -25,6 +26,9 @@ function update(dt) {
   if (NET.pick?.p) NET.pick.p.inv = Math.max(NET.pick.p.inv || 0, 0.3);
   for (const p of G.PL) { if (p.down) continue; G.P = p; if (updatePlayer(p, dt) === "room") { G.P = G.ME; return; } if (!simOn()) { G.P = G.ME; return; } }
   G.P = G.ME;
+  if (G.doorW && G.R.t - G.doorW.last > 0.25) G.doorW = null;   /* 12-04 帶隊的人離開門口 → 取消集合 */
+  G.doorCall = G.doorW ? [G.doorW.dir, G.doorW.p.id, Math.max(0, G.doorW.t)] : 0;
+  if (G.PL.length > 1 && !NET.pick) G.waitTxt = G.doorW ? (G.doorW.p === G.ME ? `等隊友靠過來… ${Math.ceil(G.doorW.t)}` : `${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`) : "";
   for (const t of G.temps) { if (t.warn > 0) t.warn -= dt; else t.life -= dt; }
   G.temps = G.temps.filter((t) => t.warn > 0 || t.life > 0);
   for (const l of G.lines) l.life -= dt; G.lines = G.lines.filter((l) => l.life > 0);
@@ -73,10 +77,19 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   shoot(dt);
   tickOrbs(P, dt);
   // room exit
-  if (!locked() && (G.PL.length < 2 || P === G.PL[0])) {   // 11-29 co-op: only the host (P1) leads through doors - no more tug of war
+  if (!locked() && (G.PL.length < 2 || !P.down)) {   // 12-04 主人：連線時誰都可以帶隊出門（以前只有房主）
     let dir = null;
     if (P.y < 4) dir = "n"; else if (P.y > VH - 4) dir = "s"; else if (P.x < 4) dir = "w"; else if (P.x > VW - 4) dir = "e";
-    if (dir && G.room.doors[dir]) { if (G.room.type === "start" && !G.guideOff) { G.guideOff = true; try { localStorage.setItem("abyss_leftstart", "1"); } catch { } }   // 12-03 走出起始房間一次後就不再顯示指路箭頭
+    if (dir && G.room.doors[dir] && G.PL.length > 1) {   /* 12-04 主人：隊友離很遠時房主一進門大家就被拉走、看不清自己在哪 → 先在門口等隊友集合（最多 DOOR_WAIT 秒，大家都靠過來就馬上走） */
+      const far = G.PL.some((q) => q !== P && !q.down && Math.hypot(q.x - P.x, q.y - P.y) > DOOR_NEAR);
+      if (far) {
+        if (!G.doorW || G.doorW.dir !== dir || G.doorW.p !== P || G.R.t - G.doorW.last > 0.25) G.doorW = { dir, p: P, t: DOOR_WAIT, last: G.R.t };
+        G.doorW.t -= dt; G.doorW.last = G.R.t;
+        P.x = clamp(P.x, 1, VW - 1); P.y = clamp(P.y, 1, VH - 1);   // 站在門口等，不會走出畫面
+        if (G.doorW.t > 0) dir = null;
+      }
+    }
+    if (dir && G.room.doors[dir]) { G.doorW = null; if (G.room.type === "start" && !G.guideOff) { G.guideOff = true; try { localStorage.setItem("abyss_leftstart", "1"); } catch { } }   // 12-03 走出起始房間一次後就不再顯示指路箭頭
       const [dx, dy] = GEN.DIRS[dir]; const next = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy)); G.fade = 0.25; goRoom(next, dir); return "room"; }
   }
 }

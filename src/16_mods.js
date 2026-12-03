@@ -1,9 +1,10 @@
-import { $, G, TAU, VH, VW, cx } from './00_setup.js';
+import { $, G, TAU, VH, VW, cx, isTouch } from './00_setup.js';
 import { alivePL, banner, startRun, withP } from './04_run.js';
 import { addEnemy, goRoom } from './05_rooms.js';
 import { burst, damageEnemy, enemyShot } from './06c_damage.js';
 import { renderLobby, setState } from './11_panels.js';
 import { draw } from './14a_draw_world.js';
+import { bkButton } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 12-03 積木模組（封閉測試）
 // 玩家不寫程式：一個模組＝幾條「規則」，每條＝事件 → 條件（可疊，全部成立）→ 行為（可串，依序做）。存成 JSON，由這裡的直譯器執行；
 // 不跑玩家的程式碼，碰不到帳號、結算、網路。所有積木都在 MB 這張表（RISKS_PLAN 第 5 項），數值一律夾在上下限內（第 3 項硬上限）。
@@ -14,6 +15,7 @@ const MOD_LIM = { rules: 12, conds: 3, acts: 4, branches: 4, execPerSec: 30, bul
 const MOD_BETA = /rogue_mod/.test(location.pathname) || new URLSearchParams(location.search).get("modbeta") === "1";
 // 積木表：k＝參數名、t＝種類（n 數字／s 選項）、lo／hi 上下限、d 預設；zh 是卡片上顯示的字（{參數} 會換成值）
 const MOD_FLAGS = { A: "A", B: "B", C: "C", D: "D", E: "E", F: "F" };
+const MOD_CNT = { A: "A", B: "B", C: "C", D: "D", E: "E", F: "F" };   // 12-03 學 Scratch：自訂變數（計數器 A～F）
 const MB = {
   ev: {
     start: { zh: "戰鬥開始時", p: [] },
@@ -26,6 +28,7 @@ const MB = {
     chance: { zh: "機率 {pct}%", p: [{ k: "pct", t: "n", lo: 1, hi: 100, d: 20, u: "%" }] },
     hp: { zh: "{who}生命低於 {pct}%", p: [{ k: "who", t: "s", o: { self: "自己", foe: "對手" }, d: "self" }, { k: "pct", t: "n", lo: 5, hi: 95, d: 50, u: "%" }] },
     flag: { zh: "開關 {f} {is}", p: [{ k: "f", t: "s", o: MOD_FLAGS, d: "A" }, { k: "is", t: "s", o: { on: "已打開", off: "還沒打開" }, d: "on" }] },   /* 12-03 朋友回報：要能「這段發生之後，下一段才開始」 */
+    cvar: { zh: "計數器 {v} {cmp} {n}", p: [{ k: "v", t: "s", o: MOD_CNT, d: "A" }, { k: "cmp", t: "s", o: { gt: ">", lt: "<", eq: "=" }, d: "gt" }, { k: "n", t: "n", lo: -999, hi: 999, d: 3, u: "" }] },
     count: { zh: "場上{what}少於 {n} 個", p: [{ k: "what", t: "s", o: { mine: "我的召喚物", foes: "敵人" }, d: "mine" }, { k: "n", t: "n", lo: 1, hi: 12, d: 5, u: "個" }] },
   },
   act: {
@@ -38,12 +41,14 @@ const MB = {
     power: { zh: "{who}攻擊力 ×{mul}（{dur} 秒）", p: [{ k: "who", t: "s", o: { self: "自己" }, d: "self" }, { k: "mul", t: "n", lo: 0.5, hi: 3, d: 1.5, step: 0.1, u: "倍" }, { k: "dur", t: "n", lo: 0, hi: 60, d: 5, u: "秒（0＝一直）" }] },
     hit: { zh: "對{who}造成 {amt} 傷害", p: [{ k: "who", t: "s", o: { foe: "對手", foes: "所有敵人" }, d: "foe" }, { k: "amt", t: "n", lo: 1, hi: 50, d: 10, u: "傷害" }] },
     flag: { zh: "{on}開關 {f}", p: [{ k: "on", t: "s", o: { on: "打開", off: "關掉" }, d: "on" }, { k: "f", t: "s", o: MOD_FLAGS, d: "A" }] },
+    cset: { zh: "計數器 {v} {op} {n}", p: [{ k: "v", t: "s", o: MOD_CNT, d: "A" }, { k: "op", t: "s", o: { add: "加上", set: "設成" }, d: "add" }, { k: "n", t: "n", lo: -999, hi: 999, d: 1, u: "" }] },
     wait: { zh: "等待 {sec} 秒", p: [{ k: "sec", t: "n", lo: 0.5, hi: 10, d: 1, step: 0.5, u: "秒" }] },
     say: { zh: "顯示「{msg}」", p: [{ k: "msg", t: "t", d: "火焰的怒吼！" }] },
   },
 };
 // 數值可以是固定數字，或「變數×倍數＋基本值」：{ v: "lost"（已損失血量 %）| "time"（戰鬥秒數）| "kills"（擊殺數）, k, b }
-const MOD_VARS = { lost: "已損失血量 %", hp: "自己生命 %", time: "戰鬥秒數", kills: "擊殺數", foes: "場上怪物數", fired: "這條規則觸發次數" };   // 12-03 朋友回報後多 3 種
+const MOD_VARS = { lost: "已損失血量 %", hp: "自己生命 %", time: "戰鬥秒數", kills: "擊殺數", foes: "場上怪物數", fired: "這條規則觸發次數", cA: "計數器 A", cB: "計數器 B", cC: "計數器 C", cD: "計數器 D", cE: "計數器 E", cF: "計數器 F" };   // 12-03 朋友回報後多 3 種＋計數器
+const MOD_OPS = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => (b === 0 ? 0 : a / b) };   // 12-03 學 Scratch：數值可以是算式 { op, a, b }（最多 3 層）
 const MOD_PN = { sec: "間隔", pct: "百分比", n: "數量", speed: "子彈速度", dmg: "每發傷害", dur: "持續", amt: "數值", mul: "倍率" };   // 滑桿上的參數名稱
 const MOD_SUMMON = { slime: "slime", bat: "icebat", skel: "archer", spark: "firewisp" };
 const MOD_KIND = { fire: "#ff7a3a", ice: "#9adfff", plain: "#ffe14a" };
@@ -70,7 +75,15 @@ const MOD_TEMPLATES = [
 // ---------------------------------------------------------------- 檢查器：不合規的直接修正或丟掉（回傳乾淨的模組＋問題清單）
 const MOD_BAD = ["\u5e79\u4f60", "\u5e79\u59b3", "\u64cd\u4f60", "\u5c44", "\u5c4c", "\u96de\u5df4", "\u9e21\u5df4", "\u808f", "\u5a4a", "fuck", "shit", "bitch", "cunt", "nigg"];   // 用 \u 寫，翻譯工具才不會把它換成英文
 function modText(s, n) { s = String(s ?? "").replace(/<[^>]*>/g, "").replace(/[<>\u0000-\u001f]/g, "").trim().slice(0, n); return MOD_BAD.some((w) => s.toLowerCase().includes(w)) ? "" : s; }
+// 算式樹檢查：{ op, a, b }（最多 3 層）、葉子＝數字或 { v: 變數 }（可帶 k、b）
+function modExpr(v, depth) {
+  if (typeof v === "number" || typeof v === "string") { const x = Number(v); return Number.isFinite(x) ? Math.max(-9999, Math.min(9999, x)) : 0; }
+  if (!v || typeof v !== "object") return 0;
+  if (v.op) return depth >= 3 || !MOD_OPS[v.op] ? 0 : { op: v.op, a: modExpr(v.a, depth + 1), b: modExpr(v.b, depth + 1) };
+  return { v: MOD_VARS[v.v] ? v.v : "lost", k: Math.max(-5, Math.min(5, Number(v.k ?? 1) || 0)), b: Math.max(-9999, Math.min(9999, Number(v.b) || 0)) };
+}
 function modNum(v, p, warn) {
+  if (v && typeof v === "object" && v.op) return modExpr(v, 0);
   if (v && typeof v === "object") { const k = MOD_VARS[v.v] ? v.v : "lost"; return { v: k, k: Math.max(-5, Math.min(5, Number(v.k) || 0)), b: Math.max(p.lo, Math.min(p.hi, Number(v.b) || p.lo)) }; }
   let x = Number(v); if (!Number.isFinite(x)) { warn.push(`${p.k} 不是數字，改成 ${p.d}`); x = p.d; }
   if (x < p.lo || x > p.hi) { warn.push(`${p.k} 超出範圍，夾到 ${p.lo}～${p.hi}`); x = Math.max(p.lo, Math.min(p.hi, x)); }
@@ -88,11 +101,13 @@ function modValidate(m) {
     const who = r?.who === "player" ? "player" : "boss", e = r?.on?.e; if (!MB.ev[e]) { warn.push(`不認得的事件 ${e}，整條規則略過`); continue; }
     if (MB.ev[e].only && MB.ev[e].only !== who) { warn.push(`「${MB.ev[e].zh}」只能用在玩家身上`); continue; }
     const on = { e, ...modBlock(MB.ev, e, r.on, warn) };
-    const conds = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.conds).map((c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn) } : null).filter(Boolean);
+    const one = (c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn), ...(c.neg ? { neg: true } : {}) } : null;   // 12-03 neg＝「不是」
+    const conds = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.conds).map((c) => c?.c === "any" ? (() => { const of = (Array.isArray(c.of) ? c.of : []).slice(0, MOD_LIM.conds).map(one).filter(Boolean); return of.length ? { c: "any", of, ...(c.neg ? { neg: true } : {}) } : null; })() : one(c)).filter(Boolean);   /* any＝「或」 */
     const plain = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.acts).map((a) => MB.act[a?.a] ? { a: a.a, ...modBlock(MB.act, a.a, a, warn) } : null).filter(Boolean);
     const cond = conds(r.if); let nIf = 0;
     const acts = (Array.isArray(r.do) ? r.do : []).slice(0, MOD_LIM.acts).map((a) => {   // 12-03 分支（只一層：分支裡的 if 會被丟掉）
       if (a?.a === "if") { if (++nIf > MOD_LIM.branches) { warn.push(`每條規則最多 ${MOD_LIM.branches} 個分支`); return null; } const b = { a: "if", if: conds(a.if), do: plain(a.do), else: plain(a.else) }; return b.do.length || b.else.length ? b : null; }
+      if (a?.a === "repeat") { if (++nIf > MOD_LIM.branches) { warn.push(`每條規則最多 ${MOD_LIM.branches} 個分支／重複`); return null; } const n = typeof a.n === "object" ? modExpr(a.n, 0) : Math.max(1, Math.min(10, Math.round(Number(a.n) || 1))); const d = plain(a.do); return d.length ? { a: "repeat", n, do: d } : null; }   /* 重複 1～10 次（只一層） */
       return MB.act[a?.a] ? { a: a.a, ...modBlock(MB.act, a.a, a, warn) } : null;
     }).filter(Boolean);
     if (!acts.length) { warn.push("有一條規則沒有行為，略過"); continue; }
@@ -102,8 +117,10 @@ function modValidate(m) {
   return { mod: out, warn };
 }
 // ---------------------------------------------------------------- 直譯器
-function modVal(v, R, owner) {
+function modVal(v, R, owner, depth = 0) {
   if (!v || typeof v !== "object") return v;
+  if (v.op) { if (depth > 3 || !MOD_OPS[v.op]) return 0; const r = MOD_OPS[v.op](Number(modVal(v.a, R, owner, depth + 1)) || 0, Number(modVal(v.b, R, owner, depth + 1)) || 0); return Number.isFinite(r) ? Math.max(-99999, Math.min(99999, r)) : 0; }
+  if (typeof v.v === "string" && /^c[A-F]$/.test(v.v)) return (v.b ?? 0) + (v.k ?? 1) * (R.cnt[v.v[1]] ?? 0);
   const hpPct = owner ? Math.round(100 * Math.max(0, owner.hp) / owner.maxHp) : 100;
   const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : v.v === "hp" ? hpPct : v.v === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss).length : v.v === "fired" ? (R.fired[R.mod.rules.indexOf(R.cur)] ?? 0) : 100 - hpPct;
   return v.b + v.k * x;
@@ -113,7 +130,12 @@ function modFoe(who, owner) {
   if (who === "boss") { let best = null, bd = 1e9; for (const p of alivePL()) { const d = Math.hypot(p.x - owner.x, p.y - owner.y); if (d < bd) { bd = d; best = p; } } return best; }
   let best = null, bd = 1e9; for (const e of G.enemies) if (!e.dead && !e.modAlly && e.spawn <= 0) { const d = Math.hypot(e.x - owner.x, e.y - owner.y); if (d < bd) { bd = d; best = e; } } return best;
 }
-function modCond(c, rule, owner, R) {
+function modCond(c, rule, owner, R) {   // 12-03 學 Scratch：{ c: "any", of: [...] }＝「或」，neg: true＝「不是」
+  const r = c.c === "any" ? (c.of ?? []).some((x) => modCond0(x, rule, owner, R) !== !!x.neg) : modCond0(c, rule, owner, R);
+  return c.neg ? !r : r;
+}
+function modCond0(c, rule, owner, R) {
+  if (c.c === "cvar") { const x = R.cnt[c.v] ?? 0; return c.cmp === "lt" ? x < c.n : c.cmp === "eq" ? x === c.n : x > c.n; }
   if (c.c === "chance") return Math.random() * 100 < c.pct;
   if (c.c === "hp") { const t = c.who === "foe" ? modFoe(rule.who, owner) : owner; return !!t && t.hp / t.maxHp * 100 < c.pct; }
   if (c.c === "flag") return !!R.flags[c.f] === (c.is === "on");
@@ -136,12 +158,13 @@ function modRunActs(rule, owner, R, from, frames) {
   if (!frames) { if (!from) { const k = R.mod.rules.indexOf(rule); R.fired[k] = (R.fired[k] ?? 0) + 1; } frames = [{ list: rule.do, i: from }]; }
   R.cur = rule;
   let guard = 0;
-  while (frames.length && guard++ < 64) {
+  while (frames.length && guard++ < 200) {
     const f = frames[frames.length - 1];
-    if (f.i >= f.list.length) { frames.pop(); continue; }
+    if (f.i >= f.list.length) { if (f.rep > 0) { f.rep--; f.i = 0; continue; } frames.pop(); continue; }   /* 重複 N 次：這串跑完再從頭 */
     const a = f.list[f.i++];
-    if (a.a === "wait") { if (R.pending.length >= 40) { R.capHit++; return; } R.pending.push({ at: R.t + Math.max(0.5, Math.min(10, a.sec)), rule, frames: frames.map((x) => ({ list: x.list, i: x.i })) }); return; }
+    if (a.a === "wait") { if (R.pending.length >= 40) { R.capHit++; return; } R.pending.push({ at: R.t + Math.max(0.5, Math.min(10, a.sec)), rule, frames: frames.map((x) => ({ list: x.list, i: x.i, rep: x.rep })) }); return; }
     if (a.a === "if") { const L = (a.if ?? []).every((c) => modCond(c, rule, owner, R)) ? a.do : a.else; if (L?.length) frames.push({ list: L, i: 0 }); continue; }
+    if (a.a === "repeat") { const n = Math.max(1, Math.min(10, Math.round(Number(modVal(a.n, R, owner)) || 1))); if (a.do?.length) frames.push({ list: a.do, i: 0, rep: n - 1 }); continue; }
     if (R.exec >= MOD_LIM.execPerSec) { R.capHit++; return; } R.exec++; try { modAct(a, rule, owner, R); } catch (err) { R.err = String(err).slice(0, 80); }
   }
 }
@@ -186,6 +209,7 @@ function modAct(a, rule, owner, R) {
     const list = isBoss ? alivePL() : a.who === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss) : [modFoe(rule.who, owner)].filter(Boolean);
     for (const t of list) { if (isBoss) withP(t, () => { G.P.hp -= Math.max(1, Math.round(amt / 10)); burst(t.x, t.y, "#ff4a4a", 10); if (G.P.hp <= 0) G.P.hp = 1; }); else damageEnemy(t, amt, false, "mod"); }
   } else if (a.a === "flag") { R.flags[a.f] = a.on === "on";
+  } else if (a.a === "cset") { const n = Number(modVal(a.n, R, owner)) || 0; R.cnt[a.v] = Math.max(-9999, Math.min(9999, a.op === "set" ? n : (R.cnt[a.v] ?? 0) + n));
   } else if (a.a === "say") {
     G.texts.push({ x: owner.x, y: owner.y - 60, t: a.msg, c: "#fff2b0", life: 2 });
   }
@@ -243,7 +267,7 @@ function modStart(mod) {
   const { mod: m, warn } = modValidate(mod);
   startRun(false, false, true);
   G.R.mult = 0; G.R.ultraFree = true;
-  G.R.modRun = { mod: m, t: 0, secT: 0, exec: 0, capHit: 0, timer: {}, done: {}, hurtCd: {}, allies: [], pending: [], flags: {}, fired: {}, cur: null, pow: 1, bossSeen: false, endT: 0, id: MODS.curId, startedAt: Date.now() };
+  G.R.modRun = { mod: m, t: 0, secT: 0, exec: 0, capHit: 0, timer: {}, done: {}, hurtCd: {}, allies: [], pending: [], flags: {}, cnt: {}, fired: {}, cur: null, pow: 1, bossSeen: false, endT: 0, id: MODS.curId, startedAt: Date.now() };
   const f = m.boss.floor; G.R.floor = f; G.R.depth = f;
   const c = { x: 4, y: 4, type: "boss", dist: 0, doors: {}, seed: 5150 + f, layout: 0, visited: false, cleared: false, items: [], crateHp: {} };
   c.grid = GEN.roomGrid(0, {}, null, c.seed, "boss");
@@ -271,7 +295,7 @@ async function modApi(op, body) {
   const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || "連不到伺服器"); return j;
 }
 function modDev() { let d = localStorage.getItem("abyss_mod_dev"); if (!/^[0-9a-f]{16}$/.test(d || "")) { d = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("abyss_mod_dev", d); } return d; }
-const MODS = { cur: null, curId: "", code: localStorage.getItem("abyss_mod_code") || "", el: null };
+const MODS = { cur: null, curId: "", code: localStorage.getItem("abyss_mod_code") || "", el: null, /** @type {string|null} */ name: null, askedName: false };
 // ---------------------------------------------------------------- 手機規則卡片編輯器（電腦也能用；拖拉積木版之後用 Blockly 另外做，同一份 JSON）
 function modCss() {
   if (document.getElementById("modCss")) return;
@@ -282,11 +306,11 @@ function modCss() {
 #modEd .mcard{background:#1d221c;border:3px solid #4a5a3a;margin:10px 0;padding:8px;box-shadow:0 4px 0 #000;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px),0 6px)}
 #modEd .blk,#modPick .blk{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px;font:inherit;font-size:15px;border:0;cursor:pointer;color:#111;box-shadow:0 3px 0 rgba(0,0,0,.6)}
 #modEd .ev,#modPick .ev{background:#ffd25a}#modEd .cd,#modPick .cd{background:#7ac8ff}#modEd .ac,#modPick .ac{background:#c89aff}#modEd .add,#modPick .add{background:#2a2f3a;color:#cfd3c0;border:2px dashed #5a6270}
-#modEd .who{font-size:13px;color:#cfd3c0}#modEd .tools button,#modEd .mbtn,#modPick .mbtn{font:inherit;font-size:14px;padding:6px 10px;background:#3a4250;color:#f3e9d2;border:0;box-shadow:0 3px 0 #000;cursor:pointer}
+#modEd .who{font-size:13px;color:#cfd3c0}#modBk .mbtn,#modEd .tools button,#modEd .mbtn,#modPick .mbtn{font:inherit;font-size:14px;padding:6px 10px;background:#3a4250;color:#f3e9d2;border:0;box-shadow:0 3px 0 #000;cursor:pointer}
 #modEd .big2,#modPick .big2{font:inherit;font-size:18px;padding:10px 14px;background:#3a7a3a;color:#fff;border:0;box-shadow:0 4px 0 #0e3a0e;cursor:pointer}
 #modEd .msg{min-height:20px;color:#ffd25a;font-size:14px;margin:6px 0}
 #modPick{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.75);display:none;overflow-y:auto;padding:20px 10px}#modPick .mrow{display:flex;gap:8px;margin-top:14px}#modPick h3{margin:4px 0 8px}#modPick .mw{color:#f3e9d2;font-family:Cubic11,"Noto Sans TC",sans-serif;max-width:520px;margin:0 auto;background:#1a1d24;border:3px solid #5a6270;padding:10px}
-#modPick label{display:block;margin:10px 0 2px;font-size:14px}#modPick input[type=range]{width:100%}#modPick select{font:inherit;font-size:16px;padding:6px;width:100%}`;
+#modBk .blocklyToolbox,#modBk .blocklyToolboxDiv{background:#1d221c!important}#modBk .blocklyTreeLabel,#modBk .blocklyToolboxCategoryLabel{color:#f3e9d2!important;font-family:Cubic11,"Noto Sans TC",sans-serif!important}#modPick label{display:block;margin:10px 0 2px;font-size:14px}#modPick input[type=range]{width:100%}#modPick select{font:inherit;font-size:16px;padding:6px;width:100%}`;
   document.head.appendChild(s);
 }
 function modEl() {
@@ -308,7 +332,9 @@ function modEl() {
   $("modClose").onclick = () => { d.style.display = "none"; };
   $("modAddB").onclick = () => modNewRule("boss"); $("modAddP").onclick = () => modNewRule("player");
   $("modTest").onclick = () => { modSync(); d.style.display = "none"; modStart(MODS.cur); };
-  $("modSave").onclick = modSave; $("modWant").onclick = modWant; $("modExp").onclick = modExport; $("modImp").onclick = modImport;
+  $("modSave").onclick = modSave; $("modWant").onclick = modWant; $("modExp").onclick = modExport; $("modImp").onclick = modImport; bkButton();   /* 12-03 電腦版拖拉積木入口（16b） */
+  { const sh = document.createElement("button"); sh.className = "mbtn"; sh.id = "modShareBtn"; sh.textContent = "🔗 分享"; sh.onclick = modShare; $("modSave").parentElement.insertBefore(sh, $("modSave").nextSibling);   /* 12-03 分享＋創作者名字 */
+    const wh = document.createElement("button"); wh.className = "mbtn"; wh.id = "modWho"; wh.onclick = modRename; $("modClose").parentElement.appendChild(wh); }
   for (const id of ["modName", "modDesc", "modFloor", "modHp"]) $(id).onchange = modSync;
   const tp = $("modTpl"); MOD_TEMPLATES.forEach((t) => { const b = document.createElement("button"); b.className = "mbtn"; b.textContent = t.name; b.onclick = () => { MODS.cur = JSON.parse(JSON.stringify(t)); MODS.curId = ""; modRender(); modMsg(`已套用範本「${t.name}」，可以直接進測試房間，或改一改再試`); }; tp.appendChild(b); });
   return d;
@@ -316,7 +342,9 @@ function modEl() {
 /** @param {string} id @returns {any} */ function $v(id) { return $(id); }
 function modMsg(t) { const m = $("modMsg"); if (m) m.textContent = t; }
 function modSync() { const m = MODS.cur; m.name = $v("modName").value; m.desc = $v("modDesc").value; m.boss = { floor: Number($v("modFloor").value), hp: Number($v("modHp").value) }; }
-function modFmt(def, o) { return def.zh.replace(/\{(\w+)\}/g, (_, k) => { const p = def.p.find((q) => q.k === k), v = o[k]; if (!p) return ""; if (p.t === "s") return p.o[v] ?? v; if (v && typeof v === "object") return `${v.b}+${MOD_VARS[v.v]}×${v.k}`; return String(v); }); }
+function modExprTxt(v) { if (v == null || typeof v !== "object") return String(v); if (v.op) return `(${modExprTxt(v.a)} ${v.op === "*" ? "×" : v.op === "/" ? "÷" : v.op} ${modExprTxt(v.b)})`; return (v.k ?? 1) === 1 && !v.b ? MOD_VARS[v.v] : `${v.b}+${MOD_VARS[v.v]}×${v.k}`; }
+function modFmt(def, o) { return def.zh.replace(/\{(\w+)\}/g, (_, k) => { const p = def.p.find((q) => q.k === k), v = o[k]; if (!p) return ""; if (p.t === "s") return p.o[v] ?? v; if (v && typeof v === "object") return modExprTxt(v); return String(v); }); }
+function modCondTxt(cd) { const t = cd.c === "any" ? `（${(cd.of ?? []).map(modCondTxt).join(" 或 ")}）` : MB.cond[cd.c] ? modFmt(MB.cond[cd.c], cd) : "?"; return (cd.neg ? "不是 " : "") + t; }   /* 12-03 「或」「不是」 */
 function modRender() {
   modEl(); const m = MODS.cur; $v("modName").value = m.name || ""; $v("modDesc").value = m.desc || ""; $v("modFloor").value = String(m.boss?.floor ?? 1); $v("modHp").value = String(m.boss?.hp ?? 1);
   const box = $("modRules"); box.innerHTML = "";
@@ -329,16 +357,25 @@ function modRender() {
     c.appendChild(head);
     const add = (cls, txt, fn) => { const b = document.createElement("button"); b.className = "blk " + cls; b.textContent = txt; b.onclick = fn; c.appendChild(b); };
     add("ev", "當 " + modFmt(MB.ev[r.on.e], r.on), () => modPick("ev", r, r.on, (o) => { r.on = o; modRender(); }));
-    r.if.forEach((cd, j) => add("cd", "如果 " + modFmt(MB.cond[cd.c], cd) + "　✎", () => modPick("cond", r, cd, (o) => { if (o) r.if[j] = o; else r.if.splice(j, 1); modRender(); }, true)));
+    r.if.forEach((cd, j) => add("cd", "如果 " + modCondTxt(cd) + "　✎", () => modPick("cond", r, cd, (o) => { if (o) r.if[j] = o; else r.if.splice(j, 1); modRender(); }, true)));
     if (r.if.length < MOD_LIM.conds) add("add", "＋ 加條件（全部成立才做）", () => modPick("cond", r, null, (o) => { if (o) r.if.push(o); modRender(); }));
     r.do.forEach((a, j) => {
+      if (a.a === "repeat") {   // 12-03 學 Scratch：重複 N 次（C 形積木）
+        const bx = document.createElement("div"); bx.style.cssText = "margin:6px 0 6px 18px;padding:6px;border:2px dashed #ffb04a;";
+        const sub = (cls, txt, fn) => { const b = document.createElement("button"); b.className = "blk " + cls; b.textContent = txt; b.onclick = fn; bx.appendChild(b); };
+        sub("ev", `${j ? "然後 " : "就 "}🔁 重複 ${typeof a.n === "object" ? modExprTxt(a.n) : a.n} 次　✎`, () => { const v = prompt("重複幾次？（1～10）", String(typeof a.n === "number" ? a.n : 3)); if (v != null) { a.n = Math.max(1, Math.min(10, Math.round(Number(v) || 1))); modRender(); } });
+        a.do.forEach((x, q) => sub("ac", "　" + modFmt(MB.act[x.a], x) + "　✎", () => modPick("act", r, x, (o) => { if (o) a.do[q] = o; else a.do.splice(q, 1); modRender(); }, true)));
+        if (a.do.length < MOD_LIM.acts) sub("add", "　＋ 重複做…", () => modPick("act", r, null, (o) => { if (o) a.do.push(o); modRender(); }));
+        sub("add", "🗑 刪掉這個重複", () => { r.do.splice(j, 1); modRender(); });
+        c.appendChild(bx); return;
+      }
       if (a.a !== "if") { add("ac", (j ? "然後 " : "就 ") + modFmt(MB.act[a.a], a) + "　✎", () => modPick("act", r, a, (o) => { if (o) r.do[j] = o; else r.do.splice(j, 1); modRender(); }, true)); return; }
       // 12-03 分支方塊：縮排的小框，裡面「如果…就…否則…」各自可以加
       const bx = document.createElement("div"); bx.style.cssText = "margin:6px 0 6px 18px;padding:6px;border:2px dashed #7ac8ff;";
       const sub = (cls, txt, fn) => { const b = document.createElement("button"); b.className = "blk " + cls; b.textContent = txt; b.onclick = fn; bx.appendChild(b); };
       const tag = document.createElement("div"); tag.className = "who"; tag.textContent = `${j ? "然後" : "就"} 分支：`; bx.appendChild(tag);
       if (!a.if.length) sub("add", "＋ 加分支條件（不加＝一定成立）", () => modPick("cond", r, null, (o) => { if (o) a.if.push(o); modRender(); }));
-      a.if.forEach((cd, q) => sub("cd", "如果 " + modFmt(MB.cond[cd.c], cd) + "　✎", () => modPick("cond", r, cd, (o) => { if (o) a.if[q] = o; else a.if.splice(q, 1); modRender(); }, true)));
+      a.if.forEach((cd, q) => sub("cd", "如果 " + modCondTxt(cd) + "　✎", () => modPick("cond", r, cd, (o) => { if (o) a.if[q] = o; else a.if.splice(q, 1); modRender(); }, true)));
       if (a.if.length && a.if.length < MOD_LIM.conds) sub("add", "＋ 再加條件（全部成立）", () => modPick("cond", r, null, (o) => { if (o) a.if.push(o); modRender(); }));
       for (const [key, word] of [["do", "　就 "], ["else", "　否則 "]]) {
         a[key].forEach((x, q) => sub("ac", word + modFmt(MB.act[x.a], x) + "　✎", () => modPick("act", r, x, (o) => { if (o) a[key][q] = o; else a[key].splice(q, 1); modRender(); }, true)));
@@ -348,6 +385,7 @@ function modRender() {
       c.appendChild(bx);
     });
     if (r.do.length < MOD_LIM.acts) add("add", "＋ 加行為（依序做）", () => modPick("act", r, null, (o) => { if (o) r.do.push(o); modRender(); }));
+    if (r.do.length < MOD_LIM.acts && r.do.filter((a) => a.a === "if" || a.a === "repeat").length < MOD_LIM.branches) add("add", "🔁 加重複（N 次）", () => { r.do.push({ a: "repeat", n: 3, do: [] }); modRender(); });
     if (r.do.length < MOD_LIM.acts && r.do.filter((a) => a.a === "if").length < MOD_LIM.branches) add("add", "⑂ 加分支（如果…就…否則…）", () => modPick("cond", r, null, (o) => { r.do.push({ a: "if", if: o ? [o] : [], do: [], else: [] }); modRender(); }));
     add("add", "⤵ 接著再加一段（這段發生過之後才開始）", () => modLinkNext(i));
     if (modLinked(m, i)) { c.style.marginLeft = "22px"; c.style.borderColor = "#8a7a3a"; head.querySelector(".who").textContent = `↳ 接著（第 ${modStage(m, i)} 段）`; }
@@ -378,7 +416,12 @@ function modPick(kind, rule, cur, done, canDel) {
     if (canDel) { const b = document.createElement("button"); b.className = "blk add"; b.textContent = "🗑 刪掉這個"; b.onclick = () => { P.style.display = "none"; done(null); }; I.appendChild(b); }
   };
   const edit = (id, o0) => {
+    if (!tbl[id]) {   /* 「或」這類進階積木：手機卡片只能刪，要改請用電腦版拖拉積木 */
+      I.innerHTML = `<h3>${o0 ? modCondTxt(o0) : "?"}</h3><p class="who">這是進階積木，請用電腦版「拖拉積木」修改。</p>`;
+      const b = document.createElement("button"); b.className = "blk add"; b.textContent = "🗑 刪掉這個"; b.onclick = () => { P.style.display = "none"; done(null); }; I.appendChild(b); return;
+    }
     const def = tbl[id], o = { [key]: id }; for (const p of def.p) o[p.k] = o0?.[p.k] ?? p.d;
+    if (kind === "cond" && o0?.neg) o.neg = true;
     I.innerHTML = `<h3>${def.zh.replace(/\{(\w+)\}/g, "…")}</h3>`;
     for (const p of def.p) {
       const l = document.createElement("label"); I.appendChild(l);
@@ -387,7 +430,9 @@ function modPick(kind, rule, cur, done, canDel) {
       else {   // 12-03 朋友回報：數字也要能「跟著變」（基本值＋倍數×變數），範本有、自己卻做不出來
         const box = document.createElement("div"); I.appendChild(box);
         const draw = () => {
-          box.innerHTML = ""; const isVar = !!o[p.k] && typeof o[p.k] === "object";
+          box.innerHTML = "";
+          if (o[p.k]?.op) { l.textContent = `${MOD_PN[p.k] ?? p.k}：${modExprTxt(o[p.k])}`; const b = document.createElement("button"); b.className = "mbtn"; b.textContent = "改回一般數字（算式要在電腦版改）"; b.onclick = () => { o[p.k] = p.d; draw(); }; box.appendChild(b); return; }
+          const isVar = !!o[p.k] && typeof o[p.k] === "object";
           const upd = () => { l.textContent = `${MOD_PN[p.k] ?? p.k}：${isVar ? `${o[p.k].b}＋${MOD_VARS[o[p.k].v]}×${o[p.k].k}（最後會夾在 ${p.lo}～${p.hi}）` : o[p.k]} ${p.u ?? ""}`; };
           const slider = (label, min, max, step, get, set) => { const l2 = document.createElement("small"); const r = document.createElement("input"); r.type = "range"; r.min = String(min); r.max = String(max); r.step = String(step); r.value = String(get()); const sh = () => { l2.textContent = `${label}：${r.value}`; }; r.oninput = () => { set(Number(r.value)); sh(); upd(); }; sh(); if (label) box.appendChild(l2); box.appendChild(r); };
           if (!isVar) slider("", p.lo, p.hi, p.step ?? 1, () => o[p.k], (v) => { o[p.k] = v; });
@@ -403,6 +448,7 @@ function modPick(kind, rule, cur, done, canDel) {
         draw();
       }
     }
+    if (kind === "cond") { const tg = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!o.neg; cb.onchange = () => { if (cb.checked) o.neg = true; else delete o.neg; }; tg.appendChild(cb); tg.appendChild(document.createTextNode(" 相反（「不是」這樣才成立）")); tg.style.cssText = "display:flex;gap:6px;align-items:center;font-size:14px;margin-top:10px"; I.appendChild(tg); }   /* 12-03 學 Scratch 的「不是」 */
     const row = document.createElement("div"); row.className = "mrow";
     const ok = document.createElement("button"); ok.className = "big2"; ok.textContent = "✓ 好"; ok.onclick = () => { P.style.display = "none"; const { mod } = modValidate({ rules: [{ who: rule.who, on: kind === "ev" ? o : { e: "start" }, if: kind === "cond" ? [o] : [], do: kind === "act" ? [o] : [{ a: "say", msg: "x" }] }] }); const clean = mod.rules[0]; done(kind === "ev" ? clean.on : kind === "cond" ? clean.if[0] : clean.do[0]); };
     const back = document.createElement("button"); back.className = "mbtn"; back.textContent = "← 換一個"; back.onclick = list; row.appendChild(ok); row.appendChild(back); I.appendChild(row);
@@ -425,6 +471,29 @@ function modImport() {
   const { mod, warn } = modValidate(j); if (!mod.rules.length) return modMsg("⚠ 沒有可以用的規則" + (warn[0] ? "：" + warn[0] : ""));
   MODS.cur = mod; MODS.curId = ""; modRender(); modMsg(`📥 已匯入「${mod.name}」（${mod.rules.length} 條規則）${warn.length ? `　⚠ 有 ${warn.length} 個地方被修正：${warn[0]}` : ""}`);
 }
+// 12-03 創作者取名＋分享（第 2 天提前做）：名字存在伺服器這組邀請碼底下；分享＝手機叫系統分享，電腦複製連結＋Threads／X 按鈕
+async function modWhoLoad() {
+  if (MODS.name == null) { try { MODS.name = (await modApi("mod/me", { code: MODS.code })).name || ""; } catch { MODS.name = ""; } }
+  const w = $("modWho"); if (w) w.textContent = MODS.name ? `✎ 創作者：${MODS.name}` : "✎ 取一個創作者名字";
+  if (!MODS.name && !MODS.askedName) { MODS.askedName = true; modRename(); }
+}
+function modRename() {
+  const n = (prompt("你的創作者名字（1～12 個中英文、數字或底線，會顯示在你的模組上）", MODS.name || "") || "").trim(); if (!n) return;
+  modApi("mod/name", { code: MODS.code, name: n }).then((j) => { MODS.name = j.name; modWhoLoad(); modMsg(`✓ 創作者名字：${j.name}`); }).catch((e) => modMsg("⚠ " + e.message));
+}
+async function modShare() {
+  if (!MODS.curId) { await modSave(); if (!MODS.curId) return; }
+  modSync(); const url = `${location.origin}/intro/rogue_mod/?mod=${MODS.curId}`, name = MODS.cur?.name || "我的模組";
+  const text = `我在深淵房間做了一個模組「${name}」${MODS.name ? `（作者 ${MODS.name}）` : ""}，來挑戰看看！`;
+  if (isTouch && navigator.share) { try { await navigator.share({ title: name, text, url }); return; } catch { } }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); } catch { }
+  const P = $("modPick"), I = $("modPickIn"); P.style.display = "block";
+  I.innerHTML = `<h3>🔗 分享「${modText(name, 16)}」</h3><p class="who">連結已經複製了，可以直接貼給朋友。沒有邀請碼的人也能試玩，但不能進編輯器。</p>`;
+  const inp = document.createElement("input"); inp.type = "text"; inp.value = url; inp.readOnly = true; inp.style.cssText = "width:100%;font:inherit;padding:6px"; inp.onclick = () => inp.select(); I.appendChild(inp);
+  const row = document.createElement("div"); row.className = "mrow";
+  for (const [lab, href] of [["Threads", `https://www.threads.net/intent/post?text=${encodeURIComponent(text + " " + url)}`], ["X", `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`], ["LINE", `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}`]]) { const a = document.createElement("a"); a.className = "mbtn"; a.textContent = "分享到 " + lab; a.href = href; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a); }
+  const ok = document.createElement("button"); ok.className = "big2"; ok.textContent = "✓ 好"; ok.onclick = () => { P.style.display = "none"; }; row.appendChild(ok); I.appendChild(row);
+}
 function modWant() {
   const t = prompt("你想做但現在的積木做不到的是什麼？（會傳給開發者，最多 200 字）"); if (!t) return;
   modApi("mod/want", { code: MODS.code, text: String(t).slice(0, 200) }).then(() => modMsg("💡 收到了，謝謝！")).catch((e) => modMsg("⚠ " + e.message));
@@ -437,7 +506,7 @@ function modCode() {
 function modOpen() {
   if (!MODS.code) { modCode(); return; }
   if (!MODS.cur) { MODS.cur = JSON.parse(JSON.stringify(MOD_TEMPLATES[0])); }
-  modEl().style.display = "block"; modRender();
+  modEl().style.display = "block"; modRender(); modWhoLoad();
 }
 // 大廳入口（只有封閉測試網址看得到）＋分享連結 ?mod=<id>（沒有邀請碼也能直接試玩，不能進編輯器；分享按鈕第 2 天做）
 if (MOD_BETA) {
@@ -446,4 +515,4 @@ if (MOD_BETA) {
   const mid = new URLSearchParams(location.search).get("mod");
   if (mid && /^[a-z0-9]{6,12}$/.test(mid)) setTimeout(() => modApi("mod/get", { id: mid }).then((j) => { if (confirm(`🧩 「${j.mod.name}」${j.author ? "（作者 " + j.author + "）" : ""}\n${j.mod.desc || ""}\n\n要試玩嗎？（不給結晶）`)) { MODS.curId = mid; modStart(j.mod); } }).catch(() => { }), 1200);
 }
-export { modDraw, modEnd, modFire, modTick };
+export { MB, MODS, MOD_PN, MOD_VARS, modDraw, modEnd, modFire, modMsg, modRender, modStart, modSync, modTick, modValidate };

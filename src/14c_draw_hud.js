@@ -95,7 +95,7 @@ function hudNear(x0, y0, x1, y1) {
 function drawHud() {
   cinTick();
   HL.used = true;
-  drawExitGuide();
+  drawExitGuide(); drawCoopGuide();
   if (G.waitTxt) { cx.save(); cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(G.waitTxt).width + 18; cx.globalAlpha = 0.72; cx.fillStyle = "#0b0c14"; cx.fillRect(VW / 2 - w / 2, 4, w, 20); cx.globalAlpha = 1; cx.fillStyle = "#ffd25a"; cx.fillText(G.waitTxt, VW / 2, 14); cx.restore(); }   // 12-03 連線：誰在做選擇（不擋畫面）
   if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
   else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
@@ -190,5 +190,24 @@ function drawExitGuide() {
   cx.restore();
   cx.save(); cx.font = "15px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillStyle = "#000"; const tx = x - ux * 70, ty = y - uy * 50 + (uy === 0 ? -34 : 0);
   cx.fillText("往這裡出發", tx + 2, ty + 2); cx.fillStyle = "#ffd25a"; cx.fillText("往這裡出發", tx, ty); cx.restore();
+}
+// 12-04 主人：連線時隊友離很遠、房主突然進門 → 看不清自己在哪。① 有人在門口等集合：門口畫閃動的圈＋從自己指向門的箭頭 ② 換房後自己的角色閃一圈「你」
+let coopLast = 0;
+function drawCoopGuide() {
+  const now = performance.now(), dt = Math.min(0.1, (now - (coopLast || now)) / 1000); coopLast = now;
+  if (!G.ME || G.PL.length < 2 || G.state === "lobby") return;
+  const dc = G.doorCall;
+  if (dc && dc[1] !== G.ME.id && DOOR[dc[0]]) {
+    const D = DOOR[dc[0]], pulse = 0.5 + 0.5 * Math.sin(now / 150);
+    cx.save(); cx.strokeStyle = "#ffd25a"; cx.lineWidth = 3; cx.globalAlpha = 0.5 + 0.5 * pulse; cx.beginPath(); cx.arc(D.x, D.y, 34 + pulse * 10, 0, TAU); cx.stroke();
+    const a = Math.atan2(D.y - G.ME.y, D.x - G.ME.x), x = G.ME.x + Math.cos(a) * 44, y = G.ME.y + Math.sin(a) * 44;
+    cx.translate(x, y); cx.rotate(a); cx.scale(1.6, 1.6); cx.globalAlpha = 0.9; cx.fillStyle = "#0a0c10"; cx.beginPath(); cx.moveTo(16, 0); cx.lineTo(-6, -11); cx.lineTo(-6, 11); cx.closePath(); cx.fill();
+    cx.fillStyle = "#ffd25a"; cx.beginPath(); cx.moveTo(12, 0); cx.lineTo(-3, -7); cx.lineTo(-3, 7); cx.closePath(); cx.fill(); cx.restore();
+  }
+  if (G.meMark > 0) {
+    G.meMark -= dt; const k = Math.max(0, G.meMark) / 1.6, r = 22 + (1 - k) * 26;
+    cx.save(); cx.globalAlpha = k; cx.strokeStyle = G.ME.col || "#fff"; cx.lineWidth = 4; cx.beginPath(); cx.arc(G.ME.x, G.ME.y, r, 0, TAU); cx.stroke();
+    cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText("你在這裡", G.ME.x + 1, G.ME.y - 55); cx.fillStyle = "#fff"; cx.fillText("你在這裡", G.ME.x, G.ME.y - 56); cx.restore();
+  }
 }
 export { HL, drawHud, hudFrameEnd, hudFrameStart };

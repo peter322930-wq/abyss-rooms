@@ -10,7 +10,7 @@ import { NET } from './12_net.js';
 const DOOR = { n: { x: VW / 2, y: 10 }, s: { x: VW / 2, y: VH - 10 }, w: { x: 10, y: VH / 2 }, e: { x: VW - 10, y: VH / 2 } };
 function goRoom(c, fromDir) {
   G.room = c; G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = [];
-  G.enemies = []; G.pickups = c.items;
+  G.enemies = []; G.pickups = c.items; if (G.PL.length > 1) G.meMark = 1.6;   /* 12-04 連線換房：自己的角色閃一圈 */
   G.PL.forEach((q, i) => {   // co-op: everyone comes through the door together, side by side
     const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30;
     if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
@@ -29,7 +29,7 @@ function goRoom(c, fromDir) {
   if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
   if (first && c.type === "start" && G.R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
   if (c.cleared) loreRoomCleared(c);
-  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; c.items.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng), x: VW / 2 + 90, y: VH / 2 - 40, r: 16 }); }
+  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng); got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
 }
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {
@@ -83,7 +83,7 @@ const GHOST_FX = {
   seek: ["子彈追蹤你", (e, n) => { e.homingE = 0.9 * n; }],
   vamp: ["打中你會回血", (e, n) => { e.vamp = 0.02 * n; }],
   heart: ["血量 +20%", () => { }],
-  shield: ["會長護盾", (e, n) => { e.maxShield = e.maxHp * 0.1 * n; e.shield = e.maxShield; }],
+  shield: ["會長護盾", (e, n) => { e.maxShield = e.maxHp * Math.min(0.25, 0.1 * n); e.shield = e.maxShield; }],   /* 12-04 朋友回報機槍打它傷害都是 0：護盾疊太多層＋每 8 秒補滿 → 上限 25%，被打就重新計時 */
   boots: ["移動速度 +15%", (e, n) => { e.speed *= 1 + 0.15 * n; }],
   crit: ["15% 子彈雙倍傷害", (e, n) => { e.critE = 0.15 * n; }],
   burn: ["子彈會灼燒你", (e, n) => { e.burnE = Math.max(e.burnE ?? 0, 2 + n); }],

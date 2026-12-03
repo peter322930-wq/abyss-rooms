@@ -521,7 +521,7 @@ function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0");
 const DOOR = { n: { x: VW / 2, y: 10 }, s: { x: VW / 2, y: VH - 10 }, w: { x: 10, y: VH / 2 }, e: { x: VW - 10, y: VH / 2 } };
 function goRoom(c, fromDir) {
   G.room = c; G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = [];
-  G.enemies = []; G.pickups = c.items;
+  G.enemies = []; G.pickups = c.items; if (G.PL.length > 1) G.meMark = 1.6;   /* 12-04 連線換房：自己的角色閃一圈 */
   G.PL.forEach((q, i) => {   // co-op: everyone comes through the door together, side by side
     const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30;
     if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
@@ -540,7 +540,7 @@ function goRoom(c, fromDir) {
   if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
   if (first && c.type === "start" && G.R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
   if (c.cleared) loreRoomCleared(c);
-  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; c.items.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng), x: VW / 2 + 90, y: VH / 2 - 40, r: 16 }); }
+  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng); got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
 }
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {
@@ -594,7 +594,7 @@ const GHOST_FX = {
   seek: [_L("子彈追蹤你"), (e, n) => { e.homingE = 0.9 * n; }],
   vamp: [_L("打中你會回血"), (e, n) => { e.vamp = 0.02 * n; }],
   heart: [_L("血量 +20%"), () => { }],
-  shield: [_L("會長護盾"), (e, n) => { e.maxShield = e.maxHp * 0.1 * n; e.shield = e.maxShield; }],
+  shield: [_L("會長護盾"), (e, n) => { e.maxShield = e.maxHp * Math.min(0.25, 0.1 * n); e.shield = e.maxShield; }],   /* 12-04 朋友回報機槍打它傷害都是 0：護盾疊太多層＋每 8 秒補滿 → 上限 25%，被打就重新計時 */
   boots: [_L("移動速度 +15%"), (e, n) => { e.speed *= 1 + 0.15 * n; }],
   crit: [_L("15% 子彈雙倍傷害"), (e, n) => { e.critE = 0.15 * n; }],
   burn: [_L("子彈會灼燒你"), (e, n) => { e.burnE = Math.max(e.burnE ?? 0, 2 + n); }],
@@ -953,7 +953,8 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (e.boss && e.inv > 0) return;
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
   if (src && G.P.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +G.P.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; }   // 11-30: each extra 寒霜之心 freezes 30% longer
-  if (e.shield > 0) { const a = Math.min(e.shield, dmg); e.shield -= a; dmg -= a; if (e.shield <= 0) { burst(e.x, e.y, "#7ad0ff", 14); G.texts.push({ x: e.x, y: e.y - e.r - 10, t: _L("護盾破了！"), c: "#7ad0ff", life: 0.8 }); } }
+  let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
+  if (e.shield > 0) { const a = Math.min(e.shield, dmg); e.shield -= a; dmg -= a; shAbs = a; if (e.shield <= 0) { burst(e.x, e.y, "#7ad0ff", 14); G.texts.push({ x: e.x, y: e.y - e.r - 10, t: _L("護盾破了！"), c: "#7ad0ff", life: 0.8 }); } }
   if (src && e.reflect && (e.reflT ?? 0) <= 0 && Math.random() < e.reflect) { e.reflT = 0.35; enemyShot(e, Math.atan2(G.P.y - e.y, G.P.x - e.x), 260, 1, 6, "#ffffff"); }
   if (src && e.st === "grab") { e.hitsN = (e.hitsN ?? 0) + 1; e.grip = (e.grip ?? 0) + DATA.ai.vine.hitPow; }   // 11-30 掙扎值   // 11-30 纏藤怪：纏住玩家時被打中的次數（掙脫條件之一）
   if (dmg > 0) stAdd("dmg", Math.min(dmg, Math.max(0, e.hp))); e.hp -= dmg; e.flash = 0.08;
@@ -962,7 +963,8 @@ function damageEnemy(e, dmg, crit, src, b) {
     if (G.R.stolen && Math.random() < DATA.ghost.retake) { returnWeapon(_L("⚔ 奪回了")); stAdd("ghostRetakes"); }
     if (e.dodge && (e.dodgeCd ?? 0) <= 0 && Math.random() < e.dodge && e.hp > 0) { e.dodgeCd = 3; const a = Math.random() * TAU, x = e.x + Math.cos(a) * 110, y = e.y + Math.sin(a) * 110; if (x > 80 && y > 80 && x < G.room.grid[0].length * T - 80 && y < G.room.grid.length * T - 80) { burst(e.x, e.y, "#b8a8ff", 14); e.x = x; e.y = y; burst(x, y, "#b8a8ff", 14); } }
   }
-  G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
+  if (dmg <= 0 && shAbs > 0) G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: "🛡" + (Math.round(shAbs * 10) / 10), c: "#7ad0ff", life: 0.6 });   /* 12-04 打在護盾上：顯示藍色盾牌數字，不再顯示 0 */
+  else G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
 }
@@ -2034,8 +2036,9 @@ function makeSnap() {
   const sig = GEN.key(G.room.x, G.room.y) + ":" + G.room.grid.reduce((s, row) => s + row.filter((v) => v === 2).length, 0) + ":" + G.R.depth;
   // 12-03 誰在做選擇（房客畫面上方小字提示，不再蓋住畫面）
   const [wt, wf] = NET.pick ? [_L`等待 ${NET.pick.p.name} 選遺物…`, NET.pick.p.id] : G.state === "choice" ? [_L`等待 ${G.ME?.name ?? "P1"} 選遺物…`, G.ME?.id ?? ""] : G.state === "extract" ? [_L("等待房主決定：撤離，還是繼續深入…"), G.ME?.id ?? ""] : ["", ""];
-  G.waitTxt = NET.pick ? wt : "";
-  const s = { t: "s", lk: locked() ? 1 : 0, wt, wf,
+  if (NET.pick) G.waitTxt = wt;
+  let wt2 = wt, wf2 = wf; if (!wt && G.doorW) { wt2 = _L`${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`; wf2 = G.doorW.p.id; }   /* 12-04 出門集合 */
+  const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, dw: G.doorCall || 0,
     R: { f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0 },
     rm: GEN.key(G.room.x, G.room.y),
     P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0 })),
@@ -2088,16 +2091,18 @@ function applySnap(s) {
   Object.assign(G.R, { floor: s.R.f, depth: s.R.d, loop: s.R.l, endless: !!s.R.e, mult: s.R.m, crystals: s.R.c, t: s.R.t, kills: s.R.k, diff: s.R.df, curseWave: s.R.cw, stolen: s.R.so ? { id: s.R.so } : null, mana: !!s.R.mn });
   if (s.M) { const old = G.floorMap; G.floorMap = new Map(); for (const [x, y, type, seen, visited, curse] of s.M) { const k = GEN.key(x, y), c = old?.get(k) && old.get(k).type === type && G.R.depth === NET.mapDepth ? old.get(k) : { x, y, type }; c.seen = !!seen; c.visited = !!visited; c.curse = !!curse; G.floorMap.set(k, c); } NET.mapDepth = G.R.depth; }
   if (!G.floorMap) return;
+  const rk = s.rm + ":" + s.R.d, newRoom = NET.lastRm !== rk; NET.lastRm = rk;   /* 12-04 換房：位置直接跳過去（不要從遠處滑過整個畫面），自己的角色閃一圈 */
+  if (newRoom) G.meMark = 1.6;
   G.room = G.floorMap.get(s.rm) ?? G.room; if (!G.room) return;
   if (s.G) G.room.grid = s.G;
   if (!G.room.grid) return;
   G.room.cleared = !s.lk; NET.lk = !!s.lk;
   // players (keep objects so the position can be smoothed)
   const oldP = new Map(G.PL.map((p) => [p.id, p]));
-  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; } if (!oldP.has(q.id)) { p.x = q.x; p.y = q.y; } return p; });
+  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; } if (!oldP.has(q.id) || newRoom) { p.x = q.x; p.y = q.y; } return p; });
   G.ME = G.PL.find((p) => p.id === NET.myId) ?? G.PL[0]; G.P = G.ME;
   const oldE = new Map(G.enemies.map((e) => [e.id, e]));
-  G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; Object.assign(e, { type: q.ty, tx: q.x, ty: q.y, r: q.r, hp: q.hp, maxHp: q.mh, boss: !!q.b, name: i18nAny(q.n), st: q.st, hitsN: q.gh, rollsN: q.gr, grip: q.gp, stT: q.sT, t: q.tt, flash: q.fl ? 0.05 : 0, elite: q.el, spawn: q.sp, frozenT: q.fz, slowT: q.sw, burn: q.bu, aimA: q.aa, shield: q.sd, maxShield: q.msd, bz: q.bz, hasteT: q.hs ? 1 : 0, curse: q.cu, d: q.b ? { name: i18nAny(q.n), color: q.c } : DATA.enemies[q.ty] }); if (Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; } return e; });
+  G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; Object.assign(e, { type: q.ty, tx: q.x, ty: q.y, r: q.r, hp: q.hp, maxHp: q.mh, boss: !!q.b, name: i18nAny(q.n), st: q.st, hitsN: q.gh, rollsN: q.gr, grip: q.gp, stT: q.sT, t: q.tt, flash: q.fl ? 0.05 : 0, elite: q.el, spawn: q.sp, frozenT: q.fz, slowT: q.sw, burn: q.bu, aimA: q.aa, shield: q.sd, maxShield: q.msd, bz: q.bz, hasteT: q.hs ? 1 : 0, curse: q.cu, d: q.b ? { name: i18nAny(q.n), color: q.c } : DATA.enemies[q.ty] }); if (newRoom || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; } return e; });
   G.bullets = s.B.map(([x, y, vx, vy, r, e, color, slow]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color, slow, life: 1 }));
   G.pickups = s.I.map((q) => ({ kind: q.k, x: q.x, y: q.y, r: q.r, id: q.id, price: q.pr, t: q.t, lava: q.lv, n: q.n, t0: q.t0, sx: q.sx, sy: q.sy, used: !!q.u, hold: q.h }));
   G.drones = (s.Dr ?? []).map(([x, y, life]) => ({ x, y, life })); G.temps = s.Tm; G.lines = s.L; G.texts = s.X.map(([x, y, t, c, life]) => ({ x, y, t: i18nAny(t), c, life }));   // 12-01 房主的語言 → 自己的語言
@@ -2107,7 +2112,8 @@ function applySnap(s) {
   if (s.bn) { G.bannerTxt = i18nAny(s.bn[0]); G.bannerT = s.bn[1]; }
   G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd); G.whiteFx = Math.max(G.whiteFx ?? 0, s.wx ?? 0);   /* 12-03 Boss 倒下白閃也同步給房客 */
   // shared pause for a decision someone else is making
-  G.waitTxt = s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
+  G.doorCall = s.dw || 0;
+  G.waitTxt = s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : s.dw && s.dw[1] === NET.myId ? i18nAny(_L`等隊友靠過來… ${Math.ceil(s.dw[2])}`) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
   if (G.state === "netwait" || (!s.wt && G.state === "choice")) setState("play");
 }
 function guestTick(dt) {
@@ -2139,6 +2145,7 @@ function mpStartRun(endless) {
 }
 
 // ---------------------------------------------------------------- update
+const DOOR_WAIT = 3, DOOR_NEAR = 170;   /* 12-04 連線出門集合：最多等 3 秒；隊友都在 170 內就直接走 */
 function update(dt) {
   G.R.t += dt;
   G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
@@ -2149,6 +2156,9 @@ function update(dt) {
   if (NET.pick?.p) NET.pick.p.inv = Math.max(NET.pick.p.inv || 0, 0.3);
   for (const p of G.PL) { if (p.down) continue; G.P = p; if (updatePlayer(p, dt) === "room") { G.P = G.ME; return; } if (!simOn()) { G.P = G.ME; return; } }
   G.P = G.ME;
+  if (G.doorW && G.R.t - G.doorW.last > 0.25) G.doorW = null;   /* 12-04 帶隊的人離開門口 → 取消集合 */
+  G.doorCall = G.doorW ? [G.doorW.dir, G.doorW.p.id, Math.max(0, G.doorW.t)] : 0;
+  if (G.PL.length > 1 && !NET.pick) G.waitTxt = G.doorW ? (G.doorW.p === G.ME ? _L`等隊友靠過來… ${Math.ceil(G.doorW.t)}` : _L`${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`) : "";
   for (const t of G.temps) { if (t.warn > 0) t.warn -= dt; else t.life -= dt; }
   G.temps = G.temps.filter((t) => t.warn > 0 || t.life > 0);
   for (const l of G.lines) l.life -= dt; G.lines = G.lines.filter((l) => l.life > 0);
@@ -2197,10 +2207,19 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   shoot(dt);
   tickOrbs(P, dt);
   // room exit
-  if (!locked() && (G.PL.length < 2 || P === G.PL[0])) {   // 11-29 co-op: only the host (P1) leads through doors - no more tug of war
+  if (!locked() && (G.PL.length < 2 || !P.down)) {   // 12-04 主人：連線時誰都可以帶隊出門（以前只有房主）
     let dir = null;
     if (P.y < 4) dir = "n"; else if (P.y > VH - 4) dir = "s"; else if (P.x < 4) dir = "w"; else if (P.x > VW - 4) dir = "e";
-    if (dir && G.room.doors[dir]) { if (G.room.type === "start" && !G.guideOff) { G.guideOff = true; try { localStorage.setItem("abyss_leftstart", "1"); } catch { } }   // 12-03 走出起始房間一次後就不再顯示指路箭頭
+    if (dir && G.room.doors[dir] && G.PL.length > 1) {   /* 12-04 主人：隊友離很遠時房主一進門大家就被拉走、看不清自己在哪 → 先在門口等隊友集合（最多 DOOR_WAIT 秒，大家都靠過來就馬上走） */
+      const far = G.PL.some((q) => q !== P && !q.down && Math.hypot(q.x - P.x, q.y - P.y) > DOOR_NEAR);
+      if (far) {
+        if (!G.doorW || G.doorW.dir !== dir || G.doorW.p !== P || G.R.t - G.doorW.last > 0.25) G.doorW = { dir, p: P, t: DOOR_WAIT, last: G.R.t };
+        G.doorW.t -= dt; G.doorW.last = G.R.t;
+        P.x = clamp(P.x, 1, VW - 1); P.y = clamp(P.y, 1, VH - 1);   // 站在門口等，不會走出畫面
+        if (G.doorW.t > 0) dir = null;
+      }
+    }
+    if (dir && G.room.doors[dir]) { G.doorW = null; if (G.room.type === "start" && !G.guideOff) { G.guideOff = true; try { localStorage.setItem("abyss_leftstart", "1"); } catch { } }   // 12-03 走出起始房間一次後就不再顯示指路箭頭
       const [dx, dy] = GEN.DIRS[dir]; const next = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy)); G.fade = 0.25; goRoom(next, dir); return "room"; }
   }
 }
@@ -2747,7 +2766,13 @@ function drawPlayerStatus() {
 function drawPlayerBody() {
   if (G.PL.length > 1) {   // co-op marker: colored ring + name; downed players are a grey ghost
     cx.strokeStyle = G.P.col; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 13, 15, 6, 0, 0, TAU); cx.stroke();
-    cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(G.P.name, G.P.x + 1, G.P.y - 29); cx.fillStyle = G.P.col; cx.fillText(G.P.name, G.P.x, G.P.y - 30);
+    { /* 12-04 主人：頭頂標籤放大成 P1～P4 色塊（大家才分得清誰是誰），自己那個多一個小箭頭 */
+      const tag = (String(G.P.name).match(/P\d/) ?? [G.P.name])[0], ty = G.P.y - 37;
+      cx.font = "bold 12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(tag).width + 8; cx.globalAlpha = 0.85;   /* 不擋畫面：小色塊、半透明 */
+      cx.fillStyle = G.P.col; cx.fillRect(G.P.x - w / 2, ty - 7, w, 14);
+      cx.fillStyle = "#0b0c14"; cx.fillText(tag, G.P.x, ty + 1);
+      if (G.P === G.ME) { cx.fillStyle = G.P.col; cx.beginPath(); cx.moveTo(G.P.x - 4, ty + 7); cx.lineTo(G.P.x + 4, ty + 7); cx.lineTo(G.P.x, ty + 11); cx.closePath(); cx.fill(); }
+      cx.globalAlpha = 1; cx.textBaseline = "alphabetic"; cx.font = "11px Cubic11, sans-serif"; }
     if (G.P.down) { cx.globalAlpha = 0.45; const ps = spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText(_L("倒下"), G.P.x, G.P.y + 32); return; }
   }
   if (G.P.inv > 0 && Math.floor(performance.now() / 70) % 2) return;
@@ -2869,7 +2894,7 @@ function hudNear(x0, y0, x1, y1) {
 function drawHud() {
   cinTick();
   HL.used = true;
-  drawExitGuide();
+  drawExitGuide(); drawCoopGuide();
   if (G.waitTxt) { cx.save(); cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(G.waitTxt).width + 18; cx.globalAlpha = 0.72; cx.fillStyle = "#0b0c14"; cx.fillRect(VW / 2 - w / 2, 4, w, 20); cx.globalAlpha = 1; cx.fillStyle = "#ffd25a"; cx.fillText(G.waitTxt, VW / 2, 14); cx.restore(); }   // 12-03 連線：誰在做選擇（不擋畫面）
   if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
   else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
@@ -2965,10 +2990,29 @@ function drawExitGuide() {
   cx.save(); cx.font = "15px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillStyle = "#000"; const tx = x - ux * 70, ty = y - uy * 50 + (uy === 0 ? -34 : 0);
   cx.fillText(_L("往這裡出發"), tx + 2, ty + 2); cx.fillStyle = "#ffd25a"; cx.fillText(_L("往這裡出發"), tx, ty); cx.restore();
 }
+// 12-04 主人：連線時隊友離很遠、房主突然進門 → 看不清自己在哪。① 有人在門口等集合：門口畫閃動的圈＋從自己指向門的箭頭 ② 換房後自己的角色閃一圈「你」
+let coopLast = 0;
+function drawCoopGuide() {
+  const now = performance.now(), dt = Math.min(0.1, (now - (coopLast || now)) / 1000); coopLast = now;
+  if (!G.ME || G.PL.length < 2 || G.state === "lobby") return;
+  const dc = G.doorCall;
+  if (dc && dc[1] !== G.ME.id && DOOR[dc[0]]) {
+    const D = DOOR[dc[0]], pulse = 0.5 + 0.5 * Math.sin(now / 150);
+    cx.save(); cx.strokeStyle = "#ffd25a"; cx.lineWidth = 3; cx.globalAlpha = 0.5 + 0.5 * pulse; cx.beginPath(); cx.arc(D.x, D.y, 34 + pulse * 10, 0, TAU); cx.stroke();
+    const a = Math.atan2(D.y - G.ME.y, D.x - G.ME.x), x = G.ME.x + Math.cos(a) * 44, y = G.ME.y + Math.sin(a) * 44;
+    cx.translate(x, y); cx.rotate(a); cx.scale(1.6, 1.6); cx.globalAlpha = 0.9; cx.fillStyle = "#0a0c10"; cx.beginPath(); cx.moveTo(16, 0); cx.lineTo(-6, -11); cx.lineTo(-6, 11); cx.closePath(); cx.fill();
+    cx.fillStyle = "#ffd25a"; cx.beginPath(); cx.moveTo(12, 0); cx.lineTo(-3, -7); cx.lineTo(-3, 7); cx.closePath(); cx.fill(); cx.restore();
+  }
+  if (G.meMark > 0) {
+    G.meMark -= dt; const k = Math.max(0, G.meMark) / 1.6, r = 22 + (1 - k) * 26;
+    cx.save(); cx.globalAlpha = k; cx.strokeStyle = G.ME.col || "#fff"; cx.lineWidth = 4; cx.beginPath(); cx.arc(G.ME.x, G.ME.y, r, 0, TAU); cx.stroke();
+    cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(_L("你在這裡"), G.ME.x + 1, G.ME.y - 55); cx.fillStyle = "#fff"; cx.fillText(_L("你在這裡"), G.ME.x, G.ME.y - 56); cx.restore();
+  }
+}
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
-const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
+const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
   lastR: null, lastDepth: 0, bossDepth: 0, bossT: 0, wpn: {}, skills: 0, skillCdPrev: 0, errs: 0, sentAt: 0, ended: false, beatT: 0 };
 {
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -3064,6 +3108,7 @@ const MOD_LIM = { rules: 12, conds: 3, acts: 4, branches: 4, execPerSec: 30, bul
 const MOD_BETA = /rogue_mod/.test(location.pathname) || new URLSearchParams(location.search).get("modbeta") === "1";
 // 積木表：k＝參數名、t＝種類（n 數字／s 選項）、lo／hi 上下限、d 預設；zh 是卡片上顯示的字（{參數} 會換成值）
 const MOD_FLAGS = { A: "A", B: "B", C: "C", D: "D", E: "E", F: "F" };
+const MOD_CNT = { A: "A", B: "B", C: "C", D: "D", E: "E", F: "F" };   // 12-03 學 Scratch：自訂變數（計數器 A～F）
 const MB = {
   ev: {
     start: { zh: _L("戰鬥開始時"), p: [] },
@@ -3076,6 +3121,7 @@ const MB = {
     chance: { zh: _L("機率 {pct}%"), p: [{ k: "pct", t: "n", lo: 1, hi: 100, d: 20, u: "%" }] },
     hp: { zh: _L("{who}生命低於 {pct}%"), p: [{ k: "who", t: "s", o: { self: _L("自己"), foe: _L("對手") }, d: "self" }, { k: "pct", t: "n", lo: 5, hi: 95, d: 50, u: "%" }] },
     flag: { zh: _L("開關 {f} {is}"), p: [{ k: "f", t: "s", o: MOD_FLAGS, d: "A" }, { k: "is", t: "s", o: { on: _L("已打開"), off: _L("還沒打開") }, d: "on" }] },   /* 12-03 朋友回報：要能「這段發生之後，下一段才開始」 */
+    cvar: { zh: _L("計數器 {v} {cmp} {n}"), p: [{ k: "v", t: "s", o: MOD_CNT, d: "A" }, { k: "cmp", t: "s", o: { gt: ">", lt: "<", eq: "=" }, d: "gt" }, { k: "n", t: "n", lo: -999, hi: 999, d: 3, u: "" }] },
     count: { zh: _L("場上{what}少於 {n} 個"), p: [{ k: "what", t: "s", o: { mine: _L("我的召喚物"), foes: _L("敵人") }, d: "mine" }, { k: "n", t: "n", lo: 1, hi: 12, d: 5, u: _L("個") }] },
   },
   act: {
@@ -3088,12 +3134,14 @@ const MB = {
     power: { zh: _L("{who}攻擊力 ×{mul}（{dur} 秒）"), p: [{ k: "who", t: "s", o: { self: _L("自己") }, d: "self" }, { k: "mul", t: "n", lo: 0.5, hi: 3, d: 1.5, step: 0.1, u: _L("倍") }, { k: "dur", t: "n", lo: 0, hi: 60, d: 5, u: _L("秒（0＝一直）") }] },
     hit: { zh: _L("對{who}造成 {amt} 傷害"), p: [{ k: "who", t: "s", o: { foe: _L("對手"), foes: _L("所有敵人") }, d: "foe" }, { k: "amt", t: "n", lo: 1, hi: 50, d: 10, u: _L("傷害") }] },
     flag: { zh: _L("{on}開關 {f}"), p: [{ k: "on", t: "s", o: { on: _L("打開"), off: _L("關掉") }, d: "on" }, { k: "f", t: "s", o: MOD_FLAGS, d: "A" }] },
+    cset: { zh: _L("計數器 {v} {op} {n}"), p: [{ k: "v", t: "s", o: MOD_CNT, d: "A" }, { k: "op", t: "s", o: { add: _L("加上"), set: _L("設成") }, d: "add" }, { k: "n", t: "n", lo: -999, hi: 999, d: 1, u: "" }] },
     wait: { zh: _L("等待 {sec} 秒"), p: [{ k: "sec", t: "n", lo: 0.5, hi: 10, d: 1, step: 0.5, u: _L("秒") }] },
     say: { zh: _L("顯示「{msg}」"), p: [{ k: "msg", t: "t", d: _L("火焰的怒吼！") }] },
   },
 };
 // 數值可以是固定數字，或「變數×倍數＋基本值」：{ v: "lost"（已損失血量 %）| "time"（戰鬥秒數）| "kills"（擊殺數）, k, b }
-const MOD_VARS = { lost: _L("已損失血量 %"), hp: _L("自己生命 %"), time: _L("戰鬥秒數"), kills: _L("擊殺數"), foes: _L("場上怪物數"), fired: _L("這條規則觸發次數") };   // 12-03 朋友回報後多 3 種
+const MOD_VARS = { lost: _L("已損失血量 %"), hp: _L("自己生命 %"), time: _L("戰鬥秒數"), kills: _L("擊殺數"), foes: _L("場上怪物數"), fired: _L("這條規則觸發次數"), cA: _L("計數器 A"), cB: _L("計數器 B"), cC: _L("計數器 C"), cD: _L("計數器 D"), cE: _L("計數器 E"), cF: _L("計數器 F") };   // 12-03 朋友回報後多 3 種＋計數器
+const MOD_OPS = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => (b === 0 ? 0 : a / b) };   // 12-03 學 Scratch：數值可以是算式 { op, a, b }（最多 3 層）
 const MOD_PN = { sec: _L("間隔"), pct: _L("百分比"), n: _L("數量"), speed: _L("子彈速度"), dmg: _L("每發傷害"), dur: _L("持續"), amt: _L("數值"), mul: _L("倍率") };   // 滑桿上的參數名稱
 const MOD_SUMMON = { slime: "slime", bat: "icebat", skel: "archer", spark: "firewisp" };
 const MOD_KIND = { fire: "#ff7a3a", ice: "#9adfff", plain: "#ffe14a" };
@@ -3120,7 +3168,15 @@ const MOD_TEMPLATES = [
 // ---------------------------------------------------------------- 檢查器：不合規的直接修正或丟掉（回傳乾淨的模組＋問題清單）
 const MOD_BAD = ["\u5e79\u4f60", "\u5e79\u59b3", "\u64cd\u4f60", "\u5c44", "\u5c4c", "\u96de\u5df4", "\u9e21\u5df4", "\u808f", "\u5a4a", "fuck", "shit", "bitch", "cunt", "nigg"];   // 用 \u 寫，翻譯工具才不會把它換成英文
 function modText(s, n) { s = String(s ?? "").replace(/<[^>]*>/g, "").replace(/[<>\u0000-\u001f]/g, "").trim().slice(0, n); return MOD_BAD.some((w) => s.toLowerCase().includes(w)) ? "" : s; }
+// 算式樹檢查：{ op, a, b }（最多 3 層）、葉子＝數字或 { v: 變數 }（可帶 k、b）
+function modExpr(v, depth) {
+  if (typeof v === "number" || typeof v === "string") { const x = Number(v); return Number.isFinite(x) ? Math.max(-9999, Math.min(9999, x)) : 0; }
+  if (!v || typeof v !== "object") return 0;
+  if (v.op) return depth >= 3 || !MOD_OPS[v.op] ? 0 : { op: v.op, a: modExpr(v.a, depth + 1), b: modExpr(v.b, depth + 1) };
+  return { v: MOD_VARS[v.v] ? v.v : "lost", k: Math.max(-5, Math.min(5, Number(v.k ?? 1) || 0)), b: Math.max(-9999, Math.min(9999, Number(v.b) || 0)) };
+}
 function modNum(v, p, warn) {
+  if (v && typeof v === "object" && v.op) return modExpr(v, 0);
   if (v && typeof v === "object") { const k = MOD_VARS[v.v] ? v.v : "lost"; return { v: k, k: Math.max(-5, Math.min(5, Number(v.k) || 0)), b: Math.max(p.lo, Math.min(p.hi, Number(v.b) || p.lo)) }; }
   let x = Number(v); if (!Number.isFinite(x)) { warn.push(_L`${p.k} 不是數字，改成 ${p.d}`); x = p.d; }
   if (x < p.lo || x > p.hi) { warn.push(_L`${p.k} 超出範圍，夾到 ${p.lo}～${p.hi}`); x = Math.max(p.lo, Math.min(p.hi, x)); }
@@ -3138,11 +3194,13 @@ function modValidate(m) {
     const who = r?.who === "player" ? "player" : "boss", e = r?.on?.e; if (!MB.ev[e]) { warn.push(_L`不認得的事件 ${e}，整條規則略過`); continue; }
     if (MB.ev[e].only && MB.ev[e].only !== who) { warn.push(_L`「${MB.ev[e].zh}」只能用在玩家身上`); continue; }
     const on = { e, ...modBlock(MB.ev, e, r.on, warn) };
-    const conds = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.conds).map((c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn) } : null).filter(Boolean);
+    const one = (c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn), ...(c.neg ? { neg: true } : {}) } : null;   // 12-03 neg＝「不是」
+    const conds = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.conds).map((c) => c?.c === "any" ? (() => { const of = (Array.isArray(c.of) ? c.of : []).slice(0, MOD_LIM.conds).map(one).filter(Boolean); return of.length ? { c: "any", of, ...(c.neg ? { neg: true } : {}) } : null; })() : one(c)).filter(Boolean);   /* any＝「或」 */
     const plain = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.acts).map((a) => MB.act[a?.a] ? { a: a.a, ...modBlock(MB.act, a.a, a, warn) } : null).filter(Boolean);
     const cond = conds(r.if); let nIf = 0;
     const acts = (Array.isArray(r.do) ? r.do : []).slice(0, MOD_LIM.acts).map((a) => {   // 12-03 分支（只一層：分支裡的 if 會被丟掉）
       if (a?.a === "if") { if (++nIf > MOD_LIM.branches) { warn.push(_L`每條規則最多 ${MOD_LIM.branches} 個分支`); return null; } const b = { a: "if", if: conds(a.if), do: plain(a.do), else: plain(a.else) }; return b.do.length || b.else.length ? b : null; }
+      if (a?.a === "repeat") { if (++nIf > MOD_LIM.branches) { warn.push(_L`每條規則最多 ${MOD_LIM.branches} 個分支／重複`); return null; } const n = typeof a.n === "object" ? modExpr(a.n, 0) : Math.max(1, Math.min(10, Math.round(Number(a.n) || 1))); const d = plain(a.do); return d.length ? { a: "repeat", n, do: d } : null; }   /* 重複 1～10 次（只一層） */
       return MB.act[a?.a] ? { a: a.a, ...modBlock(MB.act, a.a, a, warn) } : null;
     }).filter(Boolean);
     if (!acts.length) { warn.push(_L("有一條規則沒有行為，略過")); continue; }
@@ -3152,8 +3210,10 @@ function modValidate(m) {
   return { mod: out, warn };
 }
 // ---------------------------------------------------------------- 直譯器
-function modVal(v, R, owner) {
+function modVal(v, R, owner, depth = 0) {
   if (!v || typeof v !== "object") return v;
+  if (v.op) { if (depth > 3 || !MOD_OPS[v.op]) return 0; const r = MOD_OPS[v.op](Number(modVal(v.a, R, owner, depth + 1)) || 0, Number(modVal(v.b, R, owner, depth + 1)) || 0); return Number.isFinite(r) ? Math.max(-99999, Math.min(99999, r)) : 0; }
+  if (typeof v.v === "string" && /^c[A-F]$/.test(v.v)) return (v.b ?? 0) + (v.k ?? 1) * (R.cnt[v.v[1]] ?? 0);
   const hpPct = owner ? Math.round(100 * Math.max(0, owner.hp) / owner.maxHp) : 100;
   const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : v.v === "hp" ? hpPct : v.v === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss).length : v.v === "fired" ? (R.fired[R.mod.rules.indexOf(R.cur)] ?? 0) : 100 - hpPct;
   return v.b + v.k * x;
@@ -3163,7 +3223,12 @@ function modFoe(who, owner) {
   if (who === "boss") { let best = null, bd = 1e9; for (const p of alivePL()) { const d = Math.hypot(p.x - owner.x, p.y - owner.y); if (d < bd) { bd = d; best = p; } } return best; }
   let best = null, bd = 1e9; for (const e of G.enemies) if (!e.dead && !e.modAlly && e.spawn <= 0) { const d = Math.hypot(e.x - owner.x, e.y - owner.y); if (d < bd) { bd = d; best = e; } } return best;
 }
-function modCond(c, rule, owner, R) {
+function modCond(c, rule, owner, R) {   // 12-03 學 Scratch：{ c: "any", of: [...] }＝「或」，neg: true＝「不是」
+  const r = c.c === "any" ? (c.of ?? []).some((x) => modCond0(x, rule, owner, R) !== !!x.neg) : modCond0(c, rule, owner, R);
+  return c.neg ? !r : r;
+}
+function modCond0(c, rule, owner, R) {
+  if (c.c === "cvar") { const x = R.cnt[c.v] ?? 0; return c.cmp === "lt" ? x < c.n : c.cmp === "eq" ? x === c.n : x > c.n; }
   if (c.c === "chance") return Math.random() * 100 < c.pct;
   if (c.c === "hp") { const t = c.who === "foe" ? modFoe(rule.who, owner) : owner; return !!t && t.hp / t.maxHp * 100 < c.pct; }
   if (c.c === "flag") return !!R.flags[c.f] === (c.is === "on");
@@ -3186,12 +3251,13 @@ function modRunActs(rule, owner, R, from, frames) {
   if (!frames) { if (!from) { const k = R.mod.rules.indexOf(rule); R.fired[k] = (R.fired[k] ?? 0) + 1; } frames = [{ list: rule.do, i: from }]; }
   R.cur = rule;
   let guard = 0;
-  while (frames.length && guard++ < 64) {
+  while (frames.length && guard++ < 200) {
     const f = frames[frames.length - 1];
-    if (f.i >= f.list.length) { frames.pop(); continue; }
+    if (f.i >= f.list.length) { if (f.rep > 0) { f.rep--; f.i = 0; continue; } frames.pop(); continue; }   /* 重複 N 次：這串跑完再從頭 */
     const a = f.list[f.i++];
-    if (a.a === "wait") { if (R.pending.length >= 40) { R.capHit++; return; } R.pending.push({ at: R.t + Math.max(0.5, Math.min(10, a.sec)), rule, frames: frames.map((x) => ({ list: x.list, i: x.i })) }); return; }
+    if (a.a === "wait") { if (R.pending.length >= 40) { R.capHit++; return; } R.pending.push({ at: R.t + Math.max(0.5, Math.min(10, a.sec)), rule, frames: frames.map((x) => ({ list: x.list, i: x.i, rep: x.rep })) }); return; }
     if (a.a === "if") { const L = (a.if ?? []).every((c) => modCond(c, rule, owner, R)) ? a.do : a.else; if (L?.length) frames.push({ list: L, i: 0 }); continue; }
+    if (a.a === "repeat") { const n = Math.max(1, Math.min(10, Math.round(Number(modVal(a.n, R, owner)) || 1))); if (a.do?.length) frames.push({ list: a.do, i: 0, rep: n - 1 }); continue; }
     if (R.exec >= MOD_LIM.execPerSec) { R.capHit++; return; } R.exec++; try { modAct(a, rule, owner, R); } catch (err) { R.err = String(err).slice(0, 80); }
   }
 }
@@ -3236,6 +3302,7 @@ function modAct(a, rule, owner, R) {
     const list = isBoss ? alivePL() : a.who === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss) : [modFoe(rule.who, owner)].filter(Boolean);
     for (const t of list) { if (isBoss) withP(t, () => { G.P.hp -= Math.max(1, Math.round(amt / 10)); burst(t.x, t.y, "#ff4a4a", 10); if (G.P.hp <= 0) G.P.hp = 1; }); else damageEnemy(t, amt, false, "mod"); }
   } else if (a.a === "flag") { R.flags[a.f] = a.on === "on";
+  } else if (a.a === "cset") { const n = Number(modVal(a.n, R, owner)) || 0; R.cnt[a.v] = Math.max(-9999, Math.min(9999, a.op === "set" ? n : (R.cnt[a.v] ?? 0) + n));
   } else if (a.a === "say") {
     G.texts.push({ x: owner.x, y: owner.y - 60, t: a.msg, c: "#fff2b0", life: 2 });
   }
@@ -3293,7 +3360,7 @@ function modStart(mod) {
   const { mod: m, warn } = modValidate(mod);
   startRun(false, false, true);
   G.R.mult = 0; G.R.ultraFree = true;
-  G.R.modRun = { mod: m, t: 0, secT: 0, exec: 0, capHit: 0, timer: {}, done: {}, hurtCd: {}, allies: [], pending: [], flags: {}, fired: {}, cur: null, pow: 1, bossSeen: false, endT: 0, id: MODS.curId, startedAt: Date.now() };
+  G.R.modRun = { mod: m, t: 0, secT: 0, exec: 0, capHit: 0, timer: {}, done: {}, hurtCd: {}, allies: [], pending: [], flags: {}, cnt: {}, fired: {}, cur: null, pow: 1, bossSeen: false, endT: 0, id: MODS.curId, startedAt: Date.now() };
   const f = m.boss.floor; G.R.floor = f; G.R.depth = f;
   const c = { x: 4, y: 4, type: "boss", dist: 0, doors: {}, seed: 5150 + f, layout: 0, visited: false, cleared: false, items: [], crateHp: {} };
   c.grid = GEN.roomGrid(0, {}, null, c.seed, "boss");
@@ -3321,7 +3388,7 @@ async function modApi(op, body) {
   const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || _L("連不到伺服器")); return j;
 }
 function modDev() { let d = localStorage.getItem("abyss_mod_dev"); if (!/^[0-9a-f]{16}$/.test(d || "")) { d = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("abyss_mod_dev", d); } return d; }
-const MODS = { cur: null, curId: "", code: localStorage.getItem("abyss_mod_code") || "", el: null };
+const MODS = { cur: null, curId: "", code: localStorage.getItem("abyss_mod_code") || "", el: null, /** @type {string|null} */ name: null, askedName: false };
 // ---------------------------------------------------------------- 手機規則卡片編輯器（電腦也能用；拖拉積木版之後用 Blockly 另外做，同一份 JSON）
 function modCss() {
   if (document.getElementById("modCss")) return;
@@ -3332,11 +3399,11 @@ function modCss() {
 #modEd .mcard{background:#1d221c;border:3px solid #4a5a3a;margin:10px 0;padding:8px;box-shadow:0 4px 0 #000;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px),0 6px)}
 #modEd .blk,#modPick .blk{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px;font:inherit;font-size:15px;border:0;cursor:pointer;color:#111;box-shadow:0 3px 0 rgba(0,0,0,.6)}
 #modEd .ev,#modPick .ev{background:#ffd25a}#modEd .cd,#modPick .cd{background:#7ac8ff}#modEd .ac,#modPick .ac{background:#c89aff}#modEd .add,#modPick .add{background:#2a2f3a;color:#cfd3c0;border:2px dashed #5a6270}
-#modEd .who{font-size:13px;color:#cfd3c0}#modEd .tools button,#modEd .mbtn,#modPick .mbtn{font:inherit;font-size:14px;padding:6px 10px;background:#3a4250;color:#f3e9d2;border:0;box-shadow:0 3px 0 #000;cursor:pointer}
+#modEd .who{font-size:13px;color:#cfd3c0}#modBk .mbtn,#modEd .tools button,#modEd .mbtn,#modPick .mbtn{font:inherit;font-size:14px;padding:6px 10px;background:#3a4250;color:#f3e9d2;border:0;box-shadow:0 3px 0 #000;cursor:pointer}
 #modEd .big2,#modPick .big2{font:inherit;font-size:18px;padding:10px 14px;background:#3a7a3a;color:#fff;border:0;box-shadow:0 4px 0 #0e3a0e;cursor:pointer}
 #modEd .msg{min-height:20px;color:#ffd25a;font-size:14px;margin:6px 0}
 #modPick{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.75);display:none;overflow-y:auto;padding:20px 10px}#modPick .mrow{display:flex;gap:8px;margin-top:14px}#modPick h3{margin:4px 0 8px}#modPick .mw{color:#f3e9d2;font-family:Cubic11,"Noto Sans TC",sans-serif;max-width:520px;margin:0 auto;background:#1a1d24;border:3px solid #5a6270;padding:10px}
-#modPick label{display:block;margin:10px 0 2px;font-size:14px}#modPick input[type=range]{width:100%}#modPick select{font:inherit;font-size:16px;padding:6px;width:100%}`;
+#modBk .blocklyToolbox,#modBk .blocklyToolboxDiv{background:#1d221c!important}#modBk .blocklyTreeLabel,#modBk .blocklyToolboxCategoryLabel{color:#f3e9d2!important;font-family:Cubic11,"Noto Sans TC",sans-serif!important}#modPick label{display:block;margin:10px 0 2px;font-size:14px}#modPick input[type=range]{width:100%}#modPick select{font:inherit;font-size:16px;padding:6px;width:100%}`;
   document.head.appendChild(s);
 }
 function modEl() {
@@ -3358,7 +3425,9 @@ function modEl() {
   $("modClose").onclick = () => { d.style.display = "none"; };
   $("modAddB").onclick = () => modNewRule("boss"); $("modAddP").onclick = () => modNewRule("player");
   $("modTest").onclick = () => { modSync(); d.style.display = "none"; modStart(MODS.cur); };
-  $("modSave").onclick = modSave; $("modWant").onclick = modWant; $("modExp").onclick = modExport; $("modImp").onclick = modImport;
+  $("modSave").onclick = modSave; $("modWant").onclick = modWant; $("modExp").onclick = modExport; $("modImp").onclick = modImport; bkButton();   /* 12-03 電腦版拖拉積木入口（16b） */
+  { const sh = document.createElement("button"); sh.className = "mbtn"; sh.id = "modShareBtn"; sh.textContent = _L("🔗 分享"); sh.onclick = modShare; $("modSave").parentElement.insertBefore(sh, $("modSave").nextSibling);   /* 12-03 分享＋創作者名字 */
+    const wh = document.createElement("button"); wh.className = "mbtn"; wh.id = "modWho"; wh.onclick = modRename; $("modClose").parentElement.appendChild(wh); }
   for (const id of ["modName", "modDesc", "modFloor", "modHp"]) $(id).onchange = modSync;
   const tp = $("modTpl"); MOD_TEMPLATES.forEach((t) => { const b = document.createElement("button"); b.className = "mbtn"; b.textContent = t.name; b.onclick = () => { MODS.cur = JSON.parse(JSON.stringify(t)); MODS.curId = ""; modRender(); modMsg(_L`已套用範本「${t.name}」，可以直接進測試房間，或改一改再試`); }; tp.appendChild(b); });
   return d;
@@ -3366,7 +3435,9 @@ function modEl() {
 /** @param {string} id @returns {any} */ function $v(id) { return $(id); }
 function modMsg(t) { const m = $("modMsg"); if (m) m.textContent = t; }
 function modSync() { const m = MODS.cur; m.name = $v("modName").value; m.desc = $v("modDesc").value; m.boss = { floor: Number($v("modFloor").value), hp: Number($v("modHp").value) }; }
-function modFmt(def, o) { return def.zh.replace(/\{(\w+)\}/g, (_, k) => { const p = def.p.find((q) => q.k === k), v = o[k]; if (!p) return ""; if (p.t === "s") return p.o[v] ?? v; if (v && typeof v === "object") return `${v.b}+${MOD_VARS[v.v]}×${v.k}`; return String(v); }); }
+function modExprTxt(v) { if (v == null || typeof v !== "object") return String(v); if (v.op) return `(${modExprTxt(v.a)} ${v.op === "*" ? "×" : v.op === "/" ? "÷" : v.op} ${modExprTxt(v.b)})`; return (v.k ?? 1) === 1 && !v.b ? MOD_VARS[v.v] : `${v.b}+${MOD_VARS[v.v]}×${v.k}`; }
+function modFmt(def, o) { return def.zh.replace(/\{(\w+)\}/g, (_, k) => { const p = def.p.find((q) => q.k === k), v = o[k]; if (!p) return ""; if (p.t === "s") return p.o[v] ?? v; if (v && typeof v === "object") return modExprTxt(v); return String(v); }); }
+function modCondTxt(cd) { const t = cd.c === "any" ? _L`（${(cd.of ?? []).map(modCondTxt).join(_L(" 或 "))}）` : MB.cond[cd.c] ? modFmt(MB.cond[cd.c], cd) : "?"; return (cd.neg ? _L("不是 ") : "") + t; }   /* 12-03 「或」「不是」 */
 function modRender() {
   modEl(); const m = MODS.cur; $v("modName").value = m.name || ""; $v("modDesc").value = m.desc || ""; $v("modFloor").value = String(m.boss?.floor ?? 1); $v("modHp").value = String(m.boss?.hp ?? 1);
   const box = $("modRules"); box.innerHTML = "";
@@ -3379,16 +3450,25 @@ function modRender() {
     c.appendChild(head);
     const add = (cls, txt, fn) => { const b = document.createElement("button"); b.className = "blk " + cls; b.textContent = txt; b.onclick = fn; c.appendChild(b); };
     add("ev", _L("當 ") + modFmt(MB.ev[r.on.e], r.on), () => modPick("ev", r, r.on, (o) => { r.on = o; modRender(); }));
-    r.if.forEach((cd, j) => add("cd", _L("如果 ") + modFmt(MB.cond[cd.c], cd) + _L("　✎"), () => modPick("cond", r, cd, (o) => { if (o) r.if[j] = o; else r.if.splice(j, 1); modRender(); }, true)));
+    r.if.forEach((cd, j) => add("cd", _L("如果 ") + modCondTxt(cd) + _L("　✎"), () => modPick("cond", r, cd, (o) => { if (o) r.if[j] = o; else r.if.splice(j, 1); modRender(); }, true)));
     if (r.if.length < MOD_LIM.conds) add("add", _L("＋ 加條件（全部成立才做）"), () => modPick("cond", r, null, (o) => { if (o) r.if.push(o); modRender(); }));
     r.do.forEach((a, j) => {
+      if (a.a === "repeat") {   // 12-03 學 Scratch：重複 N 次（C 形積木）
+        const bx = document.createElement("div"); bx.style.cssText = "margin:6px 0 6px 18px;padding:6px;border:2px dashed #ffb04a;";
+        const sub = (cls, txt, fn) => { const b = document.createElement("button"); b.className = "blk " + cls; b.textContent = txt; b.onclick = fn; bx.appendChild(b); };
+        sub("ev", _L`${j ? _L("然後 ") : _L("就 ")}🔁 重複 ${typeof a.n === "object" ? modExprTxt(a.n) : a.n} 次　✎`, () => { const v = prompt(_L("重複幾次？（1～10）"), String(typeof a.n === "number" ? a.n : 3)); if (v != null) { a.n = Math.max(1, Math.min(10, Math.round(Number(v) || 1))); modRender(); } });
+        a.do.forEach((x, q) => sub("ac", _L("　") + modFmt(MB.act[x.a], x) + _L("　✎"), () => modPick("act", r, x, (o) => { if (o) a.do[q] = o; else a.do.splice(q, 1); modRender(); }, true)));
+        if (a.do.length < MOD_LIM.acts) sub("add", _L("　＋ 重複做…"), () => modPick("act", r, null, (o) => { if (o) a.do.push(o); modRender(); }));
+        sub("add", _L("🗑 刪掉這個重複"), () => { r.do.splice(j, 1); modRender(); });
+        c.appendChild(bx); return;
+      }
       if (a.a !== "if") { add("ac", (j ? _L("然後 ") : _L("就 ")) + modFmt(MB.act[a.a], a) + _L("　✎"), () => modPick("act", r, a, (o) => { if (o) r.do[j] = o; else r.do.splice(j, 1); modRender(); }, true)); return; }
       // 12-03 分支方塊：縮排的小框，裡面「如果…就…否則…」各自可以加
       const bx = document.createElement("div"); bx.style.cssText = "margin:6px 0 6px 18px;padding:6px;border:2px dashed #7ac8ff;";
       const sub = (cls, txt, fn) => { const b = document.createElement("button"); b.className = "blk " + cls; b.textContent = txt; b.onclick = fn; bx.appendChild(b); };
       const tag = document.createElement("div"); tag.className = "who"; tag.textContent = _L`${j ? _L("然後") : _L("就")} 分支：`; bx.appendChild(tag);
       if (!a.if.length) sub("add", _L("＋ 加分支條件（不加＝一定成立）"), () => modPick("cond", r, null, (o) => { if (o) a.if.push(o); modRender(); }));
-      a.if.forEach((cd, q) => sub("cd", _L("如果 ") + modFmt(MB.cond[cd.c], cd) + _L("　✎"), () => modPick("cond", r, cd, (o) => { if (o) a.if[q] = o; else a.if.splice(q, 1); modRender(); }, true)));
+      a.if.forEach((cd, q) => sub("cd", _L("如果 ") + modCondTxt(cd) + _L("　✎"), () => modPick("cond", r, cd, (o) => { if (o) a.if[q] = o; else a.if.splice(q, 1); modRender(); }, true)));
       if (a.if.length && a.if.length < MOD_LIM.conds) sub("add", _L("＋ 再加條件（全部成立）"), () => modPick("cond", r, null, (o) => { if (o) a.if.push(o); modRender(); }));
       for (const [key, word] of [["do", _L("　就 ")], ["else", _L("　否則 ")]]) {
         a[key].forEach((x, q) => sub("ac", word + modFmt(MB.act[x.a], x) + _L("　✎"), () => modPick("act", r, x, (o) => { if (o) a[key][q] = o; else a[key].splice(q, 1); modRender(); }, true)));
@@ -3398,6 +3478,7 @@ function modRender() {
       c.appendChild(bx);
     });
     if (r.do.length < MOD_LIM.acts) add("add", _L("＋ 加行為（依序做）"), () => modPick("act", r, null, (o) => { if (o) r.do.push(o); modRender(); }));
+    if (r.do.length < MOD_LIM.acts && r.do.filter((a) => a.a === "if" || a.a === "repeat").length < MOD_LIM.branches) add("add", _L("🔁 加重複（N 次）"), () => { r.do.push({ a: "repeat", n: 3, do: [] }); modRender(); });
     if (r.do.length < MOD_LIM.acts && r.do.filter((a) => a.a === "if").length < MOD_LIM.branches) add("add", _L("⑂ 加分支（如果…就…否則…）"), () => modPick("cond", r, null, (o) => { r.do.push({ a: "if", if: o ? [o] : [], do: [], else: [] }); modRender(); }));
     add("add", _L("⤵ 接著再加一段（這段發生過之後才開始）"), () => modLinkNext(i));
     if (modLinked(m, i)) { c.style.marginLeft = "22px"; c.style.borderColor = "#8a7a3a"; head.querySelector(".who").textContent = _L`↳ 接著（第 ${modStage(m, i)} 段）`; }
@@ -3428,7 +3509,12 @@ function modPick(kind, rule, cur, done, canDel) {
     if (canDel) { const b = document.createElement("button"); b.className = "blk add"; b.textContent = _L("🗑 刪掉這個"); b.onclick = () => { P.style.display = "none"; done(null); }; I.appendChild(b); }
   };
   const edit = (id, o0) => {
+    if (!tbl[id]) {   /* 「或」這類進階積木：手機卡片只能刪，要改請用電腦版拖拉積木 */
+      I.innerHTML = _L`<h3>${o0 ? modCondTxt(o0) : "?"}</h3><p class="who">這是進階積木，請用電腦版「拖拉積木」修改。</p>`;
+      const b = document.createElement("button"); b.className = "blk add"; b.textContent = _L("🗑 刪掉這個"); b.onclick = () => { P.style.display = "none"; done(null); }; I.appendChild(b); return;
+    }
     const def = tbl[id], o = { [key]: id }; for (const p of def.p) o[p.k] = o0?.[p.k] ?? p.d;
+    if (kind === "cond" && o0?.neg) o.neg = true;
     I.innerHTML = `<h3>${def.zh.replace(/\{(\w+)\}/g, "…")}</h3>`;
     for (const p of def.p) {
       const l = document.createElement("label"); I.appendChild(l);
@@ -3437,7 +3523,9 @@ function modPick(kind, rule, cur, done, canDel) {
       else {   // 12-03 朋友回報：數字也要能「跟著變」（基本值＋倍數×變數），範本有、自己卻做不出來
         const box = document.createElement("div"); I.appendChild(box);
         const draw = () => {
-          box.innerHTML = ""; const isVar = !!o[p.k] && typeof o[p.k] === "object";
+          box.innerHTML = "";
+          if (o[p.k]?.op) { l.textContent = _L`${MOD_PN[p.k] ?? p.k}：${modExprTxt(o[p.k])}`; const b = document.createElement("button"); b.className = "mbtn"; b.textContent = _L("改回一般數字（算式要在電腦版改）"); b.onclick = () => { o[p.k] = p.d; draw(); }; box.appendChild(b); return; }
+          const isVar = !!o[p.k] && typeof o[p.k] === "object";
           const upd = () => { l.textContent = _L`${MOD_PN[p.k] ?? p.k}：${isVar ? _L`${o[p.k].b}＋${MOD_VARS[o[p.k].v]}×${o[p.k].k}（最後會夾在 ${p.lo}～${p.hi}）` : o[p.k]} ${p.u ?? ""}`; };
           const slider = (label, min, max, step, get, set) => { const l2 = document.createElement("small"); const r = document.createElement("input"); r.type = "range"; r.min = String(min); r.max = String(max); r.step = String(step); r.value = String(get()); const sh = () => { l2.textContent = _L`${label}：${r.value}`; }; r.oninput = () => { set(Number(r.value)); sh(); upd(); }; sh(); if (label) box.appendChild(l2); box.appendChild(r); };
           if (!isVar) slider("", p.lo, p.hi, p.step ?? 1, () => o[p.k], (v) => { o[p.k] = v; });
@@ -3453,6 +3541,7 @@ function modPick(kind, rule, cur, done, canDel) {
         draw();
       }
     }
+    if (kind === "cond") { const tg = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!o.neg; cb.onchange = () => { if (cb.checked) o.neg = true; else delete o.neg; }; tg.appendChild(cb); tg.appendChild(document.createTextNode(_L(" 相反（「不是」這樣才成立）"))); tg.style.cssText = "display:flex;gap:6px;align-items:center;font-size:14px;margin-top:10px"; I.appendChild(tg); }   /* 12-03 學 Scratch 的「不是」 */
     const row = document.createElement("div"); row.className = "mrow";
     const ok = document.createElement("button"); ok.className = "big2"; ok.textContent = _L("✓ 好"); ok.onclick = () => { P.style.display = "none"; const { mod } = modValidate({ rules: [{ who: rule.who, on: kind === "ev" ? o : { e: "start" }, if: kind === "cond" ? [o] : [], do: kind === "act" ? [o] : [{ a: "say", msg: "x" }] }] }); const clean = mod.rules[0]; done(kind === "ev" ? clean.on : kind === "cond" ? clean.if[0] : clean.do[0]); };
     const back = document.createElement("button"); back.className = "mbtn"; back.textContent = _L("← 換一個"); back.onclick = list; row.appendChild(ok); row.appendChild(back); I.appendChild(row);
@@ -3475,6 +3564,29 @@ function modImport() {
   const { mod, warn } = modValidate(j); if (!mod.rules.length) return modMsg(_L("⚠ 沒有可以用的規則") + (warn[0] ? _L("：") + warn[0] : ""));
   MODS.cur = mod; MODS.curId = ""; modRender(); modMsg(_L`📥 已匯入「${mod.name}」（${mod.rules.length} 條規則）${warn.length ? _L`　⚠ 有 ${warn.length} 個地方被修正：${warn[0]}` : ""}`);
 }
+// 12-03 創作者取名＋分享（第 2 天提前做）：名字存在伺服器這組邀請碼底下；分享＝手機叫系統分享，電腦複製連結＋Threads／X 按鈕
+async function modWhoLoad() {
+  if (MODS.name == null) { try { MODS.name = (await modApi("mod/me", { code: MODS.code })).name || ""; } catch { MODS.name = ""; } }
+  const w = $("modWho"); if (w) w.textContent = MODS.name ? _L`✎ 創作者：${MODS.name}` : _L("✎ 取一個創作者名字");
+  if (!MODS.name && !MODS.askedName) { MODS.askedName = true; modRename(); }
+}
+function modRename() {
+  const n = (prompt(_L("你的創作者名字（1～12 個中英文、數字或底線，會顯示在你的模組上）"), MODS.name || "") || "").trim(); if (!n) return;
+  modApi("mod/name", { code: MODS.code, name: n }).then((j) => { MODS.name = j.name; modWhoLoad(); modMsg(_L`✓ 創作者名字：${j.name}`); }).catch((e) => modMsg("⚠ " + e.message));
+}
+async function modShare() {
+  if (!MODS.curId) { await modSave(); if (!MODS.curId) return; }
+  modSync(); const url = `${location.origin}/intro/rogue_mod/?mod=${MODS.curId}`, name = MODS.cur?.name || _L("我的模組");
+  const text = _L`我在深淵房間做了一個模組「${name}」${MODS.name ? _L`（作者 ${MODS.name}）` : ""}，來挑戰看看！`;
+  if (isTouch && navigator.share) { try { await navigator.share({ title: name, text, url }); return; } catch { } }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); } catch { }
+  const P = $("modPick"), I = $("modPickIn"); P.style.display = "block";
+  I.innerHTML = _L`<h3>🔗 分享「${modText(name, 16)}」</h3><p class="who">連結已經複製了，可以直接貼給朋友。沒有邀請碼的人也能試玩，但不能進編輯器。</p>`;
+  const inp = document.createElement("input"); inp.type = "text"; inp.value = url; inp.readOnly = true; inp.style.cssText = "width:100%;font:inherit;padding:6px"; inp.onclick = () => inp.select(); I.appendChild(inp);
+  const row = document.createElement("div"); row.className = "mrow";
+  for (const [lab, href] of [["Threads", `https://www.threads.net/intent/post?text=${encodeURIComponent(text + " " + url)}`], ["X", `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`], ["LINE", `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}`]]) { const a = document.createElement("a"); a.className = "mbtn"; a.textContent = _L("分享到 ") + lab; a.href = href; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a); }
+  const ok = document.createElement("button"); ok.className = "big2"; ok.textContent = _L("✓ 好"); ok.onclick = () => { P.style.display = "none"; }; row.appendChild(ok); I.appendChild(row);
+}
 function modWant() {
   const t = prompt(_L("你想做但現在的積木做不到的是什麼？（會傳給開發者，最多 200 字）")); if (!t) return;
   modApi("mod/want", { code: MODS.code, text: String(t).slice(0, 200) }).then(() => modMsg(_L("💡 收到了，謝謝！"))).catch((e) => modMsg("⚠ " + e.message));
@@ -3487,7 +3599,7 @@ function modCode() {
 function modOpen() {
   if (!MODS.code) { modCode(); return; }
   if (!MODS.cur) { MODS.cur = JSON.parse(JSON.stringify(MOD_TEMPLATES[0])); }
-  modEl().style.display = "block"; modRender();
+  modEl().style.display = "block"; modRender(); modWhoLoad();
 }
 // 大廳入口（只有封閉測試網址看得到）＋分享連結 ?mod=<id>（沒有邀請碼也能直接試玩，不能進編輯器；分享按鈕第 2 天做）
 if (MOD_BETA) {
@@ -3495,6 +3607,169 @@ if (MOD_BETA) {
   add(); setTimeout(add, 500);
   const mid = new URLSearchParams(location.search).get("mod");
   if (mid && /^[a-z0-9]{6,12}$/.test(mid)) setTimeout(() => modApi("mod/get", { id: mid }).then((j) => { if (confirm(_L`🧩 「${j.mod.name}」${j.author ? _L("（作者 ") + j.author + _L("）") : ""}\n${j.mod.desc || ""}\n\n要試玩嗎？（不給結晶）`)) { MODS.curId = mid; modStart(j.mod); } }).catch(() => { }), 1200);
+}
+// ---------------------------------------------------------------- 12-03 電腦版拖拉積木（學 Scratch；主人＋朋友：先讓一般玩家用手機卡片，進階的人用這個）
+// 用 Blockly 13.5（Apache-2.0，vendor/blockly，Scratch 風格外觀 zelos）。積木直接從 16_mods 的積木表 MB 自動產生，
+// 產出跟手機卡片同一份模組 JSON（再過一次 modValidate）。Blockly 只有打開這個編輯器時才載入（約 700KB）。
+// 對應：帽子積木＝一條規則（誰／事件，可接「如果」條件）；C 形＝如果／否則、重複 N 次；六角＝條件（且／或／不是）；圓角＝數值（變數、＋−×÷）。
+const BK = { loaded: false, ws: null, el: null };
+const BC = { ev: "#ffbf00", cond: "#5cb1d6", act: "#9966ff", ctrl: "#ffab19", num: "#59c059" };
+function bkLoad() {
+  if (BK.loaded) return Promise.resolve();
+  const add = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = () => ok(); s.onerror = () => no(new Error(_L("載入失敗：") + src)); document.head.appendChild(s); });
+  const lang = document.documentElement.lang === "en" ? "en" : "zh-hant";
+  return add("vendor/blockly/blockly_compressed.js").then(() => add(`vendor/blockly/msg/${lang}.js`)).then(() => { bkDefine(); BK.loaded = true; });
+}
+// 把積木表的「{參數}」中文樣板換成 Blockly 的 %1 %2 …；數字參數＝可以接數值積木的插槽，選項＝下拉，文字＝輸入框
+function bkSpec(def) {
+  const args = []; let i = 0;
+  const msg = def.zh.replace(/\{(\w+)\}/g, (_, k) => {
+    const p = def.p.find((q) => q.k === k); if (!p) return "";
+    i++;
+    if (p.t === "s") args.push({ type: "field_dropdown", name: k, options: Object.entries(p.o).map(([v, l]) => [String(l), v]) });
+    else if (p.t === "t") args.push({ type: "field_input", name: k, text: String(p.d) });
+    else args.push({ type: "input_value", name: k, check: "Number" });
+    return "%" + i;
+  });
+  let extra = "";   /* 樣板沒寫到的參數（例如彈幕的速度、傷害）接在後面，前面加名稱 */
+  for (const p of def.p) if (!def.zh.includes("{" + p.k + "}")) { i++; extra += ` ${MOD_PN[p.k] ?? p.k} %${i}`; args.push(p.t === "s" ? { type: "field_dropdown", name: p.k, options: Object.entries(p.o).map(([v, l]) => [String(l), v]) } : { type: "input_value", name: p.k, check: "Number" }); }
+  return { msg: msg + extra, args };
+}
+function bkDefine() {
+  const B = /** @type {any} */ (window).Blockly, defs = [];
+  // 規則（帽子）：誰＋事件＋（可選）如果
+  for (const [id, def] of Object.entries(MB.ev)) {
+    const { msg, args } = bkSpec(def), n = args.length;
+    const who = { type: "field_dropdown", name: "WHO", options: def.only === "player" ? [[_L("🧙 玩家"), "player"]] : [["👑 Boss", "boss"], [_L("🧙 玩家"), "player"]] };
+    defs.push({ type: "ev_" + id, message0: `%${n + 1} ${_L("當")} ${msg}`, args0: [...args, who], message1: `${_L("如果")} %1`, args1: [{ type: "input_value", name: "IF", check: "Boolean" }], message2: `${_L("就")} %1`, args2: [{ type: "input_statement", name: "DO" }], colour: BC.ev, tooltip: _L("一條規則：這件事發生時，條件成立就做下面的行為") });
+  }
+  for (const [id, def] of Object.entries(MB.cond)) { const { msg, args } = bkSpec(def); defs.push({ type: "cond_" + id, message0: msg, args0: args, output: "Boolean", colour: BC.cond }); }
+  defs.push({ type: "c_and", message0: `%1 ${_L("且")} %2`, args0: [{ type: "input_value", name: "A", check: "Boolean" }, { type: "input_value", name: "B", check: "Boolean" }], inputsInline: true, output: "Boolean", colour: BC.cond });
+  defs.push({ type: "c_or", message0: `%1 ${_L("或")} %2`, args0: [{ type: "input_value", name: "A", check: "Boolean" }, { type: "input_value", name: "B", check: "Boolean" }], inputsInline: true, output: "Boolean", colour: BC.cond });
+  defs.push({ type: "c_not", message0: `${_L("不是")} %1`, args0: [{ type: "input_value", name: "A", check: "Boolean" }], output: "Boolean", colour: BC.cond });
+  for (const [id, def] of Object.entries(MB.act)) { const { msg, args } = bkSpec(def); defs.push({ type: "act_" + id, message0: msg, args0: args, inputsInline: true, previousStatement: null, nextStatement: null, colour: id === "wait" || id === "flag" || id === "cset" ? BC.ctrl : BC.act }); }
+  defs.push({ type: "x_if", message0: `${_L("如果")} %1 ${_L("那麼")}`, args0: [{ type: "input_value", name: "IF", check: "Boolean" }], message1: "%1", args1: [{ type: "input_statement", name: "DO" }], message2: `${_L("否則")}`, message3: "%1", args3: [{ type: "input_statement", name: "ELSE" }], previousStatement: null, nextStatement: null, colour: BC.ctrl });
+  defs.push({ type: "x_repeat", message0: `${_L("重複")} %1 ${_L("次")}`, args0: [{ type: "input_value", name: "N", check: "Number" }], message1: "%1", args1: [{ type: "input_statement", name: "DO" }], previousStatement: null, nextStatement: null, colour: BC.ctrl });
+  defs.push({ type: "n_num", message0: "%1", args0: [{ type: "field_number", name: "N", value: 0 }], output: "Number", colour: BC.num });
+  defs.push({ type: "n_var", message0: "%1", args0: [{ type: "field_dropdown", name: "V", options: Object.entries(MOD_VARS).map(([v, l]) => [String(l), v]) }], output: "Number", colour: "#ff8c1a" });
+  defs.push({ type: "n_op", message0: "%1 %2 %3", args0: [{ type: "input_value", name: "A", check: "Number" }, { type: "field_dropdown", name: "OP", options: [["+", "+"], ["−", "-"], ["×", "*"], ["÷", "/"]] }, { type: "input_value", name: "B", check: "Number" }], inputsInline: true, output: "Number", colour: BC.num });
+  B.defineBlocksWithJsonArray(defs);
+}
+// 工具箱（左邊分類，跟 Scratch 一樣用顏色分）
+function bkToolbox() {
+  const num = (v) => ({ shadow: { type: "n_num", fields: { N: v } } });
+  const withNums = (tbl, pre, id) => { const def = tbl[id], inputs = {}; for (const p of def.p) if (p.t === "n") inputs[p.k] = num(p.d); return { kind: "block", type: pre + id, inputs }; };
+  return { kind: "categoryToolbox", contents: [
+    { kind: "category", name: _L("事件"), colour: BC.ev, contents: Object.keys(MB.ev).map((id) => withNums(MB.ev, "ev_", id)) },
+    { kind: "category", name: _L("行為"), colour: BC.act, contents: Object.keys(MB.act).filter((id) => !["wait", "flag", "cset"].includes(id)).map((id) => withNums(MB.act, "act_", id)) },
+    { kind: "category", name: _L("控制"), colour: BC.ctrl, contents: [{ kind: "block", type: "x_if" }, { kind: "block", type: "x_repeat", inputs: { N: num(3) } }, withNums(MB.act, "act_", "wait"), withNums(MB.act, "act_", "flag"), withNums(MB.act, "act_", "cset")] },
+    { kind: "category", name: _L("條件"), colour: BC.cond, contents: [...Object.keys(MB.cond).map((id) => withNums(MB.cond, "cond_", id)), { kind: "block", type: "c_and" }, { kind: "block", type: "c_or" }, { kind: "block", type: "c_not" }] },
+    { kind: "category", name: _L("數值"), colour: BC.num, contents: [{ kind: "block", type: "n_num" }, { kind: "block", type: "n_var" }, { kind: "block", type: "n_op", inputs: { A: num(1), B: num(1) } }] },
+  ] };
+}
+// ---- 模組 JSON → Blockly 積木
+function bkNumState(v) {
+  if (v && typeof v === "object") {
+    if (v.op) return { block: { type: "n_op", fields: { OP: v.op }, inputs: { A: bkNumState(v.a), B: bkNumState(v.b) } } };
+    const varB = { block: { type: "n_var", fields: { V: v.v } } }, k = v.k ?? 1, b = v.b ?? 0;   // 舊格式 b＋k×變數 → 算式積木
+    const mul = k === 1 ? varB : { block: { type: "n_op", fields: { OP: "*" }, inputs: { A: { shadow: { type: "n_num", fields: { N: k } } }, B: varB } } };
+    return b ? { block: { type: "n_op", fields: { OP: "+" }, inputs: { A: { shadow: { type: "n_num", fields: { N: b } } }, B: mul } } } : mul;
+  }
+  return { shadow: { type: "n_num", fields: { N: Number(v) || 0 } } };
+}
+function bkBlockState(tbl, pre, key, o) {
+  const id = o[key], def = tbl[id]; if (!def) return null;
+  const fields = {}, inputs = {};
+  for (const p of def.p) { if (p.t === "n") inputs[p.k] = bkNumState(o[p.k] ?? p.d); else fields[p.k] = o[p.k] ?? p.d; }
+  return { type: pre + id, fields, inputs };
+}
+function bkCondState(c) {
+  let s = c.c === "any" ? (c.of ?? []).map((x) => bkCondState(x)).reduce((a, b) => (a ? { type: "c_or", inputs: { A: { block: a }, B: { block: b } } } : b), null) : bkBlockState(MB.cond, "cond_", "c", c);
+  if (c.neg && s) s = { type: "c_not", inputs: { A: { block: s } } };
+  return s;
+}
+function bkAnd(list) { return list.map(bkCondState).filter(Boolean).reduce((a, b) => (a ? { type: "c_and", inputs: { A: { block: a }, B: { block: b } } } : b), null); }
+function bkStack(list) {
+  /** @type {any} */ let first = null; /** @type {any} */ let cur = null;
+  for (const a of list ?? []) {
+    /** @type {any} */ let s;
+    if (a.a === "if") { s = { type: "x_if", inputs: {} }; const c = bkAnd(a.if ?? []); if (c) s.inputs.IF = { block: c }; const d = bkStack(a.do), e = bkStack(a.else); if (d) s.inputs.DO = { block: d }; if (e) s.inputs.ELSE = { block: e }; }
+    else if (a.a === "repeat") { s = { type: "x_repeat", inputs: { N: bkNumState(a.n) } }; const d = bkStack(a.do); if (d) s.inputs.DO = { block: d }; }
+    else s = bkBlockState(MB.act, "act_", "a", a);
+    if (!s) continue;
+    if (!first) first = s; else cur.next = { block: s };
+    cur = s;
+  }
+  return first;
+}
+function bkFromMod(m) {
+  const blocks = m.rules.map((r, i) => { const s = bkBlockState(MB.ev, "ev_", "e", r.on); if (!s) return null; s.fields.WHO = r.who; s.x = 20; s.y = 20 + i * 260; const c = bkAnd(r.if ?? []); if (c) s.inputs.IF = { block: c }; const d = bkStack(r.do); if (d) s.inputs.DO = { block: d }; return s; }).filter(Boolean);
+  return { blocks: { languageVersion: 0, blocks } };
+}
+// ---- Blockly 積木 → 模組 JSON（之後再過 modValidate；結構超過限制的地方記在 warn）
+function bkNum(b) {
+  if (!b) return 0;
+  if (b.type === "n_num") return Number(b.getFieldValue("N")) || 0;
+  if (b.type === "n_var") return { v: b.getFieldValue("V"), k: 1, b: 0 };
+  if (b.type === "n_op") return { op: b.getFieldValue("OP"), a: bkNum(b.getInputTargetBlock("A")), b: bkNum(b.getInputTargetBlock("B")) };
+  return 0;
+}
+function bkFields(b, def, key, id) { const o = { [key]: id }; for (const p of def.p) o[p.k] = p.t === "n" ? bkNum(b.getInputTargetBlock(p.k)) : b.getFieldValue(p.k); return o; }
+function bkConds(b, warn) {   // 回傳「全部成立」的條件清單（且＝攤平；或＝any；不是＝neg）
+  if (!b) return [];
+  if (b.type === "c_and") return [...bkConds(b.getInputTargetBlock("A"), warn), ...bkConds(b.getInputTargetBlock("B"), warn)];
+  if (b.type === "c_not") { const x = bkConds(b.getInputTargetBlock("A"), warn); if (x.length !== 1) { warn.push(_L("「不是」裡面只能放一個條件")); return x; } return [{ ...x[0], neg: !x[0].neg }]; }
+  if (b.type === "c_or") { const of = [...bkConds(b.getInputTargetBlock("A"), warn), ...bkConds(b.getInputTargetBlock("B"), warn)].flatMap((x) => (x.c === "any" && !x.neg ? x.of : [x])); if (of.some((x) => x.c === "any")) warn.push(_L("「或」裡面不能再放「不是（…或…）」")); return [{ c: "any", of: of.filter((x) => x.c !== "any") }]; }
+  const id = b.type.replace(/^cond_/, ""); return MB.cond[id] ? [bkFields(b, MB.cond[id], "c", id)] : [];
+}
+function bkActs(b, warn, depth) {
+  const out = [];
+  for (; b; b = b.getNextBlock()) {
+    if (b.type === "x_if" || b.type === "x_repeat") {
+      if (depth > 0) { warn.push(_L("分支／重複裡面不能再放分支或重複（手機也要能改），裡面那個先略過")); continue; }
+      if (b.type === "x_if") out.push({ a: "if", if: bkConds(b.getInputTargetBlock("IF"), warn), do: bkActs(b.getInputTargetBlock("DO"), warn, 1), else: bkActs(b.getInputTargetBlock("ELSE"), warn, 1) });
+      else out.push({ a: "repeat", n: bkNum(b.getInputTargetBlock("N")), do: bkActs(b.getInputTargetBlock("DO"), warn, 1) });
+      continue;
+    }
+    const id = b.type.replace(/^act_/, ""); if (MB.act[id]) out.push(bkFields(b, MB.act[id], "a", id));
+  }
+  return out;
+}
+function bkToMod() {
+  const warn = [], m = MODS.cur, rules = [];
+  const tops = BK.ws.getTopBlocks(true).filter((b) => b.type.startsWith("ev_"));
+  if (BK.ws.getTopBlocks(false).some((b) => !b.type.startsWith("ev_"))) warn.push(_L("有積木沒有接在任何「當…」下面，不會生效"));
+  for (const b of tops) { const id = b.type.replace(/^ev_/, ""); rules.push({ who: b.getFieldValue("WHO"), on: bkFields(b, MB.ev[id], "e", id), if: bkConds(b.getInputTargetBlock("IF"), warn), do: bkActs(b.getInputTargetBlock("DO"), warn, 0) }); }
+  const { mod, warn: w2 } = modValidate({ ...m, rules });
+  return { mod, warn: [...warn, ...w2] };
+}
+// ---- 畫面
+function bkOpen() {
+  modSync();
+  if (!BK.el) {
+    const d = document.createElement("div"); d.id = "modBk";
+    d.style.cssText = "position:fixed;inset:0;z-index:80;background:#111;display:flex;flex-direction:column;font-family:Cubic11,'Noto Sans TC',sans-serif";
+    d.innerHTML = `<div style="display:flex;gap:8px;align-items:center;padding:6px 10px;background:#1d221c;border-bottom:3px solid #4a5a3a;flex-wrap:wrap"><b style="color:#f3e9d2" id="bkTitle"></b><button class="mbtn" id="bkApply"></button><button class="mbtn" id="bkTest"></button><button class="mbtn" id="bkClose"></button><span id="bkMsg" style="color:#ffd25a;font-size:14px"></span></div><div id="bkArea" style="flex:1;position:relative"></div>`;
+    document.body.appendChild(d); BK.el = d;
+    $("bkTitle").textContent = _L("🧩 拖拉積木（Scratch 風格）"); $("bkApply").textContent = _L("✓ 套用回卡片"); $("bkTest").textContent = _L("▶ 進測試房間"); $("bkClose").textContent = _L("✕ 不套用");
+    $("bkClose").onclick = () => { d.style.display = "none"; };
+    const apply = () => { const { mod, warn } = bkToMod(); MODS.cur = mod; MODS.curId = MODS.curId || ""; modRender(); modMsg(_L`🧩 已從拖拉積木套用（${mod.rules.length} 條規則）${warn.length ? _L("　⚠ ") + warn[0] : ""}`); return { mod, warn }; };
+    $("bkApply").onclick = () => { apply(); d.style.display = "none"; };
+    $("bkTest").onclick = () => { const { mod } = apply(); if (!mod.rules.length) { $("bkMsg").textContent = _L("⚠ 還沒有可以用的規則"); return; } d.style.display = "none"; const ed = $("modEd"); if (ed) ed.style.display = "none"; modStart(mod); };
+  }
+  BK.el.style.display = "flex"; $("bkMsg").textContent = _L("載入中…");
+  bkLoad().then(() => {
+    const B = /** @type {any} */ (window).Blockly;
+    if (!BK.ws) BK.ws = B.inject("bkArea", { toolbox: bkToolbox(), renderer: "zelos", trashcan: true, zoom: { controls: true, wheel: true, startScale: 0.75 }, grid: { spacing: 24, length: 2, colour: "#2a2f2a", snap: true }, move: { scrollbars: true, drag: true, wheel: true } });
+    BK.ws.clear(); B.serialization.workspaces.load(bkFromMod(MODS.cur), BK.ws); BK.ws.cleanUp();   /* 規則由上往下排整齊，不會疊在一起 */
+    $("bkMsg").textContent = _L("從左邊拖積木出來；改好按「套用回卡片」或直接「進測試房間」。");
+    B.svgResize(BK.ws);
+  }).catch((e) => { $("bkMsg").textContent = "⚠ " + e.message; });
+}
+// 編輯器上的入口按鈕（電腦才顯示；手機太小不好拖）
+function bkButton() {
+  if (isTouch || $("modBkBtn")) return; const row = $("modExp")?.parentElement; if (!row) return;
+  const b = document.createElement("button"); b.className = "mbtn"; b.id = "modBkBtn"; b.textContent = _L("🖥 拖拉積木（Scratch 風格）"); b.onclick = bkOpen; row.appendChild(b);
 }
 // ---------------------------------------------------------------- loop + resize
 function resize() {
