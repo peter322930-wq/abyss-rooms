@@ -2,7 +2,7 @@ import { $, ART, ART_SETS, G, TAU, cx } from './00_setup.js';
 import { ACC, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { achDone } from './09_story.js';
-import { onClick, renderLobby, setState } from './11_panels.js';
+import { buyOk, onClick, renderLobby, setState } from './11_panels.js';
 import { NET } from './12_net.js';
 // ---------------------------------------------------------------- 11-29 outfits (skins.js): look + skill effects only, bought with crystals / rubies
 const SKINS = window.ABYSS_SKINS ?? { explorer: { name: "深淵探索者", cost: 0, cur: "c", icon: "🔵", desc: "", fx: { c: ["#4a8aff", "#7ad0ff", "#e8eeff"], shape: "sq" } } };
@@ -56,6 +56,7 @@ function renderSkins() {
       if (own) { meta.skin = k; saveNow(); if (ACC.on && ACC.ok) api("set", { skin: k }).catch(() => { }); renderSkins(); SFX.pick(); return; }
       const have = S.cur === "r" ? rubies() : meta.crystals;
       if (have < S.cost) { $("skinInfo").textContent = `${S.cur === "r" ? "紅寶石" : "結晶"}不足：${S.name} 要 ${price}（你有 ${have}）`; return; }
+      if (!buyOk("sk:" + k, b, price, "skinInfo", `${S.icon} ${S.name}：${S.desc}`)) return;   /* 12-03 先預覽再買 */
       if (ACC.on) { if (!ACC.ok) { $("skinInfo").textContent = "⚠ 連不到進度伺服器，現在不能購買。"; return; } api("buy", { kind: "skin", id: k }).then(() => { meta.skin = k; api("set", { skin: k }).catch(() => { }); SFX.pick(); }).catch((e) => { $("skinInfo").textContent = "⚠ " + e.message; }).finally(() => renderSkins()); return; }
       if (S.cur === "r") meta.rubySpent = (meta.rubySpent || 0) + S.cost; else meta.crystals -= S.cost;
       meta.skins[k] = true; meta.skin = k; saveNow(); SFX.pick(); renderSkins();

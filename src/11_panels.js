@@ -106,8 +106,22 @@ if ($("riX")) { $("riX").onclick = hideRelicInfo; $("relicInfo").onclick = (e) =
 function togglePause() { hideRelicInfo(); if (G.state === "play") { renderPauseRelics(); setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = G.R?.endless && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && G.PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (G.state === "pause") setState("play"); }
 // 12-01 終焉難度要花紅寶石解鎖（DATA.difficulty.xxx.lock）；伺服器模式由伺服器扣紅寶石，離線模式記在 meta.diffs
 function diffUnlocked(k) { const v = DATA.difficulty[k]; return !v?.lock || !!meta.diffs?.[k]; }
-function unlockDiff(k) {
+// 12-03 主人：手機一摸就直接買、電腦買角色前不能先看 → 所有花結晶／紅寶石的購買：第一下＝預覽＋按鈕變「再按一次購買」，4 秒內再按一次才買（手機電腦都一樣）
+const BUY = { key: "", t: 0 };
+function buyOk(key, el, what, infoId, info) {
+  const now = Date.now();
+  if (BUY.key === key && now - BUY.t < 4000) { BUY.key = ""; return true; }
+  BUY.key = key; BUY.t = now;
+  if (infoId && info && $(infoId)) $(infoId).textContent = `👀 ${info}　→ 再按一次「${what}」就購買`;
+  if (el) {
+    const tgt = el.querySelector("span") ?? el, old = tgt.innerHTML; tgt.textContent = `✓ 再按一次購買（${what}）`; el.classList.add("armed");
+    setTimeout(() => { if (BUY.key === key) BUY.key = ""; if (el.isConnected && el.classList.contains("armed")) { tgt.innerHTML = old; el.classList.remove("armed"); } }, 4000);
+  }
+  return false;
+}
+function unlockDiff(k, el) {
   const v = DATA.difficulty[k], done = () => { meta.diff = k; saveNow(); renderDiff(); SFX.pick(); };
+  if (rubies() >= v.lock && !buyOk("diff:" + k, el, `🔴${v.lock}`, "diffInfo", `${v.name}：${v.desc ?? ""}`)) return;
   if (ACC.on) { if (!ACC.ok) { $("diffInfo").textContent = "⚠ 連不到進度伺服器，現在不能購買。"; return; } api("buy", { kind: "diff", id: k }).then(() => { api("set", { diff: k }).catch(() => { }); done(); }).catch((e) => { $("diffInfo").textContent = "⚠ " + e.message; }); return; }
   if (rubies() < v.lock) { $("diffInfo").textContent = `紅寶石不足：解鎖「${v.name}」要 ${v.lock} 顆（你有 ${rubies()}）。達成成就就能拿到紅寶石。`; return; }
   meta.rubySpent = (meta.rubySpent || 0) + v.lock; meta.diffs = { ...(meta.diffs || {}), [k]: true }; done();
@@ -117,7 +131,7 @@ function renderDiff() {
   // 12-03 主人：第一次玩的人自動選究極簡單（自己點過難度就不再動）
   { let picked = false; try { picked = localStorage.getItem("abyss_diff_picked") === "1"; } catch { } if (!picked && !(meta.runs > 0) && meta.diff !== "ultra") { meta.diff = "ultra"; if (ACC.on && ACC.ok) api("set", { diff: "ultra" }).catch(() => { }); } }
   for (const [k, v] of Object.entries(DATA.difficulty)) { const b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; const on = (meta.diff ?? "normal") === k; b.style.borderColor = on ? v.color : "#33385a"; b.style.color = on ? v.color : ""; const lk = !diffUnlocked(k); b.innerHTML = lk ? `<b>🔒 ${v.name}</b><span>🔴 ${v.lock} 解鎖</span>` : `<b>${v.name}</b><span>結晶 ×${v.crystals}</span>`; if (lk) b.style.opacity = "0.8";
-    b.onclick = () => { if (lk) { unlockDiff(k); return; } meta.diff = k; try { localStorage.setItem("abyss_diff_picked", "1"); } catch { } saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
+    b.onclick = () => { if (lk) { unlockDiff(k, b); return; } meta.diff = k; try { localStorage.setItem("abyss_diff_picked", "1"); } catch { } saveNow(); renderDiff(); if (ACC.on && ACC.ok) api("set", { diff: k }).catch(() => { }); }; box.appendChild(b); }
   { const on = manaOn(), b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; b.style.borderColor = on ? "#4a8aff" : "#33385a"; b.style.color = on ? "#9ac8ff" : "";   // 12-01 藍量模式開關
     b.innerHTML = `<b>💧 藍量模式：${on ? "開" : "關"}</b><span>結晶 ×${DATA.mana.crystals}</span>`; b.onclick = () => { setManaOn(!manaOn()); renderDiff(); }; box.appendChild(b); }
   { const S = todayState(), el = $("todayState"); if (el) el.textContent = `🌑 今日深淵：${S.name}（${S.desc}）・每天台灣時間 00:00 換`; }   // 12-03
@@ -136,7 +150,7 @@ function renderLobby() {
   for (const u of DATA.meta) {
     const l = lv(u.id), maxed = l >= u.max, cost = u.cost[l], b = document.createElement("button");
     b.className = "meta" + (maxed ? " maxed" : ""); b.innerHTML = `<b>${u.name}</b><span>${maxed ? "已滿" : `Lv ${l}/${u.max}　💎${cost}`}</span>`;
-    b.onclick = () => { if (maxed || meta.crystals < cost) return; if (ACC.on) { if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買。　"; renderLobby(); return; } accDo("buy", { kind: "up", id: u.id }, true); return; } meta.crystals -= cost; meta.up[u.id] = l + 1; saveNow(); renderLobby(); SFX.pick(); };
+    b.onclick = () => { if (maxed || meta.crystals < cost) return; if (!buyOk("up:" + u.id, b, `💎${cost}`)) return; if (ACC.on) { if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買。　"; renderLobby(); return; } accDo("buy", { kind: "up", id: u.id }, true); return; } meta.crystals -= cost; meta.up[u.id] = l + 1; saveNow(); renderLobby(); SFX.pick(); };
     box.appendChild(b);
   }
 }
@@ -261,7 +275,7 @@ function renderCodex() {
     const btn = document.createElement("button"); btn.className = "meta";
     if (!cxOwnedArt(id)) {
       btn.textContent = `💎 ${price} 買下（之後每局開場都能帶）`;
-      btn.onclick = () => { if (meta.crystals < price) { $("cxInfo").textContent = `結晶不足：還差 ${price - meta.crystals} 顆`; return; }
+      btn.onclick = () => { if (meta.crystals < price) { $("cxInfo").textContent = `結晶不足：還差 ${price - meta.crystals} 顆`; return; } if (!buyOk("art:" + id, btn, `💎${price}`)) return;
         if (ACC.on) { if (!ACC.ok) { $("cxInfo").textContent = "⚠ 連不到進度伺服器，現在不能購買。"; return; } api("buy", { kind: "art", id }).then(() => { SFX.pick(); renderCodex(); }).catch((e) => { $("cxInfo").textContent = "⚠ " + e.message; }); return; }
         meta.crystals -= price; meta.arts = { ...(meta.arts || {}), [id]: true }; meta.carry = id; saveNow(); SFX.pick(); renderCodex(); };
     } else {
@@ -343,7 +357,7 @@ $("bQuit").onclick = () => { if (NET.role === "guest") { mpReset(); G.R = null; 
 $("bEndOff").onclick = () => { if (G.R?.endless) endRun(false, true); };   // 11-29 owner: leave endless mode any time, crystals kept
 // 11-30 操作設定：點一下就換下一個選項，存在這台裝置
 const CTL_OPTS = [
-  { lab: "按鈕", key: "size", opts: [[0.85, "小"], [1, "中"], [1.2, "大"]] },
+
   { lab: "左手模式", key: "left", opts: [[false, "關"], [true, "開"]] },
   { lab: "受傷震動", key: "vib", opts: [[true, "開"], [false, "關"]] },
     { lab: "打擊感", key: "feel", opts: [[true, "開"], [false, "關"]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
@@ -353,6 +367,8 @@ const CTL_OPTS = [
 function renderCtl() {
   for (const row of document.querySelectorAll(".ctlRow")) {
     row.textContent = "";
+    { const w = document.createElement("label"); w.className = "ctlSize"; const s = document.createElement("input"); s.type = "range"; s.min = "100"; s.max = "200"; s.step = "5"; s.value = String(Math.round(Math.max(1, Math.min(2, Number(CTRL.size) || 1)) * 100)); const t = document.createElement("span");   /* 12-03 主人：按鈕大小 100%～200% 滑桿（暫停和主頁都能調） */
+      const show = () => { t.textContent = `按鈕大小：${s.value}%`; s.style.setProperty("--p", ((+s.value - 100)) + "%"); }; s.oninput = () => { CTRL.size = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlSize input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
     for (const { lab, key, opts } of /** @type {{lab: string, key: string, opts: any[][]}[]} */ (CTL_OPTS)) {
       const i = Math.max(0, opts.findIndex((o) => o[0] === CTRL[key])), b = document.createElement("button");
       b.className = "meta"; b.textContent = `${lab}：${opts[i][1]}`;
@@ -388,4 +404,4 @@ function artLabel() { const ms = artModes(), cur = ART.ok[ART.mode] ? ART_SETS[A
 function toggleArt() { const ms = artModes(); ART.mode = ms[(ms.indexOf(ART.mode) + 1) % ms.length]; try { localStorage.setItem("abyss_art", ART.mode); } catch { } artLabel(); }
 for (const id of ["bArt", "bArt2"]) if ($(id)) $(id).onclick = toggleArt; artLabel();
 
-export { artLabel, die, diffUnlocked, endRun, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };
+export { artLabel, buyOk, die, diffUnlocked, endRun, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };

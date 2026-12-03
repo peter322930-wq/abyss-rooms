@@ -9,7 +9,7 @@ const CODE = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyQ: "q", KeyE: "e",
 const keyName = (e) => CODE[e.code] ?? (e.key || "").toLowerCase();
 addEventListener("keydown", (e) => { const k = keyName(e); if (CODE[e.code] || k === " ") e.preventDefault(); if (e.repeat) return; keys.add(k); if (G.state === "play") { if (k === "q") doAct("swap"); if (k === "e") doAct("use"); if (k === "r") doAct("skill"); if (k === " ") doAct("roll"); if (k === "escape") togglePause(); } else if (G.state === "pause" && k === "escape") togglePause(); else if ((G.state === "journal" || G.state === "ach") && k === "escape") panelBack(); else if (G.state === "skins" && k === "escape") { renderLobby(); setState("lobby"); } });
 addEventListener("keyup", (e) => keys.delete(keyName(e)));
-const releaseAll = () => { keys.clear(); mouse.down = false; };
+const releaseAll = () => { keys.clear(); mouse.down = false; resetTouch(); };
 addEventListener("blur", releaseAll); document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
 function toView(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * VW, y: (e.clientY - r.top) / r.height * VH }; }
 // 11-29 fix: after tapping a panel button (relic / extract after the boss) the browser fires a fake "mouse" event at the tap point
@@ -24,7 +24,11 @@ addEventListener("mouseup", () => { mouse.down = false; });
 // touch: left half = floating joystick, buttons on the right
 const stick = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }; const touchBtn = { fire: false };
 const stickEl = $("stick"), knobEl = $("knob");
+// 12-03 主人：有些手機會「斷觸控」→ ①切出去／系統手勢取消觸控時全部放開 ②搖桿記著已經不存在的手指就重置 ③射擊鍵用「還有沒有手指在上面」判斷（兩指按、滑出通知都不會卡住或斷火）
+function resetTouch() { stick.id = null; stick.dx = stick.dy = 0; if (stickEl) stickEl.style.display = "none"; touchBtn.fire = false; }
+const onBtn = (t, sel) => !!t.target?.closest?.(sel);
 document.addEventListener("touchstart", (e) => {
+  if (stick.id !== null && ![...e.touches].some((t) => t.identifier === stick.id)) { stick.id = null; stick.dx = stick.dy = 0; }   /* 搖桿的手指已經不在了（漏掉 touchend）＝重置 */
   for (const t of e.changedTouches) {
     if (t.target.closest?.(".btn") || t.target.closest?.(".panel")) continue;
     if ((CTRL.left ? t.clientX >= innerWidth * 0.5 : t.clientX < innerWidth * 0.5) && stick.id === null) { stick.id = t.identifier; stick.ox = t.clientX; stick.oy = t.clientY; stick.dx = stick.dy = 0; stickEl.style.display = "block"; stickEl.style.left = t.clientX - 60 + "px"; stickEl.style.top = t.clientY - 60 + "px"; knobEl.style.transform = "translate(0px,0px)"; }
@@ -39,9 +43,9 @@ document.addEventListener("touchmove", (e) => {
     stick.dx = m > 0 ? dx / Math.max(m, 1e-6) * o : 0; stick.dy = m > 0 ? dy / Math.max(m, 1e-6) * o : 0; knobEl.style.transform = `translate(${dx}px,${dy}px)`;
   }
 }, { passive: true });
-const endTouch = (e) => { for (const t of e.changedTouches) if (t.identifier === stick.id) { stick.id = null; stick.dx = stick.dy = 0; stickEl.style.display = "none"; } };
+const endTouch = (e) => { for (const t of e.changedTouches) if (t.identifier === stick.id) { stick.id = null; stick.dx = stick.dy = 0; stickEl.style.display = "none"; } if (touchBtn.fire && ![...e.touches].some((t) => onBtn(t, "#bFire"))) touchBtn.fire = false; };
 document.addEventListener("touchend", endTouch); document.addEventListener("touchcancel", endTouch);
-function holdBtn(id, on, off) { const b = $(id); b.addEventListener("touchstart", (e) => { e.preventDefault(); on(); }, { passive: false }); b.addEventListener("touchend", (e) => { e.preventDefault(); off?.(); }); b.addEventListener("mousedown", (e) => { e.preventDefault(); on(); }); b.addEventListener("mouseup", () => off?.()); }
+function holdBtn(id, on, off) { const b = $(id); b.addEventListener("touchstart", (e) => { e.preventDefault(); on(); }, { passive: false }); b.addEventListener("touchend", (e) => { e.preventDefault(); if (!e.targetTouches.length) off?.(); }); b.addEventListener("touchcancel", () => { off?.(); }); b.addEventListener("mousedown", (e) => { e.preventDefault(); on(); }); b.addEventListener("mouseup", () => off?.()); }
 holdBtn("bFire", () => { touchBtn.fire = true; }, () => { touchBtn.fire = false; });
 holdBtn("bRoll", () => doAct("roll")); holdBtn("bSwap", () => doAct("swap")); holdBtn("bUse", () => doAct("use")); holdBtn("bPause", () => togglePause()); if ($("bSkill")) holdBtn("bSkill", () => doAct("skill"));
 

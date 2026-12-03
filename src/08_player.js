@@ -8,7 +8,7 @@ import { weapon } from './06b_weapons.js';
 import { burst } from './06c_damage.js';
 import { npcTalk, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
-import { floorDone, openChoice, renderLobby } from './11_panels.js';
+import { buyOk, floorDone, openChoice, renderLobby } from './11_panels.js';
 import { NET, netSend } from './12_net.js';
 // ---------------------------------------------------------------- player actions
 function doAct(a) { if (a === "use" && G.ME && !G.ME.down && G.state === "play") { const it = withP(G.ME, nearItem); if (it?.kind === "npc") { npcTalk(it); return; } } if (NET.role === "guest") { netSend({ t: "act", a }); return; } withP(G.ME, { roll, swap: swapWeapon, use: interact, skill: useSkill }[a]); }
@@ -120,6 +120,7 @@ function renderChars() {
     b.style.borderColor = k === cur ? c.color : "#33385a"; if (k === cur) b.style.boxShadow = `0 0 10px ${c.color}`;
     b.innerHTML = `<b style="color:${c.color}">${c.icon} ${c.name}</b><span>${k === cur ? "✔ 使用中" : own ? "點一下選擇" : `💎${c.price} 購買`}</span>`;
     b.onclick = () => {
+      if (!own && !buyOk("ch:" + k, b, `💎${c.price}`, "charInfo", `${c.icon} ${c.name}：${c.desc}${meta.crystals < c.price ? `（結晶不足：你有 ${meta.crystals}）` : ""}`)) return;   /* 12-03 沒買過的角色：第一下先預覽 */
       if (ACC.on) { if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買或切換。　"; renderLobby(); return; } if (!own && meta.crystals < c.price) { $("charInfo").textContent = `結晶不足：${c.name} 要 ${c.price} 結晶（你有 ${meta.crystals}）`; return; } accDo("buy", { kind: "char", id: k }, !own); return; }
       if (!own) { if (meta.crystals < c.price) { $("charInfo").textContent = `結晶不足：${c.name} 要 ${c.price} 結晶（你有 ${meta.crystals}）`; return; } meta.crystals -= c.price; meta.chars[k] = true; SFX.pick(); }
       meta.char = k; saveNow(); renderLobby();

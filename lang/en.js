@@ -743,3 +743,5 @@ Object.assign(window.ABYSS_EN, { "自己生命 %": "own HP %", "場上怪物數"
 Object.assign(window.ABYSS_EN, { "看血量換招": "Moves by HP", "每 3 秒：血多就噴一圈火，血少就朝你噴冰；30% 機率嘲諷": "Every 3 s: a ring of fire at high HP, aimed ice at low HP; 30% chance to taunt", "就這點本事？": "Is that all?", "每條規則最多 {0} 個分支": "At most {0} branches per rule", "{0} 分支：": "{0} branch:", "＋ 加分支條件（不加＝一定成立）": "+ Add branch condition (none = always true)", "＋ 再加條件（全部成立）": "+ Another condition (all must be true)", "否則": "else", "＋ 條件成立時做…": "+ If true, do…", "＋ 否則做…": "+ Else do…", "🗑 刪掉這個分支": "🗑 Delete this branch", "⑂ 加分支（如果…就…否則…）": "⑂ Add branch (if… then… else…)" });
 Object.assign(window.ABYSS_EN, { "畫面震動": "Screen shake", "強": "Strong" });
 Object.assign(window.ABYSS_EN, { "打擊感": "Hit feel" });
+Object.assign(window.ABYSS_EN, { "按鈕大小：{0}%": "Button size: {0}%" });
+Object.assign(window.ABYSS_EN, { "（結晶不足：你有 {0}）": " (not enough crystals: you have {0})", "👀 {0}　→ 再按一次「{1}」就購買": "👀 {0} → tap \"{1}\" again to buy", "✓ 再按一次購買（{0}）": "✓ Tap again to buy ({0})" });

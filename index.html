@@ -75,9 +75,17 @@
   #bPause { width: 40px; height: 40px; left: 50%; transform: translateX(-50%); top: 8px; font-size: 14px; }
   #stick { display: none; position: fixed; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); pointer-events: none; z-index: 3; }
   /* 11-30 操作設定：按鈕大小（--bs）、左手模式鏡像 */
-.btn:not(#bPause), #stick { scale: var(--bs, 1); }
-body.ctl-left #bFire { right: auto; left: max(24px, env(safe-area-inset-left)); } body.ctl-left #bRoll { right: auto; left: 128px; }
-body.ctl-left #bSwap { right: auto; left: 34px; } body.ctl-left #bUse { right: auto; left: 112px; } body.ctl-left #bSkill { right: auto; left: 196px; }
+#stick { scale: var(--bs, 1); }
+  /* 12-03 主人：按鈕大小 100%～200%：大小和彼此的間距一起放大（整組往外長，不會互相重疊） */
+#bFire { width: calc(92px * var(--bs, 1)); height: calc(92px * var(--bs, 1)); bottom: calc(28px * var(--bs, 1)); font-size: calc(18px * var(--bs, 1)); }
+#bRoll { width: calc(62px * var(--bs, 1)); height: calc(62px * var(--bs, 1)); right: calc(128px * var(--bs, 1)); bottom: calc(22px * var(--bs, 1)); font-size: calc(15px * var(--bs, 1)); }
+#bSwap { width: calc(54px * var(--bs, 1)); height: calc(54px * var(--bs, 1)); right: calc(34px * var(--bs, 1)); bottom: calc(132px * var(--bs, 1)); font-size: calc(15px * var(--bs, 1)); }
+#bUse { width: calc(62px * var(--bs, 1)); height: calc(62px * var(--bs, 1)); right: calc(112px * var(--bs, 1)); bottom: calc(104px * var(--bs, 1)); font-size: calc(15px * var(--bs, 1)); }
+#bSkill { width: calc(58px * var(--bs, 1)); height: calc(58px * var(--bs, 1)); right: calc(196px * var(--bs, 1)); bottom: calc(40px * var(--bs, 1)); font-size: calc(14px * var(--bs, 1)); }
+body.ctl-left #bFire { right: auto; left: max(24px, env(safe-area-inset-left)); } body.ctl-left #bRoll { right: auto; left: calc(128px * var(--bs, 1)); }
+body.ctl-left #bSwap { right: auto; left: calc(34px * var(--bs, 1)); } body.ctl-left #bUse { right: auto; left: calc(112px * var(--bs, 1)); } body.ctl-left #bSkill { right: auto; left: calc(196px * var(--bs, 1)); }
+.armed { outline: 3px solid #ffd25a !important; outline-offset: 2px; animation: armPulse 0.6s ease-in-out infinite alternate; } @keyframes armPulse { to { outline-color: #fff2b0; } }   /* 12-03 再按一次購買 */
+.ctlSize { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 360px; margin: 4px auto; font-size: 15px; } .ctlSize input { width: 100%; }
 .ctlBox { width: 100%; margin: 4px 0; } .ctlBox summary { cursor: pointer; color: #cfe3b0; padding: 4px; list-style: none; text-align: center; } .ctlBox summary::-webkit-details-marker { display: none; }
 .ctlRow button { min-width: 120px; }
 #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.35); }
@@ -303,14 +311,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612032121"></script>
-<script src="lang/en.js?v=202612032121"></script>
-<script src="data.js?v=202612032121"></script>
-<script src="lore.js?v=202612032121"></script>
-<script src="achieve.js?v=202612032121"></script>
-<script src="skins.js?v=202612032121"></script>
+<script src="i18n.js?v=202612032140"></script>
+<script src="lang/en.js?v=202612032140"></script>
+<script src="data.js?v=202612032140"></script>
+<script src="lore.js?v=202612032140"></script>
+<script src="achieve.js?v=202612032140"></script>
+<script src="skins.js?v=202612032140"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=202612032121"></script>
+<script src="game.js?v=202612032140"></script>
 </body>
 </html>
