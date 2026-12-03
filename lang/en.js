@@ -53,7 +53,10 @@ window.ABYSS_EN = Object.assign(window.ABYSS_EN || {}, {
   // ---------------------------------------------------------------- 商店、戰鬥飄字
   "需要 {0} 金幣＋{1} 結晶": "Needs {0} gold + {1} crystals",
   "🔄 商店刷新！": "🔄 Shop restocked!",
-  "💧 沒有 MP 了！用身體撞怪（翻滾撞 ×2）": "💧 Out of MP! Ram monsters with your body (dash-ram ×2)",
+  "💧 沒 MP、血也不夠透支！用身體撞怪（撞中回 MP）": "💧 No MP and too little HP to overdraw! Ram monsters with your body (rams restore MP)",
+  "🩸 透支 -1❤": "🩸 Overdraw -1❤",
+  "🩸 沒 MP，正在用血透支（每 {0} MP 扣 1 血）": "🩸 Out of MP - overdrawing with HP (1 HP per {0} MP)",
+  "🔷 地上長出了藍晶！": "🔷 A mana crystal grew from the floor!",
   "反彈 {0} 發": "Reflected {0}",
   "斬斷 {0} 發": "Cut {0}",
   "☀ 光球 ×{0}（{1} 秒）": "☀ Orbs ×{0} ({1}s)",
@@ -286,7 +289,7 @@ Object.assign(window.ABYSS_EN, {
   "開": "On", "關": "Off",
   "<b>💧 藍量模式：{0}</b><span>結晶 ×{1}</span>": "<b>💧 Mana Mode: {0}</b><span>Crystals ×{1}</span>",
   "怪物血量 ×{0}、傷害 ×{1}、子彈速度 ×{2}、補血掉落 ×{3}、詛咒房每層 {4} 間": "Monster HP ×{0}, damage ×{1}, bullet speed ×{2}, healing drops ×{3}, {4} cursed room(s) per floor",
-  "｜💧 藍量模式：每次攻擊扣 MP（開局 {0}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 {1}% 機率扣 {2} MP，結晶 ×{3}": " | 💧 Mana Mode: every attack costs MP (start with {0}). With no MP you can only ram monsters with your body (dash-ram ×2). On floors 2 and 3, monster hits have a {1}% chance to drain {2} MP. Crystals ×{3}",
+  "｜💧 藍量模式：每次攻擊扣 MP（開局 {0}），沒 MP 會用血透支（每 {1} MP 扣 1 血），血只剩 1 就用身體撞怪（撞中回 MP、翻滾撞 ×2）；連續 {2} 隻沒掉藍必掉，打太久房裡會長出藍晶，第二、三大關被怪打中有 {3}% 機率扣 {4} MP，結晶 ×{5}": " | 💧 Mana Mode: every attack costs MP (start with {0}). With no MP you overdraw with HP (1 HP per {1} MP); at 1 HP you ram monsters with your body (rams restore MP, dash-ram ×2). If {2} kills in a row drop no MP, the next one always does, and long fights grow mana crystals in the room. On floors 2 and 3, monster hits have a {3}% chance to drain {4} MP. Crystals ×{5}",
   "∞ 無盡": "∞ Endless ",
   "▶ 繼續上一局（{0}第 {1} 層・{2}・遺物 {3} 個）": "▶ Continue ({0}floor {1} · {2} · {3} relics)",
   "☁ 進度存在伺服器　帳號碼 {0}（換裝置時輸入，別給別人看）": "☁ Progress saved on the server. Account code {0} (enter it on a new device; keep it private)",
@@ -722,4 +725,12 @@ Object.assign(window.ABYSS_EN, { "⇧ 撤離成功": "⇧ Extracted", "帶回的
 Object.assign(window.ABYSS_EN, { "📅 今日挑戰第 {0} 名": "📅 Daily Challenge rank #{0}", "（📅 每日挑戰）": " (📅 Daily Challenge)", "今天 {0}（台灣時間）全服同一張地圖，普通難度、不套永久升級，比誰最快通關；{1} 人挑戰過": "Today {0} (Taiwan time): everyone plays the same map on Normal with no permanent upgrades. Fastest clear wins. {1} players so far", "你今天還沒挑戰": "You haven't tried today", "今天還沒有人挑戰：大廳按「📅 每日挑戰」搶第一！": "Nobody has tried yet today. Hit \"📅 Daily Challenge\" in the lobby and take first place!", "🏆 通關": "🏆 Cleared", "到第 {0} 層": "Reached floor {0}", "⚠ 每日挑戰只能一個人玩（離開連線房間再按）。": "⚠ The Daily Challenge is solo only (leave the co-op room first).", "📅 每日挑戰": "📅 Daily Challenge", "📅 每日挑戰：全服同一張地圖，比誰最快通關": "📅 Daily Challenge: same map for everyone, fastest clear wins", "📅 今日挑戰": "📅 Today", "你目前第 {0} 名": "You are #{0}" });
 Object.assign(window.ABYSS_EN, { "🌑 今日深淵：{0}（{1}）": "🌑 Today's Abyss: {0} ({1})", "🌑 今日深淵：{0}（{1}）・每天台灣時間 00:00 換": "🌑 Today's Abyss: {0} ({1}) · changes daily at 00:00 Taiwan time", "結晶潮汐": "Crystal Tide", "結晶 +10%": "Crystals +10%", "金幣雨": "Gold Rain", "金幣掉落 +30%": "Coin drops +30%", "菁英出沒": "Elite Hunt", "菁英怪 +10%，結晶 +5%": "Elites +10%, crystals +5%", "火力日": "Firepower Day", "傷害 +10%": "Damage +10%", "疾風日": "Gale Day", "移動速度 +10%": "Move speed +10%", "生命之泉": "Spring of Life", "補血掉落 +50%": "Healing drops +50%", "狂暴深淵": "Raging Abyss", "怪物血量 +15%，結晶 +15%": "Monster HP +15%, crystals +15%" });
 Object.assign(window.ABYSS_EN, { "⭐ 究極簡單＋無盡：不給結晶，盡情疊到爆吧！": "⭐ Ultra Easy + Endless: no crystals, just stack until it gets ridiculous!", "⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；結晶 ×{0}（無盡模式不給結晶）、不上排行榜、不算成就｜": "⭐ Recommended for your first run! Relics stack multiplicatively with higher caps. Crystals ×{0} (none in Endless), no leaderboard, no achievements | " });
-Object.assign(window.ABYSS_EN, { "往這裡出發": "Go this way", "清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？": "Clear rooms, grab relics, beat the boss. Then decide: leave with your crystals, or gamble and go deeper?" });
+// 12-03 究極簡單：局內拿結晶（刷新商店用），結算不帶回
+Object.assign(window.ABYSS_EN, {
+  "⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×{0}（只能在局內用，結算不帶回）、不上排行榜、不算成就｜": "⭐ Recommended for your first run! Relics stack multiplicatively with higher caps. In-run crystals ×{0} (spend them this run only, none kept at the end), no leaderboard, no achievements | ",
+  "⭐ 究極簡單：結晶只能在這局裡用（刷新商店等），結算不會帶回": "⭐ Ultra Easy: crystals can only be spent this run (shop rerolls, etc.) and aren't kept at the end",
+  "（究極簡單不帶回結晶）": " (Ultra Easy keeps no crystals)",
+  "⭐ 究極簡單的結晶只在局內用，換普通以上難度才帶得回來": "⭐ Ultra Easy crystals are for this run only. Play Normal or harder to keep them",
+  "（究極簡單：結晶只在這局用，結算不帶回）": " (Ultra Easy: crystals are for this run only and aren't kept)",
+});
+Object.assign(window.ABYSS_EN, { "深淵房間 Abyss Rooms｜免費網頁肉鴿射擊遊戲": "Abyss Rooms | Free browser roguelite shooter", "往這裡出發": "Go this way", "清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？": "Clear rooms, grab relics, beat the boss. Then decide: leave with your crystals, or gamble and go deeper?" });

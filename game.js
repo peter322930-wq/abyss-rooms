@@ -448,7 +448,7 @@ function startRun(endless = false, daily = false) {
     ...makeDecks() };
   // 12-03 主人改：究極簡單也可以開無盡，但不給結晶（複利疊加＋無盡深度會讓結晶爆掉）
   DATA.setMode(G.R.diff);
-  if (DF().ultra && G.R.endless) G.R.ultraFree = true;
+  if (DF().ultra) G.R.ultraFree = true;   // 12-03 主人再改：究極簡單局內照常拿結晶（刷新商店用），結算一律不帶回
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = daily ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
@@ -458,7 +458,7 @@ function startRun(endless = false, daily = false) {
   { const S = todayState(); G.R.ds = S.id; G.R.mult *= S.crystals ?? 1; G.R.eliteBonus += S.elite ?? 0; G.R.hpMul *= S.hp ?? 1; G.R.healMul = S.heal ?? 1;   // 12-03 每日深淵狀態
     for (const p of G.PL) { p.dmgMul *= S.dmg ?? 1; p.speed *= S.speed ?? 1; p.coinMul *= S.coin ?? 1; }
     setTimeout(() => { if (G.R && G.state === "play") banner(_L`🌑 今日深淵：${S.name}（${S.desc}）`); }, 5200); }
-  if (G.R.ultraFree) { G.R.mult = 0; setTimeout(() => { if (G.R && G.state === "play") banner(_L("⭐ 究極簡單＋無盡：不給結晶，盡情疊到爆吧！")); }, 2600); }
+  if (G.R.ultraFree) setTimeout(() => { if (G.R && G.state === "play") banner(_L("⭐ 究極簡單：結晶只能在這局裡用（刷新商店等），結算不會帶回")); }, 2600);
   { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
@@ -745,7 +745,16 @@ function shoot(dt) {
 function manaCost(w) { const C = DATA.mana.cost; return w.laser ? C.laser : w.orbit || w.shuriken ? C.cast : !w.melee && w.rate >= DATA.mana.rapidRate ? C.rapid : C.normal; }
 function manaPay(w) {
   const c = manaCost(w);
-  if ((G.P.mp ?? 0) + 1e-9 < c) { G.P.fireT = 0.3; if (!G.P.noMpT || performance.now() - G.P.noMpT > 1200) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("💧 沒有 MP 了！用身體撞怪（翻滾撞 ×2）"), c: "#7ab8ff", life: 1.1 }); beep(140, 0.06, "square", 0.03); } return false; }
+  if ((G.P.mp ?? 0) + 1e-9 < c) {
+    // 12-03 主人：MP 不夠 → 用血透支（每 blood.mpPerHp 點 MP 扣 1 血；剩 minHp 血就不能透支，只能衝撞）
+    const B = DATA.mana.blood;
+    if (G.P.hp > B.minHp) {
+      G.P.bloodMp = (G.P.bloodMp ?? 0) + c;
+      if (G.P.bloodMp + 1e-9 >= B.mpPerHp) { G.P.bloodMp -= B.mpPerHp; G.P.hp = Math.max(B.minHp, G.P.hp - 1); G.texts.push({ x: G.P.x, y: G.P.y - 34, t: _L("🩸 透支 -1❤"), c: "#ff6a8a", life: 0.9 }); burst(G.P.x, G.P.y, "#c02040", 8); beep(110, 0.05, "sawtooth", 0.03); }
+      if (!G.P.noMpT || performance.now() - G.P.noMpT > 2500) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 50, t: _L`🩸 沒 MP，正在用血透支（每 ${B.mpPerHp} MP 扣 1 血）`, c: "#ff9ab0", life: 1.3 }); }
+      return true;
+    }
+    G.P.fireT = 0.3; if (!G.P.noMpT || performance.now() - G.P.noMpT > 1200) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("💧 沒 MP、血也不夠透支！用身體撞怪（撞中回 MP）"), c: "#7ab8ff", life: 1.1 }); beep(140, 0.06, "square", 0.03); } return false; }
   if (!(G.P.thrift > 0 && Math.random() < G.P.thrift)) G.P.mp = Math.max(0, G.P.mp - c);
   return true;
 }
@@ -975,7 +984,8 @@ function killEnemy(e) {
   if (!e.boss && Math.random() < 0.02) G.pickups.push({ kind: "magnetitem", x: e.x - 8, y: e.y, r: 12 });
   if (G.R?.mana) {   // 12-01 藍量模式：MP 球（一般 8%＋魔力磁石、菁英 30%、Boss 必掉大瓶）；魔力虹吸擊殺回 1
     const M = DATA.mana, ch = e.boss ? 1 : (e.elite ? M.dropElite : M.drop) + (G.P.mpDrop || 0);
-    if (Math.random() < ch) G.pickups.push({ kind: "mp", n: e.boss ? M.bossOrb : M.orb, x: e.x + (Math.random() - 0.5) * 20, y: e.y + (Math.random() - 0.5) * 20, r: e.boss ? 13 : 9 });
+    const pity = !e.boss && (G.R.mpDry = (G.R.mpDry ?? 0) + 1) >= M.pity;   // 12-03 保底：連續 M.pity 隻沒掉，這隻必掉
+    if (pity || Math.random() < ch) (G.R.mpDry = 0, G.pickups.push({ kind: "mp", n: e.boss ? M.bossOrb : M.orb, x: e.x + (Math.random() - 0.5) * 20, y: e.y + (Math.random() - 0.5) * 20, r: e.boss ? 13 : 9 }));
     if (G.P.siphon > 0 && Math.random() < G.P.siphon && G.P.mp < G.P.maxMp) { G.P.mp = Math.min(G.P.maxMp, G.P.mp + 1); G.texts.push({ x: G.P.x, y: G.P.y - 22, t: "+1 MP", c: "#7ab8ff", life: 0.7 }); }
     if (e.boss && (G.P.mp ?? 0) < 1) stAdd("manaBoss0");
     if (e.ramKill) stAdd("ramKills");
@@ -1566,6 +1576,7 @@ function floorDone() {
   if (!G.R.endless && ghostOk) {
     const box = $("extractBody"); box.innerHTML = ""; const bank = Math.floor(G.R.crystals);
     $("extractInfo").textContent = _L`三層都打完了！本局結晶 ${bank}。可以直接通關帶走全部結晶，或花 ${DATA.ghost.cost} 結晶挑戰隱藏的第四關（死了只留 30%）。`;
+    if (G.R.ultraFree) $("extractInfo").textContent += _L("（究極簡單：結晶只在這局用，結算不帶回）");
     const w = document.createElement("button"); w.className = "card safe"; w.innerHTML = _L`<div class="ic">🏆</div><b>通關</b><span>帶走 ${bank} 結晶</span>`; w.onclick = () => endRun(true); box.appendChild(w);
     box.appendChild(ghostBtn()); setState("extract"); return;
   }
@@ -1576,6 +1587,7 @@ function floorDone() {
   const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = _L`<div class="ic">⇧</div><b>撤離</b><span>穩穩帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   if (G.R.endless) $("extractInfo").textContent = _L`無盡模式：已經到第 ${G.R.depth} 層。撤離就帶走 ${bank} 結晶；繼續往下，敵人會更強，你也會繼續成長。`;
   if (G.R.endless) { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = _L`<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層，不加額外修飾</span>`; c.onclick = () => { setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); }
+  if (G.R.ultraFree) $("extractInfo").textContent += _L("（究極簡單：結晶只在這局用，結算不帶回）");
   if (G.R.endless && ghostOk) $("extractBody").appendChild(ghostBtn());
   const opts = GEN.rng(G.R.seed + G.R.depth).shuffle([...DATA.modifiers]).slice(0, 2);
   for (const m of opts) { const b = document.createElement("button"); b.className = "card risk"; b.innerHTML = _L`<div class="ic">⇩</div><b>深入：${m.name}</b><span>${m.desc}</span><span style="color:#ff9a9a">倒下只剩 ${Math.floor(bank * 0.3)} 結晶</span>`; b.onclick = () => { applyMod(m); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(b); }
@@ -1586,7 +1598,8 @@ function die() { endRun(false, false); }
 // 12-03 主人：死亡畫面變成「下一局的理由」（結晶怎麼算、離下一個目標還差多少、圖鑑進度、第 1 層死的話預告撤離抉擇）
 function nextReasons(got, win, extracted) {
   const L = [], R = G.R, bank = Math.floor(R?.crystals ?? 0), have = Math.floor(meta.crystals ?? 0) + (ACC.on ? got : 0);   // 伺服器版：結算回來前先加上這局的
-  if (!win && !extracted && bank > 0) L.push(_L`💎 本局 ${bank} 顆 × 30% = 帶回 ${got} 顆（撤離或通關可以全部帶走）`);
+  if (R?.ultraFree) L.push(_L("⭐ 究極簡單的結晶只在局內用，換普通以上難度才帶得回來"));
+  else if (!win && !extracted && bank > 0) L.push(_L`💎 本局 ${bank} 顆 × 30% = 帶回 ${got} 顆（撤離或通關可以全部帶走）`);
   if (!win && !extracted && R && !R.endless && R.depth <= 1) L.push(_L("⇧ 打倒這層的守護者後，可以選「帶著結晶撤離」或「賭一把繼續深入」"));
   const art = Object.entries(DATA.artifacts).find(([id]) => !meta.arts?.[id]);
   if (art) { const [id, A] = art; L.push(have >= A.price ? _L`✦ 結晶夠買${DATA.weapons[id].name}了（${A.price}），去大廳收藏圖鑑看看` : _L`✦ 離${DATA.weapons[id].name}（${A.price}）還差 ${A.price - have} 顆`); }
@@ -1601,14 +1614,14 @@ function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loo
 function endRun(win, extracted) {
   if (G.R) G.R.extracted = !!extracted;
   if (!NET.role) clearRunSave();
-  const got = Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3)); G.R.got = got;   // 12-02 戰績卡用
+  const got = G.R.ultraFree ? 0 : Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3)); G.R.got = got;   // 12-03 究極簡單結算不帶回結晶   // 12-02 戰績卡用
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
   codexMerge();   // 12-02 收藏圖鑑
   if (!ACC.on) { statsMerge(st); meta.crystals += got; if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? _L("🏆 通關！") : extracted ? (G.R.endless ? _L`⇧ 結束無盡模式（第 ${G.R.depth} 層）` : _L("⇧ 成功撤離")) : G.R.endless ? _L`☠ 無盡模式止步第 ${G.R.depth} 層` : _L("☠ 倒下了");
   if (G.R.mana) $("overTitle").textContent += _L("（💧 藍量模式）");
   if (G.R.daily) $("overTitle").textContent += _L("（📅 每日挑戰）");   // 12-01 主人：結算要看得出是藍量模式打的
-  $("overBody").innerHTML = _L`<b>[${DF().name}]${G.R.mana ? _L`　💧 藍量模式（結晶 ×${DATA.mana.crystals}）` : ""}</b><br>${G.R.endless ? _L("∞ 無盡模式　") : ""}到達第 ${G.R.depth} 層${G.R.endless ? _L`（最佳 ${meta.bestEndless ?? G.R.depth} 層）` : ""}　擊殺 ${G.R.kills}　時間 ${Math.floor(G.R.t / 60)}:${String(Math.floor(G.R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? _L("（死亡只留下 30%）") : ""}<br>遺物：${teamRelics()}${G.R.mods.length ? _L("<br>修飾：") + G.R.mods.join(_L("、")) : ""}<br><small>種子 ${G.R.seed}</small>`;
+  $("overBody").innerHTML = _L`<b>[${DF().name}]${G.R.mana ? _L`　💧 藍量模式（結晶 ×${DATA.mana.crystals}）` : ""}</b><br>${G.R.endless ? _L("∞ 無盡模式　") : ""}到達第 ${G.R.depth} 層${G.R.endless ? _L`（最佳 ${meta.bestEndless ?? G.R.depth} 層）` : ""}　擊殺 ${G.R.kills}　時間 ${Math.floor(G.R.t / 60)}:${String(Math.floor(G.R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${G.R.ultraFree ? _L("（究極簡單不帶回結晶）") : !win && !extracted ? _L("（死亡只留下 30%）") : ""}<br>遺物：${teamRelics()}${G.R.mods.length ? _L("<br>修飾：") + G.R.mods.join(_L("、")) : ""}<br><small>種子 ${G.R.seed}</small>`;
   $("overBody").insertAdjacentHTML("beforeend", nextReasons(got, win, extracted));   // 12-03 死亡／結算畫面給「下一局的理由」
   setState("over");
   if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "") });
@@ -1644,7 +1657,7 @@ function renderDiff() {
   { const on = manaOn(), b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; b.style.borderColor = on ? "#4a8aff" : "#33385a"; b.style.color = on ? "#9ac8ff" : "";   // 12-01 藍量模式開關
     b.innerHTML = _L`<b>💧 藍量模式：${on ? _L("開") : _L("關")}</b><span>結晶 ×${DATA.mana.crystals}</span>`; b.onclick = () => { setManaOn(!manaOn()); renderDiff(); }; box.appendChild(b); }
   { const S = todayState(), el = $("todayState"); if (el) el.textContent = _L`🌑 今日深淵：${S.name}（${S.desc}）・每天台灣時間 00:00 換`; }   // 12-03
-  const v = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; $("diffInfo").textContent = (v.ultra ? _L`⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；結晶 ×${v.crystals}（無盡模式不給結晶）、不上排行榜、不算成就｜` : "") + _L`怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? _L`｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? _L`｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 只能用身體撞怪（翻滾撞 ×2），第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
+  const v = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; $("diffInfo").textContent = (v.ultra ? _L`⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×${v.crystals}（只能在局內用，結算不帶回）、不上排行榜、不算成就｜` : "") + _L`怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? _L`｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? _L`｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 會用血透支（每 ${DATA.mana.blood.mpPerHp} MP 扣 1 血），血只剩 1 就用身體撞怪（撞中回 MP、翻滾撞 ×2）；連續 ${DATA.mana.pity} 隻沒掉藍必掉，打太久房裡會長出藍晶，第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
 }
 function renderLobby() {
   renderDiff(); renderChars();
@@ -2164,15 +2177,28 @@ function updateWorld(dt) {
     G.P = nearestPL(e) ?? G.ME;
     updateEnemy(e, dt);
     if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
-    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
-    // 12-01 藍量模式：沒 MP 的玩家碰到怪＝衝撞（自己照樣會被撞傷，上一行）；翻滾中撞 ×2、而且翻滾不會受傷
-    if (G.R.mana && !e.dead && e.spawn <= 0) for (const p of alivePL()) if ((p.mp ?? 0) < 1 && dist(e, p) < e.r + p.r + 2) {
+    // 12-01 藍量模式：沒 MP 的玩家碰到怪＝衝撞；翻滾中撞 ×2
+    // 12-03 主人：衝撞改良——先算衝撞再算接觸傷害；撞中後 ram.inv 秒不吃接觸傷害、把怪撞飛（Boss 不飛）、回 ram.mp 點 MP
+    if (G.R.mana && !e.dead && e.spawn <= 0) for (const p of alivePL()) if ((p.mp ?? 0) < 1 + DATA.mana.ram.mp && dist(e, p) < e.r + p.r + 2) {
       e.ramT = e.ramT || {}; if ((e.ramT[p.id] ?? 0) > G.R.t) continue; const RM = DATA.mana.ram; e.ramT[p.id] = G.R.t + RM.cd;
       const dmg = (RM.base + RM.perDepth * (G.R.depth - 1)) * (p.dmgMul || 1) * (p.rollT > 0 ? RM.rollMul : 1);
+      p.ramUntil = G.R.t + RM.inv;
       withP(p, () => { e.ramKill = true; damageEnemy(e, dmg, p.rollT > 0, true); if (!e.dead) e.ramKill = false; G.texts.push({ x: e.x, y: e.y - e.r - 8, t: p.rollT > 0 ? _L("💥 翻滾衝撞！") : _L("衝撞"), c: "#9ad8ff", life: 0.5 }); });
+      if (!e.dead && !e.boss) { const d = dist(e, p) || 1; move(e, (e.x - p.x) / d * RM.push, (e.y - p.y) / d * RM.push, "walk"); }
+      p.mp = Math.min(p.maxMp, (p.mp ?? 0) + RM.mp);
     }
+    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
   } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
+  // 12-03 主人：藍量模式房間藍晶——戰鬥房打超過 crystal.every 秒，有人 MP 偏低就在房裡長出一顆藍晶（每房最多 max 顆）
+  if (G.R.mana && !G.room.cleared && G.enemies.some((q) => !q.dead)) {
+    const C = DATA.mana.crystal; G.room.mpT = (G.room.mpT ?? 0) + dt;
+    if (G.room.mpT >= C.every && (G.room.mpN ?? 0) < C.max && alivePL().some((p) => (p.mp ?? 0) < C.need)) {
+      G.room.mpT = 0;
+      for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (hits(x, y, 14, "player") || G.enemies.some((q) => !q.dead && Math.hypot(q.x - x, q.y - y) < 80)) continue;
+        G.room.mpN = (G.room.mpN ?? 0) + 1; G.pickups.push({ kind: "mp", crystal: true, n: C.n, x, y, r: 13 }); burst(x, y, "#4a8aff", 16); G.texts.push({ x, y: y - 30, t: _L("🔷 地上長出了藍晶！"), c: "#9ac8ff", life: 1.6 }); break; }
+    }
+  }
   // keep enemies from stacking
   for (let i = 0; i < G.enemies.length; i++) for (let j = i + 1; j < G.enemies.length; j++) {
     const a = G.enemies[i], b = G.enemies[j]; if (a.dead || b.dead) continue; const d = dist(a, b), mn = a.r + b.r;
@@ -2537,6 +2563,7 @@ function drawItem(it) {
   if (it.kind === "mp" || it.kind === "mppot") {   // 12-01 藍量模式：藍色 MP 球／藥水瓶
     const s = it.kind === "mppot" ? 1.3 : it.r / 9, y = it.y + bob; cx.fillStyle = "rgba(90,150,255,0.25)"; cx.beginPath(); cx.arc(it.x, y, 12 * s, 0, TAU); cx.fill();
     if (it.kind === "mppot") { cx.fillStyle = "#d8e4ff"; cx.fillRect(it.x - 3, y - 14, 6, 5); cx.fillStyle = "#3a6ad8"; cx.beginPath(); cx.arc(it.x, y, 9, 0, TAU); cx.fill(); cx.fillStyle = "#9ac8ff"; cx.fillRect(it.x - 4, y - 4, 3, 3); }
+    else if (it.crystal) { const h = 16 + Math.sin(performance.now() / 200) * 1.5; cx.fillStyle = "#3a7aff"; cx.beginPath(); cx.moveTo(it.x, y - h); cx.lineTo(it.x + 9, y); cx.lineTo(it.x, y + h * 0.6); cx.lineTo(it.x - 9, y); cx.closePath(); cx.fill(); cx.fillStyle = "#bfe0ff"; cx.beginPath(); cx.moveTo(it.x, y - h); cx.lineTo(it.x + 4, y - 2); cx.lineTo(it.x, y + 2); cx.closePath(); cx.fill(); }   // 12-03 房間藍晶
     else { cx.fillStyle = "#4a8aff"; cx.beginPath(); cx.arc(it.x, y, 6 * s, 0, TAU); cx.fill(); cx.fillStyle = "#cfe4ff"; cx.fillRect(it.x - 2 * s, y - 3 * s, 2 * s, 2 * s); }
     if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText(`💰${it.price}  +${DATA.mana.potion.amount}MP`, it.x, it.y + 32); }
     return; }
@@ -2810,7 +2837,7 @@ function drawHud() {
     cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = mp < 1 ? "#aab" : "#9ac8ff"; cx.fillText(`MP ${Math.floor(mp)}/${mx}`, 24 + bw, by + 8); cx.font = "14px Cubic11, sans-serif"; }
   cx.font = "14px Cubic11, sans-serif"; popTxt("💰", `${Math.round(SM.coins)}`, 10, 66 + MPO(), "#ffd25a", "#fff6c0", SM.pc); popTxt("💎", `${Math.floor(SM.cry)}`, 80, 66 + MPO(), "#7ae8ff", "#e0fbff", SM.pk);
   // 12-02 貪心賭注看得見：結晶旁邊顯示「倒下只剩多少」（死亡保留 30%）
-  if (G.R && G.R.crystals >= 1) { const w0 = cx.measureText(`${Math.floor(SM.cry)}`).width; cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#c98080"; cx.fillText(`☠${Math.floor(G.R.crystals * 0.3)}`, 80 + 17 + w0 + 6, 66 + MPO()); cx.font = "14px Cubic11, sans-serif"; }
+  if (G.R && G.R.crystals >= 1 && !G.R.ultraFree) { const w0 = cx.measureText(`${Math.floor(SM.cry)}`).width; cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#c98080"; cx.fillText(`☠${Math.floor(G.R.crystals * 0.3)}`, 80 + 17 + w0 + 6, 66 + MPO()); cx.font = "14px Cubic11, sans-serif"; }
   const w = weapon(); cx.fillStyle = w.color; const gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); cx.fillText(`${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}`, 10 + gw + 4, 86 + MPO());
   // 11-29 endless: relics stack (same relic many times) -> show "icon×n" and wrap inside 300 px instead of one endless line
   cx.fillStyle = "#aaa"; cx.font = "12px Cubic11, sans-serif";
