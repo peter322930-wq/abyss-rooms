@@ -189,7 +189,33 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 .nextWhy{margin-top:10px;padding:8px 10px;border:1px solid #33385a;background:rgba(20,24,40,.7);text-align:left;font-size:13px;line-height:1.7;color:#cfe}
 #coach { position: fixed; left: 50%; transform: translateX(-50%); bottom: 28px; max-width: 92vw; pointer-events: none; z-index: 2; font-size: 13px; color: #dff; background: rgba(8,10,20,.55); padding: 3px 10px; border-radius: 6px; opacity: 0; transition: opacity .6s; text-align: center; }
   @media (pointer: coarse) { #coach { bottom: auto; top: 78px; } }
-</style>
+/* 12-03 主人：手機大廳「重要的大、不重要的小、要簡潔」：開始按鈕放最上面最大，其他縮小，長說明藏起來（電腦版不變） */
+.mTag { display: none; } .modeRow { display: contents; }
+#shopBox { width: 100%; max-width: 900px; } #shopBox > summary { list-style: none; cursor: pointer; font-size: 18px; color: var(--paper); text-shadow: 0 3px 0 #000; margin: 6px 0; } #shopBox > summary::-webkit-details-marker { display: none; }
+@media (pointer: coarse) {
+  #lobby { gap: 8px; }
+  #lobby > * { order: 20; }
+  #lobby #bLang { order: 0; font-size: 12px; padding: 4px 8px; min-width: 0; }
+  #lobby .rotHint { order: 1; font-size: 12px; }
+  #lobby h1 { order: 2; font-size: 44px; letter-spacing: 4px; margin: 0; }
+  #lobby .mTag { order: 3; display: block; color: #cfd3c0; font-size: 13px; max-width: 360px; }
+  #lobby .lobbyDesc, #lobby .endlessDesc, #lobby .lobbyKeys { display: none; }
+  #lobby #bContinue { order: 4; width: 100%; max-width: 420px; font-size: 18px; padding: 12px 10px 14px; }
+  #lobby #bStart { order: 5; width: 100%; max-width: 420px; font-size: 24px; padding: 18px 10px 22px; }
+  #lobby #todayState { order: 6; font-size: 12px; }
+  #lobby .modeRow { order: 7; display: flex; gap: 8px; justify-content: center; width: 100%; max-width: 420px; }
+  #lobby #bDaily, #lobby #bEndless, #lobby #bMp { flex: 1; margin: 0; width: calc(33% - 6px); max-width: 140px; font-size: 13px; padding: 7px 4px 9px; min-width: 0; letter-spacing: 0; line-height: 1.2; box-shadow: 0 3px 0 rgba(0,0,0,.5) !important; }
+  #lobby #bDaily { border-width: 2px; }
+  #lobby .charH { order: 10; font-size: 15px !important; margin: 4px 0 0; }
+  #lobby #charRow { order: 11; } #lobby #charInfo { order: 12; font-size: 12px; }
+  #lobby #diffRow { order: 13; } #lobby #diffInfo { order: 14; font-size: 11px; max-width: 420px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #lobby #charRow .meta, #lobby #diffRow .meta { min-width: 0 !important; padding: 6px 8px; font-size: 13px; }
+  #lobby #charRow .meta span, #lobby #diffRow .meta span { font-size: 11px; }
+  #lobby .subRow { order: 16; gap: 6px; }
+  #lobby .subRow .meta { min-width: 0; padding: 6px 8px; font-size: 12px; }
+  #lobby #shopBox { order: 17; } #lobby #lobbyStats, #lobby #acctInfo { order: 18; font-size: 11px; }
+  #lobby .ctlBox { order: 19; font-size: 13px; }
+}</style>
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas></div><canvas id="hudTop" style="position:fixed;display:none;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"></canvas><!-- 12-02 手機直立：角色資訊＋小地圖放在遊戲畫面上方 -->
@@ -201,8 +227,9 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   <button class="meta" id="bLang" translate="no" onclick="ABYSS_SETLANG(ABYSS_LANG==='en'?'zh':'en')" style="align-self:flex-end">🌐 中文 / English</button>
   <small id="rotHint" class="rotHint">📱 把手機橫過來玩，戰鬥畫面會大很多</small>
   <h1>深淵房間</h1>
-  <p>一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
-  <h2 style="font-size:18px;margin-top:2px">🧙 選擇角色</h2>
+  <small class="mTag">清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small>
+  <p class="lobbyDesc">一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
+  <h2 class="charH" style="font-size:18px;margin-top:2px">🧙 選擇角色</h2>
   <div class="row" id="charRow"></div>
   <small id="charInfo"></small>
   <div class="row" id="diffRow"></div>
@@ -210,20 +237,20 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
   <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
   <small id="todayState" style="color:#c8b8ff"></small>
-  <button class="meta" id="bDaily" style="border-color:#7ae8ff;color:#bff4ff">📅 每日挑戰：全服同一張地圖，比誰最快通關</button>
+  <div class="modeRow"><button class="meta" id="bDaily" style="border-color:#7ae8ff;color:#bff4ff">📅 每日挑戰：全服同一張地圖，比誰最快通關</button>
   <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
-  <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bBoard" style="border-color:#ffd25a">🥇 本週排行</button><button class="meta" id="bCodex" style="border-color:#ff5a5a">📚 收藏圖鑑</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
-  <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
-  <small>無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
+  <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button></div>
+  <div class="row subRow"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bBoard" style="border-color:#ffd25a">🥇 本週排行</button><button class="meta" id="bCodex" style="border-color:#ff5a5a">📚 收藏圖鑑</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
+  <small class="endlessDesc">無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
   <details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details>
   <small id="lobbyStats"></small>
   <small id="acctInfo" style="display:none"></small>
-  <h2 style="font-size:18px;margin-top:6px">💎 永久升級</h2>
-  <div class="row" id="metaShop"></div>
-  <div class="keys">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停<br>手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</div>
+  <details id="shopBox" open><summary class="shopSum">💎 永久升級</summary><div class="row" id="metaShop"></div></details>
+  <div class="keys lobbyKeys">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停<br>手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</div>
   <small><a href="credits.html" target="_blank">製作說明與授權</a></small>
 </div>
 
+<script>try { if (matchMedia("(pointer: coarse)").matches) { document.getElementById("shopBox").open = false; document.getElementById("bDaily").textContent = "📅 每日挑戰"; document.getElementById("bMp").textContent = "👥 多人連線"; document.getElementById("bEndless").textContent = "∞ 無盡模式"; } } catch (e) { }</script>
 <div id="mp" class="panel">
   <h2>👥 多人連線</h2>
   <p id="mpInfo"></p>
@@ -255,14 +282,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612031324"></script>
-<script src="lang/en.js?v=202612031324"></script>
-<script src="data.js?v=202612031324"></script>
-<script src="lore.js?v=202612031324"></script>
-<script src="achieve.js?v=202612031324"></script>
-<script src="skins.js?v=202612031324"></script>
+<script src="i18n.js?v=202612031442"></script>
+<script src="lang/en.js?v=202612031442"></script>
+<script src="data.js?v=202612031442"></script>
+<script src="lore.js?v=202612031442"></script>
+<script src="achieve.js?v=202612031442"></script>
+<script src="skins.js?v=202612031442"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=202612031324"></script>
+<script src="game.js?v=202612031442"></script>
 </body>
 </html>

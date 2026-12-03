@@ -61,16 +61,18 @@ applyCtrl(); try { document.fonts?.load?.("16px Cubic11"); } catch { }   // 先�
 // 11-29: only Claude's pixel set is kept (owner's choice). Missing sprites still fall back to the old canvas drawing.
 const QS = new URLSearchParams(location.search);
 const ART_SETS = { claude: { label: "像素・Claude 版", base: QS.get("artbase2") || "art/claude/" } };   // artbase2= only for tests
-const ART = { mode: "claude", S: {}, ok: {} };
+const ART = { mode: "claude", S: {}, ok: {}, total: 0, done: 0, doneAt: 0 };
 for (const [set, def] of Object.entries(ART_SETS)) {
   ART.S[set] = {};
   if (location.protocol === "file:") break;   // file:// cannot fetch (and stalls headless virtual time) -> classic look
   fetch(def.base + "manifest.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).then((m) => {
     if (!m) return;
-    ART.ok[set] = true; artLabel?.(); setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
+    ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 12-03 量載入時間 setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
     for (const [p, info] of Object.entries(m)) {
       const img = new Image();
-      img.onload = () => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); ART.S[set][p.replace(/\.png$/i, "")] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height }; };
+      const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
+      img.onerror = fin;
+      img.onload = () => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); ART.S[set][p.replace(/\.png$/i, "")] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height }; fin(); };
       img.src = def.base + p;
     }
   }).catch(() => { });

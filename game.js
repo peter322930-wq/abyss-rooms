@@ -62,16 +62,18 @@ applyCtrl(); try { document.fonts?.load?.("16px Cubic11"); } catch { }   // 先�
 // 11-29: only Claude's pixel set is kept (owner's choice). Missing sprites still fall back to the old canvas drawing.
 const QS = new URLSearchParams(location.search);
 const ART_SETS = { claude: { label: _L("像素・Claude 版"), base: QS.get("artbase2") || "art/claude/" } };   // artbase2= only for tests
-const ART = { mode: "claude", S: {}, ok: {} };
+const ART = { mode: "claude", S: {}, ok: {}, total: 0, done: 0, doneAt: 0 };
 for (const [set, def] of Object.entries(ART_SETS)) {
   ART.S[set] = {};
   if (location.protocol === "file:") break;   // file:// cannot fetch (and stalls headless virtual time) -> classic look
   fetch(def.base + "manifest.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).then((m) => {
     if (!m) return;
-    ART.ok[set] = true; artLabel?.(); setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
+    ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 12-03 量載入時間 setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
     for (const [p, info] of Object.entries(m)) {
       const img = new Image();
-      img.onload = () => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); ART.S[set][p.replace(/\.png$/i, "")] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height }; };
+      const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
+      img.onerror = fin;
+      img.onload = () => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); ART.S[set][p.replace(/\.png$/i, "")] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height }; fin(); };
       img.src = def.base + p;
     }
   }).catch(() => { });
@@ -2152,7 +2154,8 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   if (!locked() && (G.PL.length < 2 || P === G.PL[0])) {   // 11-29 co-op: only the host (P1) leads through doors - no more tug of war
     let dir = null;
     if (P.y < 4) dir = "n"; else if (P.y > VH - 4) dir = "s"; else if (P.x < 4) dir = "w"; else if (P.x > VW - 4) dir = "e";
-    if (dir && G.room.doors[dir]) { const [dx, dy] = GEN.DIRS[dir]; const next = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy)); G.fade = 0.25; goRoom(next, dir); return "room"; }
+    if (dir && G.room.doors[dir]) { if (G.room.type === "start" && !G.guideOff) { G.guideOff = true; try { localStorage.setItem("abyss_leftstart", "1"); } catch { } }   // 12-03 走出起始房間一次後就不再顯示指路箭頭
+      const [dx, dy] = GEN.DIRS[dir]; const next = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy)); G.fade = 0.25; goRoom(next, dir); return "room"; }
   }
 }
 function updateWorld(dt) {
@@ -2773,6 +2776,7 @@ function hudNear(x0, y0, x1, y1) {
 function drawHud() {
   cinTick();
   HL.used = true;
+  drawExitGuide();
   if (G.waitTxt) { cx.save(); cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(G.waitTxt).width + 18; cx.globalAlpha = 0.72; cx.fillStyle = "#0b0c14"; cx.fillRect(VW / 2 - w / 2, 4, w, 20); cx.globalAlpha = 1; cx.fillStyle = "#ffd25a"; cx.fillText(G.waitTxt, VW / 2, 14); cx.restore(); }   // 12-03 連線：誰在做選擇（不擋畫面）
   if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
   else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
@@ -2853,6 +2857,21 @@ function drawHud() {
   drawCinema();
 }
 
+// 12-03 主人：起始房間指路。從沒走出過起始房間的玩家（第一局），在出口前畫一個會閃的箭頭＋「往這裡出發」，走出去一次就永遠不再顯示
+function drawExitGuide() {
+  if (G.guideOff === undefined) { let v = false; try { v = localStorage.getItem("abyss_leftstart") === "1"; } catch { } G.guideOff = v; }
+  if (G.guideOff || G.state !== "play" || G.room?.type !== "start" || !G.R || G.R.depth !== 1 || (G.R.t ?? 0) < 1.5) return;
+  const dir = ["e", "n", "s", "w"].find((d) => G.room.doors?.[d]); if (!dir) return;
+  const D = DOOR[dir], ux = dir === "e" ? 1 : dir === "w" ? -1 : 0, uy = dir === "s" ? 1 : dir === "n" ? -1 : 0;
+  const bob = Math.sin(performance.now() / 180) * 6, x = D.x - ux * (78 - bob), y = D.y - uy * (78 - bob);
+  cx.save(); cx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 260) ** 2;
+  cx.translate(x, y); cx.rotate(Math.atan2(uy, ux));
+  cx.fillStyle = "#0a0c10"; cx.beginPath(); cx.moveTo(26, 0); cx.lineTo(-6, -22); cx.lineTo(-6, -9); cx.lineTo(-24, -9); cx.lineTo(-24, 9); cx.lineTo(-6, 9); cx.lineTo(-6, 22); cx.closePath(); cx.fill();
+  cx.fillStyle = "#ffd25a"; cx.beginPath(); cx.moveTo(20, 0); cx.lineTo(-3, -16); cx.lineTo(-3, -6); cx.lineTo(-20, -6); cx.lineTo(-20, 6); cx.lineTo(-3, 6); cx.lineTo(-3, 16); cx.closePath(); cx.fill();
+  cx.restore();
+  cx.save(); cx.font = "15px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillStyle = "#000"; const tx = x - ux * 70, ty = y - uy * 50 + (uy === 0 ? -34 : 0);
+  cx.fillText(_L("往這裡出發"), tx + 2, ty + 2); cx.fillStyle = "#ffd25a"; cx.fillText(_L("往這裡出發"), tx, ty); cx.restore();
+}
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
@@ -2884,12 +2903,23 @@ function runBrief() {
 function anaBye(why) {
   if (ANA.ended) return; ANA.ended = true;
   const inRun = G.R && !["lobby", "mp", "over"].includes(G.state);
-  anaEv("bye", { why, st: G.state, vis: Math.round(ANA.vis), play: Math.round(ANA.play), menu: Math.round(ANA.menu), runs: ANA.runs, skills: ANA.skills,
+  if (ANA.fr && !ANA.fr.sent) { ANA.fr.sent = true; anaEv("first", { ...frOut(), left: 0 }); }   // 12-03 第一局還在起始房間就離開
+  anaEv("bye", { why, st: G.state, art: ART.doneAt || 0, artPct: ART.total ? Math.round(100 * (ART.done || 0) / ART.total) : 0, vis: Math.round(ANA.vis), play: Math.round(ANA.play), menu: Math.round(ANA.menu), runs: ANA.runs, skills: ANA.skills,
     wpn: Object.fromEntries(Object.entries(ANA.wpn).map(([k, v]) => [k, Math.round(v)])), run: inRun ? { ...runBrief(), room: G.room?.type ?? "" } : null, pf: pfSummary() });
   anaFlush(true);
 }
+// 12-03 量清楚玩家在哪裡流失：①載入多久（ready：圖片全部載完的毫秒）②第一局在起始房間有沒有移動／開槍／翻滾、待多久、有沒有走出去
+function frOut() { const f = ANA.fr; return { sec: Math.round(f.sec), moved: Math.round(f.moved), shot: f.shot, roll: f.roll, mob: matchMedia("(pointer: coarse)").matches ? 1 : 0 }; }
 function anaTick(dt) {
   if (!ANA.on || document.hidden) return;
+  if (!ANA.readySent && ART.doneAt) { ANA.readySent = true; let dom = 0; try { dom = Math.round(/** @type {any} */ (performance.getEntriesByType("navigation")[0])?.domContentLoadedEventEnd || 0); } catch { } anaEv("ready", { art: ART.doneAt, dom, n: ART.total }); }
+  { const R = G.R, P = G.ME;
+    if (R && P && ANA.runs === 1 && R.depth === 1 && !(ANA.fr && ANA.fr.sent)) {
+      if (!ANA.fr) ANA.fr = { sec: 0, moved: 0, shot: 0, roll: 0, sent: false, lx: P.x, ly: P.y };
+      const f = ANA.fr;
+      if (G.room?.type === "start") { if (G.state === "play") { f.sec += dt; f.moved += Math.hypot(P.x - f.lx, P.y - f.ly); if (P.inp?.fire) f.shot = 1; if ((P.rollT ?? 0) > 0) f.roll = 1; } f.lx = P.x; f.ly = P.y; }
+      else if (G.room) { f.sent = true; anaEv("first", { ...frOut(), left: 1 }); anaFlush(); }
+    } }
   ANA.vis += dt; ANA.beatT += dt;
   if (G.state === "play") ANA.play += dt; else ANA.menu += dt;
   const R = G.R;

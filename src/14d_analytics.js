@@ -1,4 +1,4 @@
-import { G, LANG } from './00_setup.js';
+import { ART, G, LANG } from './00_setup.js';
 import { NET } from './12_net.js';
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
@@ -31,12 +31,23 @@ function runBrief() {
 function anaBye(why) {
   if (ANA.ended) return; ANA.ended = true;
   const inRun = G.R && !["lobby", "mp", "over"].includes(G.state);
-  anaEv("bye", { why, st: G.state, vis: Math.round(ANA.vis), play: Math.round(ANA.play), menu: Math.round(ANA.menu), runs: ANA.runs, skills: ANA.skills,
+  if (ANA.fr && !ANA.fr.sent) { ANA.fr.sent = true; anaEv("first", { ...frOut(), left: 0 }); }   // 12-03 第一局還在起始房間就離開
+  anaEv("bye", { why, st: G.state, art: ART.doneAt || 0, artPct: ART.total ? Math.round(100 * (ART.done || 0) / ART.total) : 0, vis: Math.round(ANA.vis), play: Math.round(ANA.play), menu: Math.round(ANA.menu), runs: ANA.runs, skills: ANA.skills,
     wpn: Object.fromEntries(Object.entries(ANA.wpn).map(([k, v]) => [k, Math.round(v)])), run: inRun ? { ...runBrief(), room: G.room?.type ?? "" } : null, pf: pfSummary() });
   anaFlush(true);
 }
+// 12-03 量清楚玩家在哪裡流失：①載入多久（ready：圖片全部載完的毫秒）②第一局在起始房間有沒有移動／開槍／翻滾、待多久、有沒有走出去
+function frOut() { const f = ANA.fr; return { sec: Math.round(f.sec), moved: Math.round(f.moved), shot: f.shot, roll: f.roll, mob: matchMedia("(pointer: coarse)").matches ? 1 : 0 }; }
 function anaTick(dt) {
   if (!ANA.on || document.hidden) return;
+  if (!ANA.readySent && ART.doneAt) { ANA.readySent = true; let dom = 0; try { dom = Math.round(/** @type {any} */ (performance.getEntriesByType("navigation")[0])?.domContentLoadedEventEnd || 0); } catch { } anaEv("ready", { art: ART.doneAt, dom, n: ART.total }); }
+  { const R = G.R, P = G.ME;
+    if (R && P && ANA.runs === 1 && R.depth === 1 && !(ANA.fr && ANA.fr.sent)) {
+      if (!ANA.fr) ANA.fr = { sec: 0, moved: 0, shot: 0, roll: 0, sent: false, lx: P.x, ly: P.y };
+      const f = ANA.fr;
+      if (G.room?.type === "start") { if (G.state === "play") { f.sec += dt; f.moved += Math.hypot(P.x - f.lx, P.y - f.ly); if (P.inp?.fire) f.shot = 1; if ((P.rollT ?? 0) > 0) f.roll = 1; } f.lx = P.x; f.ly = P.y; }
+      else if (G.room) { f.sent = true; anaEv("first", { ...frOut(), left: 1 }); anaFlush(); }
+    } }
   ANA.vis += dt; ANA.beatT += dt;
   if (G.state === "play") ANA.play += dt; else ANA.menu += dt;
   const R = G.R;
