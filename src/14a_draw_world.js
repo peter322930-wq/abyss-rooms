@@ -44,13 +44,16 @@ function draw() {
     const a = performance.now() / 90, blink = d.life < 2 && Math.floor(d.life * 8) % 2 === 0;
     cx.save(); cx.translate(d.x, d.y); cx.globalAlpha = blink ? 0.4 : 1;
     cx.strokeStyle = "rgba(90,216,255,0.35)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(0, 0, 16 + Math.sin(a) * 2, 0, TAU); cx.stroke();
+    const ss = spr("weapons/shuriken");   /* 12-03 改用像素手裡劍圖 */
+    if (ss) { cx.rotate(a); cx.shadowColor = "#5ad8ff"; cx.shadowBlur = 8; cx.imageSmoothingEnabled = false; cx.drawImage(ss.img, 0, 0, ss.w, ss.h, -15, -15, 30, 30); cx.restore(); cx.shadowBlur = 0; continue; }
     cx.rotate(a); cx.fillStyle = "#5ad8ff"; cx.shadowColor = "#5ad8ff"; cx.shadowBlur = 10; cx.beginPath();
     for (let i = 0; i < 8; i++) { const r = i % 2 ? 4 : 13, b = i * Math.PI / 4; i ? cx.lineTo(Math.cos(b) * r, Math.sin(b) * r) : cx.moveTo(r, 0); }
     cx.closePath(); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(0, 0, 3, 0, TAU); cx.fill(); cx.restore(); cx.shadowBlur = 0;
   }
   for (const p of G.PL) if (p.orbT > 0 && p.orbN) {   // 11-29 orbit staff orbs
     const blink = p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
-    for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i); cx.globalAlpha = blink ? 0.45 : 1; cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = 16; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
+    const os = spr("fx/light_orb");   /* 12-03 像素光球圖，底下留一圈柔光 */
+    for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { const g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rr * 1.8); g.addColorStop(0, "rgba(255,230,90,0.35)"); g.addColorStop(1, "rgba(255,230,90,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(o.x, o.y, rr * 1.8, 0, TAU); cx.fill(); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = 16; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
   for (const l of G.lines) if (!l.w) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }

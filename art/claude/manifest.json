@@ -1323,5 +1323,25 @@
   "w": 32,
   "h": 10,
   "frames": 1
+ },
+ "weapons/laser.png": {
+  "w": 26,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/shuriken.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "weapons/orbstaff.png": {
+  "w": 26,
+  "h": 12,
+  "frames": 1
+ },
+ "fx/light_orb.png": {
+  "w": 14,
+  "h": 14,
+  "frames": 2
  }
 }
