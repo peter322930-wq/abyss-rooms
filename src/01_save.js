@@ -94,9 +94,9 @@ async function accSwitch() {
   renderLobby();
 }
 // buy / set through the server; on failure show the reason and re-render with the server's numbers
-function accRunStart(endless, diff, mana = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
+function accRunStart(endless, diff, mana = false, daily = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
   if (!ACC.on || !ACC.ok) return; const run = G.R;
-  api("start", { endless: !!endless, diff, mana: !!mana }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
+  api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
 }
 function accRunEnd(res) {   // -> shows what the server actually booked under the result screen
   const el = () => $("overSrv"), run = G.R;
@@ -104,7 +104,7 @@ function accRunEnd(res) {   // -> shows what the server actually booked under th
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"; return; }
   const sid = run.sid; run.sid = null;
   const body = { run: sid, ...res }; endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
-  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : ""); })
+  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
     .catch((e) => {
       if (e.status && e.status < 500 && e.status !== 429) { endPendingDel(sid); if (el()) el().textContent = "⚠ 結算失敗：" + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
       if (n < 3) { if (el()) el().textContent = "☁ 網路不穩，重新結算中…"; setTimeout(() => send(n + 1), 4000 * (n + 1)); }

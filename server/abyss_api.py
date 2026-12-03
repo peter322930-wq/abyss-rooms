@@ -58,6 +58,32 @@ def _disp_name(acct, a):
     return n if n else "無名冒險者#" + acct[-4:]
 
 
+# ---- 12-03 每日挑戰：每天（台灣時間）同一張地圖，排「最快通關」；沒通關的照「到第幾層」排在後面。時間用伺服器自己量的 took（防改）
+DAILY_FILE = os.environ.get("ABYSS_DAILY", "/root/webmap/abyss_daily.json")
+def _day_key(t=None):
+    return time.strftime("%Y-%m-%d", time.gmtime(int(t if t is not None else time.time()) + 8 * 3600))
+def _daily_load():
+    try:
+        d = json.load(open(DAILY_FILE, encoding="utf-8"))
+    except Exception:
+        d = {}
+    keep = sorted(d.keys())[-7:]   # 只留最近 7 天
+    return {k: d[k] for k in keep}
+def _daily_save(d):
+    tmp = DAILY_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, DAILY_FILE)
+def _daily_key(v):   # 越小越前面：通關的依時間，沒通關的依層數（深的前面）再依時間
+    return (0, v["took"], 0) if v.get("win") else (1, -v.get("depth", 0), v["took"])
+def _daily_view(acct=None, day=None):
+    day = day or _day_key(); rows = sorted(_daily_load().get(day, {}).items(), key=lambda kv: _daily_key(kv[1]))
+    out = {"day": day, "daily": [{"name": _disp_name(k, DB["acct"].get(k)), "win": bool(v.get("win")), "took": v["took"], "depth": v.get("depth", 1), "me": k == acct} for k, v in rows[:BOARD_TOP]], "dailyN": len(rows)}
+    if acct:
+        out["dailyRank"] = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
+    return out
+
+
 def _board_view(b, acct=None):
     out = {"week": b["week"]}
     for kind in ("normal", "endless"):
@@ -66,6 +92,7 @@ def _board_view(b, acct=None):
         if acct:
             rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
             out[kind + "Rank"] = rank
+    out.update(_daily_view(acct))   # 12-03 每日挑戰
     return out
 LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
 
@@ -375,6 +402,8 @@ def handle(h, path):
             rid = secrets.token_hex(8)
             diff = d.get("diff") if diff_ok(m, d.get("diff")) else ("hell" if d.get("diff") not in DIFF_MUL or d.get("diff") in DIFF_UNLOCK else "normal")   # unknown (multiplayer guest) -> generous; 終焉沒解鎖的（例如當別人的隊友）照地獄算
             runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")) and diff != "ultra", "mana": bool(d.get("mana"))}   # 12-03 究極簡單不能開無盡
+            if d.get("daily") and diff == "normal" and not runs[rid]["endless"] and not runs[rid]["mana"]:   # 12-03 每日挑戰只認普通難度、非無盡、非藍量
+                runs[rid]["daily"] = _day_key(now)
             m["runs"] += 1
             _save()
             return h.json_out(200, {"ok": True, "run": rid, "meta": _public(a)})
@@ -435,6 +464,19 @@ def handle(h, path):
                     rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
             except Exception as e:
                 _log("board_fail", acct, str(e)[:120])
+            daily_rank = 0
+            try:   # 12-03 每日挑戰：記這個帳號當天最好的一局（通關時間越短越好；沒通關比層數）
+                if r.get("daily"):
+                    dd = _daily_load(); day = dd.setdefault(r["daily"], {})
+                    rec = {"win": bool(d.get("win")) and depth_ok >= 3, "took": int(took), "depth": int(depth_ok), "got": got, "at": int(now)}
+                    old = day.get(acct)
+                    if not old or _daily_key(rec) < _daily_key(old):
+                        day[acct] = rec
+                        _daily_save(dd)
+                    rows = sorted(day.items(), key=lambda kv: _daily_key(kv[1]))
+                    daily_rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
+            except Exception as e:
+                _log("daily_fail", acct, str(e)[:120])
             _save()
             _log("end", ip, acct, "took=%ds depth=%d/%d got=%s cap=%d%s" % (took, depth_ok, depth, d.get("got"), cap, " CAPPED" if capped else ""))
             try:   # 11-30 這一局的紀錄（種子碼查詢）；寫不進去也不影響結算
@@ -444,7 +486,7 @@ def handle(h, path):
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             except Exception as e:
                 _log("runlog_fail", acct, str(e)[:120])
-            return h.json_out(200, {"ok": True, "got": got, "capped": capped, "rank": rank, "endless": r["endless"], "meta": _public(a)})
+            return h.json_out(200, {"ok": True, "got": got, "capped": capped, "rank": rank, "dailyRank": daily_rank, "daily": bool(r.get("daily")), "endless": r["endless"], "meta": _public(a)})
 
         if op == "name":   # 12-02 排行榜暱稱：1～12 字，中英數字底線；空字串＝改回匿名
             if _limited(acct, "name", 10, 86400):

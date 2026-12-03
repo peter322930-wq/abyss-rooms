@@ -8,7 +8,7 @@ import { burst } from './06c_damage.js';
 import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } from './08_player.js';
 import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
-import { renderLobby, setState } from './11_panels.js';
+import { nextReasons, renderLobby, setState } from './11_panels.js';
 import { itemLabel, readLocalInput } from './13_update.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
 // The host's browser runs the whole game; guests only send input (move / aim / fire / actions) and draw the snapshots the host
@@ -133,6 +133,7 @@ function guestOnData(m) {
     if (!ACC.on) statsMerge(st);
     if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = i18nAny(m.body) + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
+    $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
     achCheck(); return;

@@ -1,4 +1,4 @@
-import { G, VH, VW, dist } from './00_setup.js';
+import { G, VH, VW, dist, isTouch } from './00_setup.js';
 import { accRunStart, meta, readSigned, saveSoon, signSave } from './01_save.js';
 import { goRoom, relicBan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
@@ -68,22 +68,38 @@ function resumeRun() {
 addEventListener("pagehide", () => saveRun());
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveRun(); });
 function DF() { return DATA.difficulty[G.R?.diff] ?? DATA.difficulty.normal; }
-function startRun(endless = false) {
-  G.R = { diff: DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
+// 12-03 主人：第一局的小提示（不能擋畫面）：只在前 3 局、每則一輩子只出現一次，畫面邊緣小字、點不到，5～7 秒自己消失
+let COACH_T = 0;
+function coach(id, txt, sec = 6) {
+  if (NET.role === "guest" && id !== "ctl") return;
+  if (!(meta.runs <= 3)) return;
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem("abyss_coach") || "{}"); } catch { }
+  if (seen[id]) return; seen[id] = 1; try { localStorage.setItem("abyss_coach", JSON.stringify(seen)); } catch { }
+  const el = document.getElementById("coach"); if (!el) return;
+  el.textContent = txt; el.style.opacity = "1"; clearTimeout(COACH_T); COACH_T = setTimeout(() => { el.style.opacity = "0"; }, sec * 1000);
+}
+// 12-03 每日挑戰：台灣時間的日期 → 固定種子（全服同一張地圖）
+function dailyDay() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
+function dailySeed(day) { let h = 2166136261; for (const ch of "abyss-daily-" + day) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 1e9; }
+function startRun(endless = false, daily = false) {
+  if (daily) endless = false;
+  G.R = { diff: daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
     ...makeDecks() };
   if (DF().ultra) G.R.endless = false;   // 12-03 究極簡單不能開無盡
   DATA.setMode(G.R.diff);
+  if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
-  G.R.mana = !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
-  G.PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
+  G.R.mana = daily ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
+  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin); p.link = g.link; g.p = p; G.PL.push(p); }
   G.P = G.ME = G.PL[0];
-  { const c = meta.carry; if (c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
+  { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
-  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
+  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
+  setTimeout(() => coach("ctl", isTouch ? "💡 左手搖桿移動，右邊按鈕射擊；「翻滾」可以閃開攻擊" : "💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動", 7), 1200);
 }
 // 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
 // depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.
@@ -127,4 +143,4 @@ function banner(t) { G.bannerTxt = t; G.bannerT = 2.6; }
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
 function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0"); } catch { } }
 
-export { DF, PCOL, alivePL, banner, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, withP };
+export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, withP };

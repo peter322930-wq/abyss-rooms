@@ -1,6 +1,6 @@
-import { CTRL, G, LANG, RH, RW, T, TAU } from './00_setup.js';
+import { CTRL, G, LANG, RH, RW, T, TAU, isTouch } from './00_setup.js';
 import { SFX } from './02_audio.js';
-import { DF, alivePL, banner, scale, threat, withP } from './04_run.js';
+import { DF, alivePL, banner, coach, scale, threat, withP } from './04_run.js';
 import { addEnemy } from './05_rooms.js';
 import { hits } from './06a_collision.js';
 import { bossDown } from './07_enemies.js';
@@ -18,6 +18,7 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
   }
   G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
 function hurtPlayer(n, src = "mob") {
+  if (src === "mob") coach("roll", isTouch ? "💡 被打到了？按「翻滾」，翻滾的時候不會受傷" : "💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷");   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.down || !simOn()) return;
   if (CTRL.vib && G.P === G.ME && n > 0) try { navigator.vibrate?.(35); } catch { }   // 11-30 受傷震動（只震自己的手機）
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals

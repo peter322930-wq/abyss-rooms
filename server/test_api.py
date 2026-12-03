@@ -148,6 +148,23 @@ um = uj["meta"]
 check("ultra: no best, wins, or per-run stats; codex merged", um["best"] == 0 and um["bestEndless"] == 0 and um["wins"] == 0 and not any(um["stats"].values()) and um["codex"].get("w") == ["rail"], um)
 check("ultra: run count still increments", um["runs"] == 1, um["runs"])
 check("ultra: analytics log retains srvDiff", '"srvDiff": "ultra"' in open(os.environ["ABYSS_RUNS"], encoding="utf-8").read())
+# 12-03 每日挑戰：普通難度才算；通關的依伺服器量的時間排、比沒通關的前面；每個帳號只留當天最好的一局
+os.environ.setdefault("ABYSS_DAILY", os.path.join(os.path.dirname(os.environ["ABYSS_BOARD"]), "daily_test.json"))
+A.DAILY_FILE = os.environ["ABYSS_DAILY"]
+if os.path.exists(A.DAILY_FILE): os.remove(A.DAILY_FILE)
+c, d1 = call("new"); da = d1["acct"]; c, d2 = call("new"); db_ = d2["acct"]
+c, s = call("start", acct=da, endless=False, diff="normal", daily=True); ra = s["run"]
+check("daily: run tagged with today", A.DB["acct"][da]["runs"][ra].get("daily") == A._day_key(), A.DB["acct"][da]["runs"][ra])
+A.DB["acct"][da]["runs"][ra]["t"] -= 900
+c, e = call("end", acct=da, run=ra, got=50, depth=3, floor=3, win=True)
+check("daily: winner ranked 1", e.get("daily") and e.get("dailyRank") == 1, e.get("dailyRank"))
+c, s = call("start", acct=db_, endless=False, diff="normal", daily=True); rb = s["run"]; A.DB["acct"][db_]["runs"][rb]["t"] -= 300
+c, e2 = call("end", acct=db_, run=rb, got=5, depth=2, floor=2, win=False)
+check("daily: non-winner after winner", e2.get("dailyRank") == 2, e2.get("dailyRank"))
+c, s = call("start", acct=da, endless=False, diff="hell", daily=True)
+check("daily: only normal difficulty counts", not A.DB["acct"][da]["runs"][s["run"]].get("daily"))
+c, bv = call("board", acct=da)
+check("daily: board shows today", bv.get("day") == A._day_key() and bv["daily"][0]["me"] and bv["daily"][0]["win"] and bv.get("dailyN") == 2, bv.get("daily"))
 print("caps: normal d1=%d d3=%d, hell d3=%d" % (A.run_cap(1, "normal", False), A.run_cap(3, "normal", False), A.run_cap(3, "hell", False)))
 print("ALL PASS" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)

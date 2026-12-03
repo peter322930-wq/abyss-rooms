@@ -2,7 +2,7 @@ import { $, G, T, VH, VW, clamp, dist, isTouch } from './00_setup.js';
 import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
-import { DF, alivePL, banner, nearestPL, saveRun, withP } from './04_run.js';
+import { DF, alivePL, banner, coach, nearestPL, saveRun, withP } from './04_run.js';
 import { addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, relicExclude, rerollCost, spawnWave, stageRelic } from './05_rooms.js';
 import { hits, move, solidAt } from './06a_collision.js';
 import { nearestEnemy, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
@@ -101,7 +101,7 @@ function updateWorld(dt) {
   G.enemies = G.enemies.filter((e) => !e.dead);
   if (!G.room.cleared && !G.enemies.length && G.room.curse && G.room.wave < 3) { G.room.wave++; spawnWave(G.room, G.room.wave); banner(`☠ 第 ${G.room.wave} / 3 波`); SFX.door(); }
   if (!G.room.cleared && !G.enemies.length) {
-    G.room.cleared = true; SFX.door(); loreRoomCleared(G.room); for (const q of alivePL()) playFx(q.skin, "clear", q.x, q.y); if (G.room.curse) stAdd("curse");
+    G.room.cleared = true; SFX.door(); loreRoomCleared(G.room); if (G.room.type === "normal") coach("door", "💡 門開了：走到門口去下一間，右上角小地圖看得到還沒去過的房間"); for (const q of alivePL()) playFx(q.skin, "clear", q.x, q.y); if (G.room.curse) stAdd("curse");
     for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (G.R.mana && G.room.type !== "start") for (const q of alivePL()) { q.mp = Math.min(q.maxMp, (q.mp ?? 0) + DATA.mana.room); G.texts.push({ x: q.x, y: q.y - 34, t: `+${DATA.mana.room} MP（清房）`, c: "#7ab8ff", life: 1 }); }   // 12-01
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }

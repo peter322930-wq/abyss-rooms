@@ -186,11 +186,15 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 ::-webkit-scrollbar-thumb:hover { background-color: #5a7e48; } ::-webkit-scrollbar-thumb:active { background-color: #6a8e52; }
 ::-webkit-scrollbar-button { display: none; height: 0; } ::-webkit-scrollbar-corner { background: #0e1410; }
 @supports (-moz-appearance: none) { * { scrollbar-color: #6a8e52 #0e1410; } }#codex canvas { box-shadow: none; border-radius: 0; }
+.nextWhy{margin-top:10px;padding:8px 10px;border:1px solid #33385a;background:rgba(20,24,40,.7);text-align:left;font-size:13px;line-height:1.7;color:#cfe}
+#coach { position: fixed; left: 50%; transform: translateX(-50%); bottom: 28px; max-width: 92vw; pointer-events: none; z-index: 2; font-size: 13px; color: #dff; background: rgba(8,10,20,.55); padding: 3px 10px; border-radius: 6px; opacity: 0; transition: opacity .6s; text-align: center; }
+  @media (pointer: coarse) { #coach { bottom: auto; top: 78px; } }
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas></div><canvas id="hudTop" style="position:fixed;display:none;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"></canvas><!-- 12-02 手機直立：角色資訊＋小地圖放在遊戲畫面上方 -->
 <div id="hint"><span id="hintTxt"></span></div>
+<div id="coach"></div>
 <div id="toast"></div>
 
 <div id="lobby" class="panel">
@@ -205,6 +209,7 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   <small id="diffInfo"></small>
   <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
   <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
+  <button class="meta" id="bDaily" style="border-color:#7ae8ff;color:#bff4ff">📅 每日挑戰：全服同一張地圖，比誰最快通關</button>
   <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
   <div class="row"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bBoard" style="border-color:#ffd25a">🥇 本週排行</button><button class="meta" id="bCodex" style="border-color:#ff5a5a">📚 收藏圖鑑</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
   <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
@@ -247,16 +252,16 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="journal" class="panel"><h2>📖 冒險者手記</h2><small id="jInfo"></small><div id="jRead" class="jread" style="display:none"></div><div id="jList" class="jlist"></div><button class="meta" id="bJBack">返回</button></div>
 <div id="skins" class="panel"><h2>🎭 造型</h2><small id="skinInfo"></small><div id="skinList" class="jlist"></div><button class="meta" id="bSkinBack">返回</button></div>
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
-<div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
+<div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612031111"></script>
-<script src="lang/en.js?v=202612031111"></script>
-<script src="data.js?v=202612031111"></script>
-<script src="lore.js?v=202612031111"></script>
-<script src="achieve.js?v=202612031111"></script>
-<script src="skins.js?v=202612031111"></script>
+<script src="i18n.js?v=202612031148"></script>
+<script src="lang/en.js?v=202612031148"></script>
+<script src="data.js?v=202612031148"></script>
+<script src="lore.js?v=202612031148"></script>
+<script src="achieve.js?v=202612031148"></script>
+<script src="skins.js?v=202612031148"></script>
 <script src="gen.js"></script>
 <script src="net.js"></script>
-<script src="game.js?v=202612031111"></script>
+<script src="game.js?v=202612031148"></script>
 </body>
 </html>

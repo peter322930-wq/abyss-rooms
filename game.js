@@ -228,9 +228,9 @@ async function accSwitch() {
   renderLobby();
 }
 // buy / set through the server; on failure show the reason and re-render with the server's numbers
-function accRunStart(endless, diff, mana = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
+function accRunStart(endless, diff, mana = false, daily = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
   if (!ACC.on || !ACC.ok) return; const run = G.R;
-  api("start", { endless: !!endless, diff, mana: !!mana }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
+  api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
 }
 function accRunEnd(res) {   // -> shows what the server actually booked under the result screen
   const el = () => $("overSrv"), run = G.R;
@@ -238,7 +238,7 @@ function accRunEnd(res) {   // -> shows what the server actually booked under th
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = _L("⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"); return; }
   const sid = run.sid; run.sid = null;
   const body = { run: sid, ...res }; endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
-  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (el()) el().textContent = j.capped ? _L`⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : _L`✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? _L`　🥇 本週${j.endless ? _L("無盡") : _L("一般")}排行第 ${j.rank} 名` : ""); })
+  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (el()) el().textContent = j.capped ? _L`⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : _L`✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? _L`　🥇 本週${j.endless ? _L("無盡") : _L("一般")}排行第 ${j.rank} 名` : "") + (j.daily && j.dailyRank ? _L`　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
     .catch((e) => {
       if (e.status && e.status < 500 && e.status !== 429) { endPendingDel(sid); if (el()) el().textContent = _L("⚠ 結算失敗：") + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
       if (n < 3) { if (el()) el().textContent = _L("☁ 網路不穩，重新結算中…"); setTimeout(() => send(n + 1), 4000 * (n + 1)); }
@@ -425,22 +425,38 @@ function resumeRun() {
 addEventListener("pagehide", () => saveRun());
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveRun(); });
 function DF() { return DATA.difficulty[G.R?.diff] ?? DATA.difficulty.normal; }
-function startRun(endless = false) {
-  G.R = { diff: DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
+// 12-03 主人：第一局的小提示（不能擋畫面）：只在前 3 局、每則一輩子只出現一次，畫面邊緣小字、點不到，5～7 秒自己消失
+let COACH_T = 0;
+function coach(id, txt, sec = 6) {
+  if (NET.role === "guest" && id !== "ctl") return;
+  if (!(meta.runs <= 3)) return;
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem("abyss_coach") || "{}"); } catch { }
+  if (seen[id]) return; seen[id] = 1; try { localStorage.setItem("abyss_coach", JSON.stringify(seen)); } catch { }
+  const el = document.getElementById("coach"); if (!el) return;
+  el.textContent = txt; el.style.opacity = "1"; clearTimeout(COACH_T); COACH_T = setTimeout(() => { el.style.opacity = "0"; }, sec * 1000);
+}
+// 12-03 每日挑戰：台灣時間的日期 → 固定種子（全服同一張地圖）
+function dailyDay() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
+function dailySeed(day) { let h = 2166136261; for (const ch of "abyss-daily-" + day) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 1e9; }
+function startRun(endless = false, daily = false) {
+  if (daily) endless = false;
+  G.R = { diff: daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
     ...makeDecks() };
   if (DF().ultra) G.R.endless = false;   // 12-03 究極簡單不能開無盡
   DATA.setMode(G.R.diff);
+  if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
-  G.R.mana = !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
-  G.PL = [newPlayer(meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
+  G.R.mana = daily ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
+  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin); p.link = g.link; g.p = p; G.PL.push(p); }
   G.P = G.ME = G.PL[0];
-  { const c = meta.carry; if (c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
+  { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role) clearRunSave();   // a new solo run replaces the old save
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
-  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
+  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
+  setTimeout(() => coach("ctl", isTouch ? _L("💡 左手搖桿移動，右邊按鈕射擊；「翻滾」可以閃開攻擊") : _L("💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動"), 7), 1200);
 }
 // 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
 // depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.
@@ -878,6 +894,7 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
   }
   G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
 function hurtPlayer(n, src = "mob") {
+  if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按「翻滾」，翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.down || !simOn()) return;
   if (CTRL.vib && G.P === G.ME && n > 0) try { navigator.vibrate?.(35); } catch { }   // 11-30 受傷震動（只震自己的手機）
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
@@ -1557,6 +1574,18 @@ function floorDone() {
 }
 function applyMod(m) { G.R.mods.push(m.name); G.R.mult *= m.crystals; if (m.hp) G.R.hpMul *= m.hp; if (m.count) G.R.countBonus += m.count; if (m.elite) G.R.eliteBonus += m.elite; if (m.bullet) G.R.bulletMul *= m.bullet; }
 function die() { endRun(false, false); }
+// 12-03 主人：死亡畫面變成「下一局的理由」（結晶怎麼算、離下一個目標還差多少、圖鑑進度、第 1 層死的話預告撤離抉擇）
+function nextReasons(got, win, extracted) {
+  const L = [], R = G.R, bank = Math.floor(R?.crystals ?? 0), have = Math.floor(meta.crystals ?? 0) + (ACC.on ? got : 0);   // 伺服器版：結算回來前先加上這局的
+  if (!win && !extracted && bank > 0) L.push(_L`💎 本局 ${bank} 顆 × 30% = 帶回 ${got} 顆（撤離或通關可以全部帶走）`);
+  if (!win && !extracted && R && !R.endless && R.depth <= 1) L.push(_L("⇧ 打倒這層的守護者後，可以選「帶著結晶撤離」或「賭一把繼續深入」"));
+  const art = Object.entries(DATA.artifacts).find(([id]) => !meta.arts?.[id]);
+  if (art) { const [id, A] = art; L.push(have >= A.price ? _L`✦ 結晶夠買${DATA.weapons[id].name}了（${A.price}），去大廳收藏圖鑑看看` : _L`✦ 離${DATA.weapons[id].name}（${A.price}）還差 ${A.price - have} 顆`); }
+  { let best = null; for (const u of DATA.meta) { const lv = Math.floor(+meta.up?.[u.id] || 0); if (lv >= u.max) continue; const c = u.cost[lv]; if (!best || c < best.c) best = { n: u.name, c }; }
+    if (best) L.push(have >= best.c ? _L`⬆ 現在就買得起升級「${best.n}」（${best.c}）` : _L`⬆ 下一個升級「${best.n}」還差 ${best.c - have} 顆`); }
+  { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } L.push(_L`📚 收藏圖鑑 ${n} / ${all}`); }
+  return L.length ? `<div class="nextWhy">${L.map((s) => `<div>${s}</div>`).join("")}</div>` : "";
+}
 function teamRelics() { return G.PL.length > 1 ? G.PL.map((p) => _L`${p.name}：${p.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join(_L("、")) || _L("無")}`).join("<br>") : G.P.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join(_L("、")) || _L("無"); }
 // 11-30 給伺服器存的這一局摘要（種子碼查詢用）：種子、難度、模式、每個玩家的角色／武器／遺物、深入修飾
 function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loop ?? 0, kills: G.R.kills ?? 0, t: Math.round(G.R.t || 0), mods: G.R.mods ?? [], mana: !!G.R.mana, extracted: !!G.R.extracted, players: G.PL.map((p) => ({ n: p.name, ch: p.char, w: p.weapons, r: p.relics })) }; }
@@ -1568,8 +1597,10 @@ function endRun(win, extracted) {
   codexMerge();   // 12-02 收藏圖鑑
   if (!ACC.on) { statsMerge(st); meta.crystals += got; if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = win ? _L("🏆 通關！") : extracted ? (G.R.endless ? _L`⇧ 結束無盡模式（第 ${G.R.depth} 層）` : _L("⇧ 成功撤離")) : G.R.endless ? _L`☠ 無盡模式止步第 ${G.R.depth} 層` : _L("☠ 倒下了");
-  if (G.R.mana) $("overTitle").textContent += _L("（💧 藍量模式）");   // 12-01 主人：結算要看得出是藍量模式打的
+  if (G.R.mana) $("overTitle").textContent += _L("（💧 藍量模式）");
+  if (G.R.daily) $("overTitle").textContent += _L("（📅 每日挑戰）");   // 12-01 主人：結算要看得出是藍量模式打的
   $("overBody").innerHTML = _L`<b>[${DF().name}]${G.R.mana ? _L`　💧 藍量模式（結晶 ×${DATA.mana.crystals}）` : ""}</b><br>${G.R.endless ? _L("∞ 無盡模式　") : ""}到達第 ${G.R.depth} 層${G.R.endless ? _L`（最佳 ${meta.bestEndless ?? G.R.depth} 層）` : ""}　擊殺 ${G.R.kills}　時間 ${Math.floor(G.R.t / 60)}:${String(Math.floor(G.R.t % 60)).padStart(2, "0")}<br>帶回結晶 <b>${got}</b>${!win && !extracted ? _L("（死亡只留下 30%）") : ""}<br>遺物：${teamRelics()}${G.R.mods.length ? _L("<br>修飾：") + G.R.mods.join(_L("、")) : ""}<br><small>種子 ${G.R.seed}</small>`;
+  $("overBody").insertAdjacentHTML("beforeend", nextReasons(got, win, extracted));   // 12-03 死亡／結算畫面給「下一局的理由」
   setState("over");
   if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "") });
   if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: G.R.depth, floor: G.R.floor, win: !!win, endless: !!G.R.endless, st, info: runInfo(), codex: G.R.cx }); }
@@ -1669,9 +1700,16 @@ onClick("bJBack", panelBack); onClick("bAchBack", panelBack);
 const BOARD = { kind: "normal", data: null };
 async function renderBoard() {
   const box = $("boardList"); if (!box) return;
-  $("bBoardN").classList.toggle("on", BOARD.kind === "normal"); $("bBoardE").classList.toggle("on", BOARD.kind === "endless");
+  $("bBoardN").classList.toggle("on", BOARD.kind === "normal"); $("bBoardE").classList.toggle("on", BOARD.kind === "endless"); $("bBoardD")?.classList.toggle("on", BOARD.kind === "daily");
   if (!BOARD.data) { box.textContent = _L("讀取中…"); try { BOARD.data = await api("board"); } catch { box.textContent = _L("排行榜讀取失敗，等一下再試"); return; } }
   const d = BOARD.data, rows = d[BOARD.kind] || [], my = d[BOARD.kind + "Rank"];
+  if (BOARD.kind === "daily") {   // 12-03 每日挑戰：最快通關（伺服器量的時間）；沒通關的照層數排在後面
+    $("boardInfo").textContent = _L`今天 ${d.day}（台灣時間）全服同一張地圖，普通難度、不套永久升級，比誰最快通關；${d.dailyN ?? 0} 人挑戰過　` + (my ? _L`你目前第 ${my} 名` : _L("你今天還沒挑戰"));
+    box.innerHTML = ""; if (!rows.length) box.textContent = _L("今天還沒有人挑戰：大廳按「📅 每日挑戰」搶第一！");
+    const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    rows.forEach((r, i) => { const el = document.createElement("div"); el.className = "brow" + (r.me ? " me" : ""); el.innerHTML = `<b>${["🥇", "🥈", "🥉"][i] ?? i + 1}</b><span></span><small>${r.win ? _L("🏆 通關") : _L`到第 ${r.depth} 層`}</small><i>${mmss(r.took)}</i>`; el.querySelector("span").textContent = String(r.name); box.appendChild(el); });
+    return;
+  }
   $("boardInfo").textContent = _L`本週從 ${d.week} 開始，每週一 00:00（台灣時間）重置　` + (my ? _L`你目前第 ${my} 名` : _L("你這週還沒上榜"));
   box.innerHTML = "";
   if (!rows.length) box.textContent = _L("這週還沒有人上榜：帶著結晶活著撤離就能上榜！");
@@ -1750,7 +1788,7 @@ function renderCodex() {
 }
 onClick("bCodex", () => openPanel("codex")); onClick("bCxBack", panelBack);
 onClick("bBoard", () => openPanel("board")); onClick("bBoardBack", panelBack);
-onClick("bBoardN", () => { BOARD.kind = "normal"; renderBoard(); }); onClick("bBoardE", () => { BOARD.kind = "endless"; renderBoard(); });
+onClick("bBoardN", () => { BOARD.kind = "normal"; renderBoard(); }); onClick("bBoardE", () => { BOARD.kind = "endless"; renderBoard(); }); onClick("bBoardD", () => { BOARD.kind = "daily"; renderBoard(); });
 onClick("bBoardName", async () => {
   const inp = /** @type {HTMLInputElement} */ ($("boardName")), msg = $("boardMsg"); if (!inp) return;
   try { const j = await api("name", { name: inp.value.trim() }); msg.textContent = j.name ? _L`✔ 暱稱改成「${j.name}」` : _L("✔ 已改回匿名"); BOARD.data = null; renderBoard(); }
@@ -1768,25 +1806,33 @@ function toastTick(dt) {
   el.style.display = "none";
 }const confirmNew = () => !loadRunSave() || confirm(_L("開新的一局會蓋掉「繼續上一局」的存檔，確定嗎？"));
 $("bStart").onclick = () => { if (confirmNew()) startRun(false); };
+if ($("bDaily")) $("bDaily").onclick = () => { if (NET.role) { $("diffInfo").textContent = _L("⚠ 每日挑戰只能一個人玩（離開連線房間再按）。"); return; } if (confirmNew()) startRun(false, true); };   // 12-03 每日挑戰
 if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderLobby(); } };
 if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const ok = saveRun(); G.R = null; G.PL = []; G.ME = null; G.P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? _L("💾 已存檔，") : _L("💾 戰鬥中，保留上一個清完房間的存檔，")) + _L("按「繼續上一局」就能回來。　") + $("lobbyStats").textContent; };
 $("bEndless").onclick = () => { if (DATA.difficulty[meta.diff]?.ultra) { $("diffInfo").textContent = _L("⚠ 究極簡單模式不能開無盡模式，先換成普通以上的難度。"); return; } if (confirmNew()) startRun(true); };
 // 12-01 主人：結算畫面「再來一局」＝同一個模式（一般／無盡）直接再開；多人連線時跟「返回主選單」一樣回到房間
 // 12-02 貪心賭注：結算後一鍵產生戰績卡（手機用系統分享，電腦直接下載）
 function shareCard() {
+  // 12-03 主人：改直式 1080×1350（手機 Threads／IG 版面不會被裁），一鍵：手機叫出系統分享（可存相簿），電腦直接下載
   const R = G.R; if (!R) return;
-  const c = document.createElement("canvas"); c.width = 1200; c.height = 630; const x = c.getContext("2d");
-  const g = x.createLinearGradient(0, 0, 0, 630); g.addColorStop(0, "#12161f"); g.addColorStop(1, "#1d2a22"); x.fillStyle = g; x.fillRect(0, 0, 1200, 630);
-  x.fillStyle = "#2a3a2e"; x.fillRect(0, 0, 1200, 12); x.fillRect(0, 618, 1200, 12);
-  x.textAlign = "center"; x.fillStyle = "#f0ead0"; x.font = "64px Cubic11, sans-serif"; x.fillText(_L("深淵房間 Abyss Rooms"), 600, 110);
-  const res = R.win ? _L("通關！") : R.extracted ? _L`撤離成功・帶回 ${R.got ?? 0} 結晶` : _L`倒下了・只帶回 ${R.got ?? 0} 結晶`;
-  x.fillStyle = R.win || R.extracted ? "#ffd25a" : "#ff8a8a"; x.font = "52px Cubic11, sans-serif"; x.fillText(res, 600, 220);
-  x.fillStyle = "#cfe3b0"; x.font = "34px Cubic11, sans-serif";
-  x.fillText(_L`${DF().name}${R.endless ? _L("・無盡模式") : ""}${R.mana ? _L("・藍量模式") : ""}　到達第 ${R.depth ?? 1} 層`, 600, 300);
-  x.fillText(_L`擊殺 ${R.kills ?? 0}　時間 ${Math.floor((R.t || 0) / 60)}:${String(Math.floor((R.t || 0) % 60)).padStart(2, "0")}`, 600, 355);
-  x.fillStyle = "#e8eaf4"; x.font = "40px Cubic11, sans-serif"; x.fillText(_L("打完 Boss，帶走還是賭下去？"), 600, 465);
-  x.fillStyle = "#7ae8ff"; x.font = "32px Cubic11, sans-serif"; x.fillText("abyss.wujiegames.com", 600, 545);
-  c.toBlob(async (blob) => {
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#12161f"); g.addColorStop(1, "#1d2a22"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#2a3a2e"; x.fillRect(0, 0, W, 14); x.fillRect(0, H - 14, W, 14); x.fillRect(0, 0, 14, H); x.fillRect(W - 14, 0, 14, H);
+  x.textAlign = "center"; x.fillStyle = "#f0ead0"; x.font = "72px Cubic11, sans-serif"; x.fillText(_L("深淵房間"), W / 2, 150);
+  x.fillStyle = "#9aa6b8"; x.font = "36px Cubic11, sans-serif"; x.fillText("Abyss Rooms", W / 2, 205);
+  const ok = R.win || R.extracted;
+  x.fillStyle = ok ? "#ffd25a" : "#ff8a8a"; x.font = "64px Cubic11, sans-serif"; x.fillText(R.win ? _L("🏆 通關！") : R.extracted ? _L("⇧ 撤離成功") : _L("☠ 倒下了"), W / 2, 360);
+  x.fillStyle = "#7ae8ff"; x.font = "120px Cubic11, sans-serif"; x.fillText(`💎 ${R.got ?? 0}`, W / 2, 520);
+  x.fillStyle = "#cfe3b0"; x.font = "34px Cubic11, sans-serif"; x.fillText(ok ? _L("帶回的結晶") : _L("帶回的結晶（倒下只留 30%）"), W / 2, 575);
+  x.fillStyle = "#e8eaf4"; x.font = "40px Cubic11, sans-serif";
+  x.fillText(`${DF().name}${R.endless ? _L("・無盡模式") : ""}${R.mana ? _L("・藍量模式") : ""}`, W / 2, 680);
+  x.fillText(_L`到達第 ${R.depth ?? 1} 層　擊殺 ${R.kills ?? 0}　時間 ${Math.floor((R.t || 0) / 60)}:${String(Math.floor((R.t || 0) % 60)).padStart(2, "0")}`, W / 2, 740);
+  { const cnt = new Map(); for (const k of (G.ME ?? G.P)?.relics ?? []) if (DATA.relics[k]) cnt.set(k, (cnt.get(k) ?? 0) + 1);
+    const names = [...cnt].slice(0, 8).map(([k, n]) => DATA.relics[k].name + (n > 1 ? "×" + n : ""));
+    if (names.length) { x.fillStyle = "#b8c0d8"; x.font = "30px Cubic11, sans-serif"; x.fillText(_L("遺物"), W / 2, 830); for (let i = 0; i < names.length; i += 3) x.fillText(names.slice(i, i + 3).join(_L("　")), W / 2, 880 + (i / 3) * 46); } }
+  x.fillStyle = "#e8eaf4"; x.font = "46px Cubic11, sans-serif"; x.fillText(_L("打完 Boss，帶走還是賭下去？"), W / 2, 1110);
+  x.fillStyle = "#9aa6b8"; x.font = "30px Cubic11, sans-serif"; x.fillText(_L("手機打開網頁就能玩・最多 4 人連線"), W / 2, 1170);
+  x.fillStyle = "#7ae8ff"; x.font = "44px Cubic11, sans-serif"; x.fillText("abyss.wujiegames.com", W / 2, 1255);  c.toBlob(async (blob) => {
     if (!blob) return; const file = new File([blob], "abyss-rooms.png", { type: "image/png" });
     try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: _L("深淵房間 Abyss Rooms：https://abyss.wujiegames.com") }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "abyss-rooms.png"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
@@ -1976,6 +2022,7 @@ function guestOnData(m) {
     if (!ACC.on) statsMerge(st);
     if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = i18nAny(m.body) + _L`<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join(_L("、")) || _L("無")}`;
+    $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
     achCheck(); return;
@@ -2123,7 +2170,7 @@ function updateWorld(dt) {
   G.enemies = G.enemies.filter((e) => !e.dead);
   if (!G.room.cleared && !G.enemies.length && G.room.curse && G.room.wave < 3) { G.room.wave++; spawnWave(G.room, G.room.wave); banner(_L`☠ 第 ${G.room.wave} / 3 波`); SFX.door(); }
   if (!G.room.cleared && !G.enemies.length) {
-    G.room.cleared = true; SFX.door(); loreRoomCleared(G.room); for (const q of alivePL()) playFx(q.skin, "clear", q.x, q.y); if (G.room.curse) stAdd("curse");
+    G.room.cleared = true; SFX.door(); loreRoomCleared(G.room); if (G.room.type === "normal") coach("door", _L("💡 門開了：走到門口去下一間，右上角小地圖看得到還沒去過的房間")); for (const q of alivePL()) playFx(q.skin, "clear", q.x, q.y); if (G.room.curse) stAdd("curse");
     for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (G.R.mana && G.room.type !== "start") for (const q of alivePL()) { q.mp = Math.min(q.maxMp, (q.mp ?? 0) + DATA.mana.room); G.texts.push({ x: q.x, y: q.y - 34, t: _L`+${DATA.mana.room} MP（清房）`, c: "#7ab8ff", life: 1 }); }   // 12-01
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: _L`詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner(_L("☠ 詛咒房完成！打開寶箱")); }
@@ -2783,7 +2830,7 @@ function drawHud() {
     if (showInfo) {
       { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
         cx.fillStyle = "#ff9a7a"; fillTextIc(_L`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? _L`、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? _L`，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * S + 46); if (altarOn()) { cx.fillStyle = "#ff6a7a"; fillTextIc(_L("☠ 貪婪詛咒：這層 Boss 結晶 ×2"), VW - 8, 9 * S + 62); } }
-      cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? _L("隱藏關") : _L`第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? _L` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? _L`  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
+      cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`${G.R.daily ? _L("📅 每日挑戰 ") : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? _L("隱藏關") : _L`第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? _L` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? _L`  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
     } }
   cx.textAlign = "left"; hudEnd();
   // 11-30 幽幽之王：血條下列出吸收的天賦、被奪的武器
