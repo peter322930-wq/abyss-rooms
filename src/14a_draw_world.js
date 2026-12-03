@@ -13,7 +13,7 @@ import { modDraw } from './16_mods.js';
 function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
-  if (G.shake > 0) cx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+  { const sm = DATA.feel.shakeMul[CTRL.shake] ?? 1, s = G.shake * sm; if (s > 0) cx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }   /* 12-03 畫面震動設定 強／中／關 */
   // 12-02 手機順暢度：地板、牆、木箱、裝飾、四周暗角每間房只畫一次存起來（BGC），之後每格只貼一張圖；會動的岩漿格照常即時畫
   const st = "tiles/s" + G.R.floor + "_", pixFloor = spr(st + "floor_0");
   const key = roomKey(pixFloor); if (BGC.key !== key) bakeRoom(F, st, pixFloor, key);
@@ -65,6 +65,7 @@ function draw() {
   for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
   cx.globalAlpha = 1;
   cx.restore();
+  feelFx();
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
 }
@@ -210,5 +211,28 @@ function drawLoreItem(it) {
   cx.fillStyle = "#e9dcb8"; cx.fillRect(-8, -10, 16, 20); cx.fillStyle = "#c9b88e"; cx.fillRect(-8, 6, 16, 4);
   cx.fillStyle = "#8a7a5a"; for (let i = 0; i < 4; i++) cx.fillRect(-5, -6 + i * 4, i === 3 ? 6 : 10, 1);
   cx.restore(); fireflies(it.x, it.y, 3, 18);
+}
+// 12-03 打擊感（畫面層）：自己掉血＝紅邊閃＋震動＋手機震動＋短暫慢動作（用偵測掉血，所以連線的房客也有）；低血量紅邊心跳；Boss 倒下白閃。
+// 省電畫質只畫四條邊框（不用漸層）。數值在 data.js DATA.feel。
+const FEEL = { hp: -1, red: 0, t: performance.now() };
+function feelFx() {
+  const now = performance.now(), dt = Math.min(0.1, (now - FEEL.t) / 1000); FEEL.t = now;
+  const P = G.ME, F = DATA.feel;
+  if (P && G.state === "play") {
+    if (FEEL.hp >= 0 && P.hp < FEEL.hp && !CTRL.feel) { if (CTRL.vib) try { navigator.vibrate?.(35); } catch { } }   /* 打擊感關掉＝跟以前一樣只震手機 */
+    else if (FEEL.hp >= 0 && P.hp < FEEL.hp) {
+      FEEL.red = F.hurt.red; G.shake = Math.max(G.shake, F.hurt.shake); G.hitstop = Math.max(G.hitstop, F.hurt.slow);
+      if (CTRL.vib) try { navigator.vibrate?.(F.hurt.vib); } catch { }
+    }
+    FEEL.hp = P.hp;
+  } else FEEL.hp = -1;
+  FEEL.red = Math.max(0, FEEL.red - dt * 1.6);
+  let red = FEEL.red;
+  if (CTRL.feel && P && G.state === "play" && P.hp > 0 && P.hp / P.maxHp <= F.low.pct) red = Math.max(red, F.low.red * (0.5 + 0.5 * Math.sin(now / 1000 * TAU * F.low.beat)));
+  if (red > 0.01) {
+    if (G.lowFx) { const w = 14; cx.fillStyle = `rgba(255,30,40,${red})`; cx.fillRect(0, 0, VW, w); cx.fillRect(0, VH - w, VW, w); cx.fillRect(0, 0, w, VH); cx.fillRect(VW - w, 0, w, VH); }
+    else { const g = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.62); g.addColorStop(0, "rgba(255,30,40,0)"); g.addColorStop(1, `rgba(255,30,40,${red})`); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH); }
+  }
+  if (G.whiteFx > 0) { cx.fillStyle = `rgba(255,255,255,${G.whiteFx})`; cx.fillRect(0, 0, VW, VH); G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2); }
 }
 export { draw, drawLoreItem, fireflies };

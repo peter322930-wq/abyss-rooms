@@ -1,4 +1,4 @@
-import { $, G, RH, RW, T, VH, VW, clamp, dist, isTouch } from './00_setup.js';
+import { $, CTRL, G, RH, RW, T, VH, VW, clamp, dist, isTouch } from './00_setup.js';
 import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
@@ -147,7 +147,10 @@ function updateWorld(dt) {
         if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
           b.hit.add(e);
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
-          damageEnemy(e, b.dmg, b.crit, true, b); G.hitstop = Math.max(G.hitstop, 0.015);
+          damageEnemy(e, b.dmg, b.crit, true, b);
+          if (!CTRL.feel) G.hitstop = Math.max(G.hitstop, 0.015); else { const F = DATA.feel.hit; G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); e.pop = F.pop;
+            { const now = performance.now(); if (now - (G.hitSndT ?? 0) > 45) { G.hitSndT = now; beep(b.crit ? 900 : 520, 0.035, "square", 0.03, -300); } }   /* 12-03 打擊感：爆擊多停一下＋小擊退（每隻怪 0.15 秒最多推一次，免得連射把怪推到動不了） */
+            if (!e.dead && (e.knT ?? 0) <= G.R.t) { e.knT = G.R.t + 0.15; const sp = Math.hypot(b.vx, b.vy) || 1, k = e.boss ? F.bossKnock : e.elite ? F.eliteKnock : F.knock; if (k > 0) move(e, b.vx / sp * k, b.vy / sp * k, e.d?.ghost ? "ghost" : "walk"); } }
           if (b.chain > 0) { let from = e, dmg = b.dmg * 0.7; const done = new Set([e]); for (let c = 0; c < b.chain; c++) { let nxt = null, bd = 170; for (const q of G.enemies) { if (q.dead || q.spawn > 0 || done.has(q)) continue; const d = dist(from, q); if (d < bd) { bd = d; nxt = q; } } if (!nxt) break; done.add(nxt); G.lines.push({ x0: from.x, y0: from.y, x1: nxt.x, y1: nxt.y, life: 0.18, c: b.color }); damageEnemy(nxt, dmg, false, true, b); from = nxt; dmg *= 0.8; } }
           if (b.pierce-- <= 0) { b.life = 0; break; }
         }

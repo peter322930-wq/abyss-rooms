@@ -346,6 +346,8 @@ const CTL_OPTS = [
   { lab: "按鈕", key: "size", opts: [[0.85, "小"], [1, "中"], [1.2, "大"]] },
   { lab: "左手模式", key: "left", opts: [[false, "關"], [true, "開"]] },
   { lab: "受傷震動", key: "vib", opts: [[true, "開"], [false, "關"]] },
+    { lab: "打擊感", key: "feel", opts: [[true, "開"], [false, "關"]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
+    { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
   { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["high", "高"], ["low", "省電"]] },
 ];
 function renderCtl() {

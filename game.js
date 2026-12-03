@@ -52,7 +52,7 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto" }, o); })();
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true }, o); })();   // 12-03 shake：畫面震動 強／中／關
 function applyCtrl() { document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(CTRL.size)); }
 function saveCtrl() { try { localStorage.setItem("abyss_ctrl", JSON.stringify(CTRL)); } catch { } applyCtrl(); }
 applyCtrl(); try { document.fonts?.load?.("16px Cubic11"); } catch { }   // 先載入像素字型，畫布第一幀就用得到
@@ -738,7 +738,7 @@ function shoot(dt) {
       own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P });
   }
   for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
-  SFX.shoot();
+  SFX.shoot(); if (CTRL.feel) G.P.recoil = DATA.feel.shoot.recoil; if (CTRL.feel && G.P === G.ME) G.shake = Math.max(G.shake, DATA.feel.shoot.shake);   /* 12-03 打擊感：開槍後座力 */
 }
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
 // 11-30 owner: every relic works on every weapon and keeps stacking (endless). Shared helpers:
@@ -916,7 +916,7 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
 function hurtPlayer(n, src = "mob") {
   if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按「翻滾」，翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.down || !simOn()) return;
-  if (CTRL.vib && G.P === G.ME && n > 0) try { navigator.vibrate?.(35); } catch { }   // 11-30 受傷震動（只震自己的手機）
+  /* 11-30 受傷手機震動：12-03 改成在 14c feelTick 偵測自己掉血時震（房客也會震） */
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
   if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
   if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg) + scale().dmg;   // 12-01 ×依玩家強度
@@ -978,7 +978,7 @@ function returnWeapon(why) {
   G.texts.push({ x: p.x, y: p.y - 40, t: _L`${why} ${DATA.weapons[s.id].name}！`, c: "#ffd25a", life: 1.6 });
 }
 function killEnemy(e) {
-  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); if (CTRL.feel) { G.shake = Math.max(G.shake, e.boss ? 14 : e.elite ? DATA.feel.kill.eliteShake : DATA.feel.kill.shake); G.hitstop = Math.max(G.hitstop, DATA.feel.kill.stop); burst(e.x, e.y, "#ffffff", DATA.feel.kill.spark); } else G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
   const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
@@ -1187,6 +1187,7 @@ function bossDown() {
   G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就 if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
+  if (CTRL.feel) { const F = DATA.feel.boss; G.shake = Math.max(G.shake, F.shake); G.hitstop = Math.max(G.hitstop, F.stop); G.whiteFx = F.white; }   /* 12-03 打擊感：Boss 倒下大震＋慢動作＋白閃 */
   G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
   G.pickups.push({ kind: "portal", x: VW / 2, y: VH / 2 + 110, r: 26 });
   banner(_L`${DATA.bosses[G.R.floor].name} 被擊倒了！`);
@@ -1887,6 +1888,8 @@ const CTL_OPTS = [
   { lab: _L("按鈕"), key: "size", opts: [[0.85, _L("小")], [1, _L("中")], [1.2, _L("大")]] },
   { lab: _L("左手模式"), key: "left", opts: [[false, _L("關")], [true, _L("開")]] },
   { lab: _L("受傷震動"), key: "vib", opts: [[true, _L("開")], [false, _L("關")]] },
+    { lab: _L("打擊感"), key: "feel", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
+    { lab: _L("畫面震動"), key: "shake", opts: [["mid", _L("中")], ["strong", _L("強")], ["off", _L("關")]] },
   { lab: _L("畫質"), key: "quality", opts: [["auto", _L("自動")], ["high", _L("高")], ["low", _L("省電")]] },
 ];
 function renderCtl() {
@@ -2015,7 +2018,7 @@ function makeSnap() {
     B: G.bullets.map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), b.own === "e" ? 1 : 0, b.color, b.slow ? 1 : 0]),
     I: G.pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n, t0: it.t0, sx: it.sx, sy: it.sy, u: it.used ? 1 : undefined, h: it.hold ? Math.round(it.hold * 10) / 10 : undefined })),
     Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines, X: G.texts.slice(-40).map((t) => [Math.round(t.x), Math.round(t.y), t.t, t.c, rd(t.life)]),
-    fx: NET.fx, sfx: NET.sfx, kf: NET.kfx, bn: G.bannerT > 0 ? [G.bannerTxt, rd(G.bannerT)] : 0, sh: rd(G.shake), fd: rd(G.fade) };
+    fx: NET.fx, sfx: NET.sfx, kf: NET.kfx, bn: G.bannerT > 0 ? [G.bannerTxt, rd(G.bannerT)] : 0, sh: rd(G.shake), fd: rd(G.fade), wx: rd(G.whiteFx ?? 0) };
   if (sig !== NET.gridSig || NET.snapN % 30 === 0) { NET.gridSig = sig; s.G = G.room.grid; s.M = [...G.floorMap.values()].map((c) => [c.x, c.y, c.type, c.seen ? 1 : 0, c.visited ? 1 : 0, c.curse ? 1 : 0]); }
   NET.snapN++;
   return s;
@@ -2077,7 +2080,7 @@ function applySnap(s) {
   for (const k of s.sfx) SFX[k]?.();
   for (const [sk, kind, x, y] of s.kf ?? []) playFx(sk, kind, x, y);
   if (s.bn) { G.bannerTxt = i18nAny(s.bn[0]); G.bannerT = s.bn[1]; }
-  G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd);
+  G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd); G.whiteFx = Math.max(G.whiteFx ?? 0, s.wx ?? 0);   /* 12-03 Boss 倒下白閃也同步給房客 */
   // shared pause for a decision someone else is making
   G.waitTxt = s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
   if (G.state === "netwait" || (!s.wt && G.state === "choice")) setState("play");
@@ -2243,7 +2246,10 @@ function updateWorld(dt) {
         if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
           b.hit.add(e);
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
-          damageEnemy(e, b.dmg, b.crit, true, b); G.hitstop = Math.max(G.hitstop, 0.015);
+          damageEnemy(e, b.dmg, b.crit, true, b);
+          if (!CTRL.feel) G.hitstop = Math.max(G.hitstop, 0.015); else { const F = DATA.feel.hit; G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); e.pop = F.pop;
+            { const now = performance.now(); if (now - (G.hitSndT ?? 0) > 45) { G.hitSndT = now; beep(b.crit ? 900 : 520, 0.035, "square", 0.03, -300); } }   /* 12-03 打擊感：爆擊多停一下＋小擊退（每隻怪 0.15 秒最多推一次，免得連射把怪推到動不了） */
+            if (!e.dead && (e.knT ?? 0) <= G.R.t) { e.knT = G.R.t + 0.15; const sp = Math.hypot(b.vx, b.vy) || 1, k = e.boss ? F.bossKnock : e.elite ? F.eliteKnock : F.knock; if (k > 0) move(e, b.vx / sp * k, b.vy / sp * k, e.d?.ghost ? "ghost" : "walk"); } }
           if (b.chain > 0) { let from = e, dmg = b.dmg * 0.7; const done = new Set([e]); for (let c = 0; c < b.chain; c++) { let nxt = null, bd = 170; for (const q of G.enemies) { if (q.dead || q.spawn > 0 || done.has(q)) continue; const d = dist(from, q); if (d < bd) { bd = d; nxt = q; } } if (!nxt) break; done.add(nxt); G.lines.push({ x0: from.x, y0: from.y, x1: nxt.x, y1: nxt.y, life: 0.18, c: b.color }); damageEnemy(nxt, dmg, false, true, b); from = nxt; dmg *= 0.8; } }
           if (b.pierce-- <= 0) { b.life = 0; break; }
         }
@@ -2315,7 +2321,7 @@ function itemLabel(it) {
 function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
-  if (G.shake > 0) cx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+  { const sm = DATA.feel.shakeMul[CTRL.shake] ?? 1, s = G.shake * sm; if (s > 0) cx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }   /* 12-03 畫面震動設定 強／中／關 */
   // 12-02 手機順暢度：地板、牆、木箱、裝飾、四周暗角每間房只畫一次存起來（BGC），之後每格只貼一張圖；會動的岩漿格照常即時畫
   const st = "tiles/s" + G.R.floor + "_", pixFloor = spr(st + "floor_0");
   const key = roomKey(pixFloor); if (BGC.key !== key) bakeRoom(F, st, pixFloor, key);
@@ -2367,6 +2373,7 @@ function draw() {
   for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
   cx.globalAlpha = 1;
   cx.restore();
+  feelFx();
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
 }
@@ -2513,6 +2520,29 @@ function drawLoreItem(it) {
   cx.fillStyle = "#8a7a5a"; for (let i = 0; i < 4; i++) cx.fillRect(-5, -6 + i * 4, i === 3 ? 6 : 10, 1);
   cx.restore(); fireflies(it.x, it.y, 3, 18);
 }
+// 12-03 打擊感（畫面層）：自己掉血＝紅邊閃＋震動＋手機震動＋短暫慢動作（用偵測掉血，所以連線的房客也有）；低血量紅邊心跳；Boss 倒下白閃。
+// 省電畫質只畫四條邊框（不用漸層）。數值在 data.js DATA.feel。
+const FEEL = { hp: -1, red: 0, t: performance.now() };
+function feelFx() {
+  const now = performance.now(), dt = Math.min(0.1, (now - FEEL.t) / 1000); FEEL.t = now;
+  const P = G.ME, F = DATA.feel;
+  if (P && G.state === "play") {
+    if (FEEL.hp >= 0 && P.hp < FEEL.hp && !CTRL.feel) { if (CTRL.vib) try { navigator.vibrate?.(35); } catch { } }   /* 打擊感關掉＝跟以前一樣只震手機 */
+    else if (FEEL.hp >= 0 && P.hp < FEEL.hp) {
+      FEEL.red = F.hurt.red; G.shake = Math.max(G.shake, F.hurt.shake); G.hitstop = Math.max(G.hitstop, F.hurt.slow);
+      if (CTRL.vib) try { navigator.vibrate?.(F.hurt.vib); } catch { }
+    }
+    FEEL.hp = P.hp;
+  } else FEEL.hp = -1;
+  FEEL.red = Math.max(0, FEEL.red - dt * 1.6);
+  let red = FEEL.red;
+  if (CTRL.feel && P && G.state === "play" && P.hp > 0 && P.hp / P.maxHp <= F.low.pct) red = Math.max(red, F.low.red * (0.5 + 0.5 * Math.sin(now / 1000 * TAU * F.low.beat)));
+  if (red > 0.01) {
+    if (G.lowFx) { const w = 14; cx.fillStyle = `rgba(255,30,40,${red})`; cx.fillRect(0, 0, VW, w); cx.fillRect(0, VH - w, VW, w); cx.fillRect(0, 0, w, VH); cx.fillRect(VW - w, 0, w, VH); }
+    else { const g = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.62); g.addColorStop(0, "rgba(255,30,40,0)"); g.addColorStop(1, `rgba(255,30,40,${red})`); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH); }
+  }
+  if (G.whiteFx > 0) { cx.fillStyle = `rgba(255,255,255,${G.whiteFx})`; cx.fillRect(0, 0, VW, VH); G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2); }
+}
 function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
 function drawNpc(it) {
   const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
@@ -2621,7 +2651,8 @@ function drawEnemy(e) {
   const blink = (e.st === "wind" || e.st === "fuse" || e.st === "aim") && Math.floor(performance.now() / 80) % 2;
   const es = e.boss ? spr(`bosses/boss${G.R.floor}_${e.st === "move" || e.st === "idle" ? "idle" : "attack"}`) || spr(`bosses/boss${G.R.floor}_idle`) : spr("enemies/" + e.type);
   if (es) {
-    const dw = e.r * (e.boss ? 3.0 : 2.7) * Math.max(1, es.w / es.h);
+    const pop = e.pop > 0 ? 1 + e.pop : 1; if (e.pop > 0) e.pop = Math.max(0, e.pop - 0.05);   /* 12-03 被打到縮放彈跳 */
+    const dw = e.r * (e.boss ? 3.0 : 2.7) * Math.max(1, es.w / es.h) * pop;
     if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = 16; }
     if (e.d.ghost) cx.globalAlpha = 0.85;
     if (e.st === "grab") cx.globalAlpha = 0.55;   // 11-30 纏住玩家時半透明，看得到底下的玩家
@@ -2705,7 +2736,7 @@ function drawPlayerBody() {
     blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
     const ws = spr("weapons/" + G.P.weapons[G.P.wi]), sw = swingPose(w);
     drawSwingTrail(w, sw);
-    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4, -wh / 2, ww, wh); cx.restore(); cx.shadowBlur = 0; }
+    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4 - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
     else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 8; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
     if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 7, 0, TAU); cx.stroke(); }
     if (G.P.buffT > 0) { cx.strokeStyle = "rgba(184,168,255,0.7)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 10, 0, TAU); cx.stroke(); }
@@ -2912,7 +2943,7 @@ function drawExitGuide() {
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
-const ANA = { on: localStorage.getItem("abyss_noana") !== "1", q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
+const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
   lastR: null, lastDepth: 0, bossDepth: 0, bossT: 0, wpn: {}, skills: 0, skillCdPrev: 0, errs: 0, sentAt: 0, ended: false, beatT: 0 };
 {
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -3004,9 +3035,10 @@ function anaErr(sys, err) {
 // 有模組的局：不給結晶、不上排行、不算成就、不存「繼續上一局」（G.R.modRun；11_panels endRun 一開頭就轉到 modEnd）。
 // 只有封閉測試網址（路徑含 rogue_mod 或 ?modbeta=1）才看得到入口；正式版不顯示。
 const MOD_FORMAT = 1;
-const MOD_LIM = { rules: 12, conds: 3, acts: 4, execPerSec: 30, bullets: 260, enemies: 12, allies: 8, text: 20, name: 16, desc: 40 };
+const MOD_LIM = { rules: 12, conds: 3, acts: 4, branches: 4, execPerSec: 30, bullets: 260, enemies: 12, allies: 8, text: 20, name: 16, desc: 40 };
 const MOD_BETA = /rogue_mod/.test(location.pathname) || new URLSearchParams(location.search).get("modbeta") === "1";
 // 積木表：k＝參數名、t＝種類（n 數字／s 選項）、lo／hi 上下限、d 預設；zh 是卡片上顯示的字（{參數} 會換成值）
+const MOD_FLAGS = { A: "A", B: "B", C: "C", D: "D", E: "E", F: "F" };
 const MB = {
   ev: {
     start: { zh: _L("戰鬥開始時"), p: [] },
@@ -3018,6 +3050,7 @@ const MB = {
   cond: {
     chance: { zh: _L("機率 {pct}%"), p: [{ k: "pct", t: "n", lo: 1, hi: 100, d: 20, u: "%" }] },
     hp: { zh: _L("{who}生命低於 {pct}%"), p: [{ k: "who", t: "s", o: { self: _L("自己"), foe: _L("對手") }, d: "self" }, { k: "pct", t: "n", lo: 5, hi: 95, d: 50, u: "%" }] },
+    flag: { zh: _L("開關 {f} {is}"), p: [{ k: "f", t: "s", o: MOD_FLAGS, d: "A" }, { k: "is", t: "s", o: { on: _L("已打開"), off: _L("還沒打開") }, d: "on" }] },   /* 12-03 朋友回報：要能「這段發生之後，下一段才開始」 */
     count: { zh: _L("場上{what}少於 {n} 個"), p: [{ k: "what", t: "s", o: { mine: _L("我的召喚物"), foes: _L("敵人") }, d: "mine" }, { k: "n", t: "n", lo: 1, hi: 12, d: 5, u: _L("個") }] },
   },
   act: {
@@ -3029,11 +3062,13 @@ const MB = {
     speed: { zh: _L("{who}速度 ×{mul}（{dur} 秒）"), p: [{ k: "who", t: "s", o: { self: _L("自己"), foe: _L("對手") }, d: "self" }, { k: "mul", t: "n", lo: 0.5, hi: 2, d: 1.5, step: 0.1, u: _L("倍") }, { k: "dur", t: "n", lo: 0, hi: 60, d: 0, u: _L("秒（0＝一直）") }] },
     power: { zh: _L("{who}攻擊力 ×{mul}（{dur} 秒）"), p: [{ k: "who", t: "s", o: { self: _L("自己") }, d: "self" }, { k: "mul", t: "n", lo: 0.5, hi: 3, d: 1.5, step: 0.1, u: _L("倍") }, { k: "dur", t: "n", lo: 0, hi: 60, d: 5, u: _L("秒（0＝一直）") }] },
     hit: { zh: _L("對{who}造成 {amt} 傷害"), p: [{ k: "who", t: "s", o: { foe: _L("對手"), foes: _L("所有敵人") }, d: "foe" }, { k: "amt", t: "n", lo: 1, hi: 50, d: 10, u: _L("傷害") }] },
+    flag: { zh: _L("{on}開關 {f}"), p: [{ k: "on", t: "s", o: { on: _L("打開"), off: _L("關掉") }, d: "on" }, { k: "f", t: "s", o: MOD_FLAGS, d: "A" }] },
+    wait: { zh: _L("等待 {sec} 秒"), p: [{ k: "sec", t: "n", lo: 0.5, hi: 10, d: 1, step: 0.5, u: _L("秒") }] },
     say: { zh: _L("顯示「{msg}」"), p: [{ k: "msg", t: "t", d: _L("火焰的怒吼！") }] },
   },
 };
 // 數值可以是固定數字，或「變數×倍數＋基本值」：{ v: "lost"（已損失血量 %）| "time"（戰鬥秒數）| "kills"（擊殺數）, k, b }
-const MOD_VARS = { lost: _L("已損失血量 %"), time: _L("戰鬥秒數"), kills: _L("擊殺數") };
+const MOD_VARS = { lost: _L("已損失血量 %"), hp: _L("自己生命 %"), time: _L("戰鬥秒數"), kills: _L("擊殺數"), foes: _L("場上怪物數"), fired: _L("這條規則觸發次數") };   // 12-03 朋友回報後多 3 種
 const MOD_PN = { sec: _L("間隔"), pct: _L("百分比"), n: _L("數量"), speed: _L("子彈速度"), dmg: _L("每發傷害"), dur: _L("持續"), amt: _L("數值"), mul: _L("倍率") };   // 滑桿上的參數名稱
 const MOD_SUMMON = { slime: "slime", bat: "icebat", skel: "archer", spark: "firewisp" };
 const MOD_KIND = { fire: "#ff7a3a", ice: "#9adfff", plain: "#ffe14a" };
@@ -3048,6 +3083,14 @@ const MOD_TEMPLATES = [
   { format: 1, name: _L("越打越痛"), desc: _L("Boss 每 3 秒的彈幕數量跟著損失的血量變多"), boss: { floor: 2, hp: 1.2 }, rules: [
     { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [{ a: "bullets", n: { v: "lost", k: 0.2, b: 4 }, aim: "aim", kind: "ice", speed: 220, dmg: 1 }] },
     { who: "player", on: { e: "hurt" }, if: [{ c: "chance", pct: 50 }], do: [{ a: "power", who: "self", mul: 1.5, dur: 4 }, { a: "say", msg: _L("反擊！") }] }] },
+  { format: 1, name: _L("看血量換招"), desc: _L("每 3 秒：血多就噴一圈火，血少就朝你噴冰；30% 機率嘲諷"), boss: { floor: 1, hp: 1.2 }, rules: [
+    { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [
+      { a: "if", if: [{ c: "hp", who: "self", pct: 50 }], do: [{ a: "bullets", n: 6, aim: "fan", kind: "ice", speed: 260, dmg: 1 }], else: [{ a: "bullets", n: 12, aim: "ring", kind: "fire", speed: 180, dmg: 1 }] },
+      { a: "if", if: [{ c: "chance", pct: 30 }], do: [{ a: "say", msg: _L("就這點本事？") }], else: [] }] }] },
+  { format: 1, name: _L("兩段變身 Boss"), desc: _L("血少於 50% 之後換招：每 2 秒瞄準你噴冰彈"), boss: { floor: 2, hp: 1.3 }, rules: [
+    { who: "boss", on: { e: "every", sec: 4 }, if: [{ c: "flag", f: "A", is: "off" }], do: [{ a: "bullets", n: 10, aim: "ring", kind: "fire", speed: 180, dmg: 1 }] },
+    { who: "boss", on: { e: "hpBelow", pct: 50 }, if: [], do: [{ a: "say", msg: _L("第二形態！") }, { a: "wait", sec: 1 }, { a: "speed", who: "self", mul: 1.3, dur: 0 }, { a: "flag", on: "on", f: "A" }] },
+    { who: "boss", on: { e: "every", sec: 2 }, if: [{ c: "flag", f: "A", is: "on" }], do: [{ a: "bullets", n: 5, aim: "fan", kind: "ice", speed: 260, dmg: 1 }] }] },
 ];
 // ---------------------------------------------------------------- 檢查器：不合規的直接修正或丟掉（回傳乾淨的模組＋問題清單）
 const MOD_BAD = ["\u5e79\u4f60", "\u5e79\u59b3", "\u64cd\u4f60", "\u5c44", "\u5c4c", "\u96de\u5df4", "\u9e21\u5df4", "\u808f", "\u5a4a", "fuck", "shit", "bitch", "cunt", "nigg"];   // 用 \u 寫，翻譯工具才不會把它換成英文
@@ -3070,8 +3113,13 @@ function modValidate(m) {
     const who = r?.who === "player" ? "player" : "boss", e = r?.on?.e; if (!MB.ev[e]) { warn.push(_L`不認得的事件 ${e}，整條規則略過`); continue; }
     if (MB.ev[e].only && MB.ev[e].only !== who) { warn.push(_L`「${MB.ev[e].zh}」只能用在玩家身上`); continue; }
     const on = { e, ...modBlock(MB.ev, e, r.on, warn) };
-    const cond = (Array.isArray(r.if) ? r.if : []).slice(0, MOD_LIM.conds).map((c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn) } : null).filter(Boolean);
-    const acts = (Array.isArray(r.do) ? r.do : []).slice(0, MOD_LIM.acts).map((a) => MB.act[a?.a] ? { a: a.a, ...modBlock(MB.act, a.a, a, warn) } : null).filter(Boolean);
+    const conds = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.conds).map((c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn) } : null).filter(Boolean);
+    const plain = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.acts).map((a) => MB.act[a?.a] ? { a: a.a, ...modBlock(MB.act, a.a, a, warn) } : null).filter(Boolean);
+    const cond = conds(r.if); let nIf = 0;
+    const acts = (Array.isArray(r.do) ? r.do : []).slice(0, MOD_LIM.acts).map((a) => {   // 12-03 分支（只一層：分支裡的 if 會被丟掉）
+      if (a?.a === "if") { if (++nIf > MOD_LIM.branches) { warn.push(_L`每條規則最多 ${MOD_LIM.branches} 個分支`); return null; } const b = { a: "if", if: conds(a.if), do: plain(a.do), else: plain(a.else) }; return b.do.length || b.else.length ? b : null; }
+      return MB.act[a?.a] ? { a: a.a, ...modBlock(MB.act, a.a, a, warn) } : null;
+    }).filter(Boolean);
     if (!acts.length) { warn.push(_L("有一條規則沒有行為，略過")); continue; }
     out.rules.push({ who, on, if: cond, do: acts });
   }
@@ -3081,7 +3129,8 @@ function modValidate(m) {
 // ---------------------------------------------------------------- 直譯器
 function modVal(v, R, owner) {
   if (!v || typeof v !== "object") return v;
-  const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : owner ? Math.round(100 * (1 - Math.max(0, owner.hp) / owner.maxHp)) : 0;
+  const hpPct = owner ? Math.round(100 * Math.max(0, owner.hp) / owner.maxHp) : 100;
+  const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : v.v === "hp" ? hpPct : v.v === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss).length : v.v === "fired" ? (R.fired[R.mod.rules.indexOf(R.cur)] ?? 0) : 100 - hpPct;
   return v.b + v.k * x;
 }
 function modOwner(R, who) { return who === "boss" ? G.enemies.find((e) => e.boss && !e.dead) : G.ME; }
@@ -3092,6 +3141,7 @@ function modFoe(who, owner) {
 function modCond(c, rule, owner, R) {
   if (c.c === "chance") return Math.random() * 100 < c.pct;
   if (c.c === "hp") { const t = c.who === "foe" ? modFoe(rule.who, owner) : owner; return !!t && t.hp / t.maxHp * 100 < c.pct; }
+  if (c.c === "flag") return !!R.flags[c.f] === (c.is === "on");
   if (c.c === "count") { const n = c.what === "mine" ? (rule.who === "boss" ? G.enemies.filter((e) => !e.dead && e.modSum).length : R.allies.length) : G.enemies.filter((e) => !e.dead && !e.boss).length; return n < c.n; }
   return false;
 }
@@ -3102,7 +3152,22 @@ function modFire(e, ctx = {}) {
     const owner = modOwner(R, rule.who); if (!owner) continue;
     if (e === "hurt") { const k = R.mod.rules.indexOf(rule); if ((R.hurtCd[k] ?? 0) > R.t) continue; R.hurtCd[k] = R.t + 0.5; }   // 受傷事件每條規則最快 0.5 秒一次
     if (!rule.if.every((c) => modCond(c, rule, owner, R))) continue;
-    for (const a of rule.do) { if (R.exec >= MOD_LIM.execPerSec) { R.capHit++; return; } R.exec++; try { modAct(a, rule, owner, R); } catch (err) { R.err = String(err).slice(0, 80); } }
+    modRunActs(rule, owner, R, 0);
+  }
+}
+// 依序做行為；碰到「等待」就把後面的排進 R.pending，時間到了在 modTick 接著做（最多同時 40 個等待）
+// 12-03 分支：do 裡可以有 { a: "if", if: [條件], do: [行為], else: [行為] }（只一層）。用「框架堆疊」記走到哪裡，等待／分支都能接著走。
+function modRunActs(rule, owner, R, from, frames) {
+  if (!frames) { if (!from) { const k = R.mod.rules.indexOf(rule); R.fired[k] = (R.fired[k] ?? 0) + 1; } frames = [{ list: rule.do, i: from }]; }
+  R.cur = rule;
+  let guard = 0;
+  while (frames.length && guard++ < 64) {
+    const f = frames[frames.length - 1];
+    if (f.i >= f.list.length) { frames.pop(); continue; }
+    const a = f.list[f.i++];
+    if (a.a === "wait") { if (R.pending.length >= 40) { R.capHit++; return; } R.pending.push({ at: R.t + Math.max(0.5, Math.min(10, a.sec)), rule, frames: frames.map((x) => ({ list: x.list, i: x.i })) }); return; }
+    if (a.a === "if") { const L = (a.if ?? []).every((c) => modCond(c, rule, owner, R)) ? a.do : a.else; if (L?.length) frames.push({ list: L, i: 0 }); continue; }
+    if (R.exec >= MOD_LIM.execPerSec) { R.capHit++; return; } R.exec++; try { modAct(a, rule, owner, R); } catch (err) { R.err = String(err).slice(0, 80); }
   }
 }
 function modAct(a, rule, owner, R) {
@@ -3145,6 +3210,7 @@ function modAct(a, rule, owner, R) {
     const amt = Math.max(1, Math.min(50, modVal(a.amt, R, owner)));
     const list = isBoss ? alivePL() : a.who === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss) : [modFoe(rule.who, owner)].filter(Boolean);
     for (const t of list) { if (isBoss) withP(t, () => { G.P.hp -= Math.max(1, Math.round(amt / 10)); burst(t.x, t.y, "#ff4a4a", 10); if (G.P.hp <= 0) G.P.hp = 1; }); else damageEnemy(t, amt, false, "mod"); }
+  } else if (a.a === "flag") { R.flags[a.f] = a.on === "on";
   } else if (a.a === "say") {
     G.texts.push({ x: owner.x, y: owner.y - 60, t: a.msg, c: "#fff2b0", life: 2 });
   }
@@ -3153,10 +3219,11 @@ function modAct(a, rule, owner, R) {
 function modTick(dt) {
   const R = G.R?.modRun; if (!R || G.state !== "play") return;
   R.t += dt; R.secT += dt; if (R.secT >= 1) { R.secT = 0; R.exec = 0; }
+  if (R.pending.length) { const due = R.pending.filter((q) => q.at <= R.t); R.pending = R.pending.filter((q) => q.at > R.t); for (const q of due) { const o = modOwner(R, q.rule.who); if (o) modRunActs(q.rule, o, R, 0, q.frames); } }
   for (let k = 0; k < R.mod.rules.length; k++) {
     const rule = R.mod.rules[k], owner = modOwner(R, rule.who); if (!owner) continue;
     if (rule.on.e === "every") { R.timer[k] = (R.timer[k] ?? 0) + dt; if (R.timer[k] >= rule.on.sec) { R.timer[k] = 0; modFireOne(rule, owner, R); } }
-    else if (rule.on.e === "hpBelow" && !R.done[k] && owner.hp / owner.maxHp * 100 < rule.on.pct) { R.done[k] = true; modFireOne(rule, owner, R); }
+    else if (rule.on.e === "hpBelow" && !R.done[k] && owner.hp / owner.maxHp * 100 < rule.on.pct && rule.if.every((c) => modCond(c, rule, owner, R))) { R.done[k] = true; modRunActs(rule, owner, R, 0); }   /* 條件（例如上一段的開關）成立才算「用掉這一次」 */
   }
   for (const e of G.enemies) {
     if (e.modSum && !e.dead) { e.modT -= dt; if (e.modT <= 0) { e.dead = true; burst(e.x, e.y, "#888", 8); } }
@@ -3181,7 +3248,7 @@ function modTick(dt) {
 }
 function modFireOne(rule, owner, R) {
   if (!rule.if.every((c) => modCond(c, rule, owner, R))) return;
-  for (const a of rule.do) { if (R.exec >= MOD_LIM.execPerSec) { R.capHit++; return; } R.exec++; try { modAct(a, rule, owner, R); } catch (err) { R.err = String(err).slice(0, 80); } }
+  modRunActs(rule, owner, R, 0);
 }
 // Boss 攻擊力倍率（enemyShot 那邊乘上）
 function modBossPow(e) { return e?.modPow ?? 1; }
@@ -3201,7 +3268,7 @@ function modStart(mod) {
   const { mod: m, warn } = modValidate(mod);
   startRun(false, false, true);
   G.R.mult = 0; G.R.ultraFree = true;
-  G.R.modRun = { mod: m, t: 0, secT: 0, exec: 0, capHit: 0, timer: {}, done: {}, hurtCd: {}, allies: [], pow: 1, bossSeen: false, endT: 0, id: MODS.curId, startedAt: Date.now() };
+  G.R.modRun = { mod: m, t: 0, secT: 0, exec: 0, capHit: 0, timer: {}, done: {}, hurtCd: {}, allies: [], pending: [], flags: {}, fired: {}, cur: null, pow: 1, bossSeen: false, endT: 0, id: MODS.curId, startedAt: Date.now() };
   const f = m.boss.floor; G.R.floor = f; G.R.depth = f;
   const c = { x: 4, y: 4, type: "boss", dist: 0, doors: {}, seed: 5150 + f, layout: 0, visited: false, cleared: false, items: [], crateHp: {} };
   c.grid = GEN.roomGrid(0, {}, null, c.seed, "boss");
@@ -3258,6 +3325,7 @@ function modEl() {
 <div class="mrow"><button class="blk add" id="modAddB">＋ 新增 Boss 規則</button><button class="blk add" id="modAddP">＋ 新增玩家（職業）規則</button></div>
 <div class="msg" id="modMsg"></div>
 <div class="mrow"><button class="big2" id="modTest">▶ 進測試房間</button><button class="mbtn" id="modSave">☁ 存到伺服器</button><button class="mbtn" id="modWant">💡 我想要但做不到</button></div>
+<div class="mrow"><button class="mbtn" id="modExp">📤 匯出 JSON</button><button class="mbtn" id="modImp">📥 匯入 JSON</button></div>
 <div class="who">有模組的局不給結晶、不上排行、不算成就。存到伺服器的模組會記「玩過人數、通關率、平均時間」。</div></div>`;
   document.body.appendChild(d); MODS.el = d; $v("modName").placeholder = _L("模組名稱"); $v("modDesc").placeholder = _L("一句簡介");
   const p = document.createElement("div"); p.id = "modPick"; p.innerHTML = `<div class="mw" id="modPickIn"></div>`; document.body.appendChild(p);
@@ -3265,7 +3333,7 @@ function modEl() {
   $("modClose").onclick = () => { d.style.display = "none"; };
   $("modAddB").onclick = () => modNewRule("boss"); $("modAddP").onclick = () => modNewRule("player");
   $("modTest").onclick = () => { modSync(); d.style.display = "none"; modStart(MODS.cur); };
-  $("modSave").onclick = modSave; $("modWant").onclick = modWant;
+  $("modSave").onclick = modSave; $("modWant").onclick = modWant; $("modExp").onclick = modExport; $("modImp").onclick = modImport;
   for (const id of ["modName", "modDesc", "modFloor", "modHp"]) $(id).onchange = modSync;
   const tp = $("modTpl"); MOD_TEMPLATES.forEach((t) => { const b = document.createElement("button"); b.className = "mbtn"; b.textContent = t.name; b.onclick = () => { MODS.cur = JSON.parse(JSON.stringify(t)); MODS.curId = ""; modRender(); modMsg(_L`已套用範本「${t.name}」，可以直接進測試房間，或改一改再試`); }; tp.appendChild(b); });
   return d;
@@ -3288,11 +3356,38 @@ function modRender() {
     add("ev", _L("當 ") + modFmt(MB.ev[r.on.e], r.on), () => modPick("ev", r, r.on, (o) => { r.on = o; modRender(); }));
     r.if.forEach((cd, j) => add("cd", _L("如果 ") + modFmt(MB.cond[cd.c], cd) + _L("　✎"), () => modPick("cond", r, cd, (o) => { if (o) r.if[j] = o; else r.if.splice(j, 1); modRender(); }, true)));
     if (r.if.length < MOD_LIM.conds) add("add", _L("＋ 加條件（全部成立才做）"), () => modPick("cond", r, null, (o) => { if (o) r.if.push(o); modRender(); }));
-    r.do.forEach((a, j) => add("ac", (j ? _L("然後 ") : _L("就 ")) + modFmt(MB.act[a.a], a) + _L("　✎"), () => modPick("act", r, a, (o) => { if (o) r.do[j] = o; else r.do.splice(j, 1); modRender(); }, true)));
+    r.do.forEach((a, j) => {
+      if (a.a !== "if") { add("ac", (j ? _L("然後 ") : _L("就 ")) + modFmt(MB.act[a.a], a) + _L("　✎"), () => modPick("act", r, a, (o) => { if (o) r.do[j] = o; else r.do.splice(j, 1); modRender(); }, true)); return; }
+      // 12-03 分支方塊：縮排的小框，裡面「如果…就…否則…」各自可以加
+      const bx = document.createElement("div"); bx.style.cssText = "margin:6px 0 6px 18px;padding:6px;border:2px dashed #7ac8ff;";
+      const sub = (cls, txt, fn) => { const b = document.createElement("button"); b.className = "blk " + cls; b.textContent = txt; b.onclick = fn; bx.appendChild(b); };
+      const tag = document.createElement("div"); tag.className = "who"; tag.textContent = _L`${j ? _L("然後") : _L("就")} 分支：`; bx.appendChild(tag);
+      if (!a.if.length) sub("add", _L("＋ 加分支條件（不加＝一定成立）"), () => modPick("cond", r, null, (o) => { if (o) a.if.push(o); modRender(); }));
+      a.if.forEach((cd, q) => sub("cd", _L("如果 ") + modFmt(MB.cond[cd.c], cd) + _L("　✎"), () => modPick("cond", r, cd, (o) => { if (o) a.if[q] = o; else a.if.splice(q, 1); modRender(); }, true)));
+      if (a.if.length && a.if.length < MOD_LIM.conds) sub("add", _L("＋ 再加條件（全部成立）"), () => modPick("cond", r, null, (o) => { if (o) a.if.push(o); modRender(); }));
+      for (const [key, word] of [["do", _L("　就 ")], ["else", _L("　否則 ")]]) {
+        a[key].forEach((x, q) => sub("ac", word + modFmt(MB.act[x.a], x) + _L("　✎"), () => modPick("act", r, x, (o) => { if (o) a[key][q] = o; else a[key].splice(q, 1); modRender(); }, true)));
+        if (a[key].length < MOD_LIM.acts) sub("add", key === "do" ? _L("　＋ 條件成立時做…") : _L("　＋ 否則做…"), () => modPick("act", r, null, (o) => { if (o) a[key].push(o); modRender(); }));
+      }
+      sub("add", _L("🗑 刪掉這個分支"), () => { r.do.splice(j, 1); modRender(); });
+      c.appendChild(bx);
+    });
     if (r.do.length < MOD_LIM.acts) add("add", _L("＋ 加行為（依序做）"), () => modPick("act", r, null, (o) => { if (o) r.do.push(o); modRender(); }));
+    if (r.do.length < MOD_LIM.acts && r.do.filter((a) => a.a === "if").length < MOD_LIM.branches) add("add", _L("⑂ 加分支（如果…就…否則…）"), () => modPick("cond", r, null, (o) => { r.do.push({ a: "if", if: o ? [o] : [], do: [], else: [] }); modRender(); }));
+    add("add", _L("⤵ 接著再加一段（這段發生過之後才開始）"), () => modLinkNext(i));
+    if (modLinked(m, i)) { c.style.marginLeft = "22px"; c.style.borderColor = "#8a7a3a"; head.querySelector(".who").textContent = _L`↳ 接著（第 ${modStage(m, i)} 段）`; }
     box.appendChild(c);
   });
   if (!m.rules.length) box.innerHTML = _L`<div class="mcard who">還沒有規則。按下面「＋ 新增 Boss 規則」，或先點一個範本試試看。</div>`;
+}
+// 12-03 朋友回報「事件→條件→行為 之後沒辦法再接事件」：往下疊一段＝上一段最後自動「打開開關 X」，新的一段加條件「開關 X 已打開」
+function modLinked(m, i) { const r = m.rules[i], p = m.rules[i - 1]; if (!p) return false; return r.if.some((c) => c.c === "flag" && c.is === "on" && p.do.some((a) => a.a === "flag" && a.on === "on" && a.f === c.f)); }
+function modStage(m, i) { let k = 1; while (i > 0 && modLinked(m, i)) { k++; i--; } return k; }
+function modLinkNext(i) {
+  const m = MODS.cur, r = m.rules[i]; if (m.rules.length >= MOD_LIM.rules) return modMsg(_L`規則最多 ${MOD_LIM.rules} 段`);
+  let L = r.do.find((a) => a.a === "flag" && a.on === "on")?.f;
+  if (!L) { if (r.do.length >= MOD_LIM.acts) return modMsg(_L`這一段的行為已經 ${MOD_LIM.acts} 個了，先刪掉一個才能往下接`); const used = new Set(m.rules.flatMap((q) => [...q.do.filter((a) => a.a === "flag").map((a) => a.f), ...q.if.filter((c) => c.c === "flag").map((c) => c.f)])); L = Object.keys(MOD_FLAGS).find((k) => !used.has(k)); if (!L) return modMsg(_L("開關都用完了（最多 6 個）")); r.do.push({ a: "flag", on: "on", f: L }); }
+  modPick("ev", { who: r.who }, null, (on) => { if (!on) { modRender(); return; } const nr = { who: r.who, on, if: [{ c: "flag", f: L, is: "on" }], do: [] }; m.rules.splice(i + 1, 0, nr); modRender(); modPick("act", nr, null, (a) => { if (a) nr.do.push(a); modRender(); }); });
 }
 function modNewRule(who) {
   const m = MODS.cur; if (m.rules.length >= MOD_LIM.rules) return modMsg(_L`規則最多 ${MOD_LIM.rules} 條`);
@@ -3314,10 +3409,23 @@ function modPick(kind, rule, cur, done, canDel) {
       const l = document.createElement("label"); I.appendChild(l);
       if (p.t === "s") { const s = document.createElement("select"); for (const [k, v] of Object.entries(p.o)) { const op = document.createElement("option"); op.value = k; op.textContent = v; s.appendChild(op); } s.value = o[p.k]; s.onchange = () => { o[p.k] = s.value; }; l.textContent = p.k === "who" ? _L("對象") : p.k === "aim" ? _L("方向") : p.k === "kind" ? _L("種類") : p.k === "type" ? _L("召喚什麼") : _L("選項"); I.appendChild(s); }
       else if (p.t === "t") { const t = document.createElement("input"); t.type = "text"; t.maxLength = MOD_LIM.text; t.value = o[p.k]; t.oninput = () => { o[p.k] = t.value; }; l.textContent = _L("文字（最多 20 字）"); I.appendChild(t); }
-      else {
-        const isVar = o[p.k] && typeof o[p.k] === "object", r = document.createElement("input"); r.type = "range"; r.min = String(p.lo); r.max = String(p.hi); r.step = String(p.step ?? 1); r.value = String(isVar ? o[p.k].b : o[p.k]);
-        const show = () => { l.textContent = _L`${MOD_PN[p.k] ?? p.k}：${isVar ? _L`${o[p.k].b}＋${MOD_VARS[o[p.k].v]}×${o[p.k].k}` : r.value} ${p.u ?? ""}`; };
-        r.oninput = () => { if (isVar) o[p.k].b = Number(r.value); else o[p.k] = Number(r.value); show(); }; show(); I.appendChild(r);
+      else {   // 12-03 朋友回報：數字也要能「跟著變」（基本值＋倍數×變數），範本有、自己卻做不出來
+        const box = document.createElement("div"); I.appendChild(box);
+        const draw = () => {
+          box.innerHTML = ""; const isVar = !!o[p.k] && typeof o[p.k] === "object";
+          const upd = () => { l.textContent = _L`${MOD_PN[p.k] ?? p.k}：${isVar ? _L`${o[p.k].b}＋${MOD_VARS[o[p.k].v]}×${o[p.k].k}（最後會夾在 ${p.lo}～${p.hi}）` : o[p.k]} ${p.u ?? ""}`; };
+          const slider = (label, min, max, step, get, set) => { const l2 = document.createElement("small"); const r = document.createElement("input"); r.type = "range"; r.min = String(min); r.max = String(max); r.step = String(step); r.value = String(get()); const sh = () => { l2.textContent = _L`${label}：${r.value}`; }; r.oninput = () => { set(Number(r.value)); sh(); upd(); }; sh(); if (label) box.appendChild(l2); box.appendChild(r); };
+          if (!isVar) slider("", p.lo, p.hi, p.step ?? 1, () => o[p.k], (v) => { o[p.k] = v; });
+          else {
+            const s = document.createElement("select"); for (const [k, v] of Object.entries(MOD_VARS)) { const op = document.createElement("option"); op.value = k; op.textContent = v; s.appendChild(op); } s.value = o[p.k].v; s.onchange = () => { o[p.k].v = s.value; upd(); }; box.appendChild(s);
+            slider(_L("基本值"), p.lo, p.hi, p.step ?? 1, () => o[p.k].b, (v) => { o[p.k].b = v; });
+            slider(_L("倍數（可以是負的）"), -5, 5, 0.05, () => o[p.k].k, (v) => { o[p.k].k = v; });
+          }
+          const tg = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = isVar; tg.appendChild(cb); tg.appendChild(document.createTextNode(_L(" 跟著變（例如血越少彈幕越多）"))); tg.style.cssText = "display:flex;gap:6px;align-items:center;font-size:14px";
+          cb.onchange = () => { o[p.k] = cb.checked ? { v: "lost", k: 0.1, b: typeof o[p.k] === "number" ? o[p.k] : p.d } : (o[p.k]?.b ?? p.d); draw(); };
+          box.appendChild(tg); upd();
+        };
+        draw();
       }
     }
     const row = document.createElement("div"); row.className = "mrow";
@@ -3329,7 +3437,18 @@ function modPick(kind, rule, cur, done, canDel) {
 async function modSave() {
   modSync(); const { mod, warn } = modValidate(MODS.cur);
   if (!MODS.code) return modCode();
-  try { const j = await modApi("mod/save", { code: MODS.code, id: MODS.curId, mod, consent: true }); MODS.curId = j.id; modMsg(_L`☁ 已存到伺服器（編號 ${j.id}）${warn.length ? _L("　⚠ ") + warn[0] : ""}`); } catch (e) { modMsg("⚠ " + e.message); }
+  try { const j = await modApi("mod/save", { code: MODS.code, id: MODS.curId, mod, consent: true, via: "editor" }); MODS.curId = j.id; modMsg(_L`☁ 已存到伺服器（編號 ${j.id}）${warn.length ? _L("　⚠ ") + warn[0] : ""}`); } catch (e) { modMsg("⚠ " + e.message); }
+}
+// 12-03 主人：封閉測試開放 Agent／AI 做模組 → 匯出給 AI 改、把 AI 寫的 JSON 貼回來（一樣過檢查器）
+function modExport() {
+  modSync(); const t = JSON.stringify(modValidate(MODS.cur).mod);
+  try { navigator.clipboard.writeText(t).then(() => modMsg(_L("📤 已複製模組 JSON，可以貼給 AI 改，改完用「匯入」貼回來")), () => prompt(_L("複製下面的 JSON："), t)); } catch { prompt(_L("複製下面的 JSON："), t); }
+}
+function modImport() {
+  const t = prompt(_L("貼上模組 JSON（格式說明：封閉測試網址後面加 agent.md）")); if (!t) return;
+  let j; try { j = JSON.parse(t); } catch { return modMsg(_L("⚠ 這不是正確的 JSON")); }
+  const { mod, warn } = modValidate(j); if (!mod.rules.length) return modMsg(_L("⚠ 沒有可以用的規則") + (warn[0] ? _L("：") + warn[0] : ""));
+  MODS.cur = mod; MODS.curId = ""; modRender(); modMsg(_L`📥 已匯入「${mod.name}」（${mod.rules.length} 條規則）${warn.length ? _L`　⚠ 有 ${warn.length} 個地方被修正：${warn[0]}` : ""}`);
 }
 function modWant() {
   const t = prompt(_L("你想做但現在的積木做不到的是什麼？（會傳給開發者，最多 200 字）")); if (!t) return;

@@ -178,6 +178,14 @@ const DATA = {
   // room＝清完戰鬥房回幾點；crate＝打破木箱掉 MP 機率（主人：1%）；npc＝跟 NPC 第一次對話（每層每位）上限 +幾點；spring＝每層有魔力泉的機率（主人：低一點）；
   // potion＝商店 MP 藥水（出現機率、價格、每層倍率、無盡每輪倍率、補多少、每家最多）；ram＝衝撞傷害（基礎＋每層、翻滾倍率、同一隻怪的冷卻）；
   // rareRelic＝魔力虹吸／節能核心（只能拿一次）每次抽天賦時出現的機率（主人：極低）
+  // 12-03 打擊感（主人要親自測）：全部數值集中在這裡好調。shakeMul＝「畫面震動」設定的倍率
+  feel: { shakeMul: { strong: 1.5, mid: 1, off: 0 },
+    hurt: { shake: 16, red: 0.6, slow: 0.12, vib: 90 },          // 被打到：震動、紅邊強度、短暫慢動作（秒）、手機震動毫秒
+    hit: { stop: 0.035, critStop: 0.09, knock: 34, eliteKnock: 16, bossKnock: 5, shake: 2.2, spark: 6, pop: 0.35 },   // 12-03 主人：「沒什麼打擊感」→ 全部加大＋命中火花、命中音、怪物被打縮放彈跳   // 打到怪：停頓（秒）、擊退距離（像素）
+    kill: { shake: 7, eliteShake: 11, stop: 0.06, spark: 14 },
+    shoot: { shake: 1.2, recoil: 5 },                              // 開槍：畫面微震＋槍往後縮
+    boss: { shake: 26, stop: 0.35, white: 0.5 },                  // Boss 倒下：大震、慢動作、白閃
+    low: { pct: 0.3, red: 0.22, beat: 1.1 } },                     // 低血量：紅邊心跳（每秒幾下）
   altar: { hp: 1.3, bossCry: 2, hold: 1.5 },   // 12-02 第一層貪婪祭壇：站上去 1.5 秒接受詛咒 → 這層怪物血量 ×1.3、這層 Boss 結晶 ×2
   mana: { start: 60, crystals: 1.5, perUp: 10, cost: { normal: 1, rapid: 1 / 3, laser: 2, cast: 3 }, rapidRate: 5, drop: 0.08, dropElite: 0.3, orb: 5, bossOrb: 30,
     room: 3, crate: 0.01, npc: 10, spring: 0.2, potion: { chance: 0.3, base: 15, perFloor: 1.4, perLoop: 1.6, amount: 20, max: 2 },

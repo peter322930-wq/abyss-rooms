@@ -15,9 +15,9 @@ ID_RE = re.compile(r"^[a-z0-9]{8}$")
 ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 BAD = ("幹你", "幹妳", "操你", "屄", "屌", "雞巴", "鸡巴", "肉", "婊", "fuck", "shit", "bitch", "cunt", "nigg")
 EVENTS = {"start", "every", "hpBelow", "hurt", "kill"}
-CONDS = {"chance", "hp", "count"}
-ACTS = {"bullets", "summon", "heal", "speed", "power", "hit", "say"}
-LIM = {"rules": 12, "conds": 3, "acts": 4, "bytes": 12000, "mods_per_code": 30}
+CONDS = {"chance", "hp", "count", "flag"}
+ACTS = {"bullets", "summon", "heal", "speed", "power", "hit", "say", "flag", "wait"}
+LIM = {"rules": 12, "conds": 3, "acts": 4, "branches": 4, "bytes": 12000, "mods_per_code": 30}
 
 
 def _load(p, dflt):
@@ -63,10 +63,25 @@ def validate(m):
             return None
         if len(conds) > LIM["conds"] or not acts or len(acts) > LIM["acts"]:
             return None
-        if any(not isinstance(c, dict) or c.get("c") not in CONDS for c in conds) or any(not isinstance(a, dict) or a.get("a") not in ACTS for a in acts):
-            return None
         clean = lambda o: {k: (_text(v, 20) if isinstance(v, str) else v) for k, v in o.items() if isinstance(k, str) and len(k) <= 8 and isinstance(v, (int, float, str, dict)) and not (isinstance(v, dict) and len(v) > 3)}
-        out["rules"].append({"who": r["who"], "on": clean(on), "if": [clean(c) for c in conds], "do": [clean(a) for a in acts]})
+        ok_c = lambda L: isinstance(L, list) and len(L) <= LIM["conds"] and all(isinstance(c, dict) and c.get("c") in CONDS for c in L)
+        ok_a = lambda L: isinstance(L, list) and len(L) <= LIM["acts"] and all(isinstance(a, dict) and a.get("a") in ACTS for a in L)   # 分支裡不准再放分支（ACTS 沒有 if）
+        if not ok_c(conds):
+            return None
+        do = []
+        for a in acts:   # 12-03 分支 { a: "if", if: [...], do: [...], else: [...] }，每條規則最多 4 個、只一層
+            if isinstance(a, dict) and a.get("a") == "if":
+                b_if, b_do, b_else = a.get("if") or [], a.get("do") or [], a.get("else") or []
+                if not (ok_c(b_if) and ok_a(b_do) and ok_a(b_else)) or not (b_do or b_else):
+                    return None
+                do.append({"a": "if", "if": [clean(c) for c in b_if], "do": [clean(x) for x in b_do], "else": [clean(x) for x in b_else]})
+            elif isinstance(a, dict) and a.get("a") in ACTS:
+                do.append(clean(a))
+            else:
+                return None
+        if sum(1 for a in do if a["a"] == "if") > LIM["branches"]:
+            return None
+        out["rules"].append({"who": r["who"], "on": clean(on), "if": [clean(c) for c in conds], "do": do})
     return out
 
 
@@ -84,6 +99,7 @@ def handle(h, op, d, ip):
         codes, c = _code_ok(code)
         if not c:
             return h.json_out(403, {"error": "邀請碼不對，或已經收回了"})
+        via = "editor" if d.get("via") == "editor" else "api"   # 12-03 主人：封閉測試開放 Agent 接口；記來源，收錄進正式版時可以把 api 做的分開審或整批排除
         m = validate(d.get("mod"))
         if not m:
             return h.json_out(400, {"error": "模組格式不對（積木太多或有不認得的積木）"})
@@ -94,17 +110,29 @@ def handle(h, op, d, ip):
             old = _load(os.path.join(MOD_DIR, mid + ".json"), None)
             if not old or old.get("code") != code:
                 return h.json_out(403, {"error": "只能改自己做的模組"})
-            old.update({"mod": m, "t": now, "ver": old.get("ver", 1) + 1, "consentLaunch": bool(d.get("consent", True))})
+            old.update({"mod": m, "t": now, "ver": old.get("ver", 1) + 1, "consentLaunch": bool(d.get("consent", True)), "via": via, "apiTouched": old.get("apiTouched", False) or via == "api"})
             _save(os.path.join(MOD_DIR, mid + ".json"), old)
             return h.json_out(200, {"ok": True, "id": mid})
         if c.get("mods", 0) >= LIM["mods_per_code"]:
             return h.json_out(429, {"error": f"每組邀請碼最多存 {LIM['mods_per_code']} 個模組"})
         mid = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
-        _save(os.path.join(MOD_DIR, mid + ".json"), {"id": mid, "code": code, "mod": m, "t": now, "made": now, "ver": 1, "consentLaunch": bool(d.get("consent", True)),
+        _save(os.path.join(MOD_DIR, mid + ".json"), {"id": mid, "code": code, "mod": m, "t": now, "made": now, "ver": 1, "consentLaunch": bool(d.get("consent", True)), "via": via, "apiTouched": via == "api",
                                                        "stats": {"plays": 0, "wins": 0, "sec": 0, "devs": []}})
         c["mods"] = c.get("mods", 0) + 1
         _save(MOD_CODES, codes)
         return h.json_out(200, {"ok": True, "id": mid})
+    if op == "mod/list":   # 12-03 給 Agent／自己看：這組邀請碼存過的模組
+        code = str(d.get("code", "")).strip().upper()
+        codes, c = _code_ok(code)
+        if not c:
+            return h.json_out(403, {"error": "邀請碼不對，或已經收回了"})
+        out = []
+        for f in sorted(os.listdir(MOD_DIR)) if os.path.isdir(MOD_DIR) else []:
+            x = _load(os.path.join(MOD_DIR, f), None)
+            if x and x.get("code") == code:
+                s = x.get("stats", {})
+                out.append({"id": x["id"], "name": x["mod"].get("name", ""), "ver": x.get("ver", 1), "via": x.get("via", "editor"), "plays": s.get("plays", 0), "players": len(s.get("devs", []))})
+        return h.json_out(200, {"ok": True, "mods": out})
     if op == "mod/get":
         mid = str(d.get("id", ""))
         x = _load(os.path.join(MOD_DIR, mid + ".json"), None) if ID_RE.match(mid) else None
