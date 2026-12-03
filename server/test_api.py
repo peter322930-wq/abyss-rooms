@@ -136,7 +136,11 @@ c, uj = call("new")
 ua = uj["acct"]
 c, sj = call("start", acct=ua, endless=True, diff="ultra")
 urid = sj["run"]
-check("ultra: diff accepted and endless forced off", A.DB["acct"][ua]["runs"][urid]["diff"] == "ultra" and not A.DB["acct"][ua]["runs"][urid]["endless"], A.DB["acct"][ua]["runs"][urid])
+check("ultra: diff accepted, endless allowed", A.DB["acct"][ua]["runs"][urid]["diff"] == "ultra" and A.DB["acct"][ua]["runs"][urid]["endless"], A.DB["acct"][ua]["runs"][urid])
+A.DB["acct"][ua]["runs"][urid]["t"] -= 600
+c, ue = call("end", acct=ua, run=urid, got=500, depth=5, floor=2, win=False)
+check("ultra endless: no crystals", ue["got"] == 0 and ue["meta"]["crystals"] == 0, (ue["got"], ue["meta"]["crystals"]))
+c, sj = call("start", acct=ua, endless=False, diff="ultra"); urid = sj["run"]
 A.DB["acct"][ua]["runs"][urid]["t"] -= 600
 before_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.path.exists(os.environ["ABYSS_BOARD"]) else ""
 c, uj = call("end", acct=ua, run=urid, got=10 ** 9, depth=3, floor=3, win=True, st={"kills": 500, "time": 600, "gmask": 7, "winsHard": 9}, codex={"w": ["rail"]})
@@ -146,7 +150,7 @@ after_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.pat
 check("ultra: no board rank or board update", uj["rank"] == 0 and after_board == before_board, uj["rank"])
 um = uj["meta"]
 check("ultra: no best, wins, or per-run stats; codex merged", um["best"] == 0 and um["bestEndless"] == 0 and um["wins"] == 0 and not any(um["stats"].values()) and um["codex"].get("w") == ["rail"], um)
-check("ultra: run count still increments", um["runs"] == 1, um["runs"])
+check("ultra: run count still increments", um["runs"] == 2, um["runs"])
 check("ultra: analytics log retains srvDiff", '"srvDiff": "ultra"' in open(os.environ["ABYSS_RUNS"], encoding="utf-8").read())
 # 12-03 每日挑戰：普通難度才算；通關的依伺服器量的時間排、比沒通關的前面；每個帳號只留當天最好的一局
 os.environ.setdefault("ABYSS_DAILY", os.path.join(os.path.dirname(os.environ["ABYSS_BOARD"]), "daily_test.json"))

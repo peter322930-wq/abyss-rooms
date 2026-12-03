@@ -401,7 +401,7 @@ def handle(h, path):
                 del runs[min(runs, key=lambda r: runs[r]["t"])]
             rid = secrets.token_hex(8)
             diff = d.get("diff") if diff_ok(m, d.get("diff")) else ("hell" if d.get("diff") not in DIFF_MUL or d.get("diff") in DIFF_UNLOCK else "normal")   # unknown (multiplayer guest) -> generous; 終焉沒解鎖的（例如當別人的隊友）照地獄算
-            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")) and diff != "ultra", "mana": bool(d.get("mana"))}   # 12-03 究極簡單不能開無盡
+            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}   # 12-03 主人改：究極簡單可以開無盡（結算時不給結晶）
             if d.get("daily") and diff == "normal" and not runs[rid]["endless"] and not runs[rid]["mana"]:   # 12-03 每日挑戰只認普通難度、非無盡、非藍量
                 runs[rid]["daily"] = _day_key(now)
             m["runs"] += 1
@@ -420,6 +420,8 @@ def handle(h, path):
             cap = int(run_cap(depth_ok, r["diff"], r["endless"]) * (1.5 if r.get("mana") else 1))   # 12-01 藍量模式結晶 ×1.5
             capped = got > cap or depth_ok < depth
             got = min(got, cap)
+            if r["diff"] == "ultra" and r["endless"]:   # 12-03 主人：究極簡單＋無盡不給結晶
+                got = 0
             m["crystals"] += got
             a["earned"] = a.get("earned", 0) + got
             st, ms = d.get("st") if isinstance(d.get("st"), dict) else {}, m.setdefault("stats", {})
