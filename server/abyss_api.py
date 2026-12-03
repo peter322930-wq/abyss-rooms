@@ -119,7 +119,7 @@ DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
 DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
 def diff_ok(m, k):
     return k in DIFF_MUL and (k not in DIFF_UNLOCK or bool((m.get("diffs") or {}).get(k)))
-MIN_FLOOR_S = 20          # nobody clears a whole floor faster than this
+MIN_FLOOR_S = 45          # nobody clears a whole floor faster than this（12-03 從 20 調到 45：真實紀錄 325 局最快 82 秒／層，防寫程式假結算）
 CAP_MUL = 3               # 12-01 每局結晶上限的放寬倍數（見 run_cap）
 RUN_TTL = 3 * 86400       # an unfinished run can be ended up to 3 days later ("continue last run")
 MIGRATE_MAX_CRYSTALS = 300

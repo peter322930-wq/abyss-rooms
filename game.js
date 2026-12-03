@@ -177,8 +177,37 @@ async function api(op, body = {}) {
   if (!r.ok) throw Object.assign(new Error(i18nAny(j.error) || "HTTP " + r.status), { status: r.status });
   return j;
 }
+// 12-03 網路安全：在 IP 網址或 http:// 玩，帳號碼是明碼傳送（公共 Wi-Fi 可能被偷看）→ 自動搬到 https 網域。
+// 瀏覽器的存檔是「每個網址分開」的，所以帳號碼放在網址的 # 後面帶過去（# 後面的東西不會送到任何伺服器），到了新網址再收下。
+const SAFE_HOST = "abyss.wujiegames.com";
+function needSecureMove() {
+  if (!ACC.on || new URLSearchParams(location.search).has("api")) return false;   // ?api=… 是本機／測試用
+  if (location.protocol === "https:" && location.hostname === SAFE_HOST) return false;
+  return /^(179\.43\.174\.190|abyss\.wujiegames\.com)$/.test(location.hostname);   // 只管自己的兩個網址（itch 等其他地方不動）
+}
+function secureMove() {
+  let a = ""; try { a = localStorage.getItem(ACCT_KEY) || ""; } catch { }
+  const q = new URLSearchParams(location.search); q.delete("api"); const qs = q.toString();
+  location.replace(`https://${SAFE_HOST}/${qs ? "?" + qs : ""}${/^[A-Z0-9]{12}$/.test(a) ? "#acct=" + a : ""}`);
+}
+// 收下從舊網址帶過來的帳號碼（只在 https 網域）；收完把 # 清掉，不留在網址列
+function takeMovedAcct() {
+  const m = /(?:^#|&)acct=([A-Z0-9]{12})/.exec(location.hash); if (!m) return;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch { }
+  let cur = null; try { cur = localStorage.getItem(ACCT_KEY); } catch { }
+  if (cur === m[1]) return;
+  if (cur && !confirm(_L`偵測到你在舊網址用的帳號碼 ${acctFmt(m[1])}。\n要換成它嗎？（這台裝置目前的帳號碼是 ${acctFmt(cur)}，換掉前可以先記下來）`)) return;
+  try { localStorage.setItem(ACCT_KEY, m[1]); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
+  ACC.msg = _L("🔒 已搬到加密連線的新網址，帳號和結晶都在　");
+}
 async function accInit() {
   if (!ACC.on) return;
+  if (needSecureMove()) {   // 先把舊網址沒存到的結晶補存完，再搬家（最多等 6 秒）
+    try { ACC.acct = localStorage.getItem(ACCT_KEY); } catch { }
+    if (ACC.acct) await Promise.race([endPendingFlush(), new Promise((r) => setTimeout(r, 6000))]);
+    secureMove(); return;
+  }
+  takeMovedAcct();
   try { ACC.acct = localStorage.getItem(ACCT_KEY); } catch { }
   try {
     if (ACC.acct) { try { await api("me"); } catch (e) { if (e.status === 404) ACC.acct = null; else throw e; } }
@@ -223,12 +252,14 @@ function endPendingGet() { try { const a = JSON.parse(localStorage.getItem(END_P
 function endPendingAdd(b) { try { const a = endPendingGet().filter((x) => x.run !== b.run); a.push({ ...b, acct: ACC.acct, at: Date.now() }); localStorage.setItem(END_PENDING, JSON.stringify(a.slice(-5))); } catch { } }
 function endPendingDel(sid) { try { const a = endPendingGet().filter((x) => x.run !== sid); if (a.length) localStorage.setItem(END_PENDING, JSON.stringify(a)); else localStorage.removeItem(END_PENDING); } catch { } }
 function endPendingFlush() {
+  const all = [];
   for (const b of endPendingGet()) {
     if (b.acct !== ACC.acct || Date.now() - (b.at || 0) > 2.5 * 86400000) { endPendingDel(b.run); continue; }   // 換了帳號或太舊（伺服器只保留 3 天）就丟掉
     const { acct, at, ...body } = b;
-    api("end", body).then((j) => { endPendingDel(b.run); ACC.msg = _L`☁ 補存了上次沒存到的結晶 ${j.got} 顆　`; if (G.state === "lobby") renderLobby(); })
-      .catch((e) => { if (e.status && e.status < 500 && e.status !== 429) endPendingDel(b.run); });
+    all.push(api("end", body).then((j) => { endPendingDel(b.run); ACC.msg = _L`☁ 補存了上次沒存到的結晶 ${j.got} 顆　`; if (G.state === "lobby") renderLobby(); })
+      .catch((e) => { if (e.status && e.status < 500 && e.status !== 429) endPendingDel(b.run); }));
   }
+  return Promise.allSettled(all);
 }
 function accDo(op, body, okMsg) { api(op, body).then(() => { if (okMsg) SFX.pick(); }).catch((e) => { ACC.msg = "⚠ " + e.message + _L("　"); }).finally(() => { if (G.state === "lobby") renderLobby(); }); }
 const lv = (id) => meta.up[id] ?? 0;
