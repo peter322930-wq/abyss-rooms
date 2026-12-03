@@ -8,6 +8,7 @@ import { simOn } from './08_player.js';
 import { lorePlace, stAdd } from './09_story.js';
 import { die } from './11_panels.js';
 import { NET } from './12_net.js';
+import { modFire } from './16_mods.js';
 function autoFire() { return false; }   // touch players hold the fire button (auto-aim picks the target)
 function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
   if (e.ghost) {   // 11-30 幽幽之王：吸收的天賦套在每一發子彈上；子彈太多就不放（防卡）
@@ -16,6 +17,7 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
     dmg *= (e.dmgMul ?? 1) * (Math.random() < (e.critE ?? 0) ? 2 : 1);
     fx = { ...fx, phase: e.phaseShots, bounce: e.bounceN, homing: e.homingE, vamp: e.vamp, burnE: e.burnE, src: e.id };
   }
+  if (e.modPow) dmg = Math.max(1, Math.round(dmg * e.modPow));   // 12-03 積木模組「攻擊力 ×」
   G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
 function hurtPlayer(n, src = "mob") {
   if (src === "mob") coach("roll", isTouch ? "💡 被打到了？按「翻滾」，翻滾的時候不會受傷" : "💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷");   // 12-03 第一局小提示
@@ -32,6 +34,7 @@ function hurtPlayer(n, src = "mob") {
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
   if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110)) { burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: "⟲ 被傳送了！", c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
   G.P.inv = 1; G.shake = 8; SFX.hurt();
+  if (G.R.modRun && n > 0) modFire("hurt", { who: "player" });   // 12-03 積木模組
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
   if (G.P.hp <= 0) {
     if (G.P.revive > 0) { G.P.revive = Number(G.P.revive) - 1; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; banner(`✚ 復活！（還剩 ${G.P.revive} 次）`); for (const e of G.enemies) if (!e.boss) e.hp -= 30; return; }
@@ -53,6 +56,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src && e.reflect && (e.reflT ?? 0) <= 0 && Math.random() < e.reflect) { e.reflT = 0.35; enemyShot(e, Math.atan2(G.P.y - e.y, G.P.x - e.x), 260, 1, 6, "#ffffff"); }
   if (src && e.st === "grab") { e.hitsN = (e.hitsN ?? 0) + 1; e.grip = (e.grip ?? 0) + DATA.ai.vine.hitPow; }   // 11-30 掙扎值   // 11-30 纏藤怪：纏住玩家時被打中的次數（掙脫條件之一）
   if (dmg > 0) stAdd("dmg", Math.min(dmg, Math.max(0, e.hp))); e.hp -= dmg; e.flash = 0.08;
+  if (G.R.modRun && e.boss && dmg > 0) modFire("hurt", { who: "boss" });   // 12-03 積木模組
   if (e.ghost && src) {   // 11-30 幽幽之王：玩家打中它有機會奪回武器；吸收了幻影披風會閃開
     if (G.R.stolen && Math.random() < DATA.ghost.retake) { returnWeapon("⚔ 奪回了"); stAdd("ghostRetakes"); }
     if (e.dodge && (e.dodgeCd ?? 0) <= 0 && Math.random() < e.dodge && e.hp > 0) { e.dodgeCd = 3; const a = Math.random() * TAU, x = e.x + Math.cos(a) * 110, y = e.y + Math.sin(a) * 110; if (x > 80 && y > 80 && x < G.room.grid[0].length * T - 80 && y < G.room.grid.length * T - 80) { burst(e.x, e.y, "#b8a8ff", 14); e.x = x; e.y = y; burst(x, y, "#b8a8ff", 14); } }
@@ -80,7 +84,7 @@ function returnWeapon(why) {
   G.texts.push({ x: p.x, y: p.y - 40, t: `${why} ${DATA.weapons[s.id].name}！`, c: "#ffd25a", life: 1.6 });
 }
 function killEnemy(e) {
-  e.dead = true; if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
   const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
@@ -90,7 +94,8 @@ function killEnemy(e) {
   if (!e.boss && Math.random() < 0.02) G.pickups.push({ kind: "magnetitem", x: e.x - 8, y: e.y, r: 12 });
   if (G.R?.mana) {   // 12-01 藍量模式：MP 球（一般 8%＋魔力磁石、菁英 30%、Boss 必掉大瓶）；魔力虹吸擊殺回 1
     const M = DATA.mana, ch = e.boss ? 1 : (e.elite ? M.dropElite : M.drop) + (G.P.mpDrop || 0);
-    if (Math.random() < ch) G.pickups.push({ kind: "mp", n: e.boss ? M.bossOrb : M.orb, x: e.x + (Math.random() - 0.5) * 20, y: e.y + (Math.random() - 0.5) * 20, r: e.boss ? 13 : 9 });
+    const pity = !e.boss && (G.R.mpDry = (G.R.mpDry ?? 0) + 1) >= M.pity;   // 12-03 保底：連續 M.pity 隻沒掉，這隻必掉
+    if (pity || Math.random() < ch) (G.R.mpDry = 0, G.pickups.push({ kind: "mp", n: e.boss ? M.bossOrb : M.orb, x: e.x + (Math.random() - 0.5) * 20, y: e.y + (Math.random() - 0.5) * 20, r: e.boss ? 13 : 9 }));
     if (G.P.siphon > 0 && Math.random() < G.P.siphon && G.P.mp < G.P.maxMp) { G.P.mp = Math.min(G.P.maxMp, G.P.mp + 1); G.texts.push({ x: G.P.x, y: G.P.y - 22, t: "+1 MP", c: "#7ab8ff", life: 0.7 }); }
     if (e.boss && (G.P.mp ?? 0) < 1) stAdd("manaBoss0");
     if (e.ramKill) stAdd("ramKills");

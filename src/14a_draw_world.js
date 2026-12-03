@@ -8,6 +8,7 @@ import { drawPart } from './10_skins.js';
 import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entities.js';
 import { drawHud } from './14c_draw_hud.js';
 import { anaErr } from './14d_analytics.js';
+import { modDraw } from './16_mods.js';
 // ---------------------------------------------------------------- draw
 function draw() {
   const F = DATA.floors[G.R.floor];
@@ -50,6 +51,7 @@ function draw() {
     for (let i = 0; i < 8; i++) { const r = i % 2 ? 4 : 13, b = i * Math.PI / 4; i ? cx.lineTo(Math.cos(b) * r, Math.sin(b) * r) : cx.moveTo(r, 0); }
     cx.closePath(); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(0, 0, 3, 0, TAU); cx.fill(); cx.restore(); cx.shadowBlur = 0;
   }
+  modDraw(cx);   // 12-03 積木模組的友方單位
   for (const p of G.PL) if (p.orbT > 0 && p.orbN) {   // 11-29 orbit staff orbs
     const blink = p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
     const os = spr("fx/light_orb");   /* 12-03 像素光球圖，底下留一圈柔光 */

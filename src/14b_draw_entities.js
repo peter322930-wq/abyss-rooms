@@ -64,6 +64,7 @@ function drawItem(it) {
   if (it.kind === "mp" || it.kind === "mppot") {   // 12-01 藍量模式：藍色 MP 球／藥水瓶
     const s = it.kind === "mppot" ? 1.3 : it.r / 9, y = it.y + bob; cx.fillStyle = "rgba(90,150,255,0.25)"; cx.beginPath(); cx.arc(it.x, y, 12 * s, 0, TAU); cx.fill();
     if (it.kind === "mppot") { cx.fillStyle = "#d8e4ff"; cx.fillRect(it.x - 3, y - 14, 6, 5); cx.fillStyle = "#3a6ad8"; cx.beginPath(); cx.arc(it.x, y, 9, 0, TAU); cx.fill(); cx.fillStyle = "#9ac8ff"; cx.fillRect(it.x - 4, y - 4, 3, 3); }
+    else if (it.crystal) { const h = 16 + Math.sin(performance.now() / 200) * 1.5; cx.fillStyle = "#3a7aff"; cx.beginPath(); cx.moveTo(it.x, y - h); cx.lineTo(it.x + 9, y); cx.lineTo(it.x, y + h * 0.6); cx.lineTo(it.x - 9, y); cx.closePath(); cx.fill(); cx.fillStyle = "#bfe0ff"; cx.beginPath(); cx.moveTo(it.x, y - h); cx.lineTo(it.x + 4, y - 2); cx.lineTo(it.x, y + 2); cx.closePath(); cx.fill(); }   // 12-03 房間藍晶
     else { cx.fillStyle = "#4a8aff"; cx.beginPath(); cx.arc(it.x, y, 6 * s, 0, TAU); cx.fill(); cx.fillStyle = "#cfe4ff"; cx.fillRect(it.x - 2 * s, y - 3 * s, 2 * s, 2 * s); }
     if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText(`💰${it.price}  +${DATA.mana.potion.amount}MP`, it.x, it.y + 32); }
     return; }

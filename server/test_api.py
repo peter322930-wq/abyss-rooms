@@ -145,7 +145,7 @@ A.DB["acct"][ua]["runs"][urid]["t"] -= 600
 before_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.path.exists(os.environ["ABYSS_BOARD"]) else ""
 c, uj = call("end", acct=ua, run=urid, got=10 ** 9, depth=3, floor=3, win=True, st={"kills": 500, "time": 600, "gmask": 7, "winsHard": 9}, codex={"w": ["rail"]})
 ultra_cap = A.run_cap(3, "ultra", False)
-check("ultra: half of normal cap at same depth", uj["got"] == ultra_cap and ultra_cap * 2 <= A.run_cap(3, "normal", False) + 10, (uj["got"], ultra_cap, A.run_cap(3, "normal", False)))
+check("ultra normal: no crystals at settle (12-03)", uj["got"] == 0 and uj["meta"]["crystals"] == 0, (uj["got"], ultra_cap))
 after_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.path.exists(os.environ["ABYSS_BOARD"]) else ""
 check("ultra: no board rank or board update", uj["rank"] == 0 and after_board == before_board, uj["rank"])
 um = uj["meta"]

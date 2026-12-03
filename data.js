@@ -181,7 +181,10 @@ const DATA = {
   altar: { hp: 1.3, bossCry: 2, hold: 1.5 },   // 12-02 第一層貪婪祭壇：站上去 1.5 秒接受詛咒 → 這層怪物血量 ×1.3、這層 Boss 結晶 ×2
   mana: { start: 60, crystals: 1.5, perUp: 10, cost: { normal: 1, rapid: 1 / 3, laser: 2, cast: 3 }, rapidRate: 5, drop: 0.08, dropElite: 0.3, orb: 5, bossOrb: 30,
     room: 3, crate: 0.01, npc: 10, spring: 0.2, potion: { chance: 0.3, base: 15, perFloor: 1.4, perLoop: 1.6, amount: 20, max: 2 },
-    ram: { base: 3, perDepth: 0.5, rollMul: 2, cd: 0.35 }, rareRelic: 0.03, magnetMax: 0.3,
+    ram: { base: 3, perDepth: 0.5, rollMul: 2, cd: 0.35, inv: 0.45, push: 26, mp: 1 }, rareRelic: 0.03, magnetMax: 0.3,
+    // 12-03 主人（空藍改善）：pity＝連續幾隻怪沒掉 MP 球、下一隻必掉；crystal＝戰鬥房打超過 every 秒長出一顆藍晶（補 n 點，每房最多 max 顆，有人 MP 低於 need 才長）；
+    // blood＝MP 不夠時改用血透支（每 mpPerHp 點 MP 扣 1 血，最多扣到剩 minHp 血）；ram.inv＝衝撞後這幾秒不吃接觸傷害、push＝撞飛距離、mp＝撞中回幾點 MP
+    pity: 5, crystal: { every: 20, n: 10, max: 3, need: 5 }, blood: { mpPerHp: 5, minHp: 1 },
     drain: { floors: [2, 3], chance: 0.15, amount: 10 } },   // 12-01 主人：第二、三大關的怪打中你時 15% 機率扣 MP（一次扣 amount 點）
   // 11-30 開局武器（不會出現在武器牌堆）、牌堆抽光時掉的武器
   start: { weapon: "pistol", fallbackDrop: "smg" },

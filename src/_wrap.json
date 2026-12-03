@@ -22,6 +22,7 @@
   "14b_draw_entities.js",
   "14c_draw_hud.js",
   "14d_analytics.js",
+  "16_mods.js",
   "15_main.js"
  ]
 }

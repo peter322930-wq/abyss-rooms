@@ -273,6 +273,14 @@ def handle(h, path):
     d = h.body(20000)
     if not isinstance(d, dict):
         d = {}
+    if op.startswith("mod/"):   # 12-03 積木模組封閉測試（mod_api.py；不碰帳號）
+        import mod_api
+        with lock:
+            if op in ("mod/save", "mod/want", "mod/code") and _limited(ip, op, 30, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if op == "mod/play" and _limited(ip, op, 120, 3600):
+                return h.json_out(429, {"error": "太頻繁了"})
+            return mod_api.handle(h, op, d, ip)
     with lock:
         if op == "new":
             if _limited(ip, "new", 8, 3600):
@@ -420,7 +428,7 @@ def handle(h, path):
             cap = int(run_cap(depth_ok, r["diff"], r["endless"]) * (1.5 if r.get("mana") else 1))   # 12-01 藍量模式結晶 ×1.5
             capped = got > cap or depth_ok < depth
             got = min(got, cap)
-            if r["diff"] == "ultra" and r["endless"]:   # 12-03 主人：究極簡單＋無盡不給結晶
+            if r["diff"] == "ultra":   # 12-03 主人再改：究極簡單局內照常拿結晶，結算一律不帶回
                 got = 0
             m["crystals"] += got
             a["earned"] = a.get("earned", 0) + got

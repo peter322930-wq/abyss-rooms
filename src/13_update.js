@@ -1,4 +1,4 @@
-import { $, G, T, VH, VW, clamp, dist, isTouch } from './00_setup.js';
+import { $, G, RH, RW, T, VH, VW, clamp, dist, isTouch } from './00_setup.js';
 import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
@@ -13,6 +13,7 @@ import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
 import { NET } from './12_net.js';
 import { anaErr } from './14d_analytics.js';
+import { modTick } from './16_mods.js';
 // ---------------------------------------------------------------- update
 function update(dt) {
   G.R.t += dt;
@@ -85,15 +86,28 @@ function updateWorld(dt) {
     G.P = nearestPL(e) ?? G.ME;
     updateEnemy(e, dt);
     if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
-    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
-    // 12-01 藍量模式：沒 MP 的玩家碰到怪＝衝撞（自己照樣會被撞傷，上一行）；翻滾中撞 ×2、而且翻滾不會受傷
-    if (G.R.mana && !e.dead && e.spawn <= 0) for (const p of alivePL()) if ((p.mp ?? 0) < 1 && dist(e, p) < e.r + p.r + 2) {
+    // 12-01 藍量模式：沒 MP 的玩家碰到怪＝衝撞；翻滾中撞 ×2
+    // 12-03 主人：衝撞改良——先算衝撞再算接觸傷害；撞中後 ram.inv 秒不吃接觸傷害、把怪撞飛（Boss 不飛）、回 ram.mp 點 MP
+    if (G.R.mana && !e.dead && e.spawn <= 0) for (const p of alivePL()) if ((p.mp ?? 0) < 1 + DATA.mana.ram.mp && dist(e, p) < e.r + p.r + 2) {
       e.ramT = e.ramT || {}; if ((e.ramT[p.id] ?? 0) > G.R.t) continue; const RM = DATA.mana.ram; e.ramT[p.id] = G.R.t + RM.cd;
       const dmg = (RM.base + RM.perDepth * (G.R.depth - 1)) * (p.dmgMul || 1) * (p.rollT > 0 ? RM.rollMul : 1);
+      p.ramUntil = G.R.t + RM.inv;
       withP(p, () => { e.ramKill = true; damageEnemy(e, dmg, p.rollT > 0, true); if (!e.dead) e.ramKill = false; G.texts.push({ x: e.x, y: e.y - e.r - 8, t: p.rollT > 0 ? "💥 翻滾衝撞！" : "衝撞", c: "#9ad8ff", life: 0.5 }); });
+      if (!e.dead && !e.boss) { const d = dist(e, p) || 1; move(e, (e.x - p.x) / d * RM.push, (e.y - p.y) / d * RM.push, "walk"); }
+      p.mp = Math.min(p.maxMp, (p.mp ?? 0) + RM.mp);
     }
+    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
   } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
+  // 12-03 主人：藍量模式房間藍晶——戰鬥房打超過 crystal.every 秒，有人 MP 偏低就在房裡長出一顆藍晶（每房最多 max 顆）
+  if (G.R.mana && !G.room.cleared && G.enemies.some((q) => !q.dead)) {
+    const C = DATA.mana.crystal; G.room.mpT = (G.room.mpT ?? 0) + dt;
+    if (G.room.mpT >= C.every && (G.room.mpN ?? 0) < C.max && alivePL().some((p) => (p.mp ?? 0) < C.need)) {
+      G.room.mpT = 0;
+      for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (hits(x, y, 14, "player") || G.enemies.some((q) => !q.dead && Math.hypot(q.x - x, q.y - y) < 80)) continue;
+        G.room.mpN = (G.room.mpN ?? 0) + 1; G.pickups.push({ kind: "mp", crystal: true, n: C.n, x, y, r: 13 }); burst(x, y, "#4a8aff", 16); G.texts.push({ x, y: y - 30, t: "🔷 地上長出了藍晶！", c: "#9ac8ff", life: 1.6 }); break; }
+    }
+  }
   // keep enemies from stacking
   for (let i = 0; i < G.enemies.length; i++) for (let j = i + 1; j < G.enemies.length; j++) {
     const a = G.enemies[i], b = G.enemies[j]; if (a.dead || b.dead) continue; const d = dist(a, b), mn = a.r + b.r;
@@ -177,6 +191,7 @@ function updateWorld(dt) {
   }
   G.P = G.ME;
   tickDrones(dt);
+  modTick(dt);   // 12-03 積木模組
   if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way
   G.room.items = G.pickups = G.pickups.filter((it) => !it.gone);
   // fx

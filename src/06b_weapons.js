@@ -42,7 +42,16 @@ function shoot(dt) {
 function manaCost(w) { const C = DATA.mana.cost; return w.laser ? C.laser : w.orbit || w.shuriken ? C.cast : !w.melee && w.rate >= DATA.mana.rapidRate ? C.rapid : C.normal; }
 function manaPay(w) {
   const c = manaCost(w);
-  if ((G.P.mp ?? 0) + 1e-9 < c) { G.P.fireT = 0.3; if (!G.P.noMpT || performance.now() - G.P.noMpT > 1200) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "💧 沒有 MP 了！用身體撞怪（翻滾撞 ×2）", c: "#7ab8ff", life: 1.1 }); beep(140, 0.06, "square", 0.03); } return false; }
+  if ((G.P.mp ?? 0) + 1e-9 < c) {
+    // 12-03 主人：MP 不夠 → 用血透支（每 blood.mpPerHp 點 MP 扣 1 血；剩 minHp 血就不能透支，只能衝撞）
+    const B = DATA.mana.blood;
+    if (G.P.hp > B.minHp) {
+      G.P.bloodMp = (G.P.bloodMp ?? 0) + c;
+      if (G.P.bloodMp + 1e-9 >= B.mpPerHp) { G.P.bloodMp -= B.mpPerHp; G.P.hp = Math.max(B.minHp, G.P.hp - 1); G.texts.push({ x: G.P.x, y: G.P.y - 34, t: "🩸 透支 -1❤", c: "#ff6a8a", life: 0.9 }); burst(G.P.x, G.P.y, "#c02040", 8); beep(110, 0.05, "sawtooth", 0.03); }
+      if (!G.P.noMpT || performance.now() - G.P.noMpT > 2500) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 50, t: `🩸 沒 MP，正在用血透支（每 ${B.mpPerHp} MP 扣 1 血）`, c: "#ff9ab0", life: 1.3 }); }
+      return true;
+    }
+    G.P.fireT = 0.3; if (!G.P.noMpT || performance.now() - G.P.noMpT > 1200) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "💧 沒 MP、血也不夠透支！用身體撞怪（撞中回 MP）", c: "#7ab8ff", life: 1.1 }); beep(140, 0.06, "square", 0.03); } return false; }
   if (!(G.P.thrift > 0 && Math.random() < G.P.thrift)) G.P.mp = Math.max(0, G.P.mp - c);
   return true;
 }
