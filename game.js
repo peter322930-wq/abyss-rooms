@@ -238,13 +238,15 @@ function accRunStart(endless, diff, mana = false, daily = false) {   // the serv
   if (!ACC.on || !ACC.ok) return; const run = G.R;
   api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
 }
+// 12-04 玩家社區：正式開放（要有伺服器帳號才能發，本機離線模式也顯示入口）
+const COMM_ON = true;
 function accRunEnd(res) {   // -> shows what the server actually booked under the result screen
-  const el = () => $("overSrv"), run = G.R;
+  const el = () => $("overSrv"), run = G.R; if ($("bToComm")) $("bToComm").style.display = "none";
   if (!ACC.on) return;
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = _L("⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"); return; }
   const sid = run.sid; run.sid = null;
   const body = { run: sid, ...res }; endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
-  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (el()) el().textContent = j.capped ? _L`⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : _L`✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? _L`　🥇 本週${j.endless ? _L("無盡") : _L("一般")}排行第 ${j.rank} 名` : "") + (j.daily && j.dailyRank ? _L`　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
+  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? _L`⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : _L`✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? _L`　🥇 本週${j.endless ? _L("無盡") : _L("一般")}排行第 ${j.rank} 名` : "") + (j.daily && j.dailyRank ? _L`　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
     .catch((e) => {
       if (e.status && e.status < 500 && e.status !== 429) { endPendingDel(sid); if (el()) el().textContent = _L("⚠ 結算失敗：") + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
       if (n < 3) { if (el()) el().textContent = _L("☁ 網路不穩，重新結算中…"); setTimeout(() => send(n + 1), 4000 * (n + 1)); }
@@ -1919,12 +1921,18 @@ function renderCodex() {
   }
   rd.appendChild(txt);
 }
-onClick("bCodex", () => { CX.shop = false; openPanel("codex"); }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店 onClick("bCxBack", panelBack);
+onClick("bCodex", () => { CX.shop = false; openPanel("codex"); });
+// 12-04 玩家社區（封閉測試）：只在測試網址 rogue_comm／本機顯示入口，點了跳到社區頁
+if ($("bComm") && COMM_ON) { $("bComm").style.display = "";
+  // 12-04 大廳社區動態：本週最多讚那一篇的小圖＋讚數（抓一次就好，失敗就不顯示）
+  setTimeout(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
+    const p = j && j.posts && j.posts[0]; if (!p || !p.likes) return; const im = /** @type {HTMLImageElement} */ ($("commTop")); im.src = p.img; im.hidden = false; $("commTopTxt").textContent = "♥" + p.likes; }).catch(() => { }); }, 1500); }
+onClick("bComm", () => { location.href = "community/"; }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店 onClick("bCxBack", panelBack);
 onClick("bBoard", () => openPanel("board")); onClick("bBoardBack", panelBack);
 onClick("bBoardN", () => { BOARD.kind = "normal"; renderBoard(); }); onClick("bBoardE", () => { BOARD.kind = "endless"; renderBoard(); }); onClick("bBoardD", () => { BOARD.kind = "daily"; renderBoard(); });
 onClick("bBoardName", async () => {
   const inp = /** @type {HTMLInputElement} */ ($("boardName")), msg = $("boardMsg"); if (!inp) return;
-  try { const j = await api("name", { name: inp.value.trim() }); msg.textContent = j.name ? _L`✔ 暱稱改成「${j.name}」` : _L("✔ 已改回匿名"); BOARD.data = null; renderBoard(); }
+  try { const j = await api("name", { name: inp.value.trim() }); msg.textContent = j.name ? _L`✔ 名稱改成「${j.name}」` : _L("✔ 已改回匿名"); BOARD.data = null; renderBoard(); }
   catch (e) { msg.textContent = "⚠ " + e.message; }
 });
 // toasts (story fragment / achievement): bottom of the screen, never over the boss bar or the buttons

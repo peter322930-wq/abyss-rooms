@@ -10,6 +10,14 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("ABYSS_DATA", os.path.join(HERE, "_dev_accounts.json"))
 os.environ.setdefault("ABYSS_LOG", os.path.join(HERE, "_dev_api.log"))
+os.environ.setdefault("ABYSS_COMM_DB", os.path.join(HERE, "_dev_comm.db"))   # 12-04 玩家社區（本機測試用）
+os.environ.setdefault("ABYSS_COMM_IMG", os.path.join(os.path.dirname(HERE), "_dev_comm_img"))
+os.environ.setdefault("ABYSS_COMM_IMG_URL", "/_dev_comm_img/")
+os.environ.setdefault("ABYSS_COMM_REPORTS", os.path.join(HERE, "_dev_comm_reports.jsonl"))
+os.environ.setdefault("ABYSS_COMM_NOTIFY", "0")
+os.environ.setdefault("ABYSS_COMM_PAGE", "/community/")
+os.environ.setdefault("ABYSS_COMM_SITE", "http://127.0.0.1:8765")
+os.environ.setdefault("ABYSS_MOD_NOTIFY", "0")
 sys.path.insert(0, HERE)
 import abyss_api  # noqa: E402
 

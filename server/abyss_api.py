@@ -18,7 +18,7 @@ All endpoints are POST, JSON in / JSON out, mounted by the host web server under
 
 Keep PRICES / DIFF_MUL in sync with rogue_web/data.js (DATA.meta, DATA.chars, DATA.difficulty).
 """
-import json, math, os, re as _re, secrets, threading, time
+import json, math, os, re as _re, secrets, threading, time, unicodedata
 
 DATA_FILE = os.environ.get("ABYSS_DATA", "/root/webmap/abyss_accounts.json")
 RUNS_FILE = os.environ.get("ABYSS_RUNS", "/root/webmap/abyss_runs.jsonl")   # 11-30 每局一行（種子碼查詢：abyss_admin.py seed <種子碼>）
@@ -51,6 +51,45 @@ def _board_save(b):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(b, f, ensure_ascii=False)
     os.replace(tmp, BOARD_FILE)
+
+
+# 12-04 玩家社區（主人定）：社區名稱＝排行榜暱稱，全服不能重複（全形半形、大小寫算同一個）；官方用字保留；
+# 7 天改一次（第一次取名不算）；改掉的舊名保留 30 天別人不能拿。以前就重複的名字照舊，下次改名才檢查。
+NAME_CD_S, NAME_HOLD_S = 7 * 86400, 30 * 86400
+NAME_RESERVED = ("夜夜", "深淵房間", "無界", "abyss", "official", "system", "系統", "客服", "版主", "開發者")
+
+
+def _name_key(n):
+    return unicodedata.normalize("NFKC", str(n)).casefold()
+
+
+def _name_owner(key, skip=None):
+    """誰在用（或保留著）這個名字；沒人就回 None"""
+    for k, v in DB["acct"].items():
+        if k != skip and v.get("name") and _name_key(v["name"]) == key:
+            return k
+    h = DB.get("nameHold", {}).get(key)
+    if h and h.get("acct") != skip and h.get("until", 0) > time.time():
+        return h["acct"]
+    return None
+
+
+def _comm_media(acct, a, mine=False):
+    """12-04 玩家社區的頭像／名片背景網址（自己看得到被隱藏的，別人看不到）"""
+    try:
+        import community_api
+        m = community_api.media(acct, a, force=mine)
+        if mine:
+            m["mediaHidden"] = community_api.uhidden(acct)
+        return m
+    except Exception:
+        return {}
+
+
+def _name_next(a):
+    """下次可以改名的時間（0＝現在就可以）"""
+    t0 = a.get("nameAt", 0)
+    return t0 + NAME_CD_S if t0 and t0 + NAME_CD_S > time.time() else 0
 
 
 def _disp_name(acct, a):
@@ -270,9 +309,20 @@ def handle(h, path):
     with lock:
         if _limited(ip, "all", 240, 60):
             return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
-    d = h.body(20000)
+    d = h.body(1100000 if op in ("comm/post", "comm/avatar", "comm/banner") else 20000)   # 12-04 發戰績卡要帶一張 PNG
     if not isinstance(d, dict):
         d = {}
+    if op.startswith("comm/"):   # 12-04 玩家社區（community_api.py；用這裡的帳號和名字）
+        import community_api
+        with lock:
+            if op in ("comm/post", "comm/del") and _limited(ip, op, 30, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if op in ("comm/like",) and _limited(ip, op, 300, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if op == "comm/report" and _limited(ip, op, 10, 3600):
+                return h.json_out(429, {"error": "檢舉太多次了，請稍後再試"})
+            import sys as _sys
+            return community_api.handle(h, op, d, ip, _sys.modules[__name__])
     if op.startswith("mod/"):   # 12-03 積木模組封閉測試（mod_api.py；不碰帳號）
         import mod_api
         with lock:
@@ -323,6 +373,17 @@ def handle(h, path):
                 v["myDefault"] = _disp_name(acct0, None)
             return h.json_out(200, {"ok": True, **v})
 
+        if op == "profile":   # 12-04 玩家社區：用名字查公開的個人資料（不用帳號、不回帳號碼）
+            key = _name_key(str(d.get("name", "")).strip())
+            hit = next(((k, v) for k, v in DB["acct"].items() if v.get("name") and _name_key(v["name"]) == key), None) if key else None
+            if not hit:
+                return h.json_out(404, {"error": "找不到這位玩家"})
+            k, v = hit
+            pm = v["meta"]
+            return h.json_out(200, {"ok": True, "name": v["name"], "since": v.get("made", 0), "runs": pm.get("runs", 0), "wins": pm.get("wins", 0),
+                                    "best": pm.get("best", 0), "bestEndless": pm.get("bestEndless", 0), "char": pm.get("char", "rookie"), "skin": pm.get("skin", "explorer"),
+                                    "codex": sum(len(x) for x in (pm.get("codex") or {}).values() if isinstance(x, list)), "owner": k in DB.get("owners", []), **_comm_media(k, v)})
+
         acct = _norm_acct(d.get("acct"))
         a = DB["acct"].get(acct)
         if not a:
@@ -333,7 +394,7 @@ def handle(h, path):
         now = int(time.time())
 
         if op == "me":
-            return h.json_out(200, {"ok": True, "acct": acct, "meta": _public(a)})
+            return h.json_out(200, {"ok": True, "acct": acct, "meta": _public(a), "name": a.get("name", ""), "nameNext": _name_next(a), "defName": _disp_name(acct, None), **_comm_media(acct, a, True)})
 
         if op == "buy":
             kind, k = d.get("kind"), d.get("id")
@@ -489,6 +550,17 @@ def handle(h, path):
                     daily_rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
             except Exception as e:
                 _log("daily_fail", acct, str(e)[:120])
+            try:   # 12-04 玩家社區：記最近 20 局結算（伺服器量的時間／層數／結晶），發戰績卡只能從這裡挑 → 改不了假
+                inf = _run_info(d.get("info"))
+                p0 = (inf.get("players") or [{}])[0]
+                done = a.setdefault("done", [])
+                done.append({"id": str(d.get("run", ""))[:40], "at": int(now), "took": int(took), "depth": int(depth_ok), "floor": _int(d.get("floor"), 1, 4),
+                             "win": bool(d.get("win")) and depth_ok >= 3 and not r["endless"], "ext": bool(inf.get("extracted")), "endless": bool(r["endless"]),
+                             "diff": r["diff"], "mana": bool(r.get("mana")), "daily": bool(r.get("daily")), "got": int(got), "kills": int(inf.get("kills", 0)),
+                             "loop": int(inf.get("loop", 0)), "ch": p0.get("ch", ""), "w": list(p0.get("w") or [])[:2], "mp": len(inf.get("players") or [])})
+                del done[:-20]
+            except Exception as e:
+                _log("done_fail", acct, str(e)[:120])
             _save()
             _log("end", ip, acct, "took=%ds depth=%d/%d got=%s cap=%d%s" % (took, depth_ok, depth, d.get("got"), cap, " CAPPED" if capped else ""))
             try:   # 11-30 這一局的紀錄（種子碼查詢）；寫不進去也不影響結算
@@ -498,16 +570,34 @@ def handle(h, path):
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             except Exception as e:
                 _log("runlog_fail", acct, str(e)[:120])
-            return h.json_out(200, {"ok": True, "got": got, "capped": capped, "rank": rank, "dailyRank": daily_rank, "daily": bool(r.get("daily")), "endless": r["endless"], "meta": _public(a)})
+            return h.json_out(200, {"ok": True, "run": str(d.get("run", ""))[:40], "got": got, "capped": capped, "rank": rank, "dailyRank": daily_rank, "daily": bool(r.get("daily")), "endless": r["endless"], "meta": _public(a)})
 
         if op == "name":   # 12-02 排行榜暱稱：1～12 字，中英數字底線；空字串＝改回匿名
             if _limited(acct, "name", 10, 86400):
                 return h.json_out(429, {"error": "今天改名太多次了，明天再試"})
-            n = str(d.get("name", "")).strip()
+            n = unicodedata.normalize("NFKC", str(d.get("name", ""))).strip()
             if n and (not NAME_RE.match(n) or any(w in n.lower() for w in NAME_BAD)):
-                return h.json_out(400, {"error": "暱稱只能用 1～12 個中文、英文、數字或底線，也不能有不雅字"})
+                return h.json_out(400, {"error": "名字只能用 1～12 個中文、英文、數字或底線，也不能有不雅字"})
+            old = a.get("name", "")
+            if n and _name_key(n) == _name_key(old):   # 一樣的名字（只改大小寫）：直接換、不算改名
+                a["name"] = n
+                _save()
+                return h.json_out(200, {"ok": True, "name": n, "nameNext": _name_next(a), "meta": _public(a)})
+            if n and any(_name_key(n) == _name_key(r) or _name_key(r) in _name_key(n) for r in NAME_RESERVED) and acct not in DB.get("owners", []):
+                return h.json_out(400, {"error": "這個名字保留給官方，請換一個"})
+            if n and _name_owner(_name_key(n), acct):
+                return h.json_out(409, {"error": "這個名字已經有人用了，請換一個"})
+            nx = _name_next(a)
+            if n and old and nx:
+                return h.json_out(429, {"error": f"名字 7 天只能改一次，還要 {max(1, math.ceil((nx - now) / 86400))} 天", "nameNext": nx})
+            hold = DB.setdefault("nameHold", {})
+            for k in [k for k, v in hold.items() if v.get("until", 0) < now]:   # 清掉過期的保留
+                del hold[k]
+            if old:
+                hold[_name_key(old)] = {"acct": acct, "until": now + NAME_HOLD_S}
             if n:
                 a["name"] = n
+                a["nameAt"] = now
             else:
                 a.pop("name", None)
             _save()

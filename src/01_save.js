@@ -98,13 +98,15 @@ function accRunStart(endless, diff, mana = false, daily = false) {   // the serv
   if (!ACC.on || !ACC.ok) return; const run = G.R;
   api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
 }
+// 12-04 玩家社區：正式開放（要有伺服器帳號才能發，本機離線模式也顯示入口）
+const COMM_ON = true;
 function accRunEnd(res) {   // -> shows what the server actually booked under the result screen
-  const el = () => $("overSrv"), run = G.R;
+  const el = () => $("overSrv"), run = G.R; if ($("bToComm")) $("bToComm").style.display = "none";
   if (!ACC.on) return;
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"; return; }
   const sid = run.sid; run.sid = null;
   const body = { run: sid, ...res }; endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
-  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
+  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
     .catch((e) => {
       if (e.status && e.status < 500 && e.status !== 429) { endPendingDel(sid); if (el()) el().textContent = "⚠ 結算失敗：" + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
       if (n < 3) { if (el()) el().textContent = "☁ 網路不穩，重新結算中…"; setTimeout(() => send(n + 1), 4000 * (n + 1)); }
@@ -130,4 +132,4 @@ function endPendingFlush() {
 function accDo(op, body, okMsg) { api(op, body).then(() => { if (okMsg) SFX.pick(); }).catch((e) => { ACC.msg = "⚠ " + e.message + "　"; }).finally(() => { if (G.state === "lobby") renderLobby(); }); }
 const lv = (id) => meta.up[id] ?? 0;
 
-export { ACC, accDo, accInit, accRunEnd, accRunStart, accSwitch, acctFmt, api, lv, meta, readSigned, saveNow, saveSoon, signSave };
+export { ACC, COMM_ON, accDo, accInit, accRunEnd, accRunStart, accSwitch, acctFmt, api, lv, meta, readSigned, saveNow, saveSoon, signSave };

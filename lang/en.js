@@ -767,3 +767,7 @@ Object.assign(window.ABYSS_EN, {"手機：左半邊拖曳移動，右邊按鈕�
 Object.assign(window.ABYSS_EN, {"{0}<div class=\"btBox\"><h3>按鍵說明</h3><div class=\"btRow\"><span class=\"btNum\">←</span><span>左半邊畫面：手指按住拖曳＝移動</span></div>{1}<div class=\"btGo\">點任何地方開始</div></div>":"{0}<div class=\"btBox\"><h3>Buttons</h3><div class=\"btRow\"><span class=\"btNum\">←</span><span>Left half of the screen: hold and drag to move</span></div>{1}<div class=\"btGo\">Tap anywhere to start</div></div>"});
 // 12-04 神器商店
 Object.assign(window.ABYSS_EN, {"✦ 神器商店":"✦ Artifact Shop","✦ 開場帶著":"✦ Carrying","✔ 已擁有":"✔ Owned","💎 你的結晶：{0}　買下的神器之後每局開場都可以選一把帶著":"💎 Your crystals: {0}  Artifacts you buy can be carried into any run (pick one)"});
+// 12-04 玩家社區
+Object.assign(window.ABYSS_EN, {"👥 玩家社區":"👥 Community","玩家名稱（全服唯一）":"Player name (must be unique)","儲存名稱":"Save name","名稱全服唯一（排行榜和玩家社區共用）・第一次取名後 7 天能改一次":"Names are unique (shared by the leaderboard and the community). After your first name, you can change it once every 7 days","✔ 名稱改成「{0}」":"✔ Name changed to \"{0}\""});
+Object.assign(window.ABYSS_EN, {"📣 轉發到玩家社區":"📣 Post to Community"});
+Object.assign(window.ABYSS_EN, {"👥 玩家社區":"👥 Community"});

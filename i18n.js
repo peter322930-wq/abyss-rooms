@@ -28,6 +28,8 @@
       if (!o || typeof o !== "object" || seen.indexOf(o) >= 0 || Object.isFrozen(o)) return; seen.push(o);
       for (var k in o) {
         if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+        var dsc = Object.getOwnPropertyDescriptor(o, k);
+        if (dsc && dsc.get) continue;   // 12-04 自訂武器（modgun）的欄位是 getter，改不了也不用改（以前會丟錯、後面的資料就沒翻到）
         var v = o[k];
         if (typeof v === "string") { if (CJK.test(v) && EN[v] != null) o[k] = EN[v]; }
         else if (v && typeof v === "object") walk(v);

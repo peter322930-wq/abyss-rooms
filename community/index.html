@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>玩家社區｜深淵房間</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../favicon.ico">
+<style>
+/* 12-04 深淵房間玩家社區（封閉測試）：名字（全服唯一）、名片、戰績牆（發文一定要有戰績卡、可附 100 字、讚、檢舉、刪自己的、分享網址）；不做回覆 */
+@font-face { font-family: Cubic11; src: url("../vendor/Cubic_11.woff2") format("woff2"); font-display: swap; }
+:root { --paper: #f0ead0; --gold: #ffd25a; --moss: #8ab06a; --line: #3a4a3e; --bg: #0b0c14; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html { background: #0b0c10; }
+body { margin: 0; min-height: 100vh; background: #0d100e url("../art/claude/tiles/s1_floor_0.png") 0 0 / 48px 48px; background-blend-mode: multiply; image-rendering: pixelated; color: var(--paper); font-family: Cubic11, "Noto Sans TC", sans-serif; }
+body::before { content: ""; position: fixed; inset: 0; background: rgba(8,10,14,0.86); pointer-events: none; z-index: -1; }
+header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 10px max(14px, env(safe-area-inset-left)); background: #10160f; border-bottom: 3px solid var(--line); }
+header h1 { margin: 0; font-size: 20px; font-weight: normal; color: var(--gold); flex: 1; }
+header a, .btn { font: inherit; font-size: 15px; color: var(--paper); background: #1a2418; border: 3px solid var(--line); padding: 6px 12px; text-decoration: none; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.4); }
+.btn:active, header a:active { transform: translateY(2px); }
+.btn.gold { border-color: var(--gold); color: var(--gold); } .btn.on { border-color: var(--gold); color: var(--gold); background: #2a2414; }
+.btn[disabled] { opacity: 0.5; }
+main { max-width: 720px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+.beta { font-size: 13px; color: #c8a8ff; border: 2px dashed #6a4aa0; padding: 6px 10px; }
+.box { background: rgba(16,22,15,0.94); border: 3px solid var(--line); padding: 12px 14px; box-shadow: 4px 4px 0 rgba(0,0,0,0.5); }
+.box h2 { margin: 0 0 10px; font-size: 17px; font-weight: normal; color: #c8f0a0; }
+details.box > summary { cursor: pointer; font-size: 17px; color: #c8f0a0; list-style: none; } details.box > summary::before { content: "▸ "; } details.box[open] > summary::before { content: "▾ "; }
+.me { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.av { width: 84px; height: 84px; flex: none; background: #0e1410; border: 3px solid var(--gold); display: flex; align-items: center; justify-content: center; }
+.av canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.who b { font-size: 22px; font-weight: normal; color: #fff; display: block; }
+.who small, .hint { color: #a8b0a0; font-size: 13px; line-height: 1.6; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.stats span { font-size: 13px; background: #0e1410; border: 2px solid var(--line); padding: 3px 8px; }
+.stats span i { font-style: normal; color: var(--gold); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+input, textarea, select { font: inherit; font-size: 16px; padding: 7px 10px; border: 3px solid var(--line); background: #0b100c; color: #fff; border-radius: 0; }
+input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertical; }
+.msg { font-size: 14px; min-height: 1.2em; margin-top: 4px; }
+.ok { color: #7affc8; } .err { color: #ff8a8a; }
+#cardPrev { width: 100%; height: auto; display: block; border: 3px solid var(--line); margin: 8px 0; image-rendering: auto; }
+.runs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; } .runs .btn { font-size: 13px; white-space: nowrap; }
+.post { background: rgba(16,22,15,0.94); border: 3px solid var(--line); box-shadow: 4px 4px 0 rgba(0,0,0,0.5); }
+.post.hl { border-color: var(--gold); }
+.ph { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.ph canvas { width: 36px; height: 36px; image-rendering: pixelated; background: #0e1410; border: 2px solid var(--gold); }
+.ph .nm { font-size: 16px; color: #fff; cursor: pointer; } .ph .nm.dev::after { content: " ✦ 開發者"; color: var(--gold); font-size: 12px; }
+.ph small { color: #8a9078; font-size: 12px; margin-left: auto; }
+.post img { width: 100%; height: auto; display: block; background: #0b0c10; }
+.pt { padding: 8px 12px 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.ps { padding: 4px 12px 0; font-size: 12px; color: #7affc8; }
+.pa { display: flex; gap: 8px; padding: 8px 12px 10px; flex-wrap: wrap; } .pa .btn { font-size: 14px; padding: 4px 10px; }
+.pa .like.on { border-color: #ff6a86; color: #ff9ab0; }
+.empty { text-align: center; color: #a8b0a0; padding: 26px 10px; border: 2px dashed var(--line); line-height: 1.8; }
+#more { align-self: center; }
+/* 12-04 第三階段：名片（背景圖＋頭像）、上傳 */
+.ncard { position: relative; margin-top: 10px; border: 3px solid var(--gold); background: #141a16 center/cover no-repeat; aspect-ratio: 3 / 1; width: 100%; overflow: hidden; }
+.ncard::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,10,12,0.85) 0%, rgba(8,10,12,0.55) 55%, rgba(8,10,12,0.1) 100%); }
+.ncard .in { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.ncard .avb { width: 25%; max-width: 96px; aspect-ratio: 1; flex: none; border: 3px solid var(--gold); background: #0e1410; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.ncard .avb img { width: 100%; height: 100%; object-fit: cover; } .ncard .avb canvas { width: 86%; height: 86%; image-rendering: pixelated; object-fit: contain; }
+.ncard .nm { font-size: clamp(16px, 4.6vw, 22px); color: #fff; text-shadow: 2px 2px 0 #000; } .ncard .stats { gap: 4px; margin-top: 4px; } .ncard .stats span { background: rgba(14,20,16,0.85); font-size: clamp(10px, 2.8vw, 13px); padding: 2px 6px; }
+.ncard .dev { color: var(--gold); font-size: 13px; }
+.up { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .up .btn { font-size: 13px; padding: 4px 10px; }
+.rule { font-size: 12px; color: #c8a8ff; margin-top: 6px; line-height: 1.6; }
+.mode { display: flex; gap: 6px; margin-top: 6px; } .mode .btn { font-size: 13px; }
+.ph img.pav { width: 36px; height: 36px; object-fit: cover; border: 2px solid var(--gold); }
+</style></head>
+<body>
+<header><h1>👥 玩家社區</h1><a href="rules.html">規範</a><a href="../">⇦ 回遊戲</a></header>
+<main>
+  <div class="beta" id="betaBar">發戰績、按讚、換頭像和名片。發文前請看一下 <a href="rules.html" style="color:#c8a8ff">社區規範</a>。</div>
+
+  <section class="box" id="compose" hidden>
+    <h2>📣 發一篇戰績</h2>
+    <div class="hint">選一局（只能發最近 20 局、每局一次）：</div>
+    <div class="runs" id="runList"></div>
+    <div class="mode"><button class="btn on" id="modeCard">用戰績卡</button><button class="btn" id="modeShot">用自己的截圖</button></div>
+    <div class="rule" id="shotRule" hidden>截圖會直接公開，請只放遊戲畫面。貼文下面一樣會附伺服器記錄的戰績數字。</div>
+    <input type="file" id="fileShot" accept="image/*" hidden>
+    <canvas id="cardPrev" width="1200" height="675"></canvas>
+    <textarea id="postText" maxlength="100" placeholder="想說的話（可不填，最多 100 字）"></textarea>
+    <div class="row" style="margin-top:6px"><button class="btn gold" id="postGo">發布</button><button class="btn" id="postCancel">取消</button><small class="hint" id="postCnt">0 / 100</small></div>
+    <div class="msg" id="postMsg"></div>
+  </section>
+
+  <div class="row" id="tabs">
+    <button class="btn on" data-s="new">最新</button><button class="btn" data-s="top">本週最多讚</button>
+    <button class="btn" data-s="hidden" id="tabHidden" hidden>🚩 被檢舉</button><button class="btn gold" id="newPost" style="margin-left:auto">＋ 發戰績</button>
+  </div>
+  <div id="whoBar" class="row" hidden><span class="hint" id="whoTxt"></span><button class="btn" id="whoClear">看全部</button></div>
+  <div id="feed" style="display:flex;flex-direction:column;gap:14px"></div>
+  <button class="btn" id="more" hidden>載入更多</button>
+
+  <details class="box" id="meBox">
+    <summary>我的名片與玩家名稱</summary>
+    <div id="noAcct" class="hint" hidden>還沒有遊戲帳號：先 <a href="../" style="color:var(--gold)">進遊戲</a> 玩一局，帳號會自動建立，再回來這裡。</div>
+    <div id="meCard" hidden>
+      <div class="ncard" id="meN"></div>
+      <small class="hint" id="meSince"></small>
+      <div class="up"><button class="btn" id="upAv">🖼 換頭像</button><button class="btn" id="upBg">🎴 換名片背景</button><button class="btn" id="rmAv">頭像改回造型</button><button class="btn" id="rmBg">拿掉背景</button></div>
+      <div class="msg" id="upMsg"></div>
+      <div class="rule">上傳的圖會直接公開。請不要放色情、血腥、歧視、別人的作品或任何個資；被 3 個人檢舉會先隱藏，由管理員處理。頭像會裁成正方形、背景裁成 3:1。</div>
+      <div class="up"><button class="btn" id="wipeMe" style="border-color:#8a3a3a;color:#ff9a9a">🗑 刪除我在社區的所有資料</button></div>
+      <input type="file" id="fileAv" accept="image/*" hidden><input type="file" id="fileBg" accept="image/*" hidden>
+    </div>
+    <div id="nameBox" hidden style="margin-top:12px">
+      <div class="row"><input id="nameIn" maxlength="12" placeholder="玩家名稱 1～12 個字" autocomplete="off" spellcheck="false"><button class="btn gold" id="nameSave">儲存名稱</button></div>
+      <div class="msg" id="nameMsg"></div>
+      <div class="hint">・名稱全服唯一，排行榜和玩家社區用同一個<br>・可以用中文、英文、數字、底線，最多 12 個字<br>・第一次取名之後，7 天能改一次；改掉的舊名字 30 天內別人不能用</div>
+    </div>
+  </details>
+
+  <details class="box">
+    <summary>找玩家</summary>
+    <div class="row" style="margin-top:10px"><input id="findIn" maxlength="12" placeholder="輸入玩家名稱" autocomplete="off" spellcheck="false"><button class="btn" id="findGo">查看</button></div>
+    <div class="msg" id="findMsg"></div>
+    <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
+  </details>
+</main>
+<script src="../i18n.js?v=c1204"></script><script src="../lang/en.js?v=c1204"></script><script src="../data.js?v=c1204"></script><script src="en.js?v=c1204"></script>
+<script>
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  // 12-04 中英切換：跟遊戲同一個設定（i18n.js）；固定文字直接換，組出來的句子用 T("…{0}…", 值)
+  const EN = window.ABYSS_LANG === "en" ? Object.assign({}, window.ABYSS_EN || {}, window.COMM_EN || {}) : null;
+  const T = (s, ...a) => { let x = EN && EN[s] != null ? EN[s] : s; a.forEach((v, i) => { x = x.split("{" + i + "}").join(v); }); return x; };
+  if (EN) {
+    document.documentElement.lang = "en"; document.title = T(document.title);
+    const tr = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const L = []; while (w.nextNode()) L.push(w.currentNode);
+      for (const n of L) { const k = n.nodeValue.trim(); if (k && EN[k] != null && !n.parentElement.closest("script,style,.pt,.nm")) n.nodeValue = n.nodeValue.replace(k, EN[k]); }
+      for (const el of root.querySelectorAll ? root.querySelectorAll("[placeholder]") : []) el.placeholder = T(el.placeholder); };
+    tr(document.body);
+  }
+  const Q = new URLSearchParams(location.search);
+  let acct = null; try { acct = localStorage.getItem("abyss_acct"); } catch (e) { }
+  const S = { sort: "new", by: "", before: 0, me: null, runs: [], pick: null, boss: false };
+  async function api(op, body) {
+    const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ acct: acct }, body || {})) });
+    let j = {}; try { j = await r.json(); } catch (e) { }
+    if (!r.ok || j.error) { const e = new Error(T(j.error || ("伺服器錯誤 " + r.status))); e.status = r.status; throw e; }
+    return j;
+  }
+  const D = (typeof DATA !== "undefined") ? DATA : { chars: {}, weapons: {}, difficulty: {} };
+  const BEST = ["還沒通關", "到第 1 層", "到第 2 層", "通關"].map((s) => T(s));
+  const pad = (n) => String(n).padStart(2, "0");
+  function fmtDate(t) { const d = new Date(t * 1000); return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate(); }
+  function ago(t) { const s = Date.now() / 1000 - t; return s < 60 ? T("剛剛") : s < 3600 ? T("{0} 分鐘前", Math.floor(s / 60)) : s < 86400 ? T("{0} 小時前", Math.floor(s / 3600)) : s < 86400 * 7 ? T("{0} 天前", Math.floor(s / 86400)) : fmtDate(t); }
+  function fmtTook(s) { return T("{0} 分 {1} 秒", Math.floor(s / 60), pad(s % 60)); }
+  function result(r) {
+    if (r.endless) return { t: T("無盡模式 第 {0} 層", r.depth), c: "#7affc8", s: T(r.ext ? "帶著結晶撤離" : "倒下") };
+    if (r.win) return { t: T("通關！"), c: "#ffd25a", s: T("打倒了全部守護者") };
+    if (r.ext) return { t: T("帶著結晶撤離"), c: "#7ae8ff", s: T("在第 {0} 層收手", r.depth) };
+    return { t: T("倒在第 {0} 層", r.depth), c: "#ff8a8a", s: T("下次一定") };
+  }
+  const diffName = (k) => (D.difficulty[k] && D.difficulty[k].name) || k;
+  const charName = (k) => (D.chars[k] && D.chars[k].name) || T("見習生");
+  const wName = (k) => (D.weapons[k] && D.weapons[k].name) || k;
+  // ---- 圖片載入（快取）
+  const IMG = {};
+  function img(src) { if (!IMG[src]) IMG[src] = new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; }); return IMG[src]; }
+  const skinSrc = (skin) => "../art/claude/player/" + (skin && skin !== "explorer" ? "skin_" + skin + "_idle.png" : "player_idle.png");
+  async function frame(skin) { let i = await img(skinSrc(skin)); if (!i) i = await img(skinSrc("explorer")); return i; }
+  async function drawAv(cv, skin) {
+    const i = await frame(skin); if (!i) return; const fw = i.width >= i.height ? i.height : i.width;
+    cv.width = fw; cv.height = i.height; const g = cv.getContext("2d"); g.imageSmoothingEnabled = false; g.clearRect(0, 0, fw, i.height); g.drawImage(i, 0, 0, fw, i.height, 0, 0, fw, i.height);
+  }
+  // ---- 戰績卡（1200×675，資料全部來自伺服器記的那一局；畫面只用平塗色，PNG 才不會太大）
+  async function drawCard(cv, r, name, skin) {
+    try { await document.fonts.load("40px Cubic11"); } catch (e) { }
+    const W = 1200, H = 675, g = cv.getContext("2d"); cv.width = W; cv.height = H; g.imageSmoothingEnabled = false;
+    g.fillStyle = "#0e1210"; g.fillRect(0, 0, W, H);
+    const tile = await img("../art/claude/tiles/s1_floor_0.png");
+    if (tile) { g.globalAlpha = 0.22; for (let y = 0; y < H; y += 60) for (let x = 0; x < W; x += 60) g.drawImage(tile, x, y, 60, 60); g.globalAlpha = 1; }
+    g.fillStyle = "rgba(10,12,16,0.55)"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#2a3a2e"; g.fillRect(0, 0, W, 12); g.fillRect(0, H - 12, W, 12); g.fillRect(0, 0, 12, H); g.fillRect(W - 12, 0, 12, H);
+    g.fillStyle = "#c89aff"; for (const [x, y] of [[6, 6], [W - 22, 6], [6, H - 22], [W - 22, H - 22]]) g.fillRect(x, y, 16, 16);
+    // 左邊：角色
+    g.fillStyle = "rgba(160,110,255,0.18)"; g.beginPath(); g.ellipse(250, 520, 170, 40, 0, 0, Math.PI * 2); g.fill();
+    const f = await frame(skin);
+    if (f) { const fw = f.width >= f.height ? f.height : f.width, sc = Math.floor(340 / f.height); g.drawImage(f, 0, 0, fw, f.height, 250 - fw * sc / 2, 520 - f.height * sc, fw * sc, f.height * sc); }
+    g.textAlign = "center"; g.fillStyle = "#c8f0a0"; g.font = "30px Cubic11, sans-serif"; g.fillText(charName(r.ch), 250, 590);
+    // 右邊：文字
+    const X = 500; g.textAlign = "left";
+    g.fillStyle = "#c8a8ff"; g.font = "26px Cubic11, sans-serif"; g.fillText(EN ? "ABYSS ROOMS" : "深淵房間  ABYSS ROOMS", X, 78);
+    g.fillStyle = "#ffffff"; g.font = "54px Cubic11, sans-serif"; g.fillText(name, X, 148);
+    const R = result(r); g.fillStyle = R.c; g.font = "64px Cubic11, sans-serif"; g.fillText(R.t, X, 236);
+    g.fillStyle = "#a8b0a0"; g.font = "26px Cubic11, sans-serif"; g.fillText(R.s, X, 276);
+    const tags = [diffName(r.diff)]; if (r.mana) tags.push(T("藍量模式")); if (r.daily) tags.push(T("每日挑戰")); if (r.mp > 1) tags.push(T("{0} 人連線", r.mp));
+    const cells = [[T("帶回結晶"), String(r.got)], [T("擊殺"), String(r.kills)], [T("時間"), fmtTook(r.took)], [T("難度"), tags.join("・")]];
+    cells.forEach(([k, v], i) => { const cx = X + (i % 2) * 330, cy = 330 + Math.floor(i / 2) * 96;
+      g.fillStyle = "#16201a"; g.fillRect(cx, cy, 310, 80); g.fillStyle = "#3a4a3e"; g.fillRect(cx, cy + 76, 310, 4);
+      g.fillStyle = "#8a9078"; g.font = "22px Cubic11, sans-serif"; g.fillText(k, cx + 14, cy + 30);
+      g.fillStyle = i === 0 ? "#7ae8ff" : "#f0ead0"; g.font = (v.length > 9 ? "24px" : "32px") + " Cubic11, sans-serif"; g.fillText(v, cx + 14, cy + 66); });
+    // 武器
+    let wx = X; g.fillStyle = "#8a9078"; g.font = "22px Cubic11, sans-serif"; g.fillText(T("武器"), wx, 560); wx += g.measureText(T("武器")).width + 18;
+    for (const w of (r.w || []).slice(0, 2)) { const wi = await img("../art/claude/weapons/" + w + ".png"); if (wi) { const s = Math.min(48 / wi.height, 72 / wi.width); g.drawImage(wi, wx, 560 - 36, wi.width * s, wi.height * s); wx += wi.width * s + 8; }
+      g.fillStyle = "#f0ead0"; g.font = "24px Cubic11, sans-serif"; g.fillText(wName(w), wx, 560); wx += g.measureText(wName(w)).width + 26; }
+    g.fillStyle = "#6a7262"; g.font = "22px Cubic11, sans-serif"; g.fillText(fmtDate(r.at), X, 630);
+    g.textAlign = "right"; g.fillStyle = "#7ae8ff"; g.fillText("abyss.wujiegames.com", W - 40, 630);
+  }
+  // ---- 發文
+  function runLabel(r) { const R = result(r); return (r.endless ? "∞" : "") + R.t + "・💎" + r.got + "・" + ago(r.at); }
+  async function openCompose(pre) {
+    if (!acct) { alert(T("先進遊戲玩一局，帳號會自動建立")); return; }
+    try { const j = await api("comm/runs"); S.runs = j.runs.filter((r) => !r.posted); S.me = S.me || {}; S.me.name = j.name; S.me.skin = j.skin; }
+    catch (e) { alert(e.message); return; }
+    $("compose").hidden = false; $("postMsg").textContent = "";
+    const box = $("runList"); box.innerHTML = "";
+    if (!S.me.name) { $("postMsg").className = "msg err"; $("postMsg").textContent = T("先在下面「我的名片與玩家名稱」取一個名字才能發文。"); $("meBox").open = true; }
+    if (!S.runs.length) { box.innerHTML = '<span class="hint">' + T("最近沒有還沒發過的局。先去玩一局吧！") + '</span>'; $("cardPrev").hidden = true; $("postGo").disabled = true; return; }
+    $("cardPrev").hidden = false; $("postGo").disabled = false;
+    for (const r of S.runs) { const b = document.createElement("button"); b.className = "btn"; b.textContent = runLabel(r); b.onclick = () => pick(r, b); box.append(b); }
+    const first = S.runs.find((r) => r.id === pre) || S.runs[0]; pick(first, box.children[S.runs.indexOf(first)]);
+    $("compose").scrollIntoView({ behavior: "smooth" });
+  }
+  async function pick(r, btn) { S.pick = r; for (const b of $("runList").children) b.classList.toggle("on", b === btn); if (!S.shot) await drawCard($("cardPrev"), r, S.me.name || T("（還沒取名）"), S.me.skin); }
+  function setMode(shot) { $("modeCard").classList.toggle("on", !shot); $("modeShot").classList.toggle("on", shot); $("shotRule").hidden = !shot; if (!shot) { S.shot = null; if (S.pick) drawCard($("cardPrev"), S.pick, S.me.name || T("（還沒取名）"), S.me.skin); } }
+  $("modeCard").onclick = () => setMode(false);
+  $("modeShot").onclick = () => $("fileShot").click();
+  $("fileShot").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { S.shot = await shotPng(f, $("cardPrev")); setMode(true); } catch (er) { $("postMsg").className = "msg err"; $("postMsg").textContent = "⚠ " + er.message; } };
+  $("postText").addEventListener("input", () => { $("postCnt").textContent = $("postText").value.length + " / 100"; });
+  $("postCancel").onclick = () => { $("compose").hidden = true; history.replaceState(null, "", location.pathname); };
+  $("postGo").onclick = async () => {
+    const msg = $("postMsg"); if (!S.pick) return; $("postGo").disabled = true; msg.className = "msg"; msg.textContent = T("發布中…");
+    try {
+      let img = S.shot; if (!img) { await drawCard($("cardPrev"), S.pick, S.me.name || "", S.me.skin); img = $("cardPrev").toDataURL("image/png"); }
+      const j = await api("comm/post", { run: S.pick.id, text: $("postText").value, img, shot: !!S.shot });
+      S.shot = null; setMode(false);
+      msg.className = "msg ok"; msg.textContent = T("✔ 發布了！"); $("postText").value = ""; $("compose").hidden = true; history.replaceState(null, "", location.pathname);
+      S.by = ""; S.sort = "new"; setTabs(); await loadFeed(true, j.post.id);
+    } catch (e) { msg.className = "msg err"; msg.textContent = "⚠ " + e.message; }
+    $("postGo").disabled = false;
+  };
+  $("newPost").onclick = () => openCompose();
+  // ---- 戰績牆
+  function setTabs() { for (const b of $("tabs").querySelectorAll("[data-s]")) b.classList.toggle("on", b.dataset.s === S.sort); $("whoBar").hidden = !S.by; $("whoTxt").textContent = S.by ? T("只看「{0}」的貼文", S.by) : ""; }
+  for (const b of $("tabs").querySelectorAll("[data-s]")) b.onclick = () => { S.sort = b.dataset.s; setTabs(); loadFeed(true); };
+  $("whoClear").onclick = () => { S.by = ""; setTabs(); loadFeed(true); };
+  function statLine(r) { const R = result(r); return (r.shot ? T("📷 玩家截圖・") : "") + T("✔ 伺服器紀錄：{0}・帶回 💎{1}・擊殺 {2}・{3}・{4}", R.t, r.got, r.kills, fmtTook(r.took), diffName(r.diff)); }
+  function postEl(p, hl) {
+    const el = document.createElement("article"); el.className = "post" + (hl ? " hl" : ""); el.id = "p-" + p.id;
+    const head = document.createElement("div"); head.className = "ph";
+    if (p.av) { const im = document.createElement("img"); im.className = "pav"; im.src = p.av; im.alt = ""; head.append(im); } else { const av = document.createElement("canvas"); drawAv(av, p.skin); head.append(av); }
+    const nm = document.createElement("span"); nm.className = "nm" + (p.owner ? " dev" : ""); nm.textContent = p.name; nm.onclick = () => { S.by = p.name; setTabs(); loadFeed(true); scrollTo({ top: 0, behavior: "smooth" }); }; head.append(nm);
+    const tm = document.createElement("small"); tm.textContent = ago(p.at); head.append(tm); el.append(head);
+    const im = document.createElement("img"); im.loading = "lazy"; im.alt = T("戰績卡"); im.src = p.img; el.append(im);
+    if (p.text) { const t = document.createElement("div"); t.className = "pt"; t.textContent = p.text; el.append(t); }
+    const s = document.createElement("div"); s.className = "ps"; s.textContent = statLine(p.stats); el.append(s);
+    const act = document.createElement("div"); act.className = "pa";
+    const like = document.createElement("button"); like.className = "btn like" + (p.liked ? " on" : ""); const upd = () => { like.textContent = (p.liked ? "♥ " : "♡ ") + p.likes; like.classList.toggle("on", p.liked); }; upd();
+    like.onclick = async () => { if (!acct) { alert(T("先進遊戲玩一局，帳號建立後就能按讚")); return; } try { const j = await api("comm/like", { id: p.id }); p.liked = j.liked; p.likes = j.likes; upd(); } catch (e) { alert(e.message); } };
+    const share = document.createElement("button"); share.className = "btn"; share.textContent = T("🔗 分享");
+    share.onclick = async () => { const url = location.origin + (p.share || (location.pathname + "?p=" + p.id));
+      try { if (navigator.share) { await navigator.share({ title: T("深淵房間戰績"), text: T("{0} 的深淵房間戰績", p.name), url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      try { await navigator.clipboard.writeText(url); share.textContent = T("✔ 已複製連結"); } catch (e) { prompt(T("複製這個連結："), url); } };
+    act.append(like, share);
+    if (S.boss) {   // 12-04 管理員：直接在貼文上處理
+      const lab = document.createElement("small"); lab.className = "hint"; lab.textContent = (p.hidden ? T("【已隱藏】") : "") + (p.reports ? T("檢舉 {0}", p.reports) : ""); act.append(lab);
+      for (const [k, txt] of p.hidden ? [["unhide", "恢復"], ["del", "刪除"]] : [["hide", "隱藏"], ["del", "刪除"]]) {
+        if (k === "del" && p.mine) continue;
+        const b = document.createElement("button"); b.className = "btn"; b.style.borderColor = "#c8a8ff"; b.textContent = "🛡 " + T(txt);
+        b.onclick = async () => { if (k === "del" && !confirm(T("確定刪掉這篇？"))) return; try { await api("comm/admin", { act: k, id: p.id }); el.remove(); } catch (e) { alert(e.message); } };
+        act.append(b);
+      }
+    }
+    if (p.mine) { const del = document.createElement("button"); del.className = "btn"; del.textContent = T("刪除"); del.onclick = async () => { if (!confirm(T("確定刪掉這篇？"))) return; try { await api("comm/del", { id: p.id }); el.remove(); } catch (e) { alert(e.message); } }; act.append(del); }
+    else { const rep = document.createElement("button"); rep.className = "btn"; rep.textContent = T("🚩 檢舉"); rep.onclick = () => report(p, rep); act.append(rep); }
+    el.append(act); return el;
+  }
+  function askWhy() { const w = prompt(T("檢舉原因（輸入數字）：\n1 不雅／色情\n2 侵權\n3 歧視／霸凌\n4 廣告／洗版\n5 假戰績\n6 其他")); if (!w) return null; return { 1: "nsfw", 2: "ip", 3: "hate", 4: "spam", 5: "cheat", 6: "other" }[w.trim()] || "other"; }
+  async function report(p, btn) {
+    const k = askWhy(); if (!k) return;
+    try { await api("comm/report", { id: p.id, why: k }); btn.textContent = T("✔ 已檢舉"); btn.disabled = true; } catch (e) { alert(e.message); }
+  }
+  async function loadFeed(reset, hlId) {
+    const box = $("feed"); if (reset) { box.innerHTML = ""; S.before = 0; }
+    try {
+      const j = await api("comm/feed", { sort: S.sort, by: S.by, before: S.before, limit: 15 });
+      if (j.boss && !S.boss) { S.boss = true; $("tabHidden").hidden = false; }
+      if (reset && !j.posts.length) box.innerHTML = '<div class="empty">' + T(S.by ? "這位玩家還沒有發文" : "還沒有人發戰績。<br>結算畫面按「📣 轉發到玩家社區」，或按上面的「＋ 發戰績」當第一個！") + "</div>";
+      for (const p of j.posts) box.append(postEl(p, p.id === hlId));
+      S.before = j.posts.length ? j.posts[j.posts.length - 1].at : 0; $("more").hidden = S.sort === "top" || j.posts.length < 15;
+    } catch (e) { box.innerHTML = '<div class="empty err">⚠ ' + e.message.replace(/</g, "&lt;") + "</div>"; }
+  }
+  $("more").onclick = () => loadFeed(false);
+  async function showOne(id) {
+    try { const j = await api("comm/one", { id }); const old = $("p-" + id); if (old) old.remove(); const el = postEl(j.post, true); $("feed").prepend(el); } catch (e) { const d = document.createElement("div"); d.className = "empty"; d.textContent = "⚠ " + e.message; $("feed").prepend(d); }
+  }
+  // ---- 12-04 名片：背景圖＋頭像（上傳的或造型）＋名字＋戰績
+  function nameCard(box, d) {
+    box.innerHTML = ""; box.style.backgroundImage = d.bg ? "url(" + JSON.stringify(d.bg) + ")" : "";
+    const inn = document.createElement("div"); inn.className = "in"; const avb = document.createElement("div"); avb.className = "avb";
+    if (d.av) { const im = document.createElement("img"); im.src = d.av; im.alt = ""; avb.append(im); } else { const cv = document.createElement("canvas"); drawAv(cv, d.skin); avb.append(cv); }
+    const who = document.createElement("div"); const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = d.name; who.append(nm);
+    if (d.owner) { const dv = document.createElement("div"); dv.className = "dev"; dv.textContent = T("✦ 開發者"); who.append(dv); }
+    const st = document.createElement("div"); st.className = "stats"; stats(st, d); who.append(st); inn.append(avb, who); box.append(inn);
+  }
+  // 圖片 → 裁切成固定大小的 PNG（頭像 256×256、背景 900×300）；截圖 → 縮到 1200 以內、檔案太大就再縮
+  function loadFile(file) { return new Promise((ok, no) => { const u = URL.createObjectURL(file), i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(T("讀不到這張圖"))); i.src = u; }); }
+  async function cropPng(file, W, H) {
+    const i = await loadFile(file), c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+    const r = Math.max(W / i.width, H / i.height), w = i.width * r, h = i.height * r; g.imageSmoothingQuality = "high"; g.drawImage(i, (W - w) / 2, (H - h) / 2, w, h);
+    return c.toDataURL("image/png");
+  }
+  async function shotPng(file, cv) {
+    const i = await loadFile(file); let s = Math.min(1, 1200 / i.width, 1200 / i.height);
+    for (let k = 0; k < 6; k++) { const w = Math.max(200, Math.round(i.width * s)), h = Math.max(120, Math.round(i.height * s)); cv.width = w; cv.height = h;
+      const g = cv.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(i, 0, 0, w, h); const u = cv.toDataURL("image/png"); if (u.length * 0.75 < 760000) return u; s *= 0.8; }
+    throw new Error(T("這張圖太大了，換一張小一點的"));
+  }
+  // ---- 我的名片／名字／找玩家
+  function stats(el, s) {
+    el.innerHTML = ""; const add = (k, v) => { const sp = document.createElement("span"); sp.append(k + " "); const i = document.createElement("i"); i.textContent = v; sp.append(i); el.append(sp); };
+    add(T("場數"), s.runs || 0); add(T("通關"), s.wins || 0); add(T("最佳"), BEST[s.best || 0] || BEST[3]); if (s.bestEndless) add(T("無盡最深"), T("第 {0} 層", s.bestEndless));
+  }
+  async function loadMe() {
+    if (!acct) { $("noAcct").hidden = false; return; }
+    try {
+      const j = await api("me"), m = j.meta || {};
+      $("meCard").hidden = false; $("nameBox").hidden = false;
+      S.me = { name: j.name, skin: m.skin, av: j.av, bg: j.bg }; S.meStat = m; $("nameIn").value = j.name || "";
+      nameCard($("meN"), Object.assign({}, m, { name: j.name || j.defName || T("無名冒險者"), av: j.av, bg: j.bg }));
+      $("meSince").textContent = (j.name ? "" : T("還沒取名字：取一個才能發文，排行榜也會顯示。")) + (j.mediaHidden ? T("⚠ 你的頭像／名片被檢舉，別人暫時看不到，等管理員處理。") : ""); if (!j.name) $("meBox").open = true;
+      if (j.nameNext) { const d = Math.max(1, Math.ceil((j.nameNext * 1000 - Date.now()) / 86400000)); $("nameMsg").className = "msg hint"; $("nameMsg").textContent = T("下次可以改名：還要 {0} 天", d); }
+    } catch (e) { $("noAcct").hidden = false; $("noAcct").textContent = e.status === 404 ? T("這台裝置的遊戲帳號找不到了，先進遊戲玩一局。") : T("連不到伺服器：") + e.message; }
+  }
+  $("nameSave").onclick = async () => {
+    const v = $("nameIn").value.trim(), msg = $("nameMsg"); if (!v) { msg.className = "msg err"; msg.textContent = T("請輸入名稱"); return; }
+    try { const j = await api("name", { name: v }); msg.className = "msg ok"; msg.textContent = T("✔ 名稱改成「{0}」", j.name); $("meSince").textContent = ""; loadMe(); S.me = Object.assign(S.me || {}, { name: j.name });
+      if (!$("compose").hidden && S.pick) { $("postMsg").textContent = ""; drawCard($("cardPrev"), S.pick, j.name, S.me.skin); } }
+    catch (e) { msg.className = "msg err"; msg.textContent = "⚠ " + e.message; }
+  };
+  async function upload(kind, file) {
+    const msg = $("upMsg"); msg.className = "msg"; msg.textContent = T("上傳中…");
+    try { const img = kind === "av" ? await cropPng(file, 256, 256) : await cropPng(file, 900, 300);
+      await api(kind === "av" ? "comm/avatar" : "comm/banner", { img }); msg.className = "msg ok"; msg.textContent = T("✔ 換好了"); await loadMe(); loadFeed(true); }
+    catch (e) { msg.className = "msg err"; msg.textContent = "⚠ " + e.message; }
+  }
+  $("upAv").onclick = () => $("fileAv").click(); $("upBg").onclick = () => $("fileBg").click();
+  $("fileAv").onchange = (e) => { const f = e.target.files[0]; if (f) upload("av", f); e.target.value = ""; };
+  $("fileBg").onchange = (e) => { const f = e.target.files[0]; if (f) upload("bg", f); e.target.value = ""; };
+  $("wipeMe").onclick = async () => {
+    if (!confirm(T("確定刪除你在社區的所有資料？\n（貼文、按過的讚、頭像、名片背景都會刪掉，無法復原；玩家名稱和遊戲進度不受影響）"))) return;
+    try { await api("comm/wipe"); $("upMsg").className = "msg ok"; $("upMsg").textContent = T("✔ 已刪除"); await loadMe(); loadFeed(true); } catch (e) { alert(e.message); }
+  };
+  $("rmAv").onclick = async () => { try { await api("comm/avatar", { img: "" }); await loadMe(); loadFeed(true); } catch (e) { $("upMsg").textContent = "⚠ " + e.message; } };
+  $("rmBg").onclick = async () => { try { await api("comm/banner", { img: "" }); await loadMe(); } catch (e) { $("upMsg").textContent = "⚠ " + e.message; } };
+  $("findGo").onclick = async () => {
+    const v = $("findIn").value.trim(), msg = $("findMsg"); $("findCard").hidden = true; if (!v) return;
+    try { const j = await api("profile", { name: v }); msg.textContent = j.since ? T("加入：") + fmtDate(j.since) : ""; msg.className = "msg hint"; $("findCard").hidden = false; nameCard($("findN"), j); $("findRep").textContent = T("🚩 檢舉頭像／名片"); $("findRep").disabled = false;
+      $("findAdm").hidden = !S.boss; for (const b of $("findAdm").querySelectorAll("[data-u]")) b.onclick = async () => { if (b.dataset.u === "urm" && !confirm(T("確定刪掉這位玩家的頭像和名片背景？"))) return; try { await api("comm/admin", { act: b.dataset.u, name: j.name }); b.textContent = "✔ " + b.textContent.replace("✔ ", ""); } catch (e) { alert(e.message); } };
+      $("findRep").onclick = () => { const why = askWhy(); if (!why) return; api("comm/ureport", { name: j.name, why }).then(() => { $("findRep").textContent = T("✔ 已檢舉"); $("findRep").disabled = true; }).catch((e) => alert(e.message)); };
+      S.by = j.name; setTabs(); loadFeed(true); }
+    catch (e) { msg.className = "msg err"; msg.textContent = "⚠ " + e.message; }
+  };
+  $("findIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("findGo").click(); });
+  $("nameIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("nameSave").click(); });
+  (async () => {
+    await loadMe(); await loadFeed(true);
+    if (Q.get("admin") && S.boss) { S.sort = "hidden"; setTabs(); loadFeed(true); }
+    if (Q.get("p")) showOne(Q.get("p"));
+    if (Q.get("share")) openCompose(Q.get("share"));
+  })();
+})();
+</script>
+</body></html>

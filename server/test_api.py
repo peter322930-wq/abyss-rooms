@@ -2,7 +2,7 @@
 import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 tmp = tempfile.mkdtemp()
-os.environ["ABYSS_DATA"] = os.path.join(tmp, "acc.json"); os.environ["ABYSS_LOG"] = os.path.join(tmp, "log.txt"); os.environ["ABYSS_BOARD"] = os.path.join(tmp, "board.json"); os.environ["ABYSS_RUNS"] = os.path.join(tmp, "runs.jsonl")
+os.environ["ABYSS_DATA"] = os.path.join(tmp, "acc.json"); os.environ["ABYSS_LOG"] = os.path.join(tmp, "log.txt"); os.environ["ABYSS_BOARD"] = os.path.join(tmp, "board.json"); os.environ["ABYSS_RUNS"] = os.path.join(tmp, "runs.jsonl"); os.environ["ABYSS_COMM_DB"] = os.path.join(tmp, "comm.db"); os.environ["ABYSS_COMM_IMG"] = os.path.join(tmp, "img")
 sys.path.insert(0, HERE)
 import abyss_api as A  # noqa: E402
 
@@ -169,6 +169,34 @@ c, s = call("start", acct=da, endless=False, diff="hell", daily=True)
 check("daily: only normal difficulty counts", not A.DB["acct"][da]["runs"][s["run"]].get("daily"))
 c, bv = call("board", acct=da)
 check("daily: board shows today", bv.get("day") == A._day_key() and bv["daily"][0]["me"] and bv["daily"][0]["win"] and bv.get("dailyN") == 2, bv.get("daily"))
+# ---- 12-04 玩家社區：名字不能重複、保留字、7 天改一次、舊名保留 30 天、公開個人頁
+_, n1 = call("new"); _, n2 = call("new"); u1, u2 = n1["acct"], n2["acct"]
+c, j = call("name", acct=u1, name="Night_Fox")
+check("uniq: first claim ok", c == 200 and j["name"] == "Night_Fox", j)
+c, j = call("name", acct=u2, name="night_fox")
+check("uniq: same name other case refused", c == 409, (c, j))
+c, j = call("name", acct=u2, name="Ｎｉｇｈｔ_Ｆｏｘ")
+check("uniq: fullwidth counts as same", c == 409, (c, j))
+c, j = call("name", acct=u2, name="夜夜")
+check("uniq: reserved name refused", c == 400, (c, j))
+c, j = call("name", acct=u1, name="NIGHT_FOX")
+check("uniq: own name case change allowed anytime", c == 200 and j["name"] == "NIGHT_FOX", j)
+c, j = call("name", acct=u1, name="Other1")
+check("uniq: 7-day cooldown", c == 429 and j.get("nameNext"), (c, j))
+A.DB["acct"][u1]["nameAt"] -= 8 * 86400
+c, j = call("name", acct=u1, name="Other1")
+check("uniq: rename after cooldown", c == 200 and j["name"] == "Other1", j)
+c, j = call("name", acct=u2, name="Night_Fox")
+check("uniq: old name held 30 days", c == 409, (c, j))
+A.DB["nameHold"][A._name_key("Night_Fox")]["until"] = 0
+c, j = call("name", acct=u2, name="Night_Fox")
+check("uniq: old name free after hold", c == 200, (c, j))
+c, j = call("me", acct=u2)
+check("me: returns name and nameNext", j.get("name") == "Night_Fox" and j.get("nameNext", 0) > time.time(), j)
+c, j = call("profile", name="night_fox")
+check("profile: public lookup by name, no account code", c == 200 and j["name"] == "Night_Fox" and u2 not in json.dumps(j), j)
+c, j = call("profile", name="nobody_here")
+check("profile: unknown 404", c == 404)
 print("caps: normal d1=%d d3=%d, hell d3=%d" % (A.run_cap(1, "normal", False), A.run_cap(3, "normal", False), A.run_cap(3, "hell", False)))
 print("ALL PASS" if not fails else "%d FAILED" % fails)
 sys.exit(1 if fails else 0)
