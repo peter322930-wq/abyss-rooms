@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#0b0c14">
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<!-- 12-04 主人：Google 搜尋結果只顯示網址、沒有網站名稱和圖示 → 給 Google 的網站名稱（WebSite）＋根目錄 favicon.ico -->
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"深淵房間","alternateName":["Abyss Rooms","深淵房間 Abyss Rooms"],"url":"https://abyss.wujiegames.com/"}</script>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="深淵房間">
 <meta name="application-name" content="深淵房間">
@@ -14,7 +18,7 @@
 <meta name="description" content="深淵房間 Abyss Rooms 是免費的像素風網頁肉鴿射擊遊戲，打開瀏覽器就能玩，手機和電腦都支援，不用下載。清房間、撿武器和遺物、打倒每層守護者，再決定帶著結晶撤離，還是賭一把往下走。最多 4 人連線。">
 <link rel="canonical" href="https://abyss.wujiegames.com/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="無界遊戲 Wujie Games">
+<meta property="og:site_name" content="深淵房間">
 <meta property="og:title" content="深淵房間 Abyss Rooms｜免費網頁肉鴿射擊遊戲">
 <meta property="og:description" content="打開瀏覽器就能玩的像素肉鴿射擊：清房間、撿遺物、打王，然後決定帶著結晶撤離，還是賭一把往下？手機電腦都能玩，最多 4 人連線。">
 <meta property="og:url" content="https://abyss.wujiegames.com/">
@@ -319,14 +323,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612040933"></script>
-<script src="lang/en.js?v=202612040933"></script>
-<script src="data.js?v=202612040933"></script>
-<script src="lore.js?v=202612040933"></script>
-<script src="achieve.js?v=202612040933"></script>
-<script src="skins.js?v=202612040933"></script>
+<script src="i18n.js?v=202612040948"></script>
+<script src="lang/en.js?v=202612040948"></script>
+<script src="data.js?v=202612040948"></script>
+<script src="lore.js?v=202612040948"></script>
+<script src="achieve.js?v=202612040948"></script>
+<script src="skins.js?v=202612040948"></script>
 <script src="gen.js"></script>
-<script src="net.js?v=202612040933"></script>
-<script src="game.js?v=202612040933"></script>
+<script src="net.js?v=202612040948"></script>
+<script src="game.js?v=202612040948"></script>
 </body>
 </html>
