@@ -113,10 +113,10 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <summary>找玩家</summary>
     <div class="row" style="margin-top:10px"><input id="findIn" maxlength="12" placeholder="輸入玩家名稱" autocomplete="off" spellcheck="false"><button class="btn" id="findGo">查看</button></div>
     <div class="msg" id="findMsg"></div>
-    <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
+    <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn gold" id="findAdd">＋ 加好友</button><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
   </details>
 </main>
-<script src="../i18n.js?v=c1204"></script><script src="../lang/en.js?v=c1204"></script><script src="../data.js?v=c1204"></script><script src="en.js?v=c1204"></script>
+<script src="../i18n.js?v=c1204b"></script><script src="../lang/en.js?v=c1204b"></script><script src="../data.js?v=c1204b"></script><script src="en.js?v=c1204b"></script>
 <script>
 "use strict";
 (function () {
@@ -349,6 +349,8 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     const v = $("findIn").value.trim(), msg = $("findMsg"); $("findCard").hidden = true; if (!v) return;
     try { const j = await api("profile", { name: v }); msg.textContent = j.since ? T("加入：") + fmtDate(j.since) : ""; msg.className = "msg hint"; $("findCard").hidden = false; nameCard($("findN"), j); $("findRep").textContent = T("🚩 檢舉頭像／名片"); $("findRep").disabled = false;
       $("findAdm").hidden = !S.boss; for (const b of $("findAdm").querySelectorAll("[data-u]")) b.onclick = async () => { if (b.dataset.u === "urm" && !confirm(T("確定刪掉這位玩家的頭像和名片背景？"))) return; try { await api("comm/admin", { act: b.dataset.u, name: j.name }); b.textContent = "✔ " + b.textContent.replace("✔ ", ""); } catch (e) { alert(e.message); } };
+      $("findAdd").textContent = T("＋ 加好友"); $("findAdd").disabled = false; $("findAdd").hidden = !!(S.me && S.me.name === j.name);
+      $("findAdd").onclick = () => { if (!acct) { alert(T("先進遊戲玩一局，帳號會自動建立")); return; } api("comm/fadd", { name: j.name }).then((r) => { $("findAdd").textContent = T(r.friend ? "✔ 成為好友了" : r.already ? "✔ 已經是好友" : "✔ 已送出好友邀請"); $("findAdd").disabled = true; }).catch((e) => alert(e.message)); };
       $("findRep").onclick = () => { const why = askWhy(); if (!why) return; api("comm/ureport", { name: j.name, why }).then(() => { $("findRep").textContent = T("✔ 已檢舉"); $("findRep").disabled = true; }).catch((e) => alert(e.message)); };
       S.by = j.name; setTabs(); loadFeed(true); }
     catch (e) { msg.className = "msg err"; msg.textContent = "⚠ " + e.message; }

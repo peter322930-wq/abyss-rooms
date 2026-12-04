@@ -7,7 +7,7 @@ import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
 import { giveRelic, renderChars } from './08_player.js';
 import { ACH, LORE, achCheck, achDone, achQueue, codexHave, codexMerge, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
 import { rubies } from './10_skins.js';
-import { NET, extractWaitTxt, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd } from './12_net.js';
+import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd, shareInvite } from './12_net.js';
 import { anaClick } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
@@ -16,7 +16,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); }
 // 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", "射擊", "按住連射，自動瞄準最近的敵人"], ["bRoll", "roll", "翻滾", "往前衝一段，翻滾中不會受傷"], ["bSwap", "swap", "換槍", "切換身上的武器"],
@@ -380,6 +380,7 @@ if ($("bRetry")) $("bRetry").onclick = () => { const endless = !!G.R?.endless; i
 for (const [id, w] of [["oFb", "feedback"], ["oSup", "support"]]) $(id)?.addEventListener("click", () => anaClick(w));
 $("bAgain").onclick = () => { renderLobby(); if (NET.role && NET.alive) { setState("mp"); mpRender(); mpMsg(NET.role === "host" ? "同一個房間，按開始再來一局（房間代碼不變）。" : "等房主開下一局…"); } else { mpReset(); setState("lobby"); } };
 function onClick(id, f) { if ($(id)) $(id).onclick = f; }
+onClick("bMpInvite", () => { shareInvite(); });   // 12-04 邀請連結
 onClick("bMp", () => { setState("mp"); mpRender(); mpMsg("建立房間把代碼給朋友，或輸入朋友的代碼加入。電腦和手機都可以一起玩。"); });
 onClick("bMpHost", () => mpHost());
 onClick("bMpJoin", () => mpJoin());
@@ -441,4 +442,61 @@ function artLabel() { const ms = artModes(), cur = ART.ok[ART.mode] ? ART_SETS[A
 function toggleArt() { const ms = artModes(); ART.mode = ms[(ms.indexOf(ART.mode) + 1) % ms.length]; try { localStorage.setItem("abyss_art", ART.mode); } catch { } artLabel(); }
 for (const id of ["bArt", "bArt2"]) if ($(id)) $(id).onclick = toggleArt; artLabel();
 
+// ---------------------------------------------------------------- 12-04 好友：加好友、在線狀態、邀請一起玩（找人走伺服器，進房後照舊 P2P）
+const FR = { data: null, pend: [], timer: 0 };
+function frOn() { return ACC.on && ACC.ok; }
+function frMsg(t) { if ($("frMsg")) $("frMsg").textContent = t; }
+function frState() { return G.state === "mp" ? "mp" : G.R && !["lobby", "over", "mp", "friends", "board", "codex", "journal", "ach", "skins"].includes(G.state) ? "play" : "lobby"; }
+function frRow(name, sub, btns, st) {
+  const r = document.createElement("div"); r.className = "frRow";
+  const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = name; r.append(nm);
+  if (sub) { const s = document.createElement("span"); s.className = "st"; s.textContent = sub; s.style.color = st === "off" ? "#7a8070" : st === "play" ? "#ffb84a" : "#7affc8"; r.append(s); }
+  for (const [txt, fn] of btns) { const b = document.createElement("button"); b.className = "meta"; b.textContent = txt; b.onclick = fn; r.append(b); }
+  return r;
+}
+async function frLoad() {
+  if (!frOn()) { $("frInfo").textContent = "要連上進度伺服器才能用好友（重新整理試試）。"; return; }
+  try {
+    const j = await api("comm/friends"); FR.data = j;
+    $("frInfo").textContent = j.me ? `你的玩家名稱：${j.me}（朋友用這個名字加你）` : "還沒取玩家名稱：先到「🥇 本週排行」或玩家社區取一個名字，才能加好友";
+    const R = $("frReqs"), L = $("frList"), B = $("frBlocked"); R.innerHTML = L.innerHTML = B.innerHTML = "";
+    if (j.reqs.length) { const h = document.createElement("div"); h.className = "frHead"; h.textContent = `📨 好友邀請（${j.reqs.length}）`; R.append(h);
+      for (const n of j.reqs) R.append(frRow(n, "", [["同意", () => frDo("comm/faccept", n)], ["拒絕", () => frDo("comm/fdel", n)], ["封鎖", () => { if (confirm(`封鎖「${n}」？對方就不能再加你或邀請你。`)) frDo("comm/fblock", n); }]])); }
+    const h2 = document.createElement("div"); h2.className = "frHead"; h2.textContent = `好友（${j.friends.length}）`; L.append(h2);
+    if (!j.friends.length) { const e = document.createElement("small"); e.textContent = "還沒有好友：在上面輸入朋友的玩家名稱，按「＋ 加好友」。"; L.append(e); }
+    const ST = { mp: "🟢 在連線房間", lobby: "🟢 在線上", play: "🟠 遊戲中", off: "⚫ 離線" };
+    for (const f of j.friends) L.append(frRow(f.name, ST[f.st] || ST.off, [["邀請", () => frInvite(f.name)], ["刪除", () => { if (confirm(`刪除好友「${f.name}」？`)) frDo("comm/fdel", f.name); }]], f.st));
+    if (j.sent.length) { const s = document.createElement("small"); s.style.color = "#8a9078"; s.textContent = "等對方同意：" + j.sent.join("、"); L.append(s); }
+    if (j.blocked.length) { const h3 = document.createElement("div"); h3.className = "frHead"; h3.textContent = "已封鎖"; B.append(h3); for (const n of j.blocked) B.append(frRow(n, "", [["解除", () => frDo("comm/fblock", n, { off: true })]])); }
+  } catch (e) { $("frInfo").textContent = "⚠ " + e.message; }
+}
+async function frDo(op, name, extra) { try { const j = await api(op, { name, ...(extra || {}) }); frMsg(j.friend ? `✔ 你和「${name}」成為好友了` : j.sent ? `✔ 已送出好友邀請給「${name}」，等對方同意` : "✔ 好了"); frLoad(); } catch (e) { frMsg("⚠ " + e.message); } }
+async function frInvite(name) {
+  // 還沒開房就先開房，拿到房間代碼再送邀請；邀請後停在連線畫面等朋友進來
+  if (NET.role === "guest") { frMsg("你現在是房客，要邀請朋友請先離開房間、自己開房"); return; }
+  if (NET.role !== "host" || !NET.code) { frMsg("正在幫你開房間…"); await mpHost(); for (let i = 0; i < 40 && !NET.code; i++) await new Promise((r) => setTimeout(r, 250)); }
+  if (!NET.code) { frMsg("⚠ 開房間失敗，請再試一次"); return; }
+  try { const j = await api("comm/finvite", { name, code: NET.code }); setState("mp"); mpRender(); mpMsg(j.online ? `已邀請「${name}」，等他進來（房間代碼 ${NET.code}）` : `「${name}」現在沒開遊戲，他 5 分鐘內打開就會看到邀請；也可以按「🔗 傳邀請連結給朋友」`); }
+  catch (e) { frMsg("⚠ " + e.message); }
+}
+function invShow() {
+  const pop = $("invPop"); if (!pop || !FR.pend.length || frState() === "play" || NET.role) return;
+  const x = FR.pend.shift(); $("invTxt").textContent = `🤝 ${x.name} 邀請你一起玩`; pop.hidden = false;
+  $("bInvJoin").onclick = () => { pop.hidden = true; FR.pend = []; joinCode(x.code, `加入 ${x.name} 的房間…`); };
+  $("bInvNo").onclick = () => { pop.hidden = true; setTimeout(invShow, 300); };
+}
+async function frPing() {
+  if (!frOn() || document.hidden) return;
+  try {
+    const j = await api("comm/fping", { st: frState(), code: NET.role === "host" ? NET.code : "" });
+    for (const x of j.invites || []) if (x.name && x.code) FR.pend.push(x);
+    if ($("frBadge")) $("frBadge").textContent = j.reqs ? ` ${j.reqs}` : "";
+    invShow();
+  } catch { }
+}
+onClick("bFriends", () => { setState("friends"); frMsg(""); frLoad(); });
+onClick("bFrBack", () => { renderLobby(); setState("lobby"); });
+onClick("bFrAdd", () => { const n = /** @type {HTMLInputElement} */ ($("frName")).value.trim(); if (!n) { frMsg("請輸入朋友的玩家名稱"); return; } frDo("comm/fadd", n); });
+setTimeout(() => { frPing(); FR.timer = setInterval(frPing, 30000); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) frPing(); });
 export { artLabel, buyOk, die, diffUnlocked, endRun, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };

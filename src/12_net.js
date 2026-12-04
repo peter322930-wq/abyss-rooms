@@ -69,6 +69,22 @@ function hostDrop(link) {
   }
   if (["mp", "lobby", "over"].includes(G.state)) hostRoster(); else mpRender();
 }
+// 12-04 邀請連結：房主按「傳邀請連結」→ 網址帶 ?join=代碼；朋友點開就自動進房（不用手打代碼）
+function inviteUrl(code) { return location.origin + location.pathname + "?join=" + encodeURIComponent(code); }
+async function shareInvite() {
+  if (!NET.code) return; const url = inviteUrl(NET.code), msg = $("mpInvMsg");
+  try { if (navigator.share) { await navigator.share({ title: "深淵房間", text: `來跟我一起打深淵房間！點連結直接進我的房間（代碼 ${NET.code}）`, url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); if (msg) msg.textContent = "✔ 已複製邀請連結，貼給朋友就好"; } catch { prompt("複製這個邀請連結給朋友：", url); }
+}
+function joinFromUrl() {
+  let code = ""; try { code = (new URLSearchParams(location.search).get("join") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5); } catch { }
+  if (code.length < 4) return;
+  try { const u = new URL(location.href); u.searchParams.delete("join"); history.replaceState(null, "", u.toString()); } catch { }
+  joinCode(code, `朋友邀請你加入房間 ${code}`);
+}
+function joinCode(code, why) {   // 邀請連結／好友邀請共用：打開連線畫面、填好代碼、直接加入
+  if (NET.role) mpReset(); setState("mp"); mpRender(); /** @type {HTMLInputElement} */ ($("mpCode")).value = code; if (why) mpMsg(why); mpJoin();
+}
 async function mpJoin() {
   const code = $("mpCode").value.trim().toUpperCase(); if (code.length < 4) { mpMsg("請輸入房主給你的房間代碼"); return; }
   mpReset(); NET.role = "guest"; mpRender(); mpMsg("連線中…（第一次可能要 5～10 秒）");
@@ -347,4 +363,4 @@ function mpStartRun(endless) {
   for (const g of NET.guests) g.link.send({ t: "start", endless: G.R.endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
 }
 
-export { NET, extractWaitTxt, guestTick, hostNet, makeSnap, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netSend, rd };
+export { NET, extractWaitTxt, guestTick, hostNet, joinCode, joinFromUrl, makeSnap, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netSend, rd, shareInvite };

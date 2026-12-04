@@ -93,7 +93,33 @@ const MOD_TEMPLATES = [
     weapon: { look: "frost", name: "連發冰槍", color: "#6ae0ff", fx: "ice", dmg: 3, rate: 5, count: 1, spread: 4, speed: 620, size: 6, range: 800, pierce: 0 }, rules: [
     { who: "player", on: { e: "fire", n: 6 }, if: [], do: [{ a: "bullets", n: 8, aim: "ring", kind: "ice", speed: 300, dmg: 1 }] },
     { who: "player", on: { e: "bhit" }, if: [{ c: "chance", pct: 10 }], do: [{ a: "heal", who: "self", amt: 1 }] }] },
+  /* 12-04 官方範例第 2 批：全部用現有積木重新組合（PLAN「重組合性、不追數量」），learn＝這個範例示範什麼（套用時拿掉，不存進模組） */
+  { format: 1, name: "倒數炸彈", desc: "Boss 每秒倒數，數到 10 就炸出一圈 24 發火球", boss: { floor: 2, hp: 1.2 }, learn: "計數器＋分支：數到某個數字才做事", rules: [
+    { who: "boss", on: { e: "every", sec: 1 }, if: [], do: [{ a: "cset", v: "A", op: "add", n: 1 },
+      { a: "if", if: [{ c: "cvar", v: "A", cmp: "eq", n: 8 }], do: [{ a: "say", msg: "要爆了！" }], else: [] },
+      { a: "if", if: [{ c: "cvar", v: "A", cmp: "gt", n: 9 }], do: [{ a: "bullets", n: 24, aim: "ring", kind: "fire", speed: 160, dmg: 1 }, { a: "cset", v: "A", op: "set", n: 0 }], else: [] }] },
+    { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [{ a: "bullets", n: 3, aim: "aim", kind: "plain", speed: 240, dmg: 1 }] }] },
+  { format: 1, name: "冰火交替", desc: "Boss 每 3 秒輪流出招：一次火球圈、一次朝你噴冰", boss: { floor: 1, hp: 1 }, learn: "開關當成「輪流」：這次打開、下次關掉", rules: [
+    { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [
+      { a: "if", if: [{ c: "flag", f: "A", is: "on" }], do: [{ a: "bullets", n: 12, aim: "ring", kind: "fire", speed: 180, dmg: 1 }, { a: "flag", on: "off", f: "A" }],
+        else: [{ a: "bullets", n: 5, aim: "fan", kind: "ice", speed: 260, dmg: 1 }, { a: "flag", on: "on", f: "A" }] }] }] },
+  { format: 1, name: "連續掃射", desc: "每 6 秒朝你連射 4 輪；血少於 50% 動作變快", boss: { floor: 2, hp: 1 }, learn: "重複＋等待：一個事件做出連續動作", rules: [
+    { who: "boss", on: { e: "every", sec: 6 }, if: [], do: [{ a: "repeat", n: 4, do: [{ a: "bullets", n: 5, aim: "fan", kind: "plain", speed: 300, dmg: 1 }, { a: "wait", sec: 0.5 }] }] },
+    { who: "boss", on: { e: "hpBelow", pct: 50 }, if: [], do: [{ a: "speed", who: "self", mul: 1.3, dur: 0 }, { a: "say", msg: "認真了！" }] }] },
+  { format: 1, name: "援軍號角", desc: "Boss 血到 70%、40% 各叫一次援軍；小兵太少會再補", boss: { floor: 1, hp: 1.5 }, learn: "好幾個血量門檻＋「場上數量」條件", rules: [
+    { who: "boss", on: { e: "hpBelow", pct: 70 }, if: [], do: [{ a: "summon", type: "skel", n: 2, dur: 20 }, { a: "say", msg: "援軍！" }] },
+    { who: "boss", on: { e: "hpBelow", pct: 40 }, if: [], do: [{ a: "summon", type: "bat", n: 3, dur: 15 }, { a: "say", msg: "全部上！" }] },
+    { who: "boss", on: { e: "every", sec: 8 }, if: [{ c: "count", what: "mine", n: 2 }], do: [{ a: "summon", type: "slime", n: 1, dur: 12 }] }] },
+  { format: 1, name: "獵人本能", desc: "每殺 5 隻，攻擊力 ×1.5 五秒；子彈打中有 4% 機率回 1 顆心", boss: { floor: 1, hp: 1 }, learn: "玩家規則＋計數器：自己做一個職業", rules: [
+    { who: "player", on: { e: "kill" }, if: [], do: [{ a: "cset", v: "A", op: "add", n: 1 },
+      { a: "if", if: [{ c: "cvar", v: "A", cmp: "gt", n: 4 }], do: [{ a: "power", who: "self", mul: 1.5, dur: 5 }, { a: "say", msg: "獵殺！" }, { a: "cset", v: "A", op: "set", n: 0 }], else: [] }] },
+    { who: "player", on: { e: "bhit" }, if: [{ c: "chance", pct: 4 }], do: [{ a: "heal", who: "self", amt: 1 }] },
+    { who: "boss", on: { e: "every", sec: 4 }, if: [{ c: "count", what: "mine", n: 6 }], do: [{ a: "summon", type: "slime", n: 2, dur: 10 }] }] },
+  { format: 1, name: "越拖越強", desc: "戰鬥越久 Boss 子彈越多；你血少於 40% 會爆發（可以重複）", boss: { floor: 1, hp: 1.2 }, learn: "數字跟著時間變＋「補回來再掉下去會再觸發」", rules: [
+    { who: "boss", on: { e: "every", sec: 4 }, if: [], do: [{ a: "bullets", n: { v: "time", k: 0.1, b: 4 }, aim: "ring", kind: "plain", speed: 200, dmg: 1 }] },
+    { who: "player", on: { e: "hpBelow", pct: 40, again: "again" }, if: [], do: [{ a: "power", who: "self", mul: 2, dur: 6 }, { a: "speed", who: "self", mul: 1.3, dur: 6 }, { a: "say", msg: "背水一戰！" }] }] },
 ];
+const MOD_TPL_INLINE = 6;   /* 12-04 編輯器上直接顯示前 6 個（教學影片第 1 段拍的就是這排），其他放「📚 全部範例」 */
 // ---------------------------------------------------------------- 檢查器：不合規的直接修正或丟掉（回傳乾淨的模組＋問題清單）
 const MOD_BAD = ["\u5e79\u4f60", "\u5e79\u59b3", "\u5e79\u4ed6", "\u5e79\u62ce", "\u5e79\u6797", "\u64cd\u4f60", "\u64cd\u59b3", "\u64cd\u4ed6", "\u808f", "\u5c44", "\u5c4c", "\u96de\u5df4", "\u9e21\u5df4", "\u96de\u63b0", "\u6a5f\u63b0", "\u9760\u5317", "\u9760\u676f", "\u4ed6\u5abd", "\u4f60\u5abd", "\u5abd\u7684", "\u5a4a", "\u8ce4\u4eba", "\u667a\u969c", "\u8166\u6b98", "\u767d\u7661", "\u767d\u75f4", "\u4f4e\u80fd", "\u53bb\u6b7b", "\u5f37\u59e6", "\u6027\u4ea4", "\u9670\u8396", "\u9670\u9053", "\u8272\u60c5", "\u652f\u90a3", "\u9ed1\u9b3c", "fuck", "shit", "bitch", "cunt", "nigg", "fag", "rape", "porn", "dick", "pussy", "whore", "slut", "retard", "kys"];   // 12-04 加強（和伺服器 mod_api.py 同一份）；用 \u 寫，翻譯工具才不會把它換成英文
 const MOD_CONTACT = /(https?:|www\.|\.(com|net|org|tw|cn|io|gg|me|xyz)\b|discord\.gg|line\s*id|\u52a0line|\u52a0\u8cf4|t\.me|@\w{3,}|\d[\d\s-]{6,}\d)/i;   // 12-04 網址、聯絡方式、電話
@@ -216,7 +242,12 @@ function modRunActs(rule, owner, R, from, frames) {
 // 12-04 規則白話化：給沒做過模組的玩家看（分享連結面板、遊戲中觸發提示）
 function modActTxt(a) {
   if (!a) return "";
-  if (a.a === "if") { const d = modActTxt((a.do || [])[0]), e = modActTxt((a.else || [])[0]); return d && e ? `看情況：${d}，不然 ${e}` : d || e; }
+  if (a.a === "if") {   /* 12-04 沒有「否則」的分支要講出條件，不然「每 1 秒 → 噴 24 發」會誤導（其實數到 10 才噴） */
+    const d = modActTxt((a.do || [])[0]), e = modActTxt((a.else || [])[0]); if (d && e) return `看情況：${d}，不然 ${e}`;
+    const cs = (a.if || []).filter((c) => !(c.c === "flag" || c.c === "cvar")).map(modCondTxt);
+    const one = d || e; if (!one || !(a.if || []).length) return one;
+    return cs.length ? `如果${d ? "" : "不是"} ${cs.join(" 而且 ")} 就 ${one}` : `條件到了才 ${one}`;
+  }
   if (a.a === "repeat") { const d = modActTxt((a.do || []).find((x) => !["flag", "cset", "wait"].includes(x.a))); return d ? `重複 ${typeof a.n === "number" ? a.n : "幾"} 次：${d}` : ""; }
   if (["flag", "cset", "wait"].includes(a.a)) return "";
   return MB.act[a.a] ? modFmt(MB.act[a.a], a) : "";
@@ -432,10 +463,31 @@ function modEl() {
     const av = document.createElement("button"); av.className = "mbtn"; av.id = "modAv"; av.title = "換頭像"; av.style.cssText = "padding:2px 4px;vertical-align:middle"; av.onclick = modAvatarPick; $("modClose").parentElement.appendChild(av);   /* 12-04 第 2 天：創作者頭像 */
     const wh = document.createElement("button"); wh.className = "mbtn"; wh.id = "modWho"; wh.onclick = modRename; $("modClose").parentElement.appendChild(wh); }
   for (const id of ["modName", "modDesc", "modFloor", "modHp"]) $(id).onchange = modSync;
-  const tp = $("modTpl"); MOD_TEMPLATES.forEach((t) => { const b = document.createElement("button"); b.className = "mbtn"; b.textContent = t.name; b.onclick = () => { if (!MODS.curId && MODS.cur?.rules?.length && !MOD_TEMPLATES.some((q) => q.name === MODS.cur.name) && !confirm("套用範本會換掉現在編輯器裡還沒存到伺服器的內容，確定嗎？")) return; MODS.cur = JSON.parse(JSON.stringify(t)); MODS.curId = ""; modRender(); modMsg(`已套用範本「${t.name}」，可以直接進測試房間，或改一改再試`); }; tp.appendChild(b); });
+  const tp = $("modTpl"); MOD_TEMPLATES.slice(0, MOD_TPL_INLINE).forEach((t) => { const b = document.createElement("button"); b.className = "mbtn"; b.textContent = t.name; b.onclick = () => modUseTpl(t); tp.appendChild(b); });
+  { const b = document.createElement("button"); b.className = "mbtn"; b.id = "modTplAll"; b.style.background = "#5a4a2a"; b.textContent = `📚 全部範例（${MOD_TEMPLATES.length}）`; b.onclick = modTplList; tp.appendChild(b); }
   return d;
 }
 /** @param {string} id @returns {any} */ function $v(id) { return $(id); }
+function modUseTpl(t) {
+  if (!MODS.curId && MODS.cur?.rules?.length && !MOD_TEMPLATES.some((q) => q.name === MODS.cur.name) && !confirm("套用範本會換掉現在編輯器裡還沒存到伺服器的內容，確定嗎？")) return false;
+  const { learn, ...m } = t; MODS.cur = JSON.parse(JSON.stringify(m)); MODS.curId = ""; modRender(); modMsg(`已套用範本「${t.name}」，可以直接進測試房間，或改一改再試`); return true;
+}
+// 12-04 官方範例清單：每個都寫「示範什麼」＋白話規則，看完再套用（學 Scratch 的範例專案）
+function modTplList() {
+  const P = $("modPick"), I = $("modPickIn"); P.style.display = "block";
+  I.innerHTML = `<h3>📚 官方範例（${MOD_TEMPLATES.length} 個）</h3><p class="who">每個都只用現有的積木組出來。點「套用」放進編輯器，可以直接測試，或照著改。</p>`;
+  for (const t of MOD_TEMPLATES) {
+    const box = document.createElement("div"); box.className = "mcard"; box.style.cssText = "background:#1d221c;border:2px solid #4a5a3a;padding:6px 8px;margin:8px 0;font-size:14px;line-height:1.5";
+    const h = document.createElement("b"); h.textContent = `🧩 ${t.name}`; box.appendChild(h);
+    const ds = document.createElement("div"); ds.textContent = t.desc; box.appendChild(ds);
+    if (t.learn) { const l = document.createElement("div"); l.style.color = "#ffd25a"; l.textContent = `💡 示範：${t.learn}`; box.appendChild(l); }
+    const mm = modValidate(t).mod;
+    for (const s of [modWeaponTxt(mm.weapon), ...mm.rules.map(modRuleTxt)].filter(Boolean)) { const x = document.createElement("div"); x.className = "who"; x.textContent = "・" + s; box.appendChild(x); }
+    const b = document.createElement("button"); b.className = "mbtn"; b.style.marginTop = "4px"; b.textContent = "✓ 套用"; b.onclick = () => { if (modUseTpl(t)) P.style.display = "none"; }; box.appendChild(b);
+    I.appendChild(box);
+  }
+  const row = document.createElement("div"); row.className = "mrow"; const no = document.createElement("button"); no.className = "mbtn"; no.textContent = "關閉"; no.onclick = () => { P.style.display = "none"; }; row.appendChild(no); I.appendChild(row);
+}
 function modMsg(t) { const m = $("modMsg"); if (m) m.textContent = t; }
 function modSync() { const m = MODS.cur; m.name = $v("modName").value; m.desc = $v("modDesc").value; m.boss = { floor: Number($v("modFloor").value), hp: Number($v("modHp").value) }; modDraftSave(); }
 // 12-04 P0：草稿自動存在這台裝置（每次改動都存），重新整理、手機切 App 回來不會不見；存到伺服器的編號也一起記

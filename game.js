@@ -1626,7 +1626,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? _L`等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? _L`等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); }
 // 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", _L("射擊"), _L("按住連射，自動瞄準最近的敵人")], ["bRoll", "roll", _L("翻滾"), _L("往前衝一段，翻滾中不會受傷")], ["bSwap", "swap", _L("換槍"), _L("切換身上的武器")],
@@ -1990,6 +1990,7 @@ if ($("bRetry")) $("bRetry").onclick = () => { const endless = !!G.R?.endless; i
 for (const [id, w] of [["oFb", "feedback"], ["oSup", "support"]]) $(id)?.addEventListener("click", () => anaClick(w));
 $("bAgain").onclick = () => { renderLobby(); if (NET.role && NET.alive) { setState("mp"); mpRender(); mpMsg(NET.role === "host" ? _L("同一個房間，按開始再來一局（房間代碼不變）。") : _L("等房主開下一局…")); } else { mpReset(); setState("lobby"); } };
 function onClick(id, f) { if ($(id)) $(id).onclick = f; }
+onClick("bMpInvite", () => { shareInvite(); });   // 12-04 邀請連結
 onClick("bMp", () => { setState("mp"); mpRender(); mpMsg(_L("建立房間把代碼給朋友，或輸入朋友的代碼加入。電腦和手機都可以一起玩。")); });
 onClick("bMpHost", () => mpHost());
 onClick("bMpJoin", () => mpJoin());
@@ -2051,6 +2052,63 @@ function artLabel() { const ms = artModes(), cur = ART.ok[ART.mode] ? ART_SETS[A
 function toggleArt() { const ms = artModes(); ART.mode = ms[(ms.indexOf(ART.mode) + 1) % ms.length]; try { localStorage.setItem("abyss_art", ART.mode); } catch { } artLabel(); }
 for (const id of ["bArt", "bArt2"]) if ($(id)) $(id).onclick = toggleArt; artLabel();
 
+// ---------------------------------------------------------------- 12-04 好友：加好友、在線狀態、邀請一起玩（找人走伺服器，進房後照舊 P2P）
+const FR = { data: null, pend: [], timer: 0 };
+function frOn() { return ACC.on && ACC.ok; }
+function frMsg(t) { if ($("frMsg")) $("frMsg").textContent = t; }
+function frState() { return G.state === "mp" ? "mp" : G.R && !["lobby", "over", "mp", "friends", "board", "codex", "journal", "ach", "skins"].includes(G.state) ? "play" : "lobby"; }
+function frRow(name, sub, btns, st) {
+  const r = document.createElement("div"); r.className = "frRow";
+  const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = name; r.append(nm);
+  if (sub) { const s = document.createElement("span"); s.className = "st"; s.textContent = sub; s.style.color = st === "off" ? "#7a8070" : st === "play" ? "#ffb84a" : "#7affc8"; r.append(s); }
+  for (const [txt, fn] of btns) { const b = document.createElement("button"); b.className = "meta"; b.textContent = txt; b.onclick = fn; r.append(b); }
+  return r;
+}
+async function frLoad() {
+  if (!frOn()) { $("frInfo").textContent = _L("要連上進度伺服器才能用好友（重新整理試試）。"); return; }
+  try {
+    const j = await api("comm/friends"); FR.data = j;
+    $("frInfo").textContent = j.me ? _L`你的玩家名稱：${j.me}（朋友用這個名字加你）` : _L("還沒取玩家名稱：先到「🥇 本週排行」或玩家社區取一個名字，才能加好友");
+    const R = $("frReqs"), L = $("frList"), B = $("frBlocked"); R.innerHTML = L.innerHTML = B.innerHTML = "";
+    if (j.reqs.length) { const h = document.createElement("div"); h.className = "frHead"; h.textContent = _L`📨 好友邀請（${j.reqs.length}）`; R.append(h);
+      for (const n of j.reqs) R.append(frRow(n, "", [[_L("同意"), () => frDo("comm/faccept", n)], [_L("拒絕"), () => frDo("comm/fdel", n)], [_L("封鎖"), () => { if (confirm(_L`封鎖「${n}」？對方就不能再加你或邀請你。`)) frDo("comm/fblock", n); }]])); }
+    const h2 = document.createElement("div"); h2.className = "frHead"; h2.textContent = _L`好友（${j.friends.length}）`; L.append(h2);
+    if (!j.friends.length) { const e = document.createElement("small"); e.textContent = _L("還沒有好友：在上面輸入朋友的玩家名稱，按「＋ 加好友」。"); L.append(e); }
+    const ST = { mp: _L("🟢 在連線房間"), lobby: _L("🟢 在線上"), play: _L("🟠 遊戲中"), off: _L("⚫ 離線") };
+    for (const f of j.friends) L.append(frRow(f.name, ST[f.st] || ST.off, [[_L("邀請"), () => frInvite(f.name)], [_L("刪除"), () => { if (confirm(_L`刪除好友「${f.name}」？`)) frDo("comm/fdel", f.name); }]], f.st));
+    if (j.sent.length) { const s = document.createElement("small"); s.style.color = "#8a9078"; s.textContent = _L("等對方同意：") + j.sent.join(_L("、")); L.append(s); }
+    if (j.blocked.length) { const h3 = document.createElement("div"); h3.className = "frHead"; h3.textContent = _L("已封鎖"); B.append(h3); for (const n of j.blocked) B.append(frRow(n, "", [[_L("解除"), () => frDo("comm/fblock", n, { off: true })]])); }
+  } catch (e) { $("frInfo").textContent = "⚠ " + e.message; }
+}
+async function frDo(op, name, extra) { try { const j = await api(op, { name, ...(extra || {}) }); frMsg(j.friend ? _L`✔ 你和「${name}」成為好友了` : j.sent ? _L`✔ 已送出好友邀請給「${name}」，等對方同意` : _L("✔ 好了")); frLoad(); } catch (e) { frMsg("⚠ " + e.message); } }
+async function frInvite(name) {
+  // 還沒開房就先開房，拿到房間代碼再送邀請；邀請後停在連線畫面等朋友進來
+  if (NET.role === "guest") { frMsg(_L("你現在是房客，要邀請朋友請先離開房間、自己開房")); return; }
+  if (NET.role !== "host" || !NET.code) { frMsg(_L("正在幫你開房間…")); await mpHost(); for (let i = 0; i < 40 && !NET.code; i++) await new Promise((r) => setTimeout(r, 250)); }
+  if (!NET.code) { frMsg(_L("⚠ 開房間失敗，請再試一次")); return; }
+  try { const j = await api("comm/finvite", { name, code: NET.code }); setState("mp"); mpRender(); mpMsg(j.online ? _L`已邀請「${name}」，等他進來（房間代碼 ${NET.code}）` : _L`「${name}」現在沒開遊戲，他 5 分鐘內打開就會看到邀請；也可以按「🔗 傳邀請連結給朋友」`); }
+  catch (e) { frMsg("⚠ " + e.message); }
+}
+function invShow() {
+  const pop = $("invPop"); if (!pop || !FR.pend.length || frState() === "play" || NET.role) return;
+  const x = FR.pend.shift(); $("invTxt").textContent = _L`🤝 ${x.name} 邀請你一起玩`; pop.hidden = false;
+  $("bInvJoin").onclick = () => { pop.hidden = true; FR.pend = []; joinCode(x.code, _L`加入 ${x.name} 的房間…`); };
+  $("bInvNo").onclick = () => { pop.hidden = true; setTimeout(invShow, 300); };
+}
+async function frPing() {
+  if (!frOn() || document.hidden) return;
+  try {
+    const j = await api("comm/fping", { st: frState(), code: NET.role === "host" ? NET.code : "" });
+    for (const x of j.invites || []) if (x.name && x.code) FR.pend.push(x);
+    if ($("frBadge")) $("frBadge").textContent = j.reqs ? ` ${j.reqs}` : "";
+    invShow();
+  } catch { }
+}
+onClick("bFriends", () => { setState("friends"); frMsg(""); frLoad(); });
+onClick("bFrBack", () => { renderLobby(); setState("lobby"); });
+onClick("bFrAdd", () => { const n = /** @type {HTMLInputElement} */ ($("frName")).value.trim(); if (!n) { frMsg(_L("請輸入朋友的玩家名稱")); return; } frDo("comm/fadd", n); });
+setTimeout(() => { frPing(); FR.timer = setInterval(frPing, 30000); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) frPing(); });
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
 // The host's browser runs the whole game; guests only send input (move / aim / fire / actions) and draw the snapshots the host
 // sends 15 times a second. Up to 4 players. Everyone keeps their own permanent upgrades and gets the crystals of the run.
@@ -2107,6 +2165,22 @@ function hostDrop(link) {
     for (const b of G.bullets) if (b.pp === g.p) b.pp = G.ME;
   }
   if (["mp", "lobby", "over"].includes(G.state)) hostRoster(); else mpRender();
+}
+// 12-04 邀請連結：房主按「傳邀請連結」→ 網址帶 ?join=代碼；朋友點開就自動進房（不用手打代碼）
+function inviteUrl(code) { return location.origin + location.pathname + "?join=" + encodeURIComponent(code); }
+async function shareInvite() {
+  if (!NET.code) return; const url = inviteUrl(NET.code), msg = $("mpInvMsg");
+  try { if (navigator.share) { await navigator.share({ title: _L("深淵房間"), text: _L`來跟我一起打深淵房間！點連結直接進我的房間（代碼 ${NET.code}）`, url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); if (msg) msg.textContent = _L("✔ 已複製邀請連結，貼給朋友就好"); } catch { prompt(_L("複製這個邀請連結給朋友："), url); }
+}
+function joinFromUrl() {
+  let code = ""; try { code = (new URLSearchParams(location.search).get("join") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5); } catch { }
+  if (code.length < 4) return;
+  try { const u = new URL(location.href); u.searchParams.delete("join"); history.replaceState(null, "", u.toString()); } catch { }
+  joinCode(code, _L`朋友邀請你加入房間 ${code}`);
+}
+function joinCode(code, why) {   // 邀請連結／好友邀請共用：打開連線畫面、填好代碼、直接加入
+  if (NET.role) mpReset(); setState("mp"); mpRender(); /** @type {HTMLInputElement} */ ($("mpCode")).value = code; if (why) mpMsg(why); mpJoin();
 }
 async function mpJoin() {
   const code = $("mpCode").value.trim().toUpperCase(); if (code.length < 4) { mpMsg(_L("請輸入房主給你的房間代碼")); return; }
@@ -3453,7 +3527,33 @@ const MOD_TEMPLATES = [
     weapon: { look: "frost", name: _L("連發冰槍"), color: "#6ae0ff", fx: "ice", dmg: 3, rate: 5, count: 1, spread: 4, speed: 620, size: 6, range: 800, pierce: 0 }, rules: [
     { who: "player", on: { e: "fire", n: 6 }, if: [], do: [{ a: "bullets", n: 8, aim: "ring", kind: "ice", speed: 300, dmg: 1 }] },
     { who: "player", on: { e: "bhit" }, if: [{ c: "chance", pct: 10 }], do: [{ a: "heal", who: "self", amt: 1 }] }] },
+  /* 12-04 官方範例第 2 批：全部用現有積木重新組合（PLAN「重組合性、不追數量」），learn＝這個範例示範什麼（套用時拿掉，不存進模組） */
+  { format: 1, name: _L("倒數炸彈"), desc: _L("Boss 每秒倒數，數到 10 就炸出一圈 24 發火球"), boss: { floor: 2, hp: 1.2 }, learn: _L("計數器＋分支：數到某個數字才做事"), rules: [
+    { who: "boss", on: { e: "every", sec: 1 }, if: [], do: [{ a: "cset", v: "A", op: "add", n: 1 },
+      { a: "if", if: [{ c: "cvar", v: "A", cmp: "eq", n: 8 }], do: [{ a: "say", msg: _L("要爆了！") }], else: [] },
+      { a: "if", if: [{ c: "cvar", v: "A", cmp: "gt", n: 9 }], do: [{ a: "bullets", n: 24, aim: "ring", kind: "fire", speed: 160, dmg: 1 }, { a: "cset", v: "A", op: "set", n: 0 }], else: [] }] },
+    { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [{ a: "bullets", n: 3, aim: "aim", kind: "plain", speed: 240, dmg: 1 }] }] },
+  { format: 1, name: _L("冰火交替"), desc: _L("Boss 每 3 秒輪流出招：一次火球圈、一次朝你噴冰"), boss: { floor: 1, hp: 1 }, learn: _L("開關當成「輪流」：這次打開、下次關掉"), rules: [
+    { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [
+      { a: "if", if: [{ c: "flag", f: "A", is: "on" }], do: [{ a: "bullets", n: 12, aim: "ring", kind: "fire", speed: 180, dmg: 1 }, { a: "flag", on: "off", f: "A" }],
+        else: [{ a: "bullets", n: 5, aim: "fan", kind: "ice", speed: 260, dmg: 1 }, { a: "flag", on: "on", f: "A" }] }] }] },
+  { format: 1, name: _L("連續掃射"), desc: _L("每 6 秒朝你連射 4 輪；血少於 50% 動作變快"), boss: { floor: 2, hp: 1 }, learn: _L("重複＋等待：一個事件做出連續動作"), rules: [
+    { who: "boss", on: { e: "every", sec: 6 }, if: [], do: [{ a: "repeat", n: 4, do: [{ a: "bullets", n: 5, aim: "fan", kind: "plain", speed: 300, dmg: 1 }, { a: "wait", sec: 0.5 }] }] },
+    { who: "boss", on: { e: "hpBelow", pct: 50 }, if: [], do: [{ a: "speed", who: "self", mul: 1.3, dur: 0 }, { a: "say", msg: _L("認真了！") }] }] },
+  { format: 1, name: _L("援軍號角"), desc: _L("Boss 血到 70%、40% 各叫一次援軍；小兵太少會再補"), boss: { floor: 1, hp: 1.5 }, learn: _L("好幾個血量門檻＋「場上數量」條件"), rules: [
+    { who: "boss", on: { e: "hpBelow", pct: 70 }, if: [], do: [{ a: "summon", type: "skel", n: 2, dur: 20 }, { a: "say", msg: _L("援軍！") }] },
+    { who: "boss", on: { e: "hpBelow", pct: 40 }, if: [], do: [{ a: "summon", type: "bat", n: 3, dur: 15 }, { a: "say", msg: _L("全部上！") }] },
+    { who: "boss", on: { e: "every", sec: 8 }, if: [{ c: "count", what: "mine", n: 2 }], do: [{ a: "summon", type: "slime", n: 1, dur: 12 }] }] },
+  { format: 1, name: _L("獵人本能"), desc: _L("每殺 5 隻，攻擊力 ×1.5 五秒；子彈打中有 4% 機率回 1 顆心"), boss: { floor: 1, hp: 1 }, learn: _L("玩家規則＋計數器：自己做一個職業"), rules: [
+    { who: "player", on: { e: "kill" }, if: [], do: [{ a: "cset", v: "A", op: "add", n: 1 },
+      { a: "if", if: [{ c: "cvar", v: "A", cmp: "gt", n: 4 }], do: [{ a: "power", who: "self", mul: 1.5, dur: 5 }, { a: "say", msg: _L("獵殺！") }, { a: "cset", v: "A", op: "set", n: 0 }], else: [] }] },
+    { who: "player", on: { e: "bhit" }, if: [{ c: "chance", pct: 4 }], do: [{ a: "heal", who: "self", amt: 1 }] },
+    { who: "boss", on: { e: "every", sec: 4 }, if: [{ c: "count", what: "mine", n: 6 }], do: [{ a: "summon", type: "slime", n: 2, dur: 10 }] }] },
+  { format: 1, name: _L("越拖越強"), desc: _L("戰鬥越久 Boss 子彈越多；你血少於 40% 會爆發（可以重複）"), boss: { floor: 1, hp: 1.2 }, learn: _L("數字跟著時間變＋「補回來再掉下去會再觸發」"), rules: [
+    { who: "boss", on: { e: "every", sec: 4 }, if: [], do: [{ a: "bullets", n: { v: "time", k: 0.1, b: 4 }, aim: "ring", kind: "plain", speed: 200, dmg: 1 }] },
+    { who: "player", on: { e: "hpBelow", pct: 40, again: "again" }, if: [], do: [{ a: "power", who: "self", mul: 2, dur: 6 }, { a: "speed", who: "self", mul: 1.3, dur: 6 }, { a: "say", msg: _L("背水一戰！") }] }] },
 ];
+const MOD_TPL_INLINE = 6;   /* 12-04 編輯器上直接顯示前 6 個（教學影片第 1 段拍的就是這排），其他放「📚 全部範例」 */
 // ---------------------------------------------------------------- 檢查器：不合規的直接修正或丟掉（回傳乾淨的模組＋問題清單）
 const MOD_BAD = ["\u5e79\u4f60", "\u5e79\u59b3", "\u5e79\u4ed6", "\u5e79\u62ce", "\u5e79\u6797", "\u64cd\u4f60", "\u64cd\u59b3", "\u64cd\u4ed6", "\u808f", "\u5c44", "\u5c4c", "\u96de\u5df4", "\u9e21\u5df4", "\u96de\u63b0", "\u6a5f\u63b0", "\u9760\u5317", "\u9760\u676f", "\u4ed6\u5abd", "\u4f60\u5abd", "\u5abd\u7684", "\u5a4a", "\u8ce4\u4eba", "\u667a\u969c", "\u8166\u6b98", "\u767d\u7661", "\u767d\u75f4", "\u4f4e\u80fd", "\u53bb\u6b7b", "\u5f37\u59e6", "\u6027\u4ea4", "\u9670\u8396", "\u9670\u9053", "\u8272\u60c5", "\u652f\u90a3", "\u9ed1\u9b3c", "fuck", "shit", "bitch", "cunt", "nigg", "fag", "rape", "porn", "dick", "pussy", "whore", "slut", "retard", "kys"];   // 12-04 加強（和伺服器 mod_api.py 同一份）；用 \u 寫，翻譯工具才不會把它換成英文
 const MOD_CONTACT = /(https?:|www\.|\.(com|net|org|tw|cn|io|gg|me|xyz)\b|discord\.gg|line\s*id|\u52a0line|\u52a0\u8cf4|t\.me|@\w{3,}|\d[\d\s-]{6,}\d)/i;   // 12-04 網址、聯絡方式、電話
@@ -3576,7 +3676,12 @@ function modRunActs(rule, owner, R, from, frames) {
 // 12-04 規則白話化：給沒做過模組的玩家看（分享連結面板、遊戲中觸發提示）
 function modActTxt(a) {
   if (!a) return "";
-  if (a.a === "if") { const d = modActTxt((a.do || [])[0]), e = modActTxt((a.else || [])[0]); return d && e ? _L`看情況：${d}，不然 ${e}` : d || e; }
+  if (a.a === "if") {   /* 12-04 沒有「否則」的分支要講出條件，不然「每 1 秒 → 噴 24 發」會誤導（其實數到 10 才噴） */
+    const d = modActTxt((a.do || [])[0]), e = modActTxt((a.else || [])[0]); if (d && e) return _L`看情況：${d}，不然 ${e}`;
+    const cs = (a.if || []).filter((c) => !(c.c === "flag" || c.c === "cvar")).map(modCondTxt);
+    const one = d || e; if (!one || !(a.if || []).length) return one;
+    return cs.length ? _L`如果${d ? "" : _L("不是")} ${cs.join(_L(" 而且 "))} 就 ${one}` : _L`條件到了才 ${one}`;
+  }
   if (a.a === "repeat") { const d = modActTxt((a.do || []).find((x) => !["flag", "cset", "wait"].includes(x.a))); return d ? _L`重複 ${typeof a.n === "number" ? a.n : _L("幾")} 次：${d}` : ""; }
   if (["flag", "cset", "wait"].includes(a.a)) return "";
   return MB.act[a.a] ? modFmt(MB.act[a.a], a) : "";
@@ -3792,10 +3897,31 @@ function modEl() {
     const av = document.createElement("button"); av.className = "mbtn"; av.id = "modAv"; av.title = _L("換頭像"); av.style.cssText = "padding:2px 4px;vertical-align:middle"; av.onclick = modAvatarPick; $("modClose").parentElement.appendChild(av);   /* 12-04 第 2 天：創作者頭像 */
     const wh = document.createElement("button"); wh.className = "mbtn"; wh.id = "modWho"; wh.onclick = modRename; $("modClose").parentElement.appendChild(wh); }
   for (const id of ["modName", "modDesc", "modFloor", "modHp"]) $(id).onchange = modSync;
-  const tp = $("modTpl"); MOD_TEMPLATES.forEach((t) => { const b = document.createElement("button"); b.className = "mbtn"; b.textContent = t.name; b.onclick = () => { if (!MODS.curId && MODS.cur?.rules?.length && !MOD_TEMPLATES.some((q) => q.name === MODS.cur.name) && !confirm(_L("套用範本會換掉現在編輯器裡還沒存到伺服器的內容，確定嗎？"))) return; MODS.cur = JSON.parse(JSON.stringify(t)); MODS.curId = ""; modRender(); modMsg(_L`已套用範本「${t.name}」，可以直接進測試房間，或改一改再試`); }; tp.appendChild(b); });
+  const tp = $("modTpl"); MOD_TEMPLATES.slice(0, MOD_TPL_INLINE).forEach((t) => { const b = document.createElement("button"); b.className = "mbtn"; b.textContent = t.name; b.onclick = () => modUseTpl(t); tp.appendChild(b); });
+  { const b = document.createElement("button"); b.className = "mbtn"; b.id = "modTplAll"; b.style.background = "#5a4a2a"; b.textContent = _L`📚 全部範例（${MOD_TEMPLATES.length}）`; b.onclick = modTplList; tp.appendChild(b); }
   return d;
 }
 /** @param {string} id @returns {any} */ function $v(id) { return $(id); }
+function modUseTpl(t) {
+  if (!MODS.curId && MODS.cur?.rules?.length && !MOD_TEMPLATES.some((q) => q.name === MODS.cur.name) && !confirm(_L("套用範本會換掉現在編輯器裡還沒存到伺服器的內容，確定嗎？"))) return false;
+  const { learn, ...m } = t; MODS.cur = JSON.parse(JSON.stringify(m)); MODS.curId = ""; modRender(); modMsg(_L`已套用範本「${t.name}」，可以直接進測試房間，或改一改再試`); return true;
+}
+// 12-04 官方範例清單：每個都寫「示範什麼」＋白話規則，看完再套用（學 Scratch 的範例專案）
+function modTplList() {
+  const P = $("modPick"), I = $("modPickIn"); P.style.display = "block";
+  I.innerHTML = _L`<h3>📚 官方範例（${MOD_TEMPLATES.length} 個）</h3><p class="who">每個都只用現有的積木組出來。點「套用」放進編輯器，可以直接測試，或照著改。</p>`;
+  for (const t of MOD_TEMPLATES) {
+    const box = document.createElement("div"); box.className = "mcard"; box.style.cssText = "background:#1d221c;border:2px solid #4a5a3a;padding:6px 8px;margin:8px 0;font-size:14px;line-height:1.5";
+    const h = document.createElement("b"); h.textContent = `🧩 ${t.name}`; box.appendChild(h);
+    const ds = document.createElement("div"); ds.textContent = t.desc; box.appendChild(ds);
+    if (t.learn) { const l = document.createElement("div"); l.style.color = "#ffd25a"; l.textContent = _L`💡 示範：${t.learn}`; box.appendChild(l); }
+    const mm = modValidate(t).mod;
+    for (const s of [modWeaponTxt(mm.weapon), ...mm.rules.map(modRuleTxt)].filter(Boolean)) { const x = document.createElement("div"); x.className = "who"; x.textContent = "・" + s; box.appendChild(x); }
+    const b = document.createElement("button"); b.className = "mbtn"; b.style.marginTop = "4px"; b.textContent = _L("✓ 套用"); b.onclick = () => { if (modUseTpl(t)) P.style.display = "none"; }; box.appendChild(b);
+    I.appendChild(box);
+  }
+  const row = document.createElement("div"); row.className = "mrow"; const no = document.createElement("button"); no.className = "mbtn"; no.textContent = _L("關閉"); no.onclick = () => { P.style.display = "none"; }; row.appendChild(no); I.appendChild(row);
+}
 function modMsg(t) { const m = $("modMsg"); if (m) m.textContent = t; }
 function modSync() { const m = MODS.cur; m.name = $v("modName").value; m.desc = $v("modDesc").value; m.boss = { floor: Number($v("modFloor").value), hp: Number($v("modHp").value) }; modDraftSave(); }
 // 12-04 P0：草稿自動存在這台裝置（每次改動都存），重新整理、手機切 App 回來不會不見；存到伺服器的編號也一起記
@@ -4346,6 +4472,6 @@ function tick(dt) {
   if (NET.role === "host") stage("net", () => hostNet(dt));
   stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; draw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
 }
-renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit();
+renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit(); setTimeout(joinFromUrl, 900);   // 12-04 邀請連結 ?join=代碼
 if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { G, goCurse() { const c = [...G.floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...G.floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0; G.room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return G.temps; }, step(dt) { if (G.state === "play") update(dt); if (G.R && G.room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { G.enemies.length = 0; G.room.cleared = true; G.bullets = []; }, setT(t) { G.R.t = t; }, setAuto() { G.usingMouse = false; }, get floorMap() { return G.floorMap; }, get pickups() { return G.pickups; }, get P() { return G.P; }, get R() { return G.R; }, get enemies() { return G.enemies; }, get room() { return G.room; }, startRun, setState, interact, floorDone, get state() { return G.state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return G.PL; }, get ME() { return G.ME; }, get bullets() { return G.bullets; }, playFx, renderSkins, rubies, ownedSkin, get parts() { return G.parts; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return G.drones; }, get lines() { return G.lines; }, snap() { return makeSnap(); }, i18nMiss() { return [...I18N_MISS]; }, goShop() { const c = [...G.floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; }, modValidate };   // test hook（12-04 加 modValidate：兩套檢查器比對用）
 })();

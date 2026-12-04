@@ -317,7 +317,9 @@ def handle(h, path):
         with lock:
             if op in ("comm/post", "comm/del") and _limited(ip, op, 30, 3600):
                 return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
-            if op in ("comm/like",) and _limited(ip, op, 300, 3600):
+            if op in ("comm/like", "comm/fping", "comm/friends") and _limited(ip, op, 600, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if op in ("comm/fadd", "comm/finvite", "comm/fdel", "comm/fblock", "comm/faccept") and _limited(ip, op, 120, 3600):
                 return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
             if op == "comm/report" and _limited(ip, op, 10, 3600):
                 return h.json_out(429, {"error": "檢舉太多次了，請稍後再試"})

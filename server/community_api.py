@@ -43,6 +43,9 @@ def db():
         CREATE TABLE IF NOT EXISTS reports(post TEXT, who TEXT, PRIMARY KEY(post, who));
         CREATE TABLE IF NOT EXISTS ureports(acct TEXT, who TEXT, PRIMARY KEY(acct, who));
         CREATE TABLE IF NOT EXISTS uhide(acct TEXT PRIMARY KEY, at INTEGER);
+        CREATE TABLE IF NOT EXISTS friends(a TEXT, b TEXT, at INTEGER, PRIMARY KEY(a, b));
+        CREATE TABLE IF NOT EXISTS freqs(frm TEXT, too TEXT, at INTEGER, PRIMARY KEY(frm, too));
+        CREATE TABLE IF NOT EXISTS blocks(a TEXT, b TEXT, PRIMARY KEY(a, b));
         """)
         _con.commit()
     return _con
@@ -345,6 +348,9 @@ def handle(h, op, d, ip, A):
         A._log("comm_" + field, ip, acct, fn)
         return h.json_out(200, {"ok": True, **media(acct, a, force=True), "hidden": uhidden(acct)})
 
+    if op in ("comm/fping", "comm/friends", "comm/fadd", "comm/faccept", "comm/fdel", "comm/fblock", "comm/finvite"):
+        return friend_op(h, op, d, A, acct, a, now, ip)
+
     if op == "comm/runs":   # 我最近的結算（挑一局發）
         posted = {x[0] for x in db().execute("SELECT run FROM posts WHERE acct=?", (acct,))}
         runs = [dict(x, posted=x["id"] in posted) for x in reversed(a.get("done", []))]
@@ -410,6 +416,118 @@ def handle(h, op, d, ip, A):
         _delete(pid)
         return h.json_out(200, {"ok": True})
 
+    return h.json_out(404, {"error": "沒有這個功能"})
+
+
+# ---- 12-04 好友：加好友要對方同意；在線狀態和邀請只放記憶體（伺服器重開就清掉，沒關係）
+FRIEND_MAX, FREQ_PER_DAY, INVITE_TTL, ONLINE_S = 100, 30, 300, 75
+PRESENCE = {}   # acct -> (最後 ping 時間, 狀態 lobby/mp/play, 房間代碼)
+INVITES = {}    # 被邀請的 acct -> [{frm, code, at}]
+
+
+def _acct_by_name(A, name):
+    key = A._name_key(str(name or "").strip())
+    return next((k for k, v in A.DB["acct"].items() if key and v.get("name") and A._name_key(v["name"]) == key), None)
+
+
+def _is_friend(a, b):
+    return db().execute("SELECT 1 FROM friends WHERE a=? AND b=?", (a, b)).fetchone() is not None
+
+
+def _blocked(a, b):   # 兩邊任一邊封鎖就不能互動
+    return db().execute("SELECT 1 FROM blocks WHERE (a=? AND b=?) OR (a=? AND b=?)", (a, b, b, a)).fetchone() is not None
+
+
+def _presence(acct, now):
+    p = PRESENCE.get(acct)
+    if not p or now - p[0] > ONLINE_S:
+        return "off"
+    return p[1]
+
+
+def _friend_view(A, me, now):
+    out = []
+    for (b,) in db().execute("SELECT b FROM friends WHERE a=? ORDER BY at", (me,)).fetchall():
+        v = A.DB["acct"].get(b) or {}
+        out.append({"name": v.get("name") or A._disp_name(b, None), "skin": (v.get("meta") or {}).get("skin", "explorer"), "av": media(b, v)["av"], "st": _presence(b, now)})
+    order = {"mp": 0, "lobby": 1, "play": 2, "off": 3}
+    out.sort(key=lambda x: order.get(x["st"], 3))
+    reqs = [(A.DB["acct"].get(f) or {}).get("name", "") for (f,) in db().execute("SELECT frm FROM freqs WHERE too=? ORDER BY at DESC", (me,)).fetchall()]
+    sent = [(A.DB["acct"].get(f) or {}).get("name", "") for (f,) in db().execute("SELECT too FROM freqs WHERE frm=? ORDER BY at DESC", (me,)).fetchall()]
+    blocked = [(A.DB["acct"].get(f) or {}).get("name", "") for (f,) in db().execute("SELECT b FROM blocks WHERE a=?", (me,)).fetchall()]
+    return {"friends": out, "reqs": [x for x in reqs if x], "sent": [x for x in sent if x], "blocked": [x for x in blocked if x]}
+
+
+def friend_op(h, op, d, A, acct, a, now, ip):
+    """comm/f* 好友相關（已經確定帳號存在）"""
+    if op == "comm/fping":   # 遊戲開著時每 30 秒報一次：狀態＋（房主）房間代碼；回傳有沒有新邀請、好友申請數
+        st = d.get("st") if d.get("st") in ("lobby", "mp", "play") else "lobby"
+        code = str(d.get("code", ""))[:6].upper() if st == "mp" else ""
+        PRESENCE[acct] = (now, st, code)
+        inv = [x for x in INVITES.get(acct, []) if now - x["at"] < 86400]
+        INVITES[acct] = inv
+        fresh = [x for x in inv if now - x["at"] < INVITE_TTL and not x.get("seen")]
+        for x in fresh:
+            x["seen"] = True
+        nreq = db().execute("SELECT COUNT(*) FROM freqs WHERE too=?", (acct,)).fetchone()[0]
+        return h.json_out(200, {"ok": True, "invites": [{"name": (A.DB["acct"].get(x["frm"]) or {}).get("name", ""), "code": x["code"]} for x in fresh], "reqs": nreq})
+    if op == "comm/friends":
+        return h.json_out(200, {"ok": True, **_friend_view(A, acct, now), "me": a.get("name", "")})
+    tgt = _acct_by_name(A, d.get("name"))
+    if not tgt:
+        return h.json_out(404, {"error": "找不到這位玩家"})
+    if tgt == acct:
+        return h.json_out(400, {"error": "不能加自己"})
+    if op == "comm/fadd":   # 送好友邀請；如果對方也邀過我，直接成為好友
+        if not a.get("name"):
+            return h.json_out(400, {"error": "先取一個玩家名稱才能加好友"})
+        if _blocked(acct, tgt):
+            return h.json_out(403, {"error": "沒辦法加這位玩家"})
+        if _is_friend(acct, tgt):
+            return h.json_out(200, {"ok": True, "already": True})
+        n = db().execute("SELECT COUNT(*) FROM friends WHERE a=?", (acct,)).fetchone()[0]
+        if n >= FRIEND_MAX:
+            return h.json_out(400, {"error": "好友最多 %d 位" % FRIEND_MAX})
+        if db().execute("SELECT 1 FROM freqs WHERE frm=? AND too=?", (tgt, acct)).fetchone():
+            return friend_op(h, "comm/faccept", d, A, acct, a, now, ip)
+        if db().execute("SELECT COUNT(*) FROM freqs WHERE frm=? AND at>?", (acct, now - 86400)).fetchone()[0] >= FREQ_PER_DAY:
+            return h.json_out(429, {"error": "今天送出的好友邀請太多了，明天再試"})
+        db().execute("INSERT OR REPLACE INTO freqs(frm, too, at) VALUES(?,?,?)", (acct, tgt, now))
+        db().commit()
+        return h.json_out(200, {"ok": True, "sent": True})
+    if op == "comm/faccept":
+        if not db().execute("SELECT 1 FROM freqs WHERE frm=? AND too=?", (tgt, acct)).fetchone():
+            return h.json_out(404, {"error": "對方沒有送好友邀請給你"})
+        db().execute("DELETE FROM freqs WHERE (frm=? AND too=?) OR (frm=? AND too=?)", (tgt, acct, acct, tgt))
+        db().execute("INSERT OR IGNORE INTO friends(a, b, at) VALUES(?,?,?)", (acct, tgt, now))
+        db().execute("INSERT OR IGNORE INTO friends(a, b, at) VALUES(?,?,?)", (tgt, acct, now))
+        db().commit()
+        return h.json_out(200, {"ok": True, "friend": True})
+    if op == "comm/fdel":   # 刪好友／拒絕邀請／收回邀請
+        db().execute("DELETE FROM friends WHERE (a=? AND b=?) OR (a=? AND b=?)", (acct, tgt, tgt, acct))
+        db().execute("DELETE FROM freqs WHERE (frm=? AND too=?) OR (frm=? AND too=?)", (acct, tgt, tgt, acct))
+        db().commit()
+        return h.json_out(200, {"ok": True})
+    if op == "comm/fblock":   # 封鎖（順便刪好友、清邀請）；unblock＝解除
+        if d.get("off"):
+            db().execute("DELETE FROM blocks WHERE a=? AND b=?", (acct, tgt))
+        else:
+            db().execute("INSERT OR IGNORE INTO blocks(a, b) VALUES(?,?)", (acct, tgt))
+            db().execute("DELETE FROM friends WHERE (a=? AND b=?) OR (a=? AND b=?)", (acct, tgt, tgt, acct))
+            db().execute("DELETE FROM freqs WHERE (frm=? AND too=?) OR (frm=? AND too=?)", (acct, tgt, tgt, acct))
+            INVITES[acct] = [x for x in INVITES.get(acct, []) if x["frm"] != tgt]
+        db().commit()
+        return h.json_out(200, {"ok": True})
+    if op == "comm/finvite":   # 邀請好友進我的房間（只能邀好友、要有房間代碼）
+        if not _is_friend(acct, tgt):
+            return h.json_out(403, {"error": "只能邀請好友"})
+        code = str(d.get("code", "")).strip().upper()
+        if not (4 <= len(code) <= 6) or not code.isalnum():
+            return h.json_out(400, {"error": "先建立房間再邀請"})
+        lst = [x for x in INVITES.get(tgt, []) if x["frm"] != acct and now - x["at"] < 86400][-9:]
+        lst.append({"frm": acct, "code": code, "at": now})
+        INVITES[tgt] = lst
+        return h.json_out(200, {"ok": True, "online": _presence(tgt, now) != "off"})
     return h.json_out(404, {"error": "沒有這個功能"})
 
 
