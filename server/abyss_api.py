@@ -178,7 +178,7 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "doomRuns": lambda t, d: 1, "doomBosses": lambda t, d: d + 1, "doomTps": lambda t, d: t + 10, "doomKills": lambda t, d: t * 6 + 50,
             "doomExtract": lambda t, d: 1, "doomWins": lambda t, d: 1, "doomMana": lambda t, d: 1, "doomDeep10": lambda t, d: 1, "doomGhost": lambda t, d: d // 3 + 1,
             "sweeps": lambda t, d: t * 4 + 20}   # 12-02 sweeps＝神器•掃帚擊飛次數
-CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
+CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 12-04 新增牧師
 ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000}   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
 DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}

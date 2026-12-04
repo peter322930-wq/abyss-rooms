@@ -91,7 +91,7 @@ function campSetup(c) {
 // 12-01 主人：NPC 會看你的職業、這一局的狀況、成就和進度說話（加進原本的台詞池，隨機抽到）
 function npcCtx(full) {
   const P = G.ME ?? G.P, R = G.R, out = []; if (!P || !R) return out;
-  const ch = { rookie: "見習生啊……第一次下來的人，眼睛都跟你一樣亮。", walker: "遊行者？你走路沒聲音，難怪我剛才沒發現你。", firex: "火力克斯，你身上的火藥味從走廊另一頭就聞到了。", druid: "德魯伊……地底下也長得出你那些小東西嗎？" }[P.char];
+  const ch = { rookie: "見習生啊……第一次下來的人，眼睛都跟你一樣亮。", walker: "遊行者？你走路沒聲音，難怪我剛才沒發現你。", firex: "火力克斯，你身上的火藥味從走廊另一頭就聞到了。", druid: "德魯伊……地底下也長得出你那些小東西嗎？", priest: "牧師？這裡很久沒有人帶光下來了。" }[P.char];
   if (ch) out.push(ch);
   if (P.hp <= 2) out.push("你在流血。先喘口氣吧，這裡暫時安全。");
   if (!full) return out;

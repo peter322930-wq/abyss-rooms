@@ -782,3 +782,5 @@ Object.assign(window.ABYSS_EN, {"∞ 第 {0} 輪開始！地圖回到第一關�
 Object.assign(window.ABYSS_EN, {"剩下的 {0} 隻小怪跟著消失了":"The {0} remaining minions vanish with it"});
 Object.assign(window.ABYSS_EN, {"結晶：買永久升級、角色、神器　紅寶石：解鎖終焉難度、造型":"Crystals: buy upgrades, characters and artifacts.  Rubies: unlock Doom difficulty and skins"});
 Object.assign(window.ABYSS_EN, {"生命上限 +{0}、傷害 +{1}%、射速 +{2}%":"Max HP +{0}, damage +{1}%, fire rate +{2}%","、護盾 +{0}":", shield +{0}"});
+// 12-04 牧師
+Object.assign(window.ABYSS_EN, {"牧師":"Priest","治癒之光":"Healing Light","技能「治癒之光」：自己回 1 顆心；連線時所有還站著的隊友也一起回 1 顆心，回血的瞬間身上會出現光環。冷卻 18 秒。":"Skill \"Healing Light\": heal 1 heart; in co-op every teammate still standing heals 1 heart too, with a halo of light. 18 s cooldown.","+{0} ❤":"+{0} ❤","❤ 已滿":"❤ Full","牧師？這裡很久沒有人帶光下來了。":"A priest? Nobody has brought light down here in a long time."});

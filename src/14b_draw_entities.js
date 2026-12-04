@@ -179,6 +179,15 @@ function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
 function drawPlayerStatus() {
   const P = G.P; if (P.down) return; const t = performance.now() / 1000;
+  if (P.healUntil > t * 1000) {   // 12-04 牧師治癒之光：金色光環從腳下往外擴、身上一道光柱、上升的小十字
+    const k = 1 - (P.healUntil - t * 1000) / 1100;   // 0 → 1
+    cx.save(); cx.globalAlpha = Math.max(0, 1 - k) * 0.9;
+    cx.strokeStyle = "#ffe9a0"; cx.lineWidth = 3; cx.beginPath(); cx.ellipse(P.x, P.y + 12, 14 + k * 22, 6 + k * 9, 0, 0, TAU); cx.stroke();
+    cx.strokeStyle = "#fff7d0"; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(P.x, P.y + 12, 8 + k * 12, 3 + k * 5, 0, 0, TAU); cx.stroke();
+    cx.fillStyle = "rgba(255,240,180,0.35)"; cx.fillRect(Math.round(P.x - 10), Math.round(P.y - 40), 20, 52);
+    cx.fillStyle = "#fff7d0"; for (let i = 0; i < 3; i++) { const yy = P.y - 10 - ((k * 40 + i * 14) % 40), xx = P.x - 12 + i * 12; cx.fillRect(Math.round(xx - 1), Math.round(yy - 3), 2, 6); cx.fillRect(Math.round(xx - 3), Math.round(yy - 1), 6, 2); }
+    cx.restore();
+  }
   if (P.frozenT > 0) { cx.fillStyle = "rgba(190,240,255,0.5)"; cx.fillRect(Math.round(P.x - 16), Math.round(P.y - 22), 32, 38); cx.strokeStyle = "#eafcff"; cx.lineWidth = 2; cx.strokeRect(Math.round(P.x - 16), Math.round(P.y - 22), 32, 38); cx.fillStyle = "#ffffff"; cx.fillRect(Math.round(P.x - 12), Math.round(P.y - 18), 6, 2); cx.fillRect(Math.round(P.x - 12), Math.round(P.y - 18), 2, 8); }
   if (P.burnT > 0) for (let i = 0; i < 3; i++) { const fx = P.x - 8 + i * 8, h = 8 + 4 * Math.sin(t * 12 + i * 2); cx.fillStyle = "rgba(255,120,40,0.85)"; cx.fillRect(Math.round(fx - 2), Math.round(P.y - 18 - h), 4, Math.round(h)); cx.fillStyle = "#ffd25a"; cx.fillRect(Math.round(fx - 1), Math.round(P.y - 18 - h * 0.5), 2, Math.round(h * 0.5)); }
   if (P.grabId) { cx.strokeStyle = "#3f9a3a"; cx.lineWidth = 3; for (let i = 0; i < 3; i++) { const y0 = P.y - 12 + i * 10, ph = t * 3 + i; cx.beginPath(); cx.ellipse(P.x, y0, 15, 5, Math.sin(ph) * 0.2, 0, TAU); cx.stroke(); } cx.fillStyle = "#7ad45a"; for (let i = 0; i < 4; i++) cx.fillRect(Math.round(P.x - 14 + i * 9), Math.round(P.y - 14 + (i % 2) * 14), 3, 3); }
