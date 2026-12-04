@@ -173,8 +173,8 @@ const DATA = {
   // 12-01 主人：怪物依玩家強度成長。遺物數（隊上最多的人）超過 free 的部分，每個讓怪物血量 +hp、傷害 +dmg（一般、無盡都算）
   adaptive: { free: 5, hp: 0.03, dmg: 0.01 },
   // 12-01 主人：後期血太厚、護盾太硬。shieldBlock＝每格護盾最多擋幾點；pctHit＝無盡模式從 fromDepth 層起，每下額外扣最大生命的 base＋perLoop×輪數
-  armor: { shieldBlock: 3 },
-  pctHit: { fromDepth: 4, base: 0.02, perLoop: 0.01 },
+  armor: { shieldBlock: 3, blockPerLoop: 3 },   // 12-04 主人：後期護盾要有用 → 每格擋 3＋每輪 3（第 11 輪擋 33）
+  pctHit: { fromDepth: 4, base: 0.02, perLoop: 0.01 },   // 12-04 改成以「基礎血量」（角色＋永久升級，不含天賦和打王成長）計算，堆血不再被懲罰
   // 11-30 道具：撿到的炸彈（r＝紅圈半徑，只炸圈內的怪；Boss 在圈內扣最大血量 bossPct；玩家在圈內扣 2）
   items: { bomb: { r: 130, fuse: 1.6, bossPct: 0.08 } },
   // 11-30 玩家狀態：灼燒每 tick 秒扣 1；冰凍結束後 freezeImmune 秒內不會再被冰凍；孢子長芽上限

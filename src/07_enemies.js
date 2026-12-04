@@ -176,9 +176,10 @@ function bossDown() {
   banner(`${DATA.bosses[G.R.floor].name} 被擊倒了！`);
   if (G.R.endless) {   // permanent growth for this run, stacks without limit
     const g = (G.R.growth ?? 0) + 1, EG = DATA.endlessGrowth;   // 12-01 打王成長改加法：第 g 個王後總加成＝1＋0.08g（傷害）、1＋0.03g（射速）
-    for (const q of G.PL) { q.maxHp += 1; q.hp = Math.min(q.maxHp, q.hp + 2); q.dmgMul *= (1 + EG.dmg * g) / (1 + EG.dmg * (g - 1)); q.rateMul *= (1 + EG.rate * g) / (1 + EG.rate * (g - 1)); if (G.R.floor === 3) { q.maxShield += 1; q.shield = q.maxShield; } }
-    let gtxt = `生命上限 +1、傷害 +${Math.round(DATA.endlessGrowth.dmg * 100)}%、射速 +${Math.round(DATA.endlessGrowth.rate * 100)}%`;
-    if (G.R.floor === 3) gtxt += "、護盾 +1";
+    const hpUp = 1 + Math.floor((G.R.loop ?? 0) / 2), shUp = 1;   // 12-04 主人：後期血量要有用 → 打王生命上限 +1＋輪數的一半（第三關王護盾照舊 +1）
+    for (const q of G.PL) { q.maxHp += hpUp; q.hp = Math.min(q.maxHp, q.hp + 2 + hpUp); q.dmgMul *= (1 + EG.dmg * g) / (1 + EG.dmg * (g - 1)); q.rateMul *= (1 + EG.rate * g) / (1 + EG.rate * (g - 1)); if (G.R.floor === 3) { q.maxShield += shUp; q.shield = q.maxShield; } }
+    let gtxt = `生命上限 +${hpUp}、傷害 +${Math.round(DATA.endlessGrowth.dmg * 100)}%、射速 +${Math.round(DATA.endlessGrowth.rate * 100)}%`;
+    if (G.R.floor === 3) gtxt += `、護盾 +${shUp}`;
     G.R.growth = (G.R.growth ?? 0) + 1;
     setTimeout(() => banner(`∞ 成長：${gtxt}`), 1400);
   }

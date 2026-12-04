@@ -410,7 +410,7 @@ function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "exp
     rollCd: 1, rollBuff: false, burnMul: 1, spin: 0, slowT: 0, frostImmune: false, lavaImmune: false, freezeHit: false, rollT: 0, rollCdT: 0, buffT: 0, rx: 0, ry: 0, aim: 0,
     weapons: [DATA.start.weapon], wi: 0, fireT: 0, relics: [], coins: 0, revive: L("revive"), face: 1,
     id: "p" + slot, slot, name: name || "P" + (slot + 1), col: PCOL[slot % 4], down: false, inp: { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }, relicLv: L("relic"), char: DATA.chars[ch] ? ch : "rookie", skillT: 0, skillCd: 0, rollDmgT: 0, pet: null, skin: SKINS[skin] ? skin : "explorer" };
-  p.maxHp += L("hp"); p.hp = p.maxHp; p.dmgMul *= 1 + 0.08 * L("dmg"); p.coins += 15 * L("coins");
+  p.maxHp += L("hp"); p.hp = p.maxHp; p.baseMaxHp = p.maxHp;   // 12-04 依血量加傷用這個（不含天賦、打王成長） p.dmgMul *= 1 + 0.08 * L("dmg"); p.coins += 15 * L("coins");
   p.maxMp = DATA.mana.start + DATA.mana.perUp * L("mana"); p.mp = p.maxMp; p.mpDrop = 0; p.siphon = 0; p.thrift = 0;   // 12-01 藍量模式（沒開也有欄位，不會用到）
   return p;
 }
@@ -1004,13 +1004,14 @@ function hurtPlayer(n, src = "mob") {
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
   if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
   if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg) + scale().dmg;   // 12-01 ×依玩家強度
-  { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil(G.P.maxHp * (PH.base + PH.perLoop * (G.R.loop ?? 0))); }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
+  { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil((G.P.baseMaxHp ?? 6) * (PH.base + PH.perLoop * (G.R.loop ?? 0)));   /* 12-04 用基礎血量算，堆血不吃虧 */ }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
   G.P.shieldT = G.P.shieldDelay;
-  if (G.P.shield > 0) { G.P.shield--; const left = Math.max(0, n - DATA.armor.shieldBlock); G.P.hp -= left; if (left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L`護盾擋 ${DATA.armor.shieldBlock}，穿透 ${left}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }   // 12-01 每格護盾最多擋 3 點
+  const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
+  if (G.P.shield > 0) { G.P.shield--; const left = Math.max(0, n - SB); G.P.hp -= left; if (left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L`護盾擋 ${SB}，穿透 ${left}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }   // 12-01 每格護盾最多擋 3 點
   if (src === "mob" && G.R.floor === 4 && !G.R.stolen && Math.random() < DATA.ghost.steal && G.enemies.some((q) => q.ghost && !q.dead)) stealWeapon(G.P);   // 11-30
   { const MD = DATA.mana.drain; if (src === "mob" && G.R.mana && MD.floors.includes(G.R.floor) && (G.P.mp ?? 0) > 0 && Math.random() < MD.chance) { const d = Math.min(G.P.mp, MD.amount); G.P.mp -= d; G.texts.push({ x: G.P.x, y: G.P.y - 46, t: `💧 MP -${d}`, c: "#7ab8ff", life: 1 }); burst(G.P.x, G.P.y, "#3a7aff", 8); } }   // 12-01 主人：藍量模式第二、三大關被怪打中 15% 扣 MP
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
-  if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110)) { burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: _L("⟲ 被傳送了！"), c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
+  if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110) && G.bullets.every((b) => b.own === "p" || Math.hypot(b.x - x, b.y - y) > 90)) {   /* 12-04 也避開敵人子彈，不會被傳進彈幕連吃兩下 */ burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: _L("⟲ 被傳送了！"), c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
   G.P.inv = 1; G.shake = 8; SFX.hurt();
   if (G.R.modRun && n > 0) modFire("hurt", { who: "player" });   // 12-03 積木模組
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
@@ -1279,9 +1280,10 @@ function bossDown() {
   banner(_L`${DATA.bosses[G.R.floor].name} 被擊倒了！`);
   if (G.R.endless) {   // permanent growth for this run, stacks without limit
     const g = (G.R.growth ?? 0) + 1, EG = DATA.endlessGrowth;   // 12-01 打王成長改加法：第 g 個王後總加成＝1＋0.08g（傷害）、1＋0.03g（射速）
-    for (const q of G.PL) { q.maxHp += 1; q.hp = Math.min(q.maxHp, q.hp + 2); q.dmgMul *= (1 + EG.dmg * g) / (1 + EG.dmg * (g - 1)); q.rateMul *= (1 + EG.rate * g) / (1 + EG.rate * (g - 1)); if (G.R.floor === 3) { q.maxShield += 1; q.shield = q.maxShield; } }
-    let gtxt = _L`生命上限 +1、傷害 +${Math.round(DATA.endlessGrowth.dmg * 100)}%、射速 +${Math.round(DATA.endlessGrowth.rate * 100)}%`;
-    if (G.R.floor === 3) gtxt += _L("、護盾 +1");
+    const hpUp = 1 + Math.floor((G.R.loop ?? 0) / 2), shUp = 1;   // 12-04 主人：後期血量要有用 → 打王生命上限 +1＋輪數的一半（第三關王護盾照舊 +1）
+    for (const q of G.PL) { q.maxHp += hpUp; q.hp = Math.min(q.maxHp, q.hp + 2 + hpUp); q.dmgMul *= (1 + EG.dmg * g) / (1 + EG.dmg * (g - 1)); q.rateMul *= (1 + EG.rate * g) / (1 + EG.rate * (g - 1)); if (G.R.floor === 3) { q.maxShield += shUp; q.shield = q.maxShield; } }
+    let gtxt = _L`生命上限 +${hpUp}、傷害 +${Math.round(DATA.endlessGrowth.dmg * 100)}%、射速 +${Math.round(DATA.endlessGrowth.rate * 100)}%`;
+    if (G.R.floor === 3) gtxt += _L`、護盾 +${shUp}`;
     G.R.growth = (G.R.growth ?? 0) + 1;
     setTimeout(() => banner(_L`∞ 成長：${gtxt}`), 1400);
   }

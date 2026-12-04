@@ -781,3 +781,4 @@ Object.assign(window.ABYSS_EN, {"要連上進度伺服器才能用好友（重�
 Object.assign(window.ABYSS_EN, {"∞ 第 {0} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強":"∞ Round {0} begins! The map goes back to the first area, but this isn't a restart: your relics, weapons and crystals are all still here, and enemies are tougher","<div class=\"ic\">∞</div><b>繼續往下</b><span>前往第 {0} 層：回到苔石地窖開始第 {1} 輪（地圖重來、怪物更強，天賦和結晶都保留）</span>":"<div class=\"ic\">∞</div><b>Go deeper</b><span>To floor {0}: back to the Mossstone Cellar for round {1} (same maps, tougher enemies; you keep your relics and crystals)</span>"});
 Object.assign(window.ABYSS_EN, {"剩下的 {0} 隻小怪跟著消失了":"The {0} remaining minions vanish with it"});
 Object.assign(window.ABYSS_EN, {"結晶：買永久升級、角色、神器　紅寶石：解鎖終焉難度、造型":"Crystals: buy upgrades, characters and artifacts.  Rubies: unlock Doom difficulty and skins"});
+Object.assign(window.ABYSS_EN, {"生命上限 +{0}、傷害 +{1}%、射速 +{2}%":"Max HP +{0}, damage +{1}%, fire rate +{2}%","、護盾 +{0}":", shield +{0}"});
