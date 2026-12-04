@@ -61,6 +61,8 @@ window.ABYSS_EN = Object.assign(window.ABYSS_EN || {}, {
   "斬斷 {0} 發": "Cut {0}",
   "☀ 光球 ×{0}（{1} 秒）": "☀ Orbs ×{0} ({1}s)",
   "護盾擋 {0}，穿透 {1}": "Shield blocked {0}, {1} got through",
+  "護盾 ×{0} 擋 {1}，穿透 {2}": "Shield ×{0} blocked {1}, {2} got through",
+  "護盾 ×{0} 擋下 {1}": "Shield ×{0} blocked all {1}",
   "✚ 復活！（還剩 {0} 次）": "✚ Revived! ({0} left)",
   "{0} 倒下了": "{0} is down",
   "☠ {0} 倒下了！清完這間房就會復活": "☠ {0} is down! They'll revive when this room is cleared",
@@ -198,6 +200,7 @@ Object.assign(window.ABYSS_EN, {
   "最大生命 +2 並回滿": "Max HP +2 and fully heal",
   "護盾電池": "Shield Cell",
   "護盾 +1（每格最多擋 3 點傷害），回充更快": "Shield +1 (each point blocks up to 3 damage), recharges faster",
+  "護盾 +1（每格最多擋 3 點，擋不完的換下一格擋），回充更快": "Shield +1 (each point blocks up to 3 damage; the rest spills to the next point), recharges faster",
   "疾風靴": "Gale Boots",
   "幸運骰": "Lucky Die",
   "15% 機率造成雙倍傷害（最多 50%）": "15% chance to deal double damage (up to 50%)",
@@ -783,4 +786,6 @@ Object.assign(window.ABYSS_EN, {"剩下的 {0} 隻小怪跟著消失了":"The {0
 Object.assign(window.ABYSS_EN, {"結晶：買永久升級、角色、神器　紅寶石：解鎖終焉難度、造型":"Crystals: buy upgrades, characters and artifacts.  Rubies: unlock Doom difficulty and skins"});
 Object.assign(window.ABYSS_EN, {"生命上限 +{0}、傷害 +{1}%、射速 +{2}%":"Max HP +{0}, damage +{1}%, fire rate +{2}%","、護盾 +{0}":", shield +{0}"});
 // 12-04 牧師
-Object.assign(window.ABYSS_EN, {"牧師":"Priest","治癒之光":"Healing Light","技能「治癒之光」：自己回 1 顆心；連線時所有還站著的隊友也一起回 1 顆心，回血的瞬間身上會出現光環。冷卻 18 秒。":"Skill \"Healing Light\": heal 1 heart; in co-op every teammate still standing heals 1 heart too, with a halo of light. 18 s cooldown.","+{0} ❤":"+{0} ❤","❤ 已滿":"❤ Full","牧師？這裡很久沒有人帶光下來了。":"A priest? Nobody has brought light down here in a long time."});
+Object.assign(window.ABYSS_EN, {"慕斯":"Muse","治癒之光":"Healing Light","技能「治癒之光」：自己回 1 顆心；連線時所有還站著的隊友也一起回 1 顆心，回血的瞬間身上會出現光環。冷卻 18 秒。":"Skill \"Healing Light\": heal 1 heart; in co-op every teammate still standing heals 1 heart too, with a halo of light. 18 s cooldown.","+{0} ❤":"+{0} ❤","❤ 已滿":"❤ Full","慕斯？這裡很久沒有人帶光下來了。":"Muse? Nobody has brought light down here in a long time."});
+
+Object.assign(window.ABYSS_EN, { "地城生成中…　Loading…": "Loading…" });   // 12-05 開場載入畫面

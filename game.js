@@ -72,7 +72,9 @@ for (const [set, def] of Object.entries(ART_SETS)) {
   if (location.protocol === "file:") break;   // file:// cannot fetch (and stalls headless virtual time) -> classic look
   // 12-04 載入加速：200 多張小圖改成先載 atlas（tools/build_atlas.py 拼的幾張大圖），在瀏覽器切回一張一張；atlas 沒有的圖照舊單張載
   const getJ = (f) => fetch(def.base + f, { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).catch(() => null);
-  Promise.all([getJ("manifest.json"), getJ("atlas.json")]).then(([m, at]) => {
+  // 12-05 index.html 開頭的小腳本已經先開始抓 manifest／atlas 和大圖（window.__ART0／__ART0S），這裡直接接手，不用等遊戲程式下載完才開始
+  const W0 = /** @type {any} */ (window), early = !QS.get("artbase2") && W0.__ART0;
+  (early ? early.then((/** @type {any[]} */ a) => a && a[0] ? a : Promise.all([getJ("manifest.json"), getJ("atlas.json")])) : Promise.all([getJ("manifest.json"), getJ("atlas.json")])).then(([m, at]) => {
     if (!m) return;
     ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 12-03 量載入時間 setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
@@ -81,14 +83,18 @@ for (const [set, def] of Object.entries(ART_SETS)) {
     const inAt = at && at.map ? Object.keys(m).filter((p) => at.map[p]) : [];
     for (const [p, info] of Object.entries(m)) if (!inAt.includes(p)) single(p, info);
     if (!inAt.length) return;
-    const sheets = (at.sheets || []).map((n) => { const im = new Image(); im.src = def.base + n + "?v=" + at.v; return im; });
+    const pre = early && Array.isArray(W0.__ART0S) && W0.__ART0S.length === (at.sheets || []).length ? W0.__ART0S : null;
+    const sheets = pre ? pre.slice() : (at.sheets || []).map((n) => { const im = new Image(); im.src = def.base + n + "?v=" + at.v; return im; });
     let left = sheets.length;
     const fallback = () => { for (const p of inAt) single(p, m[p]); };
+    const onOk = () => { if (--left > 0 || !sheets.length) return;
+      for (const p of inAt) { const [si, x, y, w, h] = at.map[p], c = document.createElement("canvas"); c.width = w; c.height = h;
+        c.getContext("2d").drawImage(sheets[si], x, y, w, h, 0, 0, w, h); put(p, m[p], c); fin(); } };
     for (const sh of sheets) {
+      if (sh.complete && sh.naturalWidth) { onOk(); continue; }   // 開頭先抓的大圖可能已經載好了（onload 不會再觸發）
+      if (pre && sh.complete && !sh.naturalWidth && sh.src) { sheets.length = 0; fallback(); break; }   // 開頭先抓的已經失敗了
       sh.onerror = () => { sheets.length = 0; fallback(); };   // 大圖載不到就全部改回單張
-      sh.onload = () => { if (--left > 0 || !sheets.length) return;
-        for (const p of inAt) { const [si, x, y, w, h] = at.map[p], c = document.createElement("canvas"); c.width = w; c.height = h;
-          c.getContext("2d").drawImage(sheets[si], x, y, w, h, 0, 0, w, h); put(p, m[p], c); fin(); } };
+      sh.onload = onOk;
     }
   });
 }
@@ -1660,6 +1666,7 @@ onClick("bSkins", () => { G.panelFrom = "lobby"; renderSkins(); setState("skins"
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
+  { const bt = document.getElementById("boot"); if (bt) { bt.classList.add("out"); setTimeout(() => bt.remove(), 260); } }   // 12-05 開場載入畫面：第一次切畫面就淡出
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? _L`等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? _L`等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
@@ -1963,8 +1970,9 @@ onClick("bCodex", () => { CX.shop = false; openPanel("codex"); });
 // 12-04 玩家社區（封閉測試）：只在測試網址 rogue_comm／本機顯示入口，點了跳到社區頁
 if ($("bComm") && COMM_ON) { $("bComm").style.display = "";
   // 12-04 大廳社區動態：本週最多讚那一篇的小圖＋讚數（抓一次就好，失敗就不顯示）
-  setTimeout(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
-    const p = j && j.posts && j.posts[0]; if (!p || !p.likes) return; const im = /** @type {HTMLImageElement} */ ($("commTop")); im.src = p.img; im.hidden = false; $("commTopTxt").textContent = "♥" + p.likes; }).catch(() => { }); }, 1500); }
+  const commLater = (/** @type {() => void} */ f) => { if (document.readyState === "complete") setTimeout(f, 4000); else addEventListener("load", () => setTimeout(f, 4000), { once: true }); };   // 12-05 等遊戲都載完再抓（貼文圖不要跟開場搶網路）
+  commLater(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
+    const p = j && j.posts && j.posts[0]; if (!p || !p.likes) return; const im = /** @type {HTMLImageElement} */ ($("commTop")); im.src = p.img; im.hidden = false; $("commTopTxt").textContent = "♥" + p.likes; }).catch(() => { }); }); }
 onClick("bComm", () => { location.href = "community/"; }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店
 onClick("bCxBack", panelBack);
 // 12-04 主人：永久升級在大廳最下面太不明顯 → 上面的按鈕列加「💎 永久升級」，按了捲到升級區、打開、閃三下

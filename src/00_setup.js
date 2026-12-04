@@ -71,7 +71,9 @@ for (const [set, def] of Object.entries(ART_SETS)) {
   if (location.protocol === "file:") break;   // file:// cannot fetch (and stalls headless virtual time) -> classic look
   // 12-04 載入加速：200 多張小圖改成先載 atlas（tools/build_atlas.py 拼的幾張大圖），在瀏覽器切回一張一張；atlas 沒有的圖照舊單張載
   const getJ = (f) => fetch(def.base + f, { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).catch(() => null);
-  Promise.all([getJ("manifest.json"), getJ("atlas.json")]).then(([m, at]) => {
+  // 12-05 index.html 開頭的小腳本已經先開始抓 manifest／atlas 和大圖（window.__ART0／__ART0S），這裡直接接手，不用等遊戲程式下載完才開始
+  const W0 = /** @type {any} */ (window), early = !QS.get("artbase2") && W0.__ART0;
+  (early ? early.then((/** @type {any[]} */ a) => a && a[0] ? a : Promise.all([getJ("manifest.json"), getJ("atlas.json")])) : Promise.all([getJ("manifest.json"), getJ("atlas.json")])).then(([m, at]) => {
     if (!m) return;
     ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 12-03 量載入時間 setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
@@ -80,14 +82,18 @@ for (const [set, def] of Object.entries(ART_SETS)) {
     const inAt = at && at.map ? Object.keys(m).filter((p) => at.map[p]) : [];
     for (const [p, info] of Object.entries(m)) if (!inAt.includes(p)) single(p, info);
     if (!inAt.length) return;
-    const sheets = (at.sheets || []).map((n) => { const im = new Image(); im.src = def.base + n + "?v=" + at.v; return im; });
+    const pre = early && Array.isArray(W0.__ART0S) && W0.__ART0S.length === (at.sheets || []).length ? W0.__ART0S : null;
+    const sheets = pre ? pre.slice() : (at.sheets || []).map((n) => { const im = new Image(); im.src = def.base + n + "?v=" + at.v; return im; });
     let left = sheets.length;
     const fallback = () => { for (const p of inAt) single(p, m[p]); };
+    const onOk = () => { if (--left > 0 || !sheets.length) return;
+      for (const p of inAt) { const [si, x, y, w, h] = at.map[p], c = document.createElement("canvas"); c.width = w; c.height = h;
+        c.getContext("2d").drawImage(sheets[si], x, y, w, h, 0, 0, w, h); put(p, m[p], c); fin(); } };
     for (const sh of sheets) {
+      if (sh.complete && sh.naturalWidth) { onOk(); continue; }   // 開頭先抓的大圖可能已經載好了（onload 不會再觸發）
+      if (pre && sh.complete && !sh.naturalWidth && sh.src) { sheets.length = 0; fallback(); break; }   // 開頭先抓的已經失敗了
       sh.onerror = () => { sheets.length = 0; fallback(); };   // 大圖載不到就全部改回單張
-      sh.onload = () => { if (--left > 0 || !sheets.length) return;
-        for (const p of inAt) { const [si, x, y, w, h] = at.map[p], c = document.createElement("canvas"); c.width = w; c.height = h;
-          c.getContext("2d").drawImage(sheets[si], x, y, w, h, 0, 0, w, h); put(p, m[p], c); fin(); } };
+      sh.onload = onOk;
     }
   });
 }

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0c14">
+<!-- 12-05 載入加速：網頁一到就開始抓美術（manifest／atlas 和大圖），不用等 game.js 下載完；遊戲在 00_setup 接手。版本號跟著 game.js?v= 一起換 -->
+<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612050231".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&at.sheets)window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -162,8 +164,8 @@ body.ctl-left #bSwap { right: auto; left: calc(34px * var(--bs, 1)); } body.ctl-
 </style><link rel="preload" href="vendor/Cubic_11_sub.woff2" as="font" type="font/woff2" crossorigin><style>
 /* 12-04 載入加速：先載只含遊戲用字的精簡字型（66KB，tools/make_font_subset.py 產生），遇到不在裡面的字（玩家名字之類）才自動載完整版 */
 @font-face { font-family: "Cubic11"; src: url("vendor/Cubic_11_sub.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Cubic11Full"; src: url("vendor/Cubic_11.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-24FF, U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF; }
-html, body, button, input { font-family: "Cubic11", "Cubic11Full", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+@font-face { font-family: "Cubic11Full"; src: url("vendor/Cubic_11.woff2") format("woff2"); font-display: swap; unicode-range: U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF; }
+html, body, button, input { font-family: "Cubic11", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif; }   /* 12-05 拿掉 Cubic11Full：子集還在下載時 Chrome 會拿清單下一個（完整字型 391KB）先頂著用，反而開頭就把它下載下來；罕用字改用系統字型 */
 :root { --px: 3px; --ink: #0a0c10; --stone: #1b2a22; --stone2: #24382c; --moss: #8ab06a; --gold: #ffd25a; --paper: #f0ead0; }
 .panel { background:
     linear-gradient(rgba(8,10,12,0.80), rgba(8,10,12,0.90)),
@@ -297,6 +299,10 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 }</style>
 </head>
 <body>
+<!-- 12-05 開場載入畫面：網頁一到就有東西看（以前遊戲程式下載完才出現大廳，慢的網路要黑屏 5 秒以上，三成的人在這之前就走了） -->
+<style>#boot{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#06070e;color:#e8e2c8;font-family:Cubic11,"Microsoft JhengHei","PingFang TC",sans-serif;transition:opacity .25s}#boot.out{opacity:0;pointer-events:none}#boot b{font-size:42px;letter-spacing:6px;color:#ffd25a;text-shadow:0 3px 0 #6a3d10}#boot small{font-size:13px;color:#9a96b8;letter-spacing:1px}#boot i{display:block;width:180px;height:8px;background:#1c1d30;box-shadow:0 0 0 2px #3a3c5a;overflow:hidden}#boot i::after{content:"";display:block;height:100%;width:0;background:#7ae8ff;animation:bootBar 7s cubic-bezier(.2,.7,.3,1) forwards}@keyframes bootBar{to{width:92%}}#boot em{font-style:normal;font-size:12px;color:#6a6888}</style>
+<div id="boot"><b>深淵房間</b><small>ABYSS ROOMS</small><i></i><em>地城生成中…　Loading…</em></div>
+<script>setTimeout(function(){var b=document.getElementById("boot");if(b)b.remove();},30000);</script>
 <div id="wrap"><canvas id="game"></canvas></div><canvas id="hudTop" style="position:fixed;display:none;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"></canvas><!-- 12-02 手機直立：角色資訊＋小地圖放在遊戲畫面上方 -->
 <div id="hint"><span id="hintTxt"></span></div>
 <div id="coach"></div>
@@ -369,14 +375,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="玩家名稱（全服唯一）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存名稱</button></div><small id="boardMsg"></small><small class="boardRule">名稱全服唯一（排行榜和玩家社區共用）・第一次取名後 7 天能改一次</small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612042359"></script>
-<script>/* 12-04 載入加速：英文模式才在開頭載 lang/en.js；中文玩家等網頁載完 2 秒後在背景載（連線時翻譯英文房主的訊息要用） */if(window.ABYSS_LANG==="en")document.write('<script src="lang/en.js?v=202612042359"><\/script>');else addEventListener("load",function(){setTimeout(function(){var s=document.createElement("script");s.src="lang/en.js?v=202612042359";document.head.appendChild(s);},2000);});</script>
-<script src="data.js?v=202612042359"></script>
-<script src="lore.js?v=202612042359"></script>
-<script src="achieve.js?v=202612042359"></script>
-<script src="skins.js?v=202612042359"></script>
-<script src="gen.js?v=202612042359"></script>
-<script src="net.js?v=202612042359"></script>
-<script src="game.js?v=202612042359"></script>
+<script src="i18n.js?v=202612050231"></script>
+<script>/* 12-04 載入加速：英文模式才在開頭載 lang/en.js；中文玩家等網頁載完 2 秒後在背景載（連線時翻譯英文房主的訊息要用） */if(window.ABYSS_LANG==="en")document.write('<script src="lang/en.js?v=202612050231"><\/script>');else addEventListener("load",function(){setTimeout(function(){var s=document.createElement("script");s.src="lang/en.js?v=202612050231";document.head.appendChild(s);},2000);});</script>
+<script src="data.js?v=202612050231"></script>
+<script src="lore.js?v=202612050231"></script>
+<script src="achieve.js?v=202612050231"></script>
+<script src="skins.js?v=202612050231"></script>
+<script src="gen.js?v=202612050231"></script>
+<script src="net.js?v=202612050231"></script>
+<script src="game.js?v=202612050231"></script>
 </body>
 </html>
