@@ -1806,6 +1806,7 @@ function renderLobby() {
   if ($("bCodex")) { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } $("bCodex").textContent = _L`📚 收藏圖鑑（${n} / ${all}）` + (meta.carry && meta.arts?.[meta.carry] ? _L`　✦ 帶著${DATA.weapons[meta.carry].name}` : ""); }   // 12-02
   if ($("bBoard")) $("bBoard").style.display = ACC.on ? "" : "none";   // 12-02 排行榜要伺服器
   if ($("bAch")) $("bAch").textContent = _L`🏆 成就（${achDone().length} / ${ACH.length}）　🔴 紅寶石 ${achDone().length}`;
+  { const cb = $("crysBadge"); if (cb) { $("cbCry").textContent = `💎 ${Math.floor(meta.crystals)}`; let r = 0; try { r = rubies(); } catch { } $("cbRuby").textContent = r ? `🔴 ${r}` : ""; } }   // 12-04 大廳左上角結晶數
   $("lobbyStats").textContent = (ACC.msg || "") + G.saveWarn + _L`結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`; ACC.msg = "";
   const box = $("metaShop"); box.innerHTML = "";
   for (const u of DATA.meta) {
