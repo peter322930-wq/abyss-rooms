@@ -17,7 +17,10 @@ import { BC } from './16b_mod_blockly.js';
 // sends 15 times a second. Up to 4 players. Everyone keeps their own permanent upgrades and gets the crystals of the run.
 const NET = { kfx: [], role: null, link: null, guests: [], code: "", myName: "", myId: "", closer: null, sendT: 0, inT: 0, eid: 1, fx: [], sfx: [], wait: "", waitFor: "", pick: null, gridSig: "", snapN: 0, alive: false,
   txN: 0, clk: 0, hclk: 0, off: undefined, ex: 0, exd: 0, curHt: undefined, delay: 0.1, eKnown: new Map(), hist: [], qSend: new Map(), inQ: 0,
-  iv: 0, ivDown: 0, lastSn: 0, choiceSn: 0, curRm: "" };   // 12-05 快照頻率、通道不照順序用的快照編號   // 12-04 卡頓優化用（見下面 guestTick）
+  iv: 0, ivDown: 0, lastSn: 0, choiceSn: 0, curRm: "",
+  fps: 60, rtt: 0, hostFps: 0, pgT: 0, rcv: /** @type {number[][]} */ ([]) };   // 12-05 連線狀態小字（延遲、漏掉的快照、房主／本機 FPS）
+// 最近 10 秒漏掉幾份快照（晚到的不算漏）：期待收到的編號範圍 − 實際收到的份數
+function netMiss() { const r = NET.rcv; if (r.length < 2) return 0; let lo = Infinity, hi = 0; const got = new Set(); for (const [, sn] of r) { lo = Math.min(lo, sn); hi = Math.max(hi, sn); got.add(sn); } return Math.max(0, hi - lo + 1 - got.size); }   // 12-05 快照頻率、通道不照順序用的快照編號   // 12-04 卡頓優化用（見下面 guestTick）
 for (const k of Object.keys(SFX)) { const f = SFX[k]; SFX[k] = (...a) => { if (NET.role === "host" && NET.sfx.length < 24 && !NET.sfx.includes(k)) NET.sfx.push(k); return f(...a); }; }
 function netSend(o) { NET.link?.send(o); }
 function netBroadcast(o) { for (const g of NET.guests) g.link.send(o); }
@@ -27,14 +30,22 @@ function mpRender() {
   const host = NET.role === "host", guest = NET.role === "guest";
   $("mpStart").style.display = host ? "flex" : "none"; $("mpJoinBox").style.display = NET.role ? "none" : "flex"; $("bMpHost").style.display = NET.role ? "none" : "block";
   $("mpCodeShow").textContent = host && NET.code ? NET.code : ""; $("mpCodeWrap").style.display = host && NET.code ? "block" : "none";
-  const names = host ? ["P1（你，房主）", ...NET.guests.map((g) => g.name)] : NET.roster ?? [];
+  const names = host ? [`${NET.myName}（你，房主）`, ...NET.guests.map((g) => g.name)] : NET.roster ?? [];
   $("mpRoster").innerHTML = names.length ? "隊伍：" + names.map((n, i) => `<b style="color:${PCOL[i % 4]}">${n}</b>`).join("　") : "";
   $("bMpLeave").textContent = NET.role ? "離開房間" : "返回大廳"; $("bWaitLeave").style.display = guest ? "block" : "none";
 }
 function sanitizeUp(up) { const o = {}; for (const u of DATA.meta) o[u.id] = clamp(Math.floor(+up?.[u.id] || 0), 0, u.max); return o; }
-function hostRoster() { NET.guests.forEach((g, i) => { g.name = "P" + (i + 2); }); const names = ["P1（房主）", ...NET.guests.map((g) => g.name)]; NET.guests.forEach((g, i) => g.link.send({ t: "roster", names, me: i + 1 })); mpRender(); }
+// 12-05 主人：聯機時有取名字就顯示名字，沒取名才用 P1～P4（名字是房客自己送來的 → 房主這邊先清掉怪字元、限 12 字、撞名加編號）
+function cleanName(s) { return String(s ?? "").replace(/[\u0000-\u001f\u007f<>&"'`\\]/g, "").trim().slice(0, 12); }
+function hostRoster() {
+  NET.myName = cleanName(ACC.name) || "P1";
+  const used = new Set([NET.myName]);
+  NET.guests.forEach((g, i) => { let n = g.nm || "P" + (i + 2); if (used.has(n)) n = (n + "·" + (i + 2)).slice(0, 14); used.add(n); g.name = n; });
+  const pn = [NET.myName, ...NET.guests.map((g) => g.name)], names = [`${NET.myName}（房主）`, ...pn.slice(1)];
+  NET.guests.forEach((g, i) => g.link.send({ t: "roster", names, pn, me: i + 1 })); mpRender();
+}
 async function mpHost() {
-  mpReset(); NET.role = "host"; NET.myName = "P1"; mpRender(); mpMsg("正在建立房間…");
+  mpReset(); NET.role = "host"; NET.myName = cleanName(ACC.name) || "P1"; mpRender(); mpMsg("正在建立房間…");
   try {
     NET.closer = await AbyssNet.host({
       onOpen(code) { NET.code = code; NET.alive = true; mpMsg("把房間代碼告訴朋友，他們在「加入房間」輸入就能進來（最多 4 人）。人到齊再按開始。"); mpRender(); },
@@ -48,11 +59,13 @@ async function mpHost() {
 function hostOnData(link, m) {
   if (!m || typeof m !== "object") return;
   let g = NET.guests.find((q) => q.link === link);
+  if (m.t === "pg") { link.send({ t: "po", c: m.c }); return; }   // 12-05 連線狀態：量來回延遲
+  if (m.t === "po") { if (g && typeof m.c === "number") { const r = performance.now() - m.c; if (r >= 0 && r < 10000) g.rtt = g.rtt ? g.rtt * 0.6 + r * 0.4 : r; } return; }
   if (m.t === "hello") {
     if (g) return;
     if (G.R && !["lobby", "mp", "over"].includes(G.state)) { link.send({ t: "deny", why: "房主正在遊戲中，請等這局結束再加入" }); return; }
     if (NET.guests.length >= 3) { link.send({ t: "deny", why: "房間已滿（最多 4 人）" }); return; }
-    NET.guests.push({ link, up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", name: "", eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] }, needG: true }); hostRoster(); SFX.pick(); return;
+    NET.guests.push({ link, nm: cleanName(m.nm), up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", name: "", eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] }, needG: true }); hostRoster(); SFX.pick(); return;
   }
   const p = g?.p; if (!p || !G.R || !G.PL.includes(p)) return;
   if (m.t === "in") { if (m.q && m.q < (p.inQ || 0)) return;   /* 12-05 通道不照順序：晚到的舊輸入不要蓋掉新的 */ const i = p.inp; i.mx = clamp(+m.mx || 0, -1, 1); i.my = clamp(+m.my || 0, -1, 1); i.aim = +m.a || 0; i.hasAim = true; i.fire = !!m.f; if (m.q > (p.inQ || 0)) { p.inQ = m.q | 0; p.inQt = G.R.t; } }
@@ -91,7 +104,7 @@ async function mpJoin() {
   mpReset(); NET.role = "guest"; mpRender(); mpMsg("連線中…（第一次可能要 5～10 秒）");
   try {
     NET.closer = await AbyssNet.join(code, {
-      onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, ch: ownedChar(meta.char), sk: ownedSkin(meta.skin), v: 1 }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
+      onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, ch: ownedChar(meta.char), sk: ownedSkin(meta.skin), v: 1, nm: ACC.name || "" }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
       onData(link, m) { guestOnData(m); },
       onClose() { guestLost("房主離開了，連線中斷"); },
       onError(e) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); },
@@ -163,6 +176,7 @@ const NET_BUSY = 48 * 1024;   // 這位房客的連線還有超過 48KB 沒送�
 function hostNet(dt) {
   NET.hclk += dt;
   if (NET.role !== "host" || !G.R || !G.room || !NET.guests.length || ["lobby", "mp", "over"].includes(G.state)) return;
+  NET.pgT = (NET.pgT ?? 0) - dt; if (NET.pgT <= 0) { NET.pgT = 2; const c = performance.now(); for (const g of NET.guests) g.link.send({ t: "pg", c }); }   // 12-05 每 2 秒量一次延遲
   NET.sendT -= dt; if (NET.sendT > 0) return; NET.sendT = NET.iv || SNAP_IV; let maxLen = 0;
   const base = makeSnap(), full = NET.snapN % 60 === 1;
   const fx = NET.fx, sfx = NET.sfx, kf = NET.kfx; NET.fx = []; NET.sfx = []; NET.kfx = [];
@@ -171,7 +185,7 @@ function hostNet(dt) {
     if (pd.fx.length > 60) pd.fx.splice(0, pd.fx.length - 60); if (pd.sfx.length > 24) pd.sfx.splice(0, pd.sfx.length - 24); if (pd.kf.length > 30) pd.kf.splice(0, pd.kf.length - 30);
     if ((g.link.busy?.() || 0) > NET_BUSY) { g.skipN = (g.skipN || 0) + 1; maxLen = Math.max(maxLen, 30000); continue; }   // 塞住了 → 也一起降頻
     if (full) g.eSent.clear();
-    /** @type {any} */ const s = { ...base, aw: 0, fx: pd.fx, sfx: pd.sfx, kf: pd.kf, sn: NET.snapN, ht: Math.round(NET.hclk * 1000), iv: Math.round((NET.iv || SNAP_IV) * 1000) };
+    /** @type {any} */ const s = { ...base, aw: 0, fx: pd.fx, sfx: pd.sfx, kf: pd.kf, sn: NET.snapN, ht: Math.round(NET.hclk * 1000), iv: Math.round((NET.iv || SNAP_IV) * 1000), hf: Math.round(NET.fps || 0) };
     const ES = {}; let es = 0; for (const e of G.enemies) if (!g.eSent.has(e.id)) { ES[e.id] = eStatic(e); g.eSent.add(e.id); es++; }
     if (es) s.ES = ES;
     const X = []; for (const t of G.texts) if (t._sn > g.txN) X.push([Math.round(t.x), Math.round(t.y), t.t, t.c, rd(t.life)]);
@@ -189,13 +203,15 @@ document.addEventListener("visibilitychange", () => { if (NET.role === "host" &&
 // ---- guest side
 function guestOnData(m) {
   if (!m || typeof m !== "object") return;
-  if (m.t === "roster") { NET.roster = m.names; NET.myName = "P" + (m.me + 1); mpRender(); return; }
+  if (m.t === "roster") { NET.roster = m.names; NET.myName = (Array.isArray(m.pn) && m.pn[m.me]) || "P" + (m.me + 1); mpRender(); return; }
+  if (m.t === "pg") { netSend({ t: "po", c: m.c }); return; }   // 12-05 連線狀態
+  if (m.t === "po") { if (typeof m.c === "number") { const r = performance.now() - m.c; if (r >= 0 && r < 10000) NET.rtt = NET.rtt ? NET.rtt * 0.6 + r * 0.4 : r; } return; }
   if (m.t === "deny") { mpMsg("⚠ " + m.why); mpReset(); mpRender(); return; }
   if (m.t === "start") {
     meta.runs++; saveSoon(); NET.myId = m.you;
     G.R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [], mana: !!m.mn, diff: m.df }; DATA.setMode(m.df); accRunStart(m.endless, m.df, !!m.mn);
     G.PL = []; G.ME = null; G.P = null; G.enemies = []; G.bullets = []; G.pickups = []; G.temps = []; G.lines = []; G.drones = []; G.texts = []; G.parts = []; G.floorMap = null; G.room = null; NET.gridMap = new Map();
-    NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.lastSn = 0; NET.choiceSn = 0; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined;
+    NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.lastSn = 0; NET.choiceSn = 0; NET.rcv = []; NET.hostFps = 0; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined;
     setState("play"); return;
   }
   if (m.t === "s") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) applySnap(m); return; }
@@ -238,6 +254,8 @@ function staleSnap(s) {
   snapEvents(s);
 }
 function applySnap(s) {
+  if (s.sn) { const now = performance.now(); NET.rcv.push([now, s.sn]); while (NET.rcv.length && NET.rcv[0][0] < now - 10000) NET.rcv.shift(); }   // 12-05 連線狀態：最近 10 秒收到哪幾份
+  if (s.hf) NET.hostFps = s.hf;
   if (s.sn && s.sn <= (NET.lastSn || 0)) { staleSnap(s); return; }
   if (s.sn) NET.lastSn = s.sn;
   Object.assign(G.R, { floor: s.R.f, depth: s.R.d, loop: s.R.l, endless: !!s.R.e, mult: s.R.m, crystals: s.R.c, t: s.R.t, kills: s.R.k, diff: s.R.df, curseWave: s.R.cw, stolen: s.R.so ? { id: s.R.so } : null, mana: !!s.R.mn });
@@ -348,6 +366,7 @@ function hostGuestHit(p, m) {
 }
 function guestTick(dt) {
   G.R.t += dt; NET.clk += dt;
+  NET.pgT -= dt; if (NET.pgT <= 0) { NET.pgT = 2; netSend({ t: "pg", c: performance.now() }); }   // 12-05 每 2 秒量一次延遲
   const rt = NET.clk - (NET.off ?? 0) - NET.delay;   // 換算成房主的時間
   for (const p of G.PL) if (p !== G.ME) { const v = sampleAt(p, rt); if (v) { p.x = v[0]; p.y = v[1]; } }
   for (const e of G.enemies) { const v = sampleAt(e, rt); if (v) { e.x = v[0]; e.y = v[1]; } }
@@ -386,4 +405,4 @@ function mpStartRun(endless) {
   for (const g of NET.guests) g.link.send({ t: "start", endless: G.R.endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
 }
 
-export { NET, extractWaitTxt, guestTick, hostNet, joinCode, joinFromUrl, makeSnap, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netSend, rd, shareInvite };
+export { NET, extractWaitTxt, guestTick, hostNet, joinCode, joinFromUrl, makeSnap, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netMiss, netSend, rd, shareInvite };

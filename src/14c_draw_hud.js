@@ -2,7 +2,7 @@ import { $, G, TAU, VH, VW, blit, clamp, cv, cx, fillTextIc, icDraw, icSpr, isTo
 import { DF, scale, threat } from './04_run.js';
 import { DOOR, altarOn, locked } from './05_rooms.js';
 import { weapon } from './06b_weapons.js';
-import { NET } from './12_net.js';
+import { NET, netMiss } from './12_net.js';
 // 11-30 像素風 HUD：深色缺角底板、1 像素黑色字影（跟大廳介面同一套風格）
 function pixPanel(x, y, w, h) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h)
@@ -145,6 +145,7 @@ function drawHud() {
       yy += 16; } }
   if (G.P.rollCdT > 0) { cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86 + MPO()) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); }
   cx.restore(); hudEnd();
+  netStatus();
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId); const g = Math.min(100, Math.round(v?.grip ?? 0)), bw = 240, bx = VW / 2 - bw / 2, by = VH - 78; cx.textAlign = "center"; cx.font = "16px Cubic11, sans-serif"; cx.fillStyle = "#9aff7a"; fillTextIc("🌿 被纏住了！連按翻滾、射擊或推搖桿掙扎", VW / 2, VH - 86, 16);
     cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 2, by - 2, bw + 4, 14); cx.fillStyle = "#2a3a20"; cx.fillRect(bx, by, bw, 10); cx.fillStyle = "#9aff7a"; cx.fillRect(bx, by, bw * g / 100, 10);   /* 11-30 掙扎值條 */ cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; }
   { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; fillTextIc(`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
@@ -227,3 +228,25 @@ function drawCoopGuide() {
   }
 }
 export { HL, drawHud, hudFrameEnd, hudFrameStart };
+
+// 12-05 連線狀態小字（左下角，聯機才有）：卡的時候截圖就看得出是網路、房主還是自己的裝置
+//   房客：延遲（來回毫秒）・最近 10 秒漏掉幾份畫面・房主 FPS・本機 FPS；房主：每位房客的延遲・本機 FPS
+function netStatus() {
+  if (!NET.role || !G.R || ["lobby", "mp", "over"].includes(G.state)) return;
+  const col = (ms) => ms <= 0 ? "#9a96b8" : ms < 90 ? "#7aff8a" : ms < 180 ? "#ffd25a" : "#ff6a6a";
+  const fpsC = (f) => f >= 45 ? "#7aff8a" : f >= 30 ? "#ffd25a" : "#ff6a6a";
+  const parts = [];
+  if (NET.role === "guest") {
+    const miss = netMiss();
+    parts.push([`延遲 ${NET.rtt ? Math.round(NET.rtt) + "ms" : "…"}`, col(NET.rtt)]);
+    parts.push([`漏 ${miss}`, miss <= 2 ? "#7aff8a" : miss <= 10 ? "#ffd25a" : "#ff6a6a"]);
+    parts.push([`房主 ${NET.hostFps || "…"}fps`, fpsC(NET.hostFps || 60)]);
+  } else for (const g of NET.guests) parts.push([`${String(g.name || "").slice(0, 6)} ${g.rtt ? Math.round(g.rtt) + "ms" : "…"}`, col(g.rtt || 0)]);
+  parts.push([`本機 ${Math.round(NET.fps)}fps`, fpsC(NET.fps)]);
+  cx.save(); cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "left"; cx.textBaseline = "alphabetic";
+  let x = 6; const y = VH - 5, tw = parts.reduce((s, [t]) => s + cx.measureText(t).width + 10, 14);
+  cx.globalAlpha = 0.55; cx.fillStyle = "#0b0c14"; cx.fillRect(2, y - 11, tw, 14); cx.globalAlpha = 0.9;
+  cx.fillStyle = "#9a96b8"; cx.fillText("📶", x, y); x += 14;
+  for (const [t, c] of parts) { cx.fillStyle = c; cx.fillText(t, x, y); x += cx.measureText(t).width + 10; }
+  cx.restore();
+}

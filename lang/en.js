@@ -789,3 +789,5 @@ Object.assign(window.ABYSS_EN, {"生命上限 +{0}、傷害 +{1}%、射速 +{2}%
 Object.assign(window.ABYSS_EN, {"慕斯":"Muse","治癒之光":"Healing Light","技能「治癒之光」：自己回 1 顆心；連線時所有還站著的隊友也一起回 1 顆心，回血的瞬間身上會出現光環。冷卻 18 秒。":"Skill \"Healing Light\": heal 1 heart; in co-op every teammate still standing heals 1 heart too, with a halo of light. 18 s cooldown.","+{0} ❤":"+{0} ❤","❤ 已滿":"❤ Full","慕斯？這裡很久沒有人帶光下來了。":"Muse? Nobody has brought light down here in a long time."});
 
 Object.assign(window.ABYSS_EN, { "地城生成中…　Loading…": "Loading…" });   // 12-05 開場載入畫面
+
+Object.assign(window.ABYSS_EN, { "{0}（你，房主）": "{0} (you, host)", "{0}（房主）": "{0} (host)", "延遲 {0}": "Ping {0}", "漏 {0}": "Lost {0}", "房主 {0}fps": "Host {0}fps", "本機 {0}fps": "You {0}fps" });   // 12-05 聯機名字＋連線狀態

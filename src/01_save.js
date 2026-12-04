@@ -26,7 +26,7 @@ function readSigned(key) {   // -> { data, status: "ok" | "legacy" | "tampered" 
 const ACCT_KEY = "abyss_acct", CACHE_KEY = "abyss_meta_cache", MIGRATED_KEY = "abyss_migrated";
 const ACC = {
   on: (() => { const q = new URLSearchParams(location.search); if (q.has("api")) return q.get("api") !== "0"; return /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname); })(),
-  ok: false, acct: null, err: "",
+  ok: false, acct: null, err: "", name: "",   // 12-05 name：玩家自己取的名字（沒取是空的），聯機時顯示用
 };
 const metaRead = ACC.on ? { data: (() => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || null; } catch { return null; } })(), status: "ok" } : readSigned(SAVE_KEY);
 const meta = Object.assign({ crystals: 0, up: {}, best: 0, runs: 0, wins: 0 }, metaRead.data || {});
@@ -40,6 +40,7 @@ function applyMeta(m) { if (!m || typeof m !== "object") return; Object.assign(m
 async function api(op, body = {}) {
   const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acct: ACC.acct, ...body }) });
   const j = await r.json().catch(() => ({})); if (j.meta) applyMeta(j.meta);
+  if ((op === "me" || op === "name") && r.ok && typeof j.name === "string") ACC.name = j.name;
   if (!r.ok) throw Object.assign(new Error(i18nAny(j.error) || "HTTP " + r.status), { status: r.status });
   return j;
 }
