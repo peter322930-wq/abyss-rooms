@@ -57,8 +57,9 @@ let last = performance.now(); const perf = { avg: 16, slow: 0 };
 const FAST_STATES = ["play", "choice", "extract", "netwait", "btntut"];
 function frameGap() { return FAST_STATES.includes(G.state) || NET.role ? 1000 / 60 : 1000 / 30; }
 function frame(now) {
-  if (now - last < frameGap() - 3) { requestAnimationFrame(frame); return; }   // 還沒到時間：這次跳過（-3 毫秒容許誤差，60Hz 螢幕每格都會畫）
-  const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now;
+  const gap = frameGap();
+  if (now - last < gap - 3) { requestAnimationFrame(frame); return; }   // 還沒到時間：這次跳過（-3 毫秒容許誤差，60Hz 螢幕每格都會畫）
+  const raw = now - last, dt = Math.min(0.05, raw / 1000); last = Math.max(last + gap, now - gap);   // 固定節奏：144Hz 螢幕也維持約 60 格
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
   if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
