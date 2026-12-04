@@ -317,7 +317,10 @@ if ($("bComm") && COMM_ON) { $("bComm").style.display = "";
   // 12-04 大廳社區動態：本週最多讚那一篇的小圖＋讚數（抓一次就好，失敗就不顯示）
   setTimeout(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
     const p = j && j.posts && j.posts[0]; if (!p || !p.likes) return; const im = /** @type {HTMLImageElement} */ ($("commTop")); im.src = p.img; im.hidden = false; $("commTopTxt").textContent = "♥" + p.likes; }).catch(() => { }); }, 1500); }
-onClick("bComm", () => { location.href = "community/"; }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店 onClick("bCxBack", panelBack);
+onClick("bComm", () => { location.href = "community/"; }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店
+onClick("bCxBack", panelBack);
+// 12-04 主人：永久升級在大廳最下面太不明顯 → 上面的按鈕列加「💎 永久升級」，按了捲到升級區、打開、閃三下
+onClick("bUpg", () => { const sb = /** @type {HTMLDetailsElement} */ ($("shopBox")); if (!sb) return; sb.open = true; sb.scrollIntoView({ behavior: "smooth", block: "start" }); sb.classList.remove("flash"); void sb.offsetWidth; sb.classList.add("flash"); });   // 12-04 修：這行之前被誤併進上一行的註解，收藏圖鑑／神器商店按「返回」沒反應
 onClick("bBoard", () => openPanel("board")); onClick("bBoardBack", panelBack);
 onClick("bBoardN", () => { BOARD.kind = "normal"; renderBoard(); }); onClick("bBoardE", () => { BOARD.kind = "endless"; renderBoard(); }); onClick("bBoardD", () => { BOARD.kind = "daily"; renderBoard(); });
 onClick("bBoardName", async () => {

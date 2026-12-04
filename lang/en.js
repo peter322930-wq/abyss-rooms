@@ -771,3 +771,4 @@ Object.assign(window.ABYSS_EN, {"✦ 神器商店":"✦ Artifact Shop","✦ 開�
 Object.assign(window.ABYSS_EN, {"👥 玩家社區":"👥 Community","玩家名稱（全服唯一）":"Player name (must be unique)","儲存名稱":"Save name","名稱全服唯一（排行榜和玩家社區共用）・第一次取名後 7 天能改一次":"Names are unique (shared by the leaderboard and the community). After your first name, you can change it once every 7 days","✔ 名稱改成「{0}」":"✔ Name changed to \"{0}\""});
 Object.assign(window.ABYSS_EN, {"📣 轉發到玩家社區":"📣 Post to Community"});
 Object.assign(window.ABYSS_EN, {"👥 玩家社區":"👥 Community"});
+Object.assign(window.ABYSS_EN, {"💎 永久升級":"💎 Upgrades"});
