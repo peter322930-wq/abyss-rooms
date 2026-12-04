@@ -71,7 +71,7 @@ function floorDone() {
   $("extractInfo").textContent = `本局結晶 ${bank}。撤離就全部帶走；繼續深入要選一個危險修飾，之後結晶倍率提高，但倒下會失去 ${lose} 結晶（只剩 30%）。`;
   const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = `<div class="ic">⇧</div><b>撤離</b><span>穩穩帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   if (G.R.endless) $("extractInfo").textContent = `無盡模式：已經到第 ${G.R.depth} 層。撤離就帶走 ${bank} 結晶；繼續往下，敵人會更強，你也會繼續成長。`;
-  if (G.R.endless) { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = `<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層，不加額外修飾</span>`; c.onclick = () => { setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); }
+  if (G.R.endless) { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = G.R.floor === 3 ? `<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層：回到苔石地窖開始第 ${G.R.loop + 2} 輪（地圖重來、怪物更強，天賦和結晶都保留）</span>` : `<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層，不加額外修飾</span>`; /* 12-04 換輪要先講，不然玩家以為重新開始 */ c.onclick = () => { setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); }
   if (G.R.ultraFree) $("extractInfo").textContent += "（究極簡單：結晶只在這局用，結算不帶回）";
   if (G.R.endless && ghostOk) $("extractBody").appendChild(ghostBtn());
   const opts = GEN.rng(G.R.seed + G.R.depth).shuffle([...DATA.modifiers]).slice(0, 2);

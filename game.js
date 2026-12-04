@@ -519,6 +519,8 @@ function enterFloor(depth) {
   if (tr) setTimeout(() => banner(tr === "frost" ? _L("❄ 冰霜地板會讓你大幅減速，繞開它！（寒霜之心可以免疫）") : _L("♨ 發光的地板會噴出岩漿，等它退了再走！（熔心護符可以免疫）")), 2700);
   if (!G.R.endless && depth === 1) setTimeout(() => banner(_L("💎 打倒這層的守護者後：帶著結晶撤離，還是賭一把繼續深入？")), 2700);   // 12-02 主打「貪心賭注」：第一局就讓玩家知道有這個抉擇
   if (G.R.endless && depth === 10) setTimeout(() => banner(_L("⚠ 從這層開始：每被怪物打中一次，扣 1 金幣和 1 結晶！")), 5400);
+  // 12-04 玩家反應「打到 Boss 下一關怎麼重新開始了」：無盡模式打完第三關會回到苔石地窖開始新的一輪，看起來像重來 → 講清楚
+  if (G.R.endless && G.R.loop > 0 && n === 1) setTimeout(() => banner(_L`∞ 第 ${G.R.loop + 1} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強`), 2400);
   banner(G.R.endless ? _L`∞ 第 ${depth} 層　${DATA.floors[n].name}（第 ${G.R.loop + 1} 輪）` : _L`第 ${n} 層　${DATA.floors[n].name}`);
 }
 // 11-30 幽幽之境：只有一間王房，進去就開打
@@ -1698,7 +1700,7 @@ function floorDone() {
   $("extractInfo").textContent = _L`本局結晶 ${bank}。撤離就全部帶走；繼續深入要選一個危險修飾，之後結晶倍率提高，但倒下會失去 ${lose} 結晶（只剩 30%）。`;
   const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = _L`<div class="ic">⇧</div><b>撤離</b><span>穩穩帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   if (G.R.endless) $("extractInfo").textContent = _L`無盡模式：已經到第 ${G.R.depth} 層。撤離就帶走 ${bank} 結晶；繼續往下，敵人會更強，你也會繼續成長。`;
-  if (G.R.endless) { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = _L`<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層，不加額外修飾</span>`; c.onclick = () => { setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); }
+  if (G.R.endless) { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = G.R.floor === 3 ? _L`<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層：回到苔石地窖開始第 ${G.R.loop + 2} 輪（地圖重來、怪物更強，天賦和結晶都保留）</span>` : _L`<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層，不加額外修飾</span>`; /* 12-04 換輪要先講，不然玩家以為重新開始 */ c.onclick = () => { setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); }
   if (G.R.ultraFree) $("extractInfo").textContent += _L("（究極簡單：結晶只在這局用，結算不帶回）");
   if (G.R.endless && ghostOk) $("extractBody").appendChild(ghostBtn());
   const opts = GEN.rng(G.R.seed + G.R.depth).shuffle([...DATA.modifiers]).slice(0, 2);
