@@ -474,7 +474,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
-  setTimeout(() => coach("ctl", isTouch ? _L("💡 左手搖桿移動，右邊按鈕射擊；「翻滾」可以閃開攻擊") : _L("💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動"), 7), 1200);
+  setTimeout(() => coach("ctl", isTouch ? _L("💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看") : _L("💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動"), 7), 1200);
 }
 // 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
 // depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.
@@ -976,7 +976,7 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
   if (e.modPow) dmg = Math.max(1, Math.round(dmg * e.modPow));   // 12-03 積木模組「攻擊力 ×」
   G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
 function hurtPlayer(n, src = "mob") {
-  if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按「翻滾」，翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
+  if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.jumpT > 0 || G.P.down || !simOn()) return;   /* 12-04 反重力推進器在空中不會被打 */
   /* 11-30 受傷手機震動：12-03 改成在 14c feelTick 偵測自己掉血時震（房客也會震） */
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
@@ -1624,7 +1624,29 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? _L`等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? _L`等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); }
+// 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
+// 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
+const BTN_TUT = [["bFire", "fire", _L("射擊"), _L("按住連射，自動瞄準最近的敵人")], ["bRoll", "roll", _L("翻滾"), _L("往前衝一段，翻滾中不會受傷")], ["bSwap", "swap", _L("換槍"), _L("切換身上的武器")],
+  ["bUse", "use", _L("互動"), _L("撿東西、開寶箱、買東西（能用時會發亮）")], ["bSkill", "skill", _L("技能"), _L("角色專屬技能，數字是冷卻秒數")]];
+function btnTutMaybe() { let seen = false; try { seen = !!localStorage.getItem("abyss_btntut"); } catch { } if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
+function showBtnTut() {
+  if (!isTouch || $("btnTut")) return; try { localStorage.setItem("abyss_btntut", "1"); } catch { }
+  const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
+  const ov = document.createElement("div"); ov.id = "btnTut";
+  let rows = "", rings = "", n = 0;
+  for (const [id, ic, name, desc] of BTN_TUT) {
+    const b = $(id); if (!b || getComputedStyle(b).display === "none") continue; n++;
+    const q = b.getBoundingClientRect();
+    rings += `<div class="ring" style="left:${q.left - 4}px;top:${q.top - 4}px;width:${q.width + 2}px;height:${q.height + 2}px"></div><span class="ringN" style="left:${q.left}px;top:${q.top}px">${n}</span>`;
+    rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png" alt=""><span><b>${name}</b>${desc}</span></div>`;
+  }
+  ov.innerHTML = _L`${rings}<div class="btBox"><h3>按鍵說明</h3><div class="btRow"><span class="btNum">←</span><span>左半邊畫面：手指按住拖曳＝移動</span></div>${rows}<div class="btGo">點任何地方開始</div></div>`;
+  const close = (e) => { e?.preventDefault?.(); ov.remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); if (freeze && G.state === "btntut") G.state = "play"; };
+  setTimeout(() => { ov.addEventListener("pointerdown", close); }, 350);   // 剛跳出來的那一下不算（避免手指還在按鈕上就直接關掉）
+  document.body.append(ov); document.body.classList.add("btntut");
+  const nums = document.createElement("div"); nums.id = "btnTutN"; nums.innerHTML = ov.querySelectorAll(".ringN").length ? [...ov.querySelectorAll(".ringN")].map((x) => x.outerHTML).join("") : ""; ov.querySelectorAll(".ringN").forEach((x) => x.remove()); document.body.append(nums);
+}
 function openChoice() {
   const r = G.R.rng, ids = []; for (let i = 0; i < 3; i++) { const k = G.R.relicDeck.draw(r, relicExclude(ids)); if (k) ids.push(k); }
   const sr = stageRelic(); if (sr && !hasRelic(sr) && Math.random() < 0.6) ids[0] = sr;
@@ -1964,6 +1986,7 @@ onClick("bMpEndless", () => mpStartRun(true));
 onClick("bMpLeave", () => { if (NET.role) { mpReset(); mpRender(); mpMsg(_L("已離開房間。")); } else { renderLobby(); setState("lobby"); } });
 onClick("bWaitLeave", () => { if (NET.role === "guest") { mpReset(); G.R = null; renderLobby(); setState("lobby"); } });
 $("bResume").onclick = () => setState("play");
+if ($("bBtnTut")) $("bBtnTut").onclick = () => { setState("play"); setTimeout(showBtnTut, 60); };   // 12-04 暫停畫面：再看一次按鍵說明
 $("bQuit").onclick = () => { if (NET.role === "guest") { mpReset(); G.R = null; G.PL = []; G.ME = null; renderLobby(); setState("lobby"); return; } endRun(false, false); };
 $("bEndOff").onclick = () => { if (G.R?.endless) endRun(false, true); };   // 11-29 owner: leave endless mode any time, crystals kept
 // 11-30 操作設定：點一下就換下一個選項，存在這台裝置
@@ -3166,7 +3189,7 @@ function drawHud() {
     cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 2, by - 2, bw + 4, 14); cx.fillStyle = "#2a3a20"; cx.fillRect(bx, by, bw, 10); cx.fillStyle = "#9aff7a"; cx.fillRect(bx, by, bw * g / 100, 10);   /* 11-30 掙扎值條 */ cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; }
   { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; fillTextIc(_L`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
   { const c = DATA.chars[G.P.char]; if (c?.skill) { cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? _L`生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? _L`冷卻 ${G.P.skillCd.toFixed(1)}s` : _L("就緒！"); fillTextIc(_L`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? _L`　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
-    const sb = $("bSkill"); if (sb) { sb.style.display = c?.skill ? "flex" : "none"; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); sb.textContent = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : c?.skill ? c.skill.slice(0, 2) : ""; } }
+    const sb = $("bSkill"); if (sb) { sb.style.display = c?.skill ? "flex" : "none"; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); const sk = sb.querySelector(".bsk"), tx = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : ""; if (sk && sk.textContent !== tx) sk.textContent = tx; } }   // 12-04 圖示＋冷卻秒數（不再寫技能名稱）
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
   const S = isTouch && !HL.dock ? 9 : 12, ox = VW - 9 * S - 8, oy = 8; HL.mapX = ox - 8;

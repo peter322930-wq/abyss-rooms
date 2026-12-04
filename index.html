@@ -118,6 +118,25 @@ body.ctl-left #bSwap { right: auto; left: calc(34px * var(--bs, 1)); } body.ctl-
 #toast b { display: block; color: #f0ead0; font-size: 15px; } #toast span { font-size: 12px; color: #a8b0c8; }
   #toast.mini { padding: 2px 10px !important; opacity: 0.85; } #toast.mini b { font-size: 12px; }   /* 12-04 打怪中的成就提示：小一號、半透明 */
   .btn.ghost { opacity: 0.18 !important; }   /* 12-04 角色走到按鈕底下：按鈕變透明 */
+  /* 12-04 主人：觸控按鈕改像素圖示（拿掉中文字），第一次進遊戲用 #btnTut 說明一次 */
+  .btn img.bic { width: 58%; height: auto; image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.6)); }
+  #bFire img.bic { width: 54%; } #bSwap img.bic, #bSkill img.bic { width: 62%; }
+  #bUse:not(.on) img.bic { filter: grayscale(0.6) brightness(0.8); }
+  #bSkill .bsk { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.25em; color: #fff; text-shadow: 0 0 3px #000, 0 2px 0 #000; pointer-events: none; }
+  .kRow { display: flex; align-items: center; gap: 8px; } .kic { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+  body.btntut #hud-touch { z-index: 61; } body.btntut #hud-touch .btn { pointer-events: none; } body.btntut #bUse { opacity: 1 !important; } body.btntut #bUse img.bic { filter: none; }   /* 說明期間按鈕本身亮著顯示在遮罩上面，但按不到（點了就是關說明） */
+  #btnTut { position: fixed; inset: 0; z-index: 60; background: rgba(6,8,10,0.62); touch-action: none; }
+  #btnTut .btBox { position: absolute; top: 50%; transform: translateY(-50%); left: max(14px, env(safe-area-inset-left)); width: min(360px, 54vw); max-height: 92vh; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; color: var(--paper, #f0ead0); background: #10160f; border: 3px solid #8ab06a; box-shadow: 4px 4px 0 rgba(0,0,0,0.6); font-size: 14px; line-height: 1.35; }
+  body.ctl-left #btnTut .btBox { left: auto; right: max(14px, env(safe-area-inset-right)); }
+  #btnTut .btBox h3 { margin: 0 0 2px; font-size: 17px; color: #c8f0a0; font-weight: normal; }
+  #btnTut .btRow { display: flex; align-items: center; gap: 8px; } #btnTut .btRow img { width: 28px; height: 28px; image-rendering: pixelated; flex: none; }
+  #btnTut .btRow b { color: #ffd25a; font-weight: normal; margin-right: 4px; } #btnTut .btNum, #btnTut .ringN { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; font-size: 13px; color: #10160f; background: #ffd25a; flex: none; }
+  #btnTutN .ringN { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; font-size: 13px; color: #10160f; background: #ffd25a; box-shadow: 2px 2px 0 #000; }
+  #btnTutN .ringN { position: fixed; z-index: 62; pointer-events: none; transform: translate(-40%, -40%); }
+  #btnTut .btGo { margin-top: 4px; text-align: center; font-size: 15px; color: #ffd25a; }
+  #btnTut .ring { position: absolute; border: 3px dashed #ffd25a; pointer-events: none; animation: btRing 1s ease-in-out infinite alternate; }
+  @keyframes btRing { from { opacity: 0.45; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #btnTut .ring { animation: none; } }
 @media (pointer: coarse) { #toast { bottom: auto; top: 86px; } }
 #hint { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; z-index: 2; font-size: 14px; color: #ffd25a; text-shadow: 0 1px 2px #000; }
   @media (pointer: coarse) { #hint { bottom: auto; top: 54px; } }
@@ -310,11 +329,11 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   <div class="overBtns"><button class="big" id="bRetry">🔄 再來一局</button><button class="meta" id="bShare">📸 分享戰績</button><button class="meta" id="bAgain">返回主選單</button></div>
   <div class="overSep"></div>
   <div class="overLinks"><a class="overTile" id="oFb" href="credits.html#feedback" target="_blank" rel="noopener"><span class="ic">💬</span><span>提供遊戲意見</span></a><a class="overTile" id="oSup" href="credits.html#support" target="_blank" rel="noopener"><span class="ic">❤</span><span>支持遊戲開發</span></a></div></div>
-<div id="pause" class="panel"><h2>暫停</h2><div id="pauseRelics" class="relicBox"></div><div class="keys pauseKeys"><b id="pauseSkill"></b><span class="kPc">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停</span><span class="kTouch">手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</span></div><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bMusic">🎵 音樂開</button><label class="meta" id="musVolBox" style="display:flex;align-items:center;gap:10px;justify-content:center">🎚 音樂音量 <input type="range" id="musVol" min="0" max="100" step="5" style="flex:1;max-width:180px"> <span id="musVolTxt">45%</span></label><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
+<div id="pause" class="panel"><h2>暫停</h2><div id="pauseRelics" class="relicBox"></div><div class="keys pauseKeys"><b id="pauseSkill"></b><span class="kPc">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停</span><span class="kTouch"><span>手機：左半邊拖曳移動，右邊按鈕：</span><span class="kRow"><img class="kic" src="art/claude/ui/btn_fire.png" alt=""><span>射擊：按住連射，自動瞄準最近的敵人</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_roll.png" alt=""><span>翻滾：往前衝一段，翻滾中不會受傷</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_swap.png" alt=""><span>換槍：切換身上的武器</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_use.png" alt=""><span>互動：撿東西、開寶箱、買東西（能用時會發亮）</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_skill.png" alt=""><span>技能：角色專屬技能（有的角色才有，數字是冷卻秒數）</span></span><button class="meta" id="bBtnTut" style="margin-top:4px">再看一次按鍵說明</button></span></div><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bMute">🔊 音效開</button><button class="meta" id="bMusic">🎵 音樂開</button><label class="meta" id="musVolBox" style="display:flex;align-items:center;gap:10px;justify-content:center">🎚 音樂音量 <input type="range" id="musVol" min="0" max="100" step="5" style="flex:1;max-width:180px"> <span id="musVolTxt">45%</span></label><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
 <div id="relicInfo" hidden><div class="riCard"><button class="riX" id="riX">✕</button><div class="riIcon" id="riIcon"></div><h3 id="riName"></h3><p id="riDesc"></p><small id="riCount" style="color:#a8acc4"></small></div></div>
 <div id="hud-touch">
-  <div class="btn" id="bFire">射擊</div><div class="btn" id="bRoll">翻滾</div><div class="btn" id="bSwap">換槍</div><div class="btn" id="bUse">互動</div><div class="btn" id="bSkill">技能</div><div class="btn" id="bPause">❚❚</div>
+  <div class="btn" id="bFire" aria-label="射擊"><img class="bic" src="art/claude/ui/btn_fire.png" alt=""></div><div class="btn" id="bRoll" aria-label="翻滾"><img class="bic" src="art/claude/ui/btn_roll.png" alt=""></div><div class="btn" id="bSwap" aria-label="換槍"><img class="bic" src="art/claude/ui/btn_swap.png" alt=""></div><div class="btn" id="bUse" aria-label="互動"><img class="bic" src="art/claude/ui/btn_use.png" alt=""></div><div class="btn" id="bSkill" aria-label="技能"><img class="bic" src="art/claude/ui/btn_skill.png" alt=""><span class="bsk"></span></div><div class="btn" id="bPause">❚❚</div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 
@@ -323,14 +342,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612040948"></script>
-<script src="lang/en.js?v=202612040948"></script>
-<script src="data.js?v=202612040948"></script>
-<script src="lore.js?v=202612040948"></script>
-<script src="achieve.js?v=202612040948"></script>
-<script src="skins.js?v=202612040948"></script>
+<script src="i18n.js?v=202612041125"></script>
+<script src="lang/en.js?v=202612041125"></script>
+<script src="data.js?v=202612041125"></script>
+<script src="lore.js?v=202612041125"></script>
+<script src="achieve.js?v=202612041125"></script>
+<script src="skins.js?v=202612041125"></script>
 <script src="gen.js"></script>
-<script src="net.js?v=202612040948"></script>
-<script src="game.js?v=202612040948"></script>
+<script src="net.js?v=202612041125"></script>
+<script src="game.js?v=202612041125"></script>
 </body>
 </html>
