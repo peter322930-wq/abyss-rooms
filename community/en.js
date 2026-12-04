@@ -38,7 +38,7 @@ window.COMM_EN = {
   "🗑 刪除我在社區的所有資料": "🗑 Delete all my community data", "儲存名稱": "Save name",
   "・名稱全服唯一，排行榜和玩家社區用同一個": "· Names are unique (shared by the leaderboard and the community)",
   "・可以用中文、英文、數字、底線，最多 12 個字": "· Letters, CJK, numbers and _ only, up to 12 characters",
-  "・第一次取名之後，7 天能改一次；改掉的舊名字 30 天內別人不能用": "· After your first name, you can rename once every 7 days; old names are held for you for 30 days",
+  "・第一次取名之後，7 天能改一次；用過的名字永久保留給你，別人永遠不能取": "· After your first name, you can rename once every 7 days; every name you've used stays yours forever",
   "找玩家": "Find a player", "查看": "View", "隱藏圖": "Hide images", "恢復圖": "Restore images", "刪掉圖": "Remove images",
   "想說的話（可不填，最多 100 字）": "Say something (optional, up to 100 chars)", "玩家名稱 1～12 個字": "Player name, 1–12 chars", "輸入玩家名稱": "Player name",
   "還沒有人發戰績。<br>結算畫面按「📣 轉發到玩家社區」，或按上面的「＋ 發戰績」當第一個！": "No posts yet.<br>Tap \"📣 Post to Community\" on the results screen, or \"＋ Post a run\" above, and be the first!",
