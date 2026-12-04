@@ -245,7 +245,7 @@ async function renderBoard() {
   const inp = /** @type {HTMLInputElement} */ ($("boardName")); if (inp && d.myName !== undefined && document.activeElement !== inp) inp.value = d.myName;
 }
 // 12-02 收藏圖鑑（展示櫃）：拿過的武器／神器／遺物、遇過的怪物和首領，有圖、名字和說明；神器可以在這裡用結晶買下、選擇開場要不要帶
-const CX = { tab: "a", sel: null };
+const CX = { tab: "a", sel: null, shop: false };   // 12-04 主人：shop＝從大廳「✦ 神器商店」進來（只顯示神器、卡片上標價錢）
 const CX_TABS = [["a", "神器"], ["w", "武器"], ["r", "遺物"], ["e", "怪物"], ["b", "首領"]];
 function cxIds(k) { return k === "a" ? Object.keys(DATA.artifacts) : k === "w" ? Object.keys(DATA.weapons).filter((id) => !DATA.weapons[id].artifact && !DATA.weapons[id].mod) : k === "r" ? Object.keys(DATA.relics) : k === "e" ? Object.keys(DATA.enemies) : Object.keys(DATA.bosses); }
 function cxSprite(k, id) { return k === "w" || k === "a" ? spr("weapons/" + id) : k === "r" ? spr("relics/" + id) : k === "e" ? spr("enemies/" + id) : spr(`bosses/boss${id}_idle`); }
@@ -272,18 +272,20 @@ function cxName(k, id) { return k === "w" || k === "a" ? DATA.weapons[id].name :
 function cxOwnedArt(id) { return !!meta.arts?.[id]; }
 function renderCodex() {
   const tabs = $("cxTabs"), box = $("cxList"), rd = $("cxRead"); if (!box) return;
-  let total = 0, got = 0; tabs.innerHTML = "";
+  let total = 0, got = 0; tabs.innerHTML = ""; if (CX.shop) CX.tab = "a"; tabs.style.display = CX.shop ? "none" : "";
+  { const h = $("codex")?.querySelector("h2"); if (h) h.textContent = CX.shop ? "✦ 神器商店" : "📚 收藏圖鑑"; }
   for (const [k, label] of CX_TABS) {
     const ids = cxIds(k), have = codexHave(k), n = ids.filter((id) => have.has(id) || (k === "a" && cxOwnedArt(id))).length; total += ids.length; got += n;
     const b = document.createElement("button"); b.className = "meta btab" + (CX.tab === k ? " on" : ""); b.textContent = `${label} ${n}/${ids.length}`;
     b.onclick = () => { CX.tab = k; CX.sel = null; renderCodex(); }; tabs.appendChild(b);
   }
-  $("cxInfo").textContent = `已收藏 ${got} / ${total}　拿過的武器、遺物和遇過的怪物都會留在這裡`;
+  $("cxInfo").textContent = CX.shop ? `💎 你的結晶：${meta.crystals}　買下的神器之後每局開場都可以選一把帶著` : `已收藏 ${got} / ${total}　拿過的武器、遺物和遇過的怪物都會留在這裡`;
   const k = CX.tab, have = codexHave(k); box.innerHTML = "";
   for (const id of cxIds(k)) {
     const ok = have.has(id) || (k === "a" && cxOwnedArt(id)), show = ok || k === "a", c = document.createElement("button");
-    c.className = "cxcard" + (ok ? "" : " no") + (k === "a" ? " art" : "") + (CX.sel === id ? " on" : "");
+    c.className = "cxcard" + (ok || CX.shop ? "" : " no") + (k === "a" ? " art" : "") + (CX.sel === id ? " on" : "");
     c.appendChild(cxIcon(k, id, 40)); const nm = document.createElement("b"); nm.textContent = show ? cxName(k, id) : "？？？"; c.appendChild(nm);
+    if (CX.shop) { const pr = document.createElement("small"); pr.className = "cxprice"; pr.textContent = cxOwnedArt(id) ? (meta.carry === id ? "✦ 開場帶著" : "✔ 已擁有") : "💎 " + DATA.artifacts[id].price; c.appendChild(pr); }
     if (show) c.onclick = () => { CX.sel = CX.sel === id ? null : id; renderCodex(); };
     box.appendChild(c);
   }
@@ -309,7 +311,7 @@ function renderCodex() {
   }
   rd.appendChild(txt);
 }
-onClick("bCodex", () => openPanel("codex")); onClick("bCxBack", panelBack);
+onClick("bCodex", () => { CX.shop = false; openPanel("codex"); }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店 onClick("bCxBack", panelBack);
 onClick("bBoard", () => openPanel("board")); onClick("bBoardBack", panelBack);
 onClick("bBoardN", () => { BOARD.kind = "normal"; renderBoard(); }); onClick("bBoardE", () => { BOARD.kind = "endless"; renderBoard(); }); onClick("bBoardD", () => { BOARD.kind = "daily"; renderBoard(); });
 onClick("bBoardName", async () => {
