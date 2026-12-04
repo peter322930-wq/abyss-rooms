@@ -50,7 +50,13 @@ function musicTick(dt) {
   const a = musicEl(want), now = performance.now();
   if (a && a.paused && !MUS.pend && now - (a._try ?? 0) > 1000) { a._try = now; const p = a.play(); if (p && p.catch) p.catch(() => { MUS.pend = true; }); }
 }
-function musicKick() { if (AC && AC.state === "suspended") AC.resume().catch(() => { }); if (!MUS.pend) return; MUS.pend = false; const a = musicEl(MUS.cur); if (a && a.paused) a.play().catch(() => { MUS.pend = true; }); }
+// 12-04 背景節能：切到別的分頁（或手機回到桌面）就停音樂、暫停音訊系統；回來時 musicTick 會自己把該放的歌接上
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { for (const a of Object.values(MUS.el)) { try { a.pause(); } catch { } } try { AC && AC.state === "running" && AC.suspend(); } catch { } }
+  else { try { AC && AC.state === "suspended" && AC.resume(); } catch { } for (const a of Object.values(MUS.el)) a._try = 0; }
+});
+// 12-04 音效延遲：第一次點畫面／按鍵就先把音訊系統開好（不然第一聲槍響要等它啟動）
+function musicKick() { if (!AC) musicCtx(); if (AC && AC.state === "suspended") AC.resume().catch(() => { }); if (!MUS.pend) return; MUS.pend = false; const a = musicEl(MUS.cur); if (a && a.paused) a.play().catch(() => { MUS.pend = true; }); }
 for (const ev of ["pointerdown", "touchstart", "keydown"]) addEventListener(ev, musicKick, { passive: true });
 function musicToggle() { MUS.on = !MUS.on; localStorage.setItem("abyss_music", MUS.on ? "1" : "0"); if (!MUS.on) for (const a of Object.values(MUS.el)) { a.pause(); a._v = 0; musApply(a, 0); } return MUS.on; }
 

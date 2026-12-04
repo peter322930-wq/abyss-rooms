@@ -334,7 +334,13 @@ function musicTick(dt) {
   const a = musicEl(want), now = performance.now();
   if (a && a.paused && !MUS.pend && now - (a._try ?? 0) > 1000) { a._try = now; const p = a.play(); if (p && p.catch) p.catch(() => { MUS.pend = true; }); }
 }
-function musicKick() { if (AC && AC.state === "suspended") AC.resume().catch(() => { }); if (!MUS.pend) return; MUS.pend = false; const a = musicEl(MUS.cur); if (a && a.paused) a.play().catch(() => { MUS.pend = true; }); }
+// 12-04 背景節能：切到別的分頁（或手機回到桌面）就停音樂、暫停音訊系統；回來時 musicTick 會自己把該放的歌接上
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { for (const a of Object.values(MUS.el)) { try { a.pause(); } catch { } } try { AC && AC.state === "running" && AC.suspend(); } catch { } }
+  else { try { AC && AC.state === "suspended" && AC.resume(); } catch { } for (const a of Object.values(MUS.el)) a._try = 0; }
+});
+// 12-04 音效延遲：第一次點畫面／按鍵就先把音訊系統開好（不然第一聲槍響要等它啟動）
+function musicKick() { if (!AC) musicCtx(); if (AC && AC.state === "suspended") AC.resume().catch(() => { }); if (!MUS.pend) return; MUS.pend = false; const a = musicEl(MUS.cur); if (a && a.paused) a.play().catch(() => { MUS.pend = true; }); }
 for (const ev of ["pointerdown", "touchstart", "keydown"]) addEventListener(ev, musicKick, { passive: true });
 function musicToggle() { MUS.on = !MUS.on; localStorage.setItem("abyss_music", MUS.on ? "1" : "0"); if (!MUS.on) for (const a of Object.values(MUS.el)) { a.pause(); a._v = 0; musApply(a, 0); } return MUS.on; }
 
@@ -4464,7 +4470,12 @@ function hudLayout(s, dpr) {
 }
 addEventListener("resize", resize); resize();
 let last = performance.now(); const perf = { avg: 16, slow: 0 };
+// 12-04 發熱與耗電：很多手機螢幕 120Hz，requestAnimationFrame 會每秒叫 120 次 → 最多畫 60 格；
+// 大廳、選單、暫停這些靜態畫面只畫 30 格（連線房主要幫房客跑遊戲，維持 60）
+const FAST_STATES = ["play", "choice", "extract", "netwait", "btntut"];
+function frameGap() { return FAST_STATES.includes(G.state) || NET.role ? 1000 / 60 : 1000 / 30; }
 function frame(now) {
+  if (now - last < frameGap() - 3) { requestAnimationFrame(frame); return; }   // 還沒到時間：這次跳過（-3 毫秒容許誤差，60Hz 螢幕每格都會畫）
   const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now;
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
   if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
