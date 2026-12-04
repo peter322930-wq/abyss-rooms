@@ -21,7 +21,7 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
   G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
 function hurtPlayer(n, src = "mob") {
   if (src === "mob") coach("roll", isTouch ? "💡 被打到了？按「翻滾」，翻滾的時候不會受傷" : "💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷");   // 12-03 第一局小提示
-  if (G.P.inv > 0 || G.P.rollT > 0 || G.P.down || !simOn()) return;
+  if (G.P.inv > 0 || G.P.rollT > 0 || G.P.jumpT > 0 || G.P.down || !simOn()) return;   /* 12-04 反重力推進器在空中不會被打 */
   /* 11-30 受傷手機震動：12-03 改成在 14c feelTick 偵測自己掉血時震（房客也會震） */
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
   if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }

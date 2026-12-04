@@ -1,6 +1,6 @@
-import { CTRL, G, T, TAU, VH, VW, clamp, dist } from './00_setup.js';
+import { CTRL, G, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
-import { los, solidAt } from './06a_collision.js';
+import { hits, los, solidAt } from './06a_collision.js';
 import { breakCrate, burst, damageEnemy } from './06c_damage.js';
 import { stAdd } from './09_story.js';
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
@@ -20,6 +20,8 @@ function shoot(dt) {
   const fs = G.P.char === "firex" && G.P.skillT > 0;
   // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true); burst(v.x, v.y, w.color, 5); return; } }
+  if (w.jump) { startJump(G.P, w); return; }   /* 12-04 神器•反重力推進器 */
+  if (w.portal) { firePortal(w); return; }   /* 12-04 神器•傳送槍 */
   if (w.melee) { slashAll(w); if (fs) slashAll(w); return; }
   if (w.orbit) { if (G.P.orbT > 0) { G.P.fireT = 0.2; return; } castOrbs(w, fs); return; }
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
@@ -35,6 +37,47 @@ function shoot(dt) {
   }
   for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
   SFX.shoot(); if (CTRL.feel) G.P.recoil = DATA.feel.shoot.recoil; if (CTRL.feel && G.P === G.ME) G.shake = Math.max(G.shake, DATA.feel.shoot.shake);   /* 12-03 打擊感：開槍後座力 */
+}
+// 12-04 神器•傳送槍：一次只射一發（不吃分裂、穿透、反彈），子彈停下來的地方開傳送門（最多兩個，舊的消失）；怪物走進一個門就被送到另一個（每隻 1.2 秒冷卻、不受傷；Boss 不會被送）
+function firePortal(w) {
+  const a = G.P.aim; G.bullets.push({ x: G.P.x + Math.cos(a) * 18, y: G.P.y + Math.sin(a) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size, dmg: 0, crit: false, own: "p", life: w.range / w.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: w.color, hit: new Set(), pp: G.P, portal: true });
+  SFX.shoot();
+}
+function makePortal(x, y) {
+  const L = G.portals || (G.portals = []);
+  x = clamp(x, T + 16, VW - T - 16); y = clamp(y, T + 16, VH - T - 16);
+  L.push({ x, y, t: 0 }); if (L.length > 2) L.shift();
+  burst(x, y, L.length === 2 ? "#ffa040" : "#7a9aff", 18);
+}
+function portalTick(dt) {
+  const L = G.portals; if (!L?.length) return; for (const p of L) p.t += dt; if (L.length < 2) return;
+  for (const e of G.enemies) {
+    if (e.dead || e.spawn > 0 || e.boss) continue; e.ptCd = (e.ptCd ?? 0) - dt; if (e.ptCd > 0) continue;
+    for (let i = 0; i < 2; i++) { const a = L[i], b = L[1 - i]; if (Math.hypot(e.x - a.x, e.y - a.y) < 18 + (e.r ?? 12) * 0.6) { e.x = b.x; e.y = b.y; e.ptCd = 1.2; burst(a.x, a.y, "#7a9aff", 10); burst(b.x, b.y, "#ffa040", 10); G.texts.push({ x: b.x, y: b.y - (e.r ?? 12) - 12, t: "送啦", c: "#d8c8ff", life: 0.9 }); break; } }
+  }
+}
+// 12-04 神器•反重力推進器：往移動方向（沒在移動就往瞄準方向）跳 210 像素，找得到空地才落；0.55 秒在空中、不會被打、穿過牆和怪
+function startJump(P, w) {
+  const m = Math.hypot(P.inp.mx || 0, P.inp.my || 0), a = m > 0.2 ? Math.atan2(P.inp.my, P.inp.mx) : P.aim, r = P.r ?? 12;
+  let to = null;
+  for (let s = w.jump; s >= 0; s -= 10) { const x = clamp(P.x + Math.cos(a) * s, T + r + 2, VW - T - r - 2), y = clamp(P.y + Math.sin(a) * s, T + r + 2, VH - T - r - 2); if (!hits(x, y, r, "player")) { to = [x, y]; break; } }
+  if (!to) to = [P.x, P.y];
+  Object.assign(P, { jumpT: 0.55, jumpDur: 0.55, jx0: P.x, jy0: P.y, jx1: to[0], jy1: to[1] });
+  burst(P.x, P.y + 10, "#5ad8ff", 14); SFX.shoot();
+}
+function jumpTick(P, dt) {
+  P.jumpT -= dt; const k = 1 - Math.max(0, P.jumpT) / (P.jumpDur || 0.55);
+  P.x = P.jx0 + (P.jx1 - P.jx0) * k; P.y = P.jy0 + (P.jy1 - P.jy0) * k;
+  if (Math.random() < 0.7) G.parts.push({ x: P.x + (Math.random() - 0.5) * 8, y: P.y + 8, vx: 0, vy: 50, life: 0.3, c: Math.random() < 0.5 ? "#5ad8ff" : "#ffd25a", s: 3 });
+  if (P.jumpT <= 0) { P.jumpT = 0; P.x = P.jx1; P.y = P.jy1; burst(P.x, P.y + 10, "#9adfff", 18); G.shake = Math.max(G.shake, 6); G.texts.push({ x: P.x, y: P.y - 34, t: "牛頓起床", c: "#9adfff", life: 1.2 }); }
+}
+function jumpH(P) { return P?.jumpT > 0 ? Math.sin(Math.PI * (1 - P.jumpT / (P.jumpDur || 0.55))) * 60 : 0; }
+function drawPortals() {
+  const L = G.portals; if (!L?.length) return; const now = performance.now() / 1000;
+  L.forEach((p, i) => { const c = i === 0 && L.length === 2 ? "#7a9aff" : L.length === 2 ? "#ffa040" : "#9a8aff", g = Math.min(1, p.t * 4);
+    cx.save(); cx.translate(p.x, p.y); cx.scale(g, g); cx.globalAlpha = 0.25; cx.fillStyle = c; cx.beginPath(); cx.ellipse(0, 0, 20, 26, 0, 0, TAU); cx.fill(); cx.globalAlpha = 1;
+    cx.strokeStyle = c; cx.lineWidth = 3; cx.shadowColor = c; cx.shadowBlur = 12; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, 0, TAU); cx.stroke();
+    cx.lineWidth = 2; cx.strokeStyle = "#ffffff"; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, now * 3 + i, now * 3 + i + 1.2); cx.stroke(); cx.restore(); });
 }
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
 // 11-30 owner: every relic works on every weapon and keeps stacking (endless). Shared helpers:
@@ -199,4 +242,4 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
     }
   }
 }
-export { meleeArc, meleeR, nearestEnemy, orbPos, shoot, tickDrones, tickOrbs, weapon };
+export { drawPortals, jumpH, jumpTick, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, portalTick, shoot, tickDrones, tickOrbs, weapon };

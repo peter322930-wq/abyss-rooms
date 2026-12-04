@@ -9,7 +9,7 @@ import { NET } from './12_net.js';
 // ---------------------------------------------------------------- rooms
 const DOOR = { n: { x: VW / 2, y: 10 }, s: { x: VW / 2, y: VH - 10 }, w: { x: 10, y: VH / 2 }, e: { x: VW - 10, y: VH / 2 } };
 function goRoom(c, fromDir) {
-  G.room = c; G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = [];
+  G.room = c; G.portals = []; G.bullets = []; G.parts = [];   /* 12-04 換房間傳送門消失 */ G.texts = []; G.temps = []; G.lines = []; G.drones = [];
   G.enemies = []; G.pickups = c.items; if (G.PL.length > 1) G.meMark = 1.6;   /* 12-04 連線換房：自己的角色閃一圈 */
   G.PL.forEach((q, i) => {   // co-op: everyone comes through the door together, side by side
     const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30;

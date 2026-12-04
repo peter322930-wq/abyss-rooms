@@ -1,6 +1,6 @@
 import { G, T, TAU, VH, VW, animF, blit, clamp, cx, dist, icDraw, icSpr, spr, tinted } from './00_setup.js';
 import { REROLL, rerollCost } from './05_rooms.js';
-import { meleeArc, meleeR, weapon } from './06b_weapons.js';
+import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { npcLines } from './09_story.js';
 import { SKINS } from './10_skins.js';
 import { drawLoreItem, fireflies } from './14a_draw_world.js';
@@ -172,7 +172,10 @@ function drawSwingTrail(w, sw) {
   cx.globalAlpha = 0.9 * (1 - sw.t); cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, R2 * 0.95, Math.min(a0, a1), Math.max(a0, a1)); cx.stroke();
   cx.restore();
 }
-function drawPlayer() { drawPlayerBody(); drawPlayerStatus(); }
+function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上、地上留影子 */
+  const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 130), 5 * (1 - jh / 130), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); }
+  drawPlayerBody(); drawPlayerStatus(); if (jh > 0) cx.restore();
+}
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
 function drawPlayerStatus() {
   const P = G.P; if (P.down) return; const t = performance.now() / 1000;

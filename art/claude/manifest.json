@@ -1343,5 +1343,15 @@
   "w": 14,
   "h": 14,
   "frames": 2
+ },
+ "weapons/portalgun.png": {
+  "w": 28,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/jetpack.png": {
+  "w": 24,
+  "h": 12,
+  "frames": 1
  }
 }

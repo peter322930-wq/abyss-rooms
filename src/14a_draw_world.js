@@ -2,7 +2,7 @@ import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, se
 import { withP } from './04_run.js';
 import { floorKind, locked } from './05_rooms.js';
 import { isDoorTile } from './06a_collision.js';
-import { orbPos } from './06b_weapons.js';
+import { drawPortals, orbPos } from './06b_weapons.js';
 import { drawPet } from './08_player.js';
 import { drawPart } from './10_skins.js';
 import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entities.js';
@@ -24,6 +24,7 @@ function draw() {
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
   // pickups
   for (const it of G.pickups) drawItem(it);
+  drawPortals();   /* 12-04 傳送槍 */
   drawStoryFx();
   // enemies
   for (const e of G.enemies) { cx.save(); try { drawEnemy(e); } catch (err) { anaErr("drawEnemy:" + (e.type || "?"), err); } cx.restore(); }   // 12-03 單隻怪畫壞了只跳過那隻
