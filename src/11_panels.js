@@ -346,6 +346,26 @@ function toastTick(dt) {
   el.style.display = "none";
 }const confirmNew = () => !loadRunSave() || confirm("開新的一局會蓋掉「繼續上一局」的存檔，確定嗎？");
 $("bStart").onclick = () => { if (confirmNew()) startRun(false); };
+// 12-05 主人：第一次來的玩家跳過大廳。數據：載完的人有 28% 在大廳待十幾秒就走了（按鈕太多、不知道按哪個）。
+//   全新裝置（沒有帳號、沒玩過、沒有接續的局、不是邀請連結）→ 只顯示一顆大大的「開始冒險」，點了直接開第一局；
+//   旁邊小字「先看主選單」可以回大廳。第一局打完回到大廳就跟平常一樣。只出現一次。
+function quickStartMaybe() {
+  const qs = new URLSearchParams(location.search), local = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  if (local && qs.get("quick") !== "1") return;   // 本機測試頁不擋
+  let fresh = false; try { fresh = !localStorage.getItem("abyss_acct") && !localStorage.getItem("abyss_quick") && !(meta.runs > 0) && !loadRunSave(); } catch { }
+  if (qs.get("quick") === "1") fresh = true;
+  if (!fresh || qs.has("join") || qs.has("nettest") || /rogue_mod/.test(location.pathname) || G.state !== "lobby") return;
+  const ov = document.createElement("div"); ov.id = "quickStart";
+  ov.innerHTML = `<b>深淵房間</b><small>清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small><button id="qsGo">▶ 開始冒險</button>${isTouch && innerHeight > innerWidth ? `<em>📱 把手機橫過來玩，畫面會大很多</em>` : ""}<a id="qsLobby" href="#">先看主選單</a>`;
+  document.body.appendChild(ov);
+  const done = (/** @type {string} */ w) => { try { localStorage.setItem("abyss_quick", "1"); } catch { } ov.classList.add("out"); setTimeout(() => ov.remove(), 260); anaClick(w); };
+  $("qsLobby").onclick = (e) => { e.preventDefault(); done("quick_lobby"); };
+  $("qsGo").onclick = async () => {
+    const b = /** @type {HTMLButtonElement} */ ($("qsGo")); if (b.disabled) return; b.disabled = true;
+    if (ACC.on && !ACC.ok && !ACC.err) { b.textContent = "準備中…"; for (let i = 0; i < 40 && !ACC.ok && !ACC.err; i++) await new Promise((r) => setTimeout(r, 100)); }   // 等帳號建好（不然第一局的結晶存不進伺服器），最多 4 秒
+    done("quick_start"); if (G.state === "lobby") startRun(false);
+  };
+}
 if ($("bDaily")) $("bDaily").onclick = () => { if (NET.role) { $("diffInfo").textContent = "⚠ 每日挑戰只能一個人玩（離開連線房間再按）。"; return; } if (confirmNew()) startRun(false, true); };   // 12-03 每日挑戰
 if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderLobby(); } };
 if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const ok = saveRun(); G.R = null; G.PL = []; G.ME = null; G.P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? "💾 已存檔，" : "💾 戰鬥中，保留上一個清完房間的存檔，") + "按「繼續上一局」就能回來。　" + $("lobbyStats").textContent; };
@@ -502,4 +522,4 @@ onClick("bFrBack", () => { renderLobby(); setState("lobby"); });
 onClick("bFrAdd", () => { const n = /** @type {HTMLInputElement} */ ($("frName")).value.trim(); if (!n) { frMsg("請輸入朋友的玩家名稱"); return; } frDo("comm/fadd", n); });
 setTimeout(() => { frPing(); FR.timer = setInterval(frPing, 30000); }, 4000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) frPing(); });
-export { artLabel, buyOk, die, diffUnlocked, endRun, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };
+export { artLabel, buyOk, die, diffUnlocked, endRun, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };

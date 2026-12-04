@@ -791,3 +791,5 @@ Object.assign(window.ABYSS_EN, {"慕斯":"Muse","治癒之光":"Healing Light","
 Object.assign(window.ABYSS_EN, { "地城生成中…　Loading…": "Loading…" });   // 12-05 開場載入畫面
 
 Object.assign(window.ABYSS_EN, { "{0}（你，房主）": "{0} (you, host)", "{0}（房主）": "{0} (host)", "延遲 {0}": "Ping {0}", "漏 {0}": "Lost {0}", "房主 {0}fps": "Host {0}fps", "本機 {0}fps": "You {0}fps" });   // 12-05 聯機名字＋連線狀態
+
+Object.assign(window.ABYSS_EN, { "<em>📱 把手機橫過來玩，畫面會大很多</em>": "<em>📱 Turn your phone sideways for a much bigger view</em>", "<b>深淵房間</b><small>清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small><button id=\"qsGo\">▶ 開始冒險</button>{0}<a id=\"qsLobby\" href=\"#\">先看主選單</a>": "<b>Abyss Rooms</b><small>Clear rooms, grab relics, beat the boss, then decide: extract with your crystals, or gamble and go deeper?</small><button id=\"qsGo\">▶ Start Adventure</button>{0}<a id=\"qsLobby\" href=\"#\">Main menu first</a>", "準備中…": "Getting ready…" });   // 12-05 第一次來跳過大廳
