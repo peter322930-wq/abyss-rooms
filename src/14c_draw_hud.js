@@ -109,6 +109,7 @@ function drawHud() {
     const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 34 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, G.P.maxShield > 14 ? 120 : 26 + G.P.maxShield * 18, G.R?.mana ? 215 : 0);
     // 11-30 狀態（緩速／詛咒／冰凍／灼燒）和隊友血量都收進同一個底板裡
     cx.font = "12px Cubic11, sans-serif"; for (const [, s] of hudStatus()) mx = Math.max(mx, 18 + cx.measureText(s).width);
+    if (G.PL.length > 1) mx = Math.max(mx, 210);   // 12-05 隊友血條列固定寬度
     const bottom = (G.P.relics.length ? ry : 86) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + MPO();
     pixPanel(4, 6, Math.min(316, Math.ceil(mx)), bottom + 10 - 6); HL.boxW = (8 + Math.min(316, Math.ceil(mx))) * HK; HL.boxH = (bottom + 14) * HK; }
   cx.shadowColor = "#000"; cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.shadowBlur = 0
@@ -136,7 +137,12 @@ function drawHud() {
   let ry = 104 + MPO(); { const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;
     for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } const w = icDraw(DATA.relics[k].icon, x, ry - 11, 14); if (n > 1) cx.fillText("×" + n, x + w + 1, ry); x += tw + 7; } }
   let sy = (G.P.relics.length ? ry : 86 + MPO()) + 16; for (const [c, s] of hudStatus()) { cx.fillStyle = c; fillTextIc(s, 10, sy, 12); sy += 16; }   // 11-30 狀態在底板裡
-  if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue; cx.fillStyle = q.col; cx.fillText(`${q.name} ${q.down ? "☠ 倒下" : "♥".repeat(Math.max(0, q.hp)) + (q.shield > 0 ? " ⬡" + q.shield : "")}`, 10, yy); yy += 16; } }
+  if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue;   /* 12-05 主人：一排愛心太擋畫面 → 固定寬度的短血條＋數字 */
+      let nm = String(q.name ?? ""); while (nm.length > 1 && cx.measureText(nm).width > 50) nm = nm.slice(0, -1); if (nm !== String(q.name ?? "")) nm += "…"; cx.fillStyle = q.col; cx.fillText(nm, 10, yy); const bx = 10 + cx.measureText(nm).width + 6, bw = 64;
+      if (q.down) { cx.fillStyle = "#c98080"; cx.fillText("☠ 倒下", bx, yy); }
+      else { const mh = Math.max(1, q.maxHp || q.hp || 1), f = Math.max(0, Math.min(1, (q.hp || 0) / mh)); cx.save(); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 1, yy - 9, bw + 2, 8); cx.fillStyle = "#3a1c24"; cx.fillRect(bx, yy - 8, bw, 6); cx.fillStyle = f < 0.3 ? "#ff8a4a" : "#ff4a6a"; cx.fillRect(bx, yy - 8, Math.round(bw * f), 6); cx.restore();
+        cx.fillStyle = "#ffc0cc"; cx.fillText(`${Math.max(0, Math.ceil(q.hp || 0))}/${mh}${q.shield > 0 ? " ⬡" + Math.ceil(q.shield) : ""}`, bx + bw + 5, yy); }
+      yy += 16; } }
   if (G.P.rollCdT > 0) { cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86 + MPO()) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); }
   cx.restore(); hudEnd();
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId); const g = Math.min(100, Math.round(v?.grip ?? 0)), bw = 240, bx = VW / 2 - bw / 2, by = VH - 78; cx.textAlign = "center"; cx.font = "16px Cubic11, sans-serif"; cx.fillStyle = "#9aff7a"; fillTextIc("🌿 被纏住了！連按翻滾、射擊或推搖桿掙扎", VW / 2, VH - 86, 16);

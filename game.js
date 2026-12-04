@@ -1007,7 +1007,8 @@ function hurtPlayer(n, src = "mob") {
   { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil((G.P.baseMaxHp ?? 6) * (PH.base + PH.perLoop * (G.R.loop ?? 0)));   /* 12-04 用基礎血量算，堆血不吃虧 */ }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
   G.P.shieldT = G.P.shieldDelay;
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
-  if (G.P.shield > 0) { G.P.shield--; const left = Math.max(0, n - SB); G.P.hp -= left; if (left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L`護盾擋 ${SB}，穿透 ${left}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }   // 12-01 每格護盾最多擋 3 點
+  // 12-01 每格護盾最多擋 SB 點；12-05 主人：護盾溢流——沒擋完的傷害接著用下一格，護盾全用完才扣血（至少用掉 1 格，跟以前一樣）
+  if (G.P.shield > 0) { let left = n, used = 0; do { G.P.shield--; used++; left = Math.max(0, left - SB); } while (left > 0 && G.P.shield > 0); G.P.hp -= left; if (used > 1 || left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: left > 0 ? _L`護盾 ×${used} 擋 ${n - left}，穿透 ${left}` : _L`護盾 ×${used} 擋下 ${n}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }
   if (src === "mob" && G.R.floor === 4 && !G.R.stolen && Math.random() < DATA.ghost.steal && G.enemies.some((q) => q.ghost && !q.dead)) stealWeapon(G.P);   // 11-30
   { const MD = DATA.mana.drain; if (src === "mob" && G.R.mana && MD.floors.includes(G.R.floor) && (G.P.mp ?? 0) > 0 && Math.random() < MD.chance) { const d = Math.min(G.P.mp, MD.amount); G.P.mp -= d; G.texts.push({ x: G.P.x, y: G.P.y - 46, t: `💧 MP -${d}`, c: "#7ab8ff", life: 1 }); burst(G.P.x, G.P.y, "#3a7aff", 8); } }   // 12-01 主人：藍量模式第二、三大關被怪打中 15% 扣 MP
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
@@ -1511,7 +1512,7 @@ function campSetup(c) {
 // 12-01 主人：NPC 會看你的職業、這一局的狀況、成就和進度說話（加進原本的台詞池，隨機抽到）
 function npcCtx(full) {
   const P = G.ME ?? G.P, R = G.R, out = []; if (!P || !R) return out;
-  const ch = { rookie: _L("見習生啊……第一次下來的人，眼睛都跟你一樣亮。"), walker: _L("遊行者？你走路沒聲音，難怪我剛才沒發現你。"), firex: _L("火力克斯，你身上的火藥味從走廊另一頭就聞到了。"), druid: _L("德魯伊……地底下也長得出你那些小東西嗎？"), priest: _L("牧師？這裡很久沒有人帶光下來了。") }[P.char];
+  const ch = { rookie: _L("見習生啊……第一次下來的人，眼睛都跟你一樣亮。"), walker: _L("遊行者？你走路沒聲音，難怪我剛才沒發現你。"), firex: _L("火力克斯，你身上的火藥味從走廊另一頭就聞到了。"), druid: _L("德魯伊……地底下也長得出你那些小東西嗎？"), priest: _L("慕斯？這裡很久沒有人帶光下來了。") }[P.char];
   if (ch) out.push(ch);
   if (P.hp <= 2) out.push(_L("你在流血。先喘口氣吧，這裡暫時安全。"));
   if (!full) return out;
@@ -3328,6 +3329,7 @@ function drawHud() {
     const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 34 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, G.P.maxShield > 14 ? 120 : 26 + G.P.maxShield * 18, G.R?.mana ? 215 : 0);
     // 11-30 狀態（緩速／詛咒／冰凍／灼燒）和隊友血量都收進同一個底板裡
     cx.font = "12px Cubic11, sans-serif"; for (const [, s] of hudStatus()) mx = Math.max(mx, 18 + cx.measureText(s).width);
+    if (G.PL.length > 1) mx = Math.max(mx, 210);   // 12-05 隊友血條列固定寬度
     const bottom = (G.P.relics.length ? ry : 86) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + MPO();
     pixPanel(4, 6, Math.min(316, Math.ceil(mx)), bottom + 10 - 6); HL.boxW = (8 + Math.min(316, Math.ceil(mx))) * HK; HL.boxH = (bottom + 14) * HK; }
   cx.shadowColor = "#000"; cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.shadowBlur = 0
@@ -3355,7 +3357,12 @@ function drawHud() {
   let ry = 104 + MPO(); { const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;
     for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } const w = icDraw(DATA.relics[k].icon, x, ry - 11, 14); if (n > 1) cx.fillText("×" + n, x + w + 1, ry); x += tw + 7; } }
   let sy = (G.P.relics.length ? ry : 86 + MPO()) + 16; for (const [c, s] of hudStatus()) { cx.fillStyle = c; fillTextIc(s, 10, sy, 12); sy += 16; }   // 11-30 狀態在底板裡
-  if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue; cx.fillStyle = q.col; cx.fillText(`${q.name} ${q.down ? _L("☠ 倒下") : "♥".repeat(Math.max(0, q.hp)) + (q.shield > 0 ? " ⬡" + q.shield : "")}`, 10, yy); yy += 16; } }
+  if (G.PL.length > 1) { cx.font = "12px Cubic11, sans-serif"; let yy = sy; for (const q of G.PL) { if (q === G.ME) continue;   /* 12-05 主人：一排愛心太擋畫面 → 固定寬度的短血條＋數字 */
+      let nm = String(q.name ?? ""); while (nm.length > 1 && cx.measureText(nm).width > 50) nm = nm.slice(0, -1); if (nm !== String(q.name ?? "")) nm += "…"; cx.fillStyle = q.col; cx.fillText(nm, 10, yy); const bx = 10 + cx.measureText(nm).width + 6, bw = 64;
+      if (q.down) { cx.fillStyle = "#c98080"; cx.fillText(_L("☠ 倒下"), bx, yy); }
+      else { const mh = Math.max(1, q.maxHp || q.hp || 1), f = Math.max(0, Math.min(1, (q.hp || 0) / mh)); cx.save(); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 1, yy - 9, bw + 2, 8); cx.fillStyle = "#3a1c24"; cx.fillRect(bx, yy - 8, bw, 6); cx.fillStyle = f < 0.3 ? "#ff8a4a" : "#ff4a6a"; cx.fillRect(bx, yy - 8, Math.round(bw * f), 6); cx.restore();
+        cx.fillStyle = "#ffc0cc"; cx.fillText(`${Math.max(0, Math.ceil(q.hp || 0))}/${mh}${q.shield > 0 ? " ⬡" + Math.ceil(q.shield) : ""}`, bx + bw + 5, yy); }
+      yy += 16; } }
   if (G.P.rollCdT > 0) { cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86 + MPO()) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); }
   cx.restore(); hudEnd();
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId); const g = Math.min(100, Math.round(v?.grip ?? 0)), bw = 240, bx = VW / 2 - bw / 2, by = VH - 78; cx.textAlign = "center"; cx.font = "16px Cubic11, sans-serif"; cx.fillStyle = "#9aff7a"; fillTextIc(_L("🌿 被纏住了！連按翻滾、射擊或推搖桿掙扎"), VW / 2, VH - 86, 16);
