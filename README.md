@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/peter322930-wq/abyss-rooms)](https://github.com/peter322930-wq/abyss-rooms/releases)
 
-![Abyss Rooms](docs/cover.png)
+[![Abyss Rooms: scan or click to play](docs/card.png)](https://abyss.wujiegames.com/?s=github)
 
 A free top-down roguelike shooter you can play in the browser, on PC or on your phone.
 
