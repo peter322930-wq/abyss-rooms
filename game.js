@@ -509,7 +509,7 @@ function enterFloor(depth) {
   G.R.depth = depth; G.R.loop = Math.floor((depth - 1) / 3); const n = ((depth - 1) % 3) + 1;
   G.R.floor = n; G.floorMap = GEN.floor(G.R.seed, depth, DATA.floors[n].rooms);
   for (const c of G.floorMap.values()) { c.visited = false; c.cleared = c.type !== "normal" && c.type !== "boss"; c.items = []; c.grid = GEN.roomGrid(c.layout, c.doors, DATA.floors[n].trap, c.seed, c.type); c.crateHp = {}; }
-  { const cr = GEN.rng(G.R.seed + depth * 131), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 2); cr.shuffle(cand); for (const c of cand.slice(0, DF().curse)) c.curse = true; }
+  { const cr = GEN.rng(G.R.seed + depth * 131), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 2); cr.shuffle(cand); for (const c of cand.slice(0, Math.min(1, DF().curse))) c.curse = true; }   // 12-04 主人：每層最多 1 間詛咒房（地獄、終焉原本 2 間，會連續碰到）
   lorePlanFloor();   // 11-29 side story
   if (G.R.mana && G.R.rng() < DATA.mana.spring) { const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1); if (cand.length) { const c = cand[Math.floor(G.R.rng() * cand.length)]; c.items.push({ kind: "spring", x: VW / 2, y: VH / 2 + 50, r: 22 }); c.spring = true; } }   // 12-01 魔力泉
   if (!G.R.endless && depth === 1) { const ar = GEN.rng(G.R.seed + 777), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring); if (cand.length) { const c = cand[Math.floor(ar() * cand.length)]; c.items.push({ kind: "altar", x: VW / 2, y: VH / 2 + 50, r: 24 }); c.altar = true; } }   // 12-02 貪婪祭壇（用自己的亂數，不影響這局其他隨機）

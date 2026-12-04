@@ -223,10 +223,10 @@ const DATA = {
     ultra:  { name: "究極簡單", hp: 0.6, dmg: 0.5, bullet: 0.8, heal: 2, elite: 0, support: 0.15, curse: 0, crystals: 0.5, color: "#ffe14a", ultra: true, relics: 3, roomRelic: 0.35 },
     normal: { name: "普通", hp: 1, dmg: 1, bullet: 1, heal: 1, elite: 0, support: 0.35, curse: 1, crystals: 1, color: "#7affc8" },
     hard:   { name: "困難", hp: 1.35, dmg: 1.25, bullet: 1.15, heal: 0.6, elite: 0.08, support: 0.55, curse: 1, crystals: 1.6, color: "#ffb84a" },
-    hell:   { name: "地獄", hp: 1.8, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 2, crystals: 2.5, color: "#ff5a5a" },
+    hell:   { name: "地獄", hp: 1.8, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 2.5, color: "#ff5a5a" },
     // 12-01 主人：終焉難度（5 紅寶石解鎖）。血量、攻擊速度、移動速度都是地獄的 2 倍；tp＝一般怪有這個機率會不定時瞬移到你附近；
     // hitTp＝被怪打中時傳送到房間裡隨機位置的機率（主人：打到就傳送）；lock＝解鎖要花幾顆紅寶石（伺服器 abyss_api.py 的 DIFF_UNLOCK 要一致）
-    doom:   { name: "終焉", hp: 3.6, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 2, crystals: 4, color: "#c050ff", spd: 2, rate: 2, tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, lock: 5 },
+    doom:   { name: "終焉", hp: 3.6, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 4, color: "#c050ff", spd: 2, rate: 2, tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, lock: 5 },
   },
   // chosen after a boss when the player decides to dive deeper (abyssal-walker "beacon modifier" idea: more risk, more reward)
   modifiers: [
