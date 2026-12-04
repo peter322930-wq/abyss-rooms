@@ -672,7 +672,7 @@ function floorKind(x, y) {
   if (v === 5) { const ph = ventPhase(tx, ty); return ph >= 3.8 ? "lava" : ph >= 3.3 ? "warn" : "vent"; }
   return "";
 }
-function addTemp(tx, ty, kind, warn, life) { if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2) return; const v = G.room.grid[ty][tx]; if (v === 1 || v === 2 || v === 3) return; if (G.temps.some((t) => t.tx === tx && t.ty === ty)) return; G.temps.push({ tx, ty, kind, warn, life }); }
+function addTemp(tx, ty, kind, warn, life) { if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2) return; const v = G.room.grid[ty][tx]; if (v === 1 || v === 2 || v === 3 || v === 6) return; if (G.temps.some((t) => t.tx === tx && t.ty === ty)) return; G.temps.push({ tx, ty, kind, warn, life }); }
 function stageRelic() { return Object.keys(DATA.relics).find((k) => DATA.relics[k].stage === G.R.floor) ?? null; }
 function hasRelic(id) { return G.P.relics.includes(id); }
 // 11-30 主人：一般模式優先給沒拿過的遺物；一般遺物全部拿過一輪之後，就開放重複（效果可以一直往上疊）。extra＝這次已經抽出來、不要再重複的
@@ -696,6 +696,7 @@ function solidAt(tx, ty, mode) {
   if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return mode !== "player";   // the player may step into the doorway edge
   const v = G.room.grid[ty][tx];
   if (v === 0 && isDoorTile(tx, ty) && (mode !== "player" || locked())) return true;
+  if (v === 6) return true;   // 12-04 Boss 房掩體：誰都過不去
   if (mode === "ghost") return v === 1;
   if (mode === "bullet") return v === 1 || v === 2;
   return v === 1 || v === 2 || v === 3;
@@ -743,7 +744,7 @@ function move(o, dx, dy, mode) {
   if (!hits(o.x + dx, o.y, o.r, mode)) o.x += dx; else hitW = true;
   if (!hits(o.x, o.y + dy, o.r, mode)) o.y += dy; else hitW = true;
   return hitW;
-}function los(a, b) { const n = Math.ceil(dist(a, b) / 16); for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; const v = tileAt(x, y); if (v === 1 || v === 2) return false; } return true; }
+}function los(a, b) { const n = Math.ceil(dist(a, b) / 16); for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; const v = tileAt(x, y); if (v === 1 || v === 2 || v === 6) return false; } return true; }
 
 // ---------------------------------------------------------------- combat
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
@@ -909,7 +910,7 @@ function fireLaser(w, a) {
       if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
       if (solidAt(tx, ty, "bullet")) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
-        const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1;
+        const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
         if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
         stop = "wall"; break;
       }
@@ -1242,14 +1243,14 @@ function updateBoss(e, dt, toP) {
     // 冰霜女王: aimed ice fans (slow), freezes the floor around you, blinks and drops an ice ring
     case "shards": if (e.k < 3 && e.stT < 1.4 - e.k * 0.4) { const a0 = Math.atan2(G.P.y - e.y, G.P.x - e.x); for (let i = -3; i <= 3; i++) enemyShot(e, a0 + i * 0.14, 260 * rage, 1, 6, "#bfefff", { slow: 1, freeze: i === 0 ? e.d.freeze : 0 }); e.k++; } break;
     case "frostfield": if (e.k === 0) { e.k = 1; const tx = Math.floor(G.P.x / T), ty = Math.floor(G.P.y / T); for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) <= 3) addTemp(tx + dx, ty + dy, "frost", 0.7, 5); } break;
-    case "blink": if (e.k === 0) { e.k = 1; for (let k = 0; k < 30; k++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (Math.hypot(x - G.P.x, y - G.P.y) > 180 && G.room.grid[Math.floor(y / T)][Math.floor(x / T)] !== 1) { burst(e.x, e.y, "#bfefff", 24); e.x = x; e.y = y; burst(x, y, "#bfefff", 24); break; } } } else if (e.k === 1 && e.stT < 0.6) { e.k = 2; for (let i = 0; i < 16; i++) enemyShot(e, i / 16 * TAU, 180, 1, 7, "#bfefff", { slow: 1, freeze: i % 4 === 0 ? e.d.freeze : 0 }); } break;
+    case "blink": if (e.k === 0) { e.k = 1; for (let k = 0; k < 30; k++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (Math.hypot(x - G.P.x, y - G.P.y) > 180 && !hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#bfefff", 24); e.x = x; e.y = y; burst(x, y, "#bfefff", 24); break; } } } else if (e.k === 1 && e.stT < 0.6) { e.k = 2; for (let i = 0; i < 16; i++) enemyShot(e, i / 16 * TAU, 180, 1, 7, "#bfefff", { slow: 1, freeze: i % 4 === 0 ? e.d.freeze : 0 }); } break;
     // 熔岩魔神: cracks the floor into lava around and ahead of you
     case "lavafloor": if (e.k === 0) { e.k = 1; const tx = Math.floor(G.P.x / T), ty = Math.floor(G.P.y / T); for (let i = 0; i < 12; i++) addTemp(tx + Math.round((Math.random() - 0.5) * 6), ty + Math.round((Math.random() - 0.5) * 4), "lava", 0.9, 3.2); } break;
     // final phase ultimate: the whole room is bombarded except a few safe circles
-    case "nuke": if (e.k === 0) { e.k = 1; const zones = []; for (let t = 0; t < 40 && zones.length < 3; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (G.room.grid[Math.floor(y / T)][Math.floor(x / T)] !== 1 && zones.every((z) => Math.hypot(z.x - x, z.y - y) > 160)) zones.push({ x, y }); } for (const z of zones) G.pickups.push({ kind: "safe", x: z.x, y: z.y, r: 46, t: 2.2 }); G.pickups.push({ kind: "nuke", x: VW / 2, y: VH / 2, r: 0, t: 2.2 }); banner(_L("☢ 全場轟炸！快躲進綠色安全圈")); } break;
+    case "nuke": if (e.k === 0) { e.k = 1; const zones = []; for (let t = 0; t < 40 && zones.length < 3; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (G.room.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && zones.every((z) => Math.hypot(z.x - x, z.y - y) > 160)) zones.push({ x, y }); } for (const z of zones) G.pickups.push({ kind: "safe", x: z.x, y: z.y, r: 46, t: 2.2 }); G.pickups.push({ kind: "nuke", x: VW / 2, y: VH / 2, r: 0, t: 2.2 }); banner(_L("☢ 全場轟炸！快躲進綠色安全圈")); } break;
     // 11-30 幽幽之王吸收聚能透鏡後學會：先瞄準（地上一條細線），0.8 秒後整條線打一次
-    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const L = 1100, cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
-      for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA, d = Math.abs(px * sA - py * cA); if (t > 0 && d < 16 + p.r) withP(p, () => hurtPlayer(1)); } } break;
+    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); let L = 0; while (L < 1100) { const gx = Math.floor((e.x + cA * L) / T), gy = Math.floor((e.y + sA * L) / T); if (G.room.grid[gy]?.[gx] === 6) break; L += 8; }   /* 12-04 光束打到 Boss 房掩體就停 */ G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
+      for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA, d = Math.abs(px * sA - py * cA); if (t > 0 && t < L + p.r && d < 16 + p.r) withP(p, () => hurtPlayer(1)); } } break;
     case "summon": if (e.k === 0) { e.k = 1; const th = e.theme ?? G.R.floor, pool = DATA.bosses[th]?.summon ?? DATA.floors[G.R.floor].pool; for (let i = 0; i < 2 + th && G.enemies.filter((q) => !q.dead).length < BR.summonCap; i++) addEnemy(pool[i % pool.length], e.x + Math.cos(i * 2) * 70, e.y + Math.sin(i * 2) * 70, Math.random, { noElite: true }); } break;
   }
   if (e.stT <= 0) { e.st = "move"; e.stT = BR.rest / rage; }
@@ -1285,6 +1286,15 @@ function bossDown() {
     setTimeout(() => banner(_L`∞ 成長：${gtxt}`), 1400);
   }
   G.bullets = G.bullets.filter((b) => b.own === "p");
+  // 12-04 主人：王倒下時，房間裡剩下的小怪（王叫出來的）一起消失。不掉金幣結晶、不算擊殺，不然可以拖著王刷小怪
+  if (!G.enemies.some((q) => q.boss && !q.dead)) {
+    let n = 0;
+    for (const e of G.enemies) if (!e.dead && !e.boss) {
+      e.dead = true; n++; burst(e.x, e.y, DATA.enemies[e.type]?.color || "#ccc", 10);
+      if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; }   // 被藤蔓纏住的玩家放開
+    }
+    if (n) G.texts.push({ x: VW / 2, y: VH / 2 + 10, t: _L`剩下的 ${n} 隻小怪跟著消失了`, c: "#c8f0a0", life: 1.6 });
+  }
 }
 
 // ---------------------------------------------------------------- player actions
@@ -2623,7 +2633,7 @@ function updateWorld(dt) {
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
     if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
-    if (!(b.phase && b.own === "e") && solidAt(tx, ty, "bullet")) {
+    if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
       if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
       if (b.bounce > 0) { b.bounce--; if (solidAt(Math.floor(nx / T), Math.floor(b.y / T), "bullet")) b.vx *= -1; else b.vy *= -1; continue; }
       b.life = 0; if (b.own === "e") sprout(b); if (b.blast) explode(b.x, b.y, b.blast, b.dmg * 0.8, false); else burst(b.x, b.y, b.color, 4); continue;
@@ -2797,6 +2807,7 @@ function bakeRoom(F, st, pixFloor, key) {
       if (v === 3) { cx.fillStyle = "#07070c"; cx.fillRect(px + 2, py + 2, T - 4, T - 4); }
       if (v === 4) { cx.fillStyle = "#a8dcf0"; cx.globalAlpha = 0.55; cx.fillRect(px + 1, py + 1, T - 2, T - 2); cx.globalAlpha = 1; cx.strokeStyle = "rgba(255,255,255,0.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(px + 8, py + 30); cx.lineTo(px + 20, py + 12); cx.lineTo(px + 32, py + 28); cx.moveTo(px + 14, py + 22); cx.lineTo(px + 26, py + 22); cx.stroke(); }
     }
+    for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (G.room.grid[y][x] === 6) drawCover(x, y, x * T, y * T);
     drawRoomDecor(F);
     if (!lowVisuals()) {   // 四周暗角（以前每格畫一次全畫面的漸層）
       cx.save(); cx.globalCompositeOperation = "multiply";
@@ -2874,11 +2885,50 @@ function drawRoomLighting(F) {
   const gl = glowImg(); for (const [x, y, radius, alpha, phase] of lights) { const flick = .82 + .18 * Math.sin(sec * 8 + phase); cx.globalAlpha = alpha * flick; cx.drawImage(gl, x - radius, y - radius, radius * 2, radius * 2); } cx.globalAlpha = 1;
   cx.restore();
 }
+// 12-04 主人：Boss 房掩體（格子 6）的美術要配合每一關。苔石地窖＝長苔的石塊、冰晶礦坑＝冰晶塊、熔岩神殿＝黑曜石＋熔岩裂紋、
+// 幽幽之境＝刻符文的幽冥石碑。相連的掩體格會接成一整塊（相鄰那邊不畫邊框）。
+const COVER_PAL = {
+  1: { out: "#1a2219", top: "#8aa07c", body: "#5d7354", dark: "#3d4d39", acc: "#5f9a48", acc2: "#9bd872" },
+  2: { out: "#1b3a4e", top: "#eafaff", body: "#a3d8ef", dark: "#62a6c8", acc: "#ffffff", acc2: "#c9f2ff" },
+  3: { out: "#120807", top: "#4d3632", body: "#2e1f1c", dark: "#1c1210", acc: "#ff6418", acc2: "#ffd25a" },
+  4: { out: "#140e22", top: "#73639e", body: "#4a3d70", dark: "#30274c", acc: "#b8a8ff", acc2: "#f2eaff" },
+};
+function drawCover(x, y, px, py) {
+  const g = G.room.grid, f = COVER_PAL[G.R.floor] ? G.R.floor : 1, P = COVER_PAL[f], r = hashRoom(x, y, 33);
+  const nb = (dx, dy) => g[y + dy]?.[x + dx] === 6;
+  const eL = !nb(-1, 0), eR = !nb(1, 0), eU = !nb(0, -1), eD = !nb(0, 1);
+  const x0 = px + (eL ? 3 : 0), x1 = px + T - (eR ? 3 : 0), y0 = py + (eU ? 2 : 0), y1 = py + T - (eD ? 4 : 0), w = x1 - x0, h = y1 - y0;
+  const R = (c, ax, ay, aw, ah) => { cx.fillStyle = c; cx.fillRect(Math.round(ax), Math.round(ay), Math.round(aw), Math.round(ah)); };
+  if (eD) R("rgba(0,0,0,.38)", x0 + 3, y1, w - 1, 5);   // 落在地上的影子
+  R(P.out, x0, y0, w, h);
+  const ix = x0 + (eL ? 2 : 0), iy = y0 + (eU ? 2 : 0), iw = w - (eL ? 2 : 0) - (eR ? 2 : 0), ih = h - (eU ? 2 : 0) - (eD ? 2 : 0);
+  R(P.body, ix, iy, iw, ih);
+  if (eU) R(P.top, ix, iy, iw, 9);                       // 上面（受光）
+  if (eD) R(P.dark, ix, iy + ih - 8, iw, 8);             // 正面下緣（背光）
+  if (f === 1) {   // 苔石：石磚縫＋上面長苔、往下垂
+    R(P.dark, ix, iy + 19, iw, 2); R(P.dark, ix + (r < 0.5 ? 12 : 22), iy + (eU ? 9 : 0), 2, 10); R(P.dark, ix + (r < 0.5 ? 26 : 8), iy + 21, 2, Math.max(0, ih - 29));
+    if (eU) for (let k = 0; k < 5; k++) { const mx = ix + 2 + Math.floor(hashRoom(x, y, 40 + k) * (iw - 6)), len = 3 + Math.floor(hashRoom(x, y, 50 + k) * 9); R(P.acc, mx, iy, 4, 4 + len); R(P.acc2, mx, iy, 4, 2); }
+  } else if (f === 2) {   // 冰晶：斜向反光＋頂上冒出冰刺
+    cx.globalAlpha = 0.75; for (let k = 0; k < 10; k++) R(P.acc, ix + 6 + k * 2, iy + 26 - k * 2, 3, 2); cx.globalAlpha = 0.45; R(P.acc2, ix + 4, iy + 12, 2, Math.max(0, ih - 22)); cx.globalAlpha = 1;
+    if (eU) { const sx = ix + 6 + Math.floor(r * (iw - 18)); R(P.out, sx - 1, y0 - 7, 8, 8); R(P.acc2, sx, y0 - 6, 6, 7); R(P.acc, sx + 1, y0 - 6, 2, 5); R(P.acc2, sx + 2, y0 - 10, 2, 4); if (r > 0.4) { const sx2 = sx + (sx > ix + iw / 2 ? -14 : 14); R(P.out, sx2 - 1, y0 - 4, 6, 5); R(P.acc2, sx2, y0 - 3, 4, 4); } }
+  } else if (f === 3) {   // 黑曜石：之字形熔岩裂紋（橘＋黃芯）＋頂上餘燼
+    let cx0 = ix + 8 + Math.floor(r * (iw - 20)), cy0 = iy + (eU ? 10 : 2);
+    while (cy0 < iy + ih - 6) { const nx = clamp(cx0 + (hashRoom(x, cy0, 61) < 0.5 ? -5 : 5), ix + 3, ix + iw - 6); R(P.acc, Math.min(cx0, nx), cy0, Math.abs(nx - cx0) + 3, 3); R(P.acc, nx, cy0, 3, 6); R(P.acc2, nx + 1, cy0 + 1, 1, 4); cx0 = nx; cy0 += 6; }
+    if (eU) { R(P.acc, ix + 5 + Math.floor(r * 20), iy + 3, 2, 2); R(P.acc2, ix + 14 + Math.floor(r * 14), iy + 5, 1, 1); }
+  } else {   // 幽冥石碑：發光符文＋上緣的幽光
+    const gx = ix + Math.floor(iw / 2) - 6, gy = iy + (eU ? 13 : 7);
+    cx.globalAlpha = 0.35; R(P.acc, gx - 3, gy - 3, 18, 18); cx.globalAlpha = 1;
+    R(P.acc2, gx + 5, gy, 2, 12); R(P.acc2, gx, gy + 4, 12, 2); if (r < 0.5) { R(P.acc, gx, gy, 2, 4); R(P.acc, gx + 10, gy + 8, 2, 4); } else { R(P.acc, gx + 10, gy, 2, 4); R(P.acc, gx, gy + 8, 2, 4); }
+    if (eU) { cx.globalAlpha = 0.5; R(P.acc, ix, iy, iw, 2); cx.globalAlpha = 1; }
+  }
+  if (eU) { cx.globalAlpha = 0.18; R("#ffffff", ix, iy, iw, 2); cx.globalAlpha = 1; }
+}
 function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses the classic drawing for this cell
   const put = (k, f = 0) => { let s = spr(k); if (!s) { let n = 0; while (spr(k + "_" + n)) n++; if (!n) return false; s = spr(k + "_" + (f % n)); f = 0; }   /* strip "x.png" or separate "x_0.png, x_1.png..." */ cx.drawImage(s.img, (f % s.frames) * s.w, 0, s.w, s.h, px, py, T, T); return true; };
   const fl = () => put(st + "floor_" + ((x * 7 + y * 13 + (x * y) % 5) % 4)) || put(st + "floor_0");
   if (v === 1) { const below = y + 1 < RH ? G.room.grid[y + 1][x] : 1; return put(st + (below === 1 ? "wall_top" : "wall_front")); }
   fl();
+  if (v === 6) return true;   // 掩體本體在 bakeRoom 最後一輪畫（影子才不會被下一格地板蓋掉）
   if (v === 0) return isDoorTile(x, y) ? put(st + (locked() ? "door_locked" : "door_open")) || false : true;
   if (v === 2) { const ok = put(st + "crate"); if (ok) crateMark(px, py); return ok; }
   if (v === 3) return put(st + "pit");

@@ -7,6 +7,7 @@ function solidAt(tx, ty, mode) {
   if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return mode !== "player";   // the player may step into the doorway edge
   const v = G.room.grid[ty][tx];
   if (v === 0 && isDoorTile(tx, ty) && (mode !== "player" || locked())) return true;
+  if (v === 6) return true;   // 12-04 Boss 房掩體：誰都過不去
   if (mode === "ghost") return v === 1;
   if (mode === "bullet") return v === 1 || v === 2;
   return v === 1 || v === 2 || v === 3;
@@ -54,7 +55,7 @@ function move(o, dx, dy, mode) {
   if (!hits(o.x + dx, o.y, o.r, mode)) o.x += dx; else hitW = true;
   if (!hits(o.x, o.y + dy, o.r, mode)) o.y += dy; else hitW = true;
   return hitW;
-}function los(a, b) { const n = Math.ceil(dist(a, b) / 16); for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; const v = tileAt(x, y); if (v === 1 || v === 2) return false; } return true; }
+}function los(a, b) { const n = Math.ceil(dist(a, b) / 16); for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; const v = tileAt(x, y); if (v === 1 || v === 2 || v === 6) return false; } return true; }
 
 // ---------------------------------------------------------------- combat
 export { hits, isDoorTile, los, move, solidAt };

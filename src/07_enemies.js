@@ -140,14 +140,14 @@ function updateBoss(e, dt, toP) {
     // 冰霜女王: aimed ice fans (slow), freezes the floor around you, blinks and drops an ice ring
     case "shards": if (e.k < 3 && e.stT < 1.4 - e.k * 0.4) { const a0 = Math.atan2(G.P.y - e.y, G.P.x - e.x); for (let i = -3; i <= 3; i++) enemyShot(e, a0 + i * 0.14, 260 * rage, 1, 6, "#bfefff", { slow: 1, freeze: i === 0 ? e.d.freeze : 0 }); e.k++; } break;
     case "frostfield": if (e.k === 0) { e.k = 1; const tx = Math.floor(G.P.x / T), ty = Math.floor(G.P.y / T); for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) <= 3) addTemp(tx + dx, ty + dy, "frost", 0.7, 5); } break;
-    case "blink": if (e.k === 0) { e.k = 1; for (let k = 0; k < 30; k++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (Math.hypot(x - G.P.x, y - G.P.y) > 180 && G.room.grid[Math.floor(y / T)][Math.floor(x / T)] !== 1) { burst(e.x, e.y, "#bfefff", 24); e.x = x; e.y = y; burst(x, y, "#bfefff", 24); break; } } } else if (e.k === 1 && e.stT < 0.6) { e.k = 2; for (let i = 0; i < 16; i++) enemyShot(e, i / 16 * TAU, 180, 1, 7, "#bfefff", { slow: 1, freeze: i % 4 === 0 ? e.d.freeze : 0 }); } break;
+    case "blink": if (e.k === 0) { e.k = 1; for (let k = 0; k < 30; k++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (Math.hypot(x - G.P.x, y - G.P.y) > 180 && !hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#bfefff", 24); e.x = x; e.y = y; burst(x, y, "#bfefff", 24); break; } } } else if (e.k === 1 && e.stT < 0.6) { e.k = 2; for (let i = 0; i < 16; i++) enemyShot(e, i / 16 * TAU, 180, 1, 7, "#bfefff", { slow: 1, freeze: i % 4 === 0 ? e.d.freeze : 0 }); } break;
     // 熔岩魔神: cracks the floor into lava around and ahead of you
     case "lavafloor": if (e.k === 0) { e.k = 1; const tx = Math.floor(G.P.x / T), ty = Math.floor(G.P.y / T); for (let i = 0; i < 12; i++) addTemp(tx + Math.round((Math.random() - 0.5) * 6), ty + Math.round((Math.random() - 0.5) * 4), "lava", 0.9, 3.2); } break;
     // final phase ultimate: the whole room is bombarded except a few safe circles
-    case "nuke": if (e.k === 0) { e.k = 1; const zones = []; for (let t = 0; t < 40 && zones.length < 3; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (G.room.grid[Math.floor(y / T)][Math.floor(x / T)] !== 1 && zones.every((z) => Math.hypot(z.x - x, z.y - y) > 160)) zones.push({ x, y }); } for (const z of zones) G.pickups.push({ kind: "safe", x: z.x, y: z.y, r: 46, t: 2.2 }); G.pickups.push({ kind: "nuke", x: VW / 2, y: VH / 2, r: 0, t: 2.2 }); banner("☢ 全場轟炸！快躲進綠色安全圈"); } break;
+    case "nuke": if (e.k === 0) { e.k = 1; const zones = []; for (let t = 0; t < 40 && zones.length < 3; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (G.room.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && zones.every((z) => Math.hypot(z.x - x, z.y - y) > 160)) zones.push({ x, y }); } for (const z of zones) G.pickups.push({ kind: "safe", x: z.x, y: z.y, r: 46, t: 2.2 }); G.pickups.push({ kind: "nuke", x: VW / 2, y: VH / 2, r: 0, t: 2.2 }); banner("☢ 全場轟炸！快躲進綠色安全圈"); } break;
     // 11-30 幽幽之王吸收聚能透鏡後學會：先瞄準（地上一條細線），0.8 秒後整條線打一次
-    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const L = 1100, cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
-      for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA, d = Math.abs(px * sA - py * cA); if (t > 0 && d < 16 + p.r) withP(p, () => hurtPlayer(1)); } } break;
+    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); let L = 0; while (L < 1100) { const gx = Math.floor((e.x + cA * L) / T), gy = Math.floor((e.y + sA * L) / T); if (G.room.grid[gy]?.[gx] === 6) break; L += 8; }   /* 12-04 光束打到 Boss 房掩體就停 */ G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
+      for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA, d = Math.abs(px * sA - py * cA); if (t > 0 && t < L + p.r && d < 16 + p.r) withP(p, () => hurtPlayer(1)); } } break;
     case "summon": if (e.k === 0) { e.k = 1; const th = e.theme ?? G.R.floor, pool = DATA.bosses[th]?.summon ?? DATA.floors[G.R.floor].pool; for (let i = 0; i < 2 + th && G.enemies.filter((q) => !q.dead).length < BR.summonCap; i++) addEnemy(pool[i % pool.length], e.x + Math.cos(i * 2) * 70, e.y + Math.sin(i * 2) * 70, Math.random, { noElite: true }); } break;
   }
   if (e.stT <= 0) { e.st = "move"; e.stT = BR.rest / rage; }
@@ -183,6 +183,15 @@ function bossDown() {
     setTimeout(() => banner(`∞ 成長：${gtxt}`), 1400);
   }
   G.bullets = G.bullets.filter((b) => b.own === "p");
+  // 12-04 主人：王倒下時，房間裡剩下的小怪（王叫出來的）一起消失。不掉金幣結晶、不算擊殺，不然可以拖著王刷小怪
+  if (!G.enemies.some((q) => q.boss && !q.dead)) {
+    let n = 0;
+    for (const e of G.enemies) if (!e.dead && !e.boss) {
+      e.dead = true; n++; burst(e.x, e.y, DATA.enemies[e.type]?.color || "#ccc", 10);
+      if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; }   // 被藤蔓纏住的玩家放開
+    }
+    if (n) G.texts.push({ x: VW / 2, y: VH / 2 + 10, t: `剩下的 ${n} 隻小怪跟著消失了`, c: "#c8f0a0", life: 1.6 });
+  }
 }
 
 export { bossDown, updateEnemy };

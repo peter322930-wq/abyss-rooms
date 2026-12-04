@@ -167,7 +167,7 @@ function fireLaser(w, a) {
       if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
       if (solidAt(tx, ty, "bullet")) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
-        const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1;
+        const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
         if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
         stop = "wall"; break;
       }
