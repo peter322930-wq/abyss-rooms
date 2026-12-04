@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00:02.165 --> 00:00:05.695
+Advanced 1: numbers can change during the fight
+
+00:00:05.695 --> 00:00:10.803
+e.g. bullets = 4 + lost HP × 0.2: the more it hurts, the more it shoots
+
+00:00:10.803 --> 00:00:14.900
+Advanced 2: IF… THEN… ELSE branches
+
+00:00:14.900 --> 00:00:18.041
+Plenty of HP: a ring of fire. Low HP: ice shots aimed at you
+
+00:00:18.041 --> 00:00:21.378
+There's also "repeat N times" and "add the next stage" for a second phase

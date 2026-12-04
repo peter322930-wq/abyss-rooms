@@ -15,7 +15,7 @@ const SCHEMA = {
     opt: { pierce: num(0, 999), blast: num(0, 400), fan: num(0, 3.2), melee: num(0, 400), arc: num(0, 6.3), ignite: T.b, spinup: num(0, 10), chain: num(0, 20), bounceW: num(0, 20),
       chill: num(0, 10), homing: num(0, 20), laser: T.b, width: num(0, 200), shuriken: T.b, dur: num(0, 120), zap: num(0.05, 30), zapN: num(0, 20), zapR: num(0, 2000), maxOut: num(0, 20),
       orbit: T.b, orbs: num(0, 20), orbR: num(0, 400), spin: num(0, 50), orbSize: num(0, 100), hitCd: num(0, 10),
-      artifact: T.b, kb: num(0, 3000), desc: T.s, note: T.s, portal: T.b, jump: num(0, 600) },   // 12-04 傳送槍、反重力推進器   // 12-02 神器
+      artifact: T.b, kb: num(0, 3000), desc: T.s, note: T.s, mod: T.b, portal: T.b, jump: num(0, 600) },   // 12-04 portal＝傳送槍、jump＝反重力推進器跳躍距離   // 12-04 mod＝積木模組自訂武器（modgun）   // 12-02 神器
   },
   relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b, mana: T.b, unique: T.b } },
   enemies: {

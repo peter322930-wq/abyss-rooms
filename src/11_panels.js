@@ -7,14 +7,14 @@ import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
 import { giveRelic, renderChars } from './08_player.js';
 import { ACH, LORE, achCheck, achDone, achQueue, codexHave, codexMerge, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
 import { rubies } from './10_skins.js';
-import { NET, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd } from './12_net.js';
+import { NET, extractWaitTxt, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd } from './12_net.js';
 import { anaClick } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
-    NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? "等待房主決定：撤離，還是繼續深入…" : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
+    NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
   } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; }
 function openChoice() {
@@ -33,7 +33,7 @@ function floorDone() {
   const ghostOk = G.R.floor === 3 && G.R.ghostAt !== G.R.depth;   // 11-30 每次打完第三關可以挑戰一次幽幽之王
   if (!G.R.endless && G.R.floor >= 3 && !ghostOk) { endRun(true); return; }
   const ghostBtn = () => { const c = DATA.ghost.cost, have = Math.floor(G.R.crystals), b = document.createElement("button"); b.className = "card risk"; b.style.borderColor = "#b8a8ff";
-    b.innerHTML = `<div class="ic">👑</div><b>挑戰幽幽之王（💎${c}）</b><span>${have >= c ? "會輪流使出三個王的招式、吸收你的天賦、奪走你的武器。打倒它多拿結晶" : `本局結晶不夠（還差 ${c - have}）`}</span>`;
+    b.innerHTML = `<div class="ic">👑</div><b>挑戰幽幽之王（💎${c}）</b><span>${have >= c ? "會輪流使出三個王的招式、吸收你的天賦、奪走你的武器。打倒它多拿結晶" : `<b style="color:#ff8a8a">本局結晶不夠：要 💎${c}，你有 ${have}（還差 ${c - have}）</b>`}</span>`;
     if (have < c) b.disabled = true; else b.onclick = () => { G.R.crystals -= c; stAdd("ghostTries"); setState("play"); enterGhost(); };
     return b; };
   if (!G.R.endless && ghostOk) {
@@ -225,7 +225,7 @@ async function renderBoard() {
 // 12-02 收藏圖鑑（展示櫃）：拿過的武器／神器／遺物、遇過的怪物和首領，有圖、名字和說明；神器可以在這裡用結晶買下、選擇開場要不要帶
 const CX = { tab: "a", sel: null };
 const CX_TABS = [["a", "神器"], ["w", "武器"], ["r", "遺物"], ["e", "怪物"], ["b", "首領"]];
-function cxIds(k) { return k === "a" ? Object.keys(DATA.artifacts) : k === "w" ? Object.keys(DATA.weapons).filter((id) => !DATA.weapons[id].artifact) : k === "r" ? Object.keys(DATA.relics) : k === "e" ? Object.keys(DATA.enemies) : Object.keys(DATA.bosses); }
+function cxIds(k) { return k === "a" ? Object.keys(DATA.artifacts) : k === "w" ? Object.keys(DATA.weapons).filter((id) => !DATA.weapons[id].artifact && !DATA.weapons[id].mod) : k === "r" ? Object.keys(DATA.relics) : k === "e" ? Object.keys(DATA.enemies) : Object.keys(DATA.bosses); }
 function cxSprite(k, id) { return k === "w" || k === "a" ? spr("weapons/" + id) : k === "r" ? spr("relics/" + id) : k === "e" ? spr("enemies/" + id) : spr(`bosses/boss${id}_idle`); }
 function cxIcon(k, id, size) {   // 第一格畫成固定大小的小圖；沒有圖就用圖示字元
   const s = cxSprite(k, id), c = document.createElement("canvas"); c.width = c.height = size;
@@ -303,7 +303,10 @@ function toastTick(dt) {
   if (now < toastUntil) return;
   if (G.loreToast && now < G.loreToast.until) { el.innerHTML = `<b>${esc(G.loreToast.t)}</b><span>${esc(G.loreToast.sub)}</span>`; el.style.display = "block"; toastUntil = G.loreToast.until; G.loreToast = null; return; }
   const a = achQueue.shift();
-  if (a) { el.innerHTML = `<b>🏆 成就達成：${esc(a.name)}</b><span>${esc(a.desc)}　+1 🔴 紅寶石</span>`; el.style.display = "block"; toastUntil = now + 3800; SFX.pick(); return; }
+  // 12-04 朋友回報：成就提示佔畫面太久、看不到怪 → 打怪中：小一號、半透明、2 秒；一次解好幾個就合成一則（大廳裡照舊）
+  if (a) { const fight = G.state === "play", more = fight ? achQueue.splice(0).length : 0; el.classList.toggle("mini", fight);
+    el.innerHTML = fight ? `<b>🏆 ${esc(a.name)}${more ? `　＋${more} 個成就` : ""}　+${1 + more} 🔴</b>` : `<b>🏆 成就達成：${esc(a.name)}</b><span>${esc(a.desc)}　+1 🔴 紅寶石</span>`;
+    el.style.display = "block"; toastUntil = now + (fight ? 2000 : 3800); SFX.pick(); return; }
   el.style.display = "none";
 }const confirmNew = () => !loadRunSave() || confirm("開新的一局會蓋掉「繼續上一局」的存檔，確定嗎？");
 $("bStart").onclick = () => { if (confirmNew()) startRun(false); };

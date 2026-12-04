@@ -1,5 +1,6 @@
 import { $, isTouch } from './00_setup.js';
-import { MB, MODS, MOD_PN, MOD_VARS, modMsg, modRender, modStart, modSync, modValidate } from './16_mods.js';
+import { NET } from './12_net.js';
+import { MB, MODS, MOD_LIM, MOD_PN, MOD_VARS, modMsg, modRender, modStart, modSync, modValidate } from './16_mods.js';
 // ---------------------------------------------------------------- 12-03 電腦版拖拉積木（學 Scratch；主人＋朋友：先讓一般玩家用手機卡片，進階的人用這個）
 // 用 Blockly 13.5（Apache-2.0，vendor/blockly，Scratch 風格外觀 zelos）。積木直接從 16_mods 的積木表 MB 自動產生，
 // 產出跟手機卡片同一份模組 JSON（再過一次 modValidate）。Blockly 只有打開這個編輯器時才載入（約 700KB）。
@@ -103,8 +104,16 @@ function bkNum(b) {
   if (!b) return 0;
   if (b.type === "n_num") return Number(b.getFieldValue("N")) || 0;
   if (b.type === "n_var") return { v: b.getFieldValue("V"), k: 1, b: 0 };
-  if (b.type === "n_op") return { op: b.getFieldValue("OP"), a: bkNum(b.getInputTargetBlock("A")), b: bkNum(b.getInputTargetBlock("B")) };
+  if (b.type === "n_op") return bkSimplify({ op: b.getFieldValue("OP"), a: bkNum(b.getInputTargetBlock("A")), b: bkNum(b.getInputTargetBlock("B")) });
   return 0;
+}
+// 12-04 測試發現：「基本值＋倍數×變數」轉成積木再轉回來會變成算式，手機卡片就不能再用滑桿改 → 認得這兩種形狀就轉回 { v, k, b }
+function bkSimplify(o) {
+  const isV = (x) => x && typeof x === "object" && x.v && !x.op && (x.k ?? 1) === 1 && !x.b, num = (x) => typeof x === "number";
+  const kv = (x) => x && typeof x === "object" && x.v && !x.op && !x.b ? { v: x.v, k: x.k ?? 1 } : x?.op === "*" && num(x.a) && isV(x.b) ? { v: x.b.v, k: x.a } : x?.op === "*" && isV(x.a) && num(x.b) ? { v: x.a.v, k: x.b } : null;
+  if (o.op === "*") { const t = kv(o); if (t) return { v: t.v, k: t.k, b: 0 }; }
+  if (o.op === "+") { const L = num(o.a) ? kv(o.b) : num(o.b) ? kv(o.a) : null; if (L) return { v: L.v, k: L.k, b: num(o.a) ? o.a : o.b }; }
+  return o;
 }
 function bkFields(b, def, key, id) { const o = { [key]: id }; for (const p of def.p) o[p.k] = p.t === "n" ? bkNum(b.getInputTargetBlock(p.k)) : b.getFieldValue(p.k); return o; }
 function bkConds(b, warn) {   // 回傳「全部成立」的條件清單（且＝攤平；或＝any；不是＝neg）
@@ -135,6 +144,39 @@ function bkToMod() {
   const { mod, warn: w2 } = modValidate({ ...m, rules });
   return { mod, warn: [...warn, ...w2] };
 }
+// 12-04 學 Blockly 官方做法：拖的當下就在積木上掛 ⚠ 警告（超過上限、巢狀、沒接上），不用等套用／存檔才被默默略過
+function bkCheck() {
+  const ws = BK.ws; if (!ws) return 0;
+  const W = new Map(), add = (b, t) => { if (!W.has(b)) W.set(b, []); W.get(b).push(t); };
+  const chain = (b) => { const L = []; for (; b; b = b.getNextBlock()) L.push(b); return L; };
+  const leaves = (b) => !b ? 0 : b.type === "c_and" || b.type === "c_or" ? leaves(b.getInputTargetBlock("A")) + leaves(b.getInputTargetBlock("B")) : b.type === "c_not" ? leaves(b.getInputTargetBlock("A")) : 1;
+  const ctl = (b) => b.type === "x_if" || b.type === "x_repeat";
+  let nRule = 0;
+  for (const t of ws.getTopBlocks(true)) {
+    if (!t.type.startsWith("ev_")) { add(t, "沒有接在任何「當…」下面，不會生效"); continue; }
+    if (++nRule > MOD_LIM.rules) add(t, `規則最多 ${MOD_LIM.rules} 條，這條會被略過`);
+    if (leaves(t.getInputTargetBlock("IF")) > MOD_LIM.conds) add(t, `條件最多 ${MOD_LIM.conds} 個，多的會被略過`);
+    const L = chain(t.getInputTargetBlock("DO"));
+    if (!L.length) add(t, "「就」下面還沒有行為，這條不會生效");
+    if (L.length > MOD_LIM.acts) add(t, `「就」下面最多 ${MOD_LIM.acts} 個積木（如果、重複各算 1 個），第 ${MOD_LIM.acts + 1} 個起會被略過`);
+    if (L.filter(ctl).length > MOD_LIM.branches) add(t, `每條規則最多 ${MOD_LIM.branches} 個如果／重複`);
+    for (const b of L.filter(ctl)) {
+      if (b.type === "x_if" && leaves(b.getInputTargetBlock("IF")) > MOD_LIM.conds) add(b, `條件最多 ${MOD_LIM.conds} 個`);
+      for (const k of b.type === "x_if" ? ["DO", "ELSE"] : ["DO"]) {
+        const I = chain(b.getInputTargetBlock(k));
+        if (I.length > MOD_LIM.acts) add(b, `裡面最多 ${MOD_LIM.acts} 個積木，多的會被略過`);
+        for (const x of I) if (ctl(x)) add(x, "如果／重複裡面不能再放如果或重複（手機也要能改），這個會被略過");
+      }
+    }
+  }
+  for (const b of ws.getAllBlocks(false)) {
+    if (b.type === "c_not" && b.getInputTargetBlock("A")?.type === "c_and") add(b, "「不是」裡面只能放一個條件（或用「或」）");
+    const w = W.get(b); b.setWarningText(w ? "⚠ " + w.join("\n⚠ ") : null);
+  }
+  const bad = W.size;
+  $("bkMsg").textContent = bad ? `⚠ 有 ${bad} 個積木有問題，點積木上的 ⚠ 看原因（規則 ${nRule}/${MOD_LIM.rules}）` : `規則 ${nRule}/${MOD_LIM.rules}。從左邊拖積木出來；改好按「套用回卡片」或直接「進測試房間」。`;
+  return bad;
+}
 // ---- 畫面
 function bkOpen() {
   modSync();
@@ -147,14 +189,17 @@ function bkOpen() {
     $("bkClose").onclick = () => { d.style.display = "none"; };
     const apply = () => { const { mod, warn } = bkToMod(); MODS.cur = mod; MODS.curId = MODS.curId || ""; modRender(); modMsg(`🧩 已從拖拉積木套用（${mod.rules.length} 條規則）${warn.length ? "　⚠ " + warn[0] : ""}`); return { mod, warn }; };
     $("bkApply").onclick = () => { apply(); d.style.display = "none"; };
-    $("bkTest").onclick = () => { const { mod } = apply(); if (!mod.rules.length) { $("bkMsg").textContent = "⚠ 還沒有可以用的規則"; return; } d.style.display = "none"; const ed = $("modEd"); if (ed) ed.style.display = "none"; modStart(mod); };
+    $("bkTest").onclick = () => { if (NET.role) { $("bkMsg").textContent = "⚠ 連線房間裡不能測試模組，先離開房間再測"; return; } const { mod } = apply(); if (!mod.rules.length) { $("bkMsg").textContent = "⚠ 還沒有可以用的規則"; return; } d.style.display = "none"; const ed = $("modEd"); if (ed) ed.style.display = "none"; modStart(mod, true); };
   }
   BK.el.style.display = "flex"; $("bkMsg").textContent = "載入中…";
   bkLoad().then(() => {
     const B = /** @type {any} */ (window).Blockly;
-    if (!BK.ws) BK.ws = B.inject("bkArea", { toolbox: bkToolbox(), renderer: "zelos", trashcan: true, zoom: { controls: true, wheel: true, startScale: 0.75 }, grid: { spacing: 24, length: 2, colour: "#2a2f2a", snap: true }, move: { scrollbars: true, drag: true, wheel: true } });
+    if (!BK.ws) {
+      BK.ws = B.inject("bkArea", { toolbox: bkToolbox(), renderer: "zelos", trashcan: true, zoom: { controls: true, wheel: true, startScale: 0.75 }, grid: { spacing: 24, length: 2, colour: "#2a2f2a", snap: true }, move: { scrollbars: true, drag: true, wheel: true } });
+      let tm = 0; BK.ws.addChangeListener((e) => { if (e.isUiEvent) return; clearTimeout(tm); tm = setTimeout(bkCheck, 150); });   /* 12-04 拖完就檢查 */
+    }
     BK.ws.clear(); B.serialization.workspaces.load(bkFromMod(MODS.cur), BK.ws); BK.ws.cleanUp();   /* 規則由上往下排整齊，不會疊在一起 */
-    $("bkMsg").textContent = "從左邊拖積木出來；改好按「套用回卡片」或直接「進測試房間」。";
+    bkCheck();
     B.svgResize(BK.ws);
   }).catch((e) => { $("bkMsg").textContent = "⚠ " + e.message; });
 }
@@ -163,4 +208,4 @@ function bkButton() {
   if (isTouch || $("modBkBtn")) return; const row = $("modExp")?.parentElement; if (!row) return;
   const b = document.createElement("button"); b.className = "mbtn"; b.id = "modBkBtn"; b.textContent = "🖥 拖拉積木（Scratch 風格）"; b.onclick = bkOpen; row.appendChild(b);
 }
-export { bkButton };
+export { BC, bkButton };

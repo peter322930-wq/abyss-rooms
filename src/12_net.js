@@ -1,19 +1,22 @@
-import { $, G, clamp, i18nAny, icHtml, isTouch } from './00_setup.js';
+import { $, G, VH, VW, clamp, dist, i18nAny, icHtml, isTouch } from './00_setup.js';
 import { ACC, accRunEnd, accRunStart, meta, saveNow, saveSoon } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { PCOL, banner, startRun, withP } from './04_run.js';
-import { locked } from './05_rooms.js';
+import { floorKind, locked } from './05_rooms.js';
+import { move } from './06a_collision.js';
 import { nearestEnemy } from './06b_weapons.js';
-import { burst } from './06c_damage.js';
+import { burst, hurtPlayer } from './06c_damage.js';
 import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } from './08_player.js';
 import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
 import { nextReasons, renderLobby, setState } from './11_panels.js';
-import { itemLabel, readLocalInput } from './13_update.js';
+import { bulletHitPlayer, itemLabel, readLocalInput } from './13_update.js';
+import { BC } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
 // The host's browser runs the whole game; guests only send input (move / aim / fire / actions) and draw the snapshots the host
 // sends 15 times a second. Up to 4 players. Everyone keeps their own permanent upgrades and gets the crystals of the run.
-const NET = { kfx: [], role: null, link: null, guests: [], code: "", myName: "", myId: "", closer: null, sendT: 0, inT: 0, eid: 1, fx: [], sfx: [], wait: "", waitFor: "", pick: null, gridSig: "", snapN: 0, alive: false };
+const NET = { kfx: [], role: null, link: null, guests: [], code: "", myName: "", myId: "", closer: null, sendT: 0, inT: 0, eid: 1, fx: [], sfx: [], wait: "", waitFor: "", pick: null, gridSig: "", snapN: 0, alive: false,
+  txN: 0, clk: 0, hclk: 0, off: undefined, ex: 0, exd: 0, curHt: undefined, delay: 0.1, eKnown: new Map(), hist: [], qSend: new Map(), inQ: 0 };   // 12-04 卡頓優化用（見下面 guestTick）
 for (const k of Object.keys(SFX)) { const f = SFX[k]; SFX[k] = (...a) => { if (NET.role === "host" && NET.sfx.length < 24 && !NET.sfx.includes(k)) NET.sfx.push(k); return f(...a); }; }
 function netSend(o) { NET.link?.send(o); }
 function netBroadcast(o) { for (const g of NET.guests) g.link.send(o); }
@@ -48,10 +51,11 @@ function hostOnData(link, m) {
     if (g) return;
     if (G.R && !["lobby", "mp", "over"].includes(G.state)) { link.send({ t: "deny", why: "房主正在遊戲中，請等這局結束再加入" }); return; }
     if (NET.guests.length >= 3) { link.send({ t: "deny", why: "房間已滿（最多 4 人）" }); return; }
-    NET.guests.push({ link, up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", name: "" }); hostRoster(); SFX.pick(); return;
+    NET.guests.push({ link, up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", name: "", eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] }, needG: true }); hostRoster(); SFX.pick(); return;
   }
   const p = g?.p; if (!p || !G.R || !G.PL.includes(p)) return;
-  if (m.t === "in") { const i = p.inp; i.mx = clamp(+m.mx || 0, -1, 1); i.my = clamp(+m.my || 0, -1, 1); i.aim = +m.a || 0; i.hasAim = true; i.fire = !!m.f; }
+  if (m.t === "in") { const i = p.inp; i.mx = clamp(+m.mx || 0, -1, 1); i.my = clamp(+m.my || 0, -1, 1); i.aim = +m.a || 0; i.hasAim = true; i.fire = !!m.f; if (m.q > (p.inQ || 0)) { p.inQ = m.q | 0; p.inQt = G.R.t; } }
+  else if (m.t === "hit") hostGuestHit(p, m);   // 12-04 房客自己判定中彈
   else if (m.t === "act" && ["roll", "swap", "use", "skill"].includes(m.a)) withP(p, { roll, swap: swapWeapon, use: interact, skill: useSkill }[m.a]);
   else if (m.t === "pick" && NET.pick && NET.pick.p === p && NET.pick.ids.includes(m.id)) { NET.pick = null; G.waitTxt = ""; withP(p, () => giveRelic(m.id)); if (G.state === "netwait") setState("play"); }
 }
@@ -85,30 +89,82 @@ function guestLost(why) {
 }
 // ---- host -> guests snapshot
 const rd = (v) => Math.round(v * 10) / 10;
+// 12-04 主人：房客看不到幽幽之王選項 → 等待文字照實列出房主現在能選的（通關／撤離／繼續往下／挑戰幽幽之王）
+function extractWaitTxt() {
+  const R = G.R; if (!R) return "";
+  const g = R.floor === 3 && R.ghostAt !== R.depth;
+  if (g) { const c = DATA.ghost.cost, have = Math.floor(R.crystals); return R.endless ? `等待房主決定：撤離、繼續往下，還是挑戰幽幽之王（要 💎${c}，本局有 ${have}）…` : `等待房主決定：通關，還是挑戰幽幽之王（要 💎${c}，本局有 ${have}）…`; }
+  return "等待房主決定：撤離，還是繼續深入…";
+}
 function makeSnap() {
   const sig = GEN.key(G.room.x, G.room.y) + ":" + G.room.grid.reduce((s, row) => s + row.filter((v) => v === 2).length, 0) + ":" + G.R.depth;
   // 12-03 誰在做選擇（房客畫面上方小字提示，不再蓋住畫面）
-  const [wt, wf] = NET.pick ? [`等待 ${NET.pick.p.name} 選遺物…`, NET.pick.p.id] : G.state === "choice" ? [`等待 ${G.ME?.name ?? "P1"} 選遺物…`, G.ME?.id ?? ""] : G.state === "extract" ? ["等待房主決定：撤離，還是繼續深入…", G.ME?.id ?? ""] : ["", ""];
+  const [wt, wf] = NET.pick ? [`等待 ${NET.pick.p.name} 選遺物…`, NET.pick.p.id] : G.state === "choice" ? [`等待 ${G.ME?.name ?? "P1"} 選遺物…`, G.ME?.id ?? ""] : G.state === "extract" ? [extractWaitTxt(), G.ME?.id ?? ""] : ["", ""];
   if (NET.pick) G.waitTxt = wt;
   let wt2 = wt, wf2 = wf; if (!wt && G.doorW) { wt2 = `${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`; wf2 = G.doorW.p.id; }   /* 12-04 出門集合 */
   const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, dw: G.doorCall || 0,
     R: { f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0 },
     rm: GEN.key(G.room.x, G.room.y),
-    P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, jd: p.jumpDur || 0, mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0 })),
-    E: G.enemies.map((e) => ({ i: e.id, ty: e.type, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), b: e.boss ? 1 : 0, n: e.name, c: e.boss ? e.d.color : undefined, st: e.st, gh: e.hitsN || 0, gr: e.rollsN || 0, gp: Math.round(e.grip || 0), sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, el: e.elite, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 })),
-    B: G.bullets.map((b) => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), b.own === "e" ? 1 : 0, b.color, b.slow ? 1 : 0]),
+    P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, jd: p.jumpDur || 0, mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0, sp: rd(p.speed || 0), q: p.inQ || 0, qa: p.inQ ? Math.round((G.R.t - (p.inQt ?? G.R.t)) * 1000) : 0 })),
+    E: G.enemies.map((e) => packE(e)),
     I: G.pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n, t0: it.t0, sx: it.sx, sy: it.sy, u: it.used ? 1 : undefined, h: it.hold ? Math.round(it.hold * 10) / 10 : undefined })),
-    Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines, X: G.texts.slice(-40).map((t) => [Math.round(t.x), Math.round(t.y), t.t, t.c, rd(t.life)]),
-    fx: NET.fx, sfx: NET.sfx, kf: NET.kfx, bn: G.bannerT > 0 ? [G.bannerTxt, rd(G.bannerT)] : 0, sh: rd(G.shake), fd: rd(G.fade), wx: rd(G.whiteFx ?? 0), Pt: (G.portals || []).map((q) => [Math.round(q.x), Math.round(q.y), rd(q.t)]) };   /* 12-04 傳送門同步給房客 */
-  if (sig !== NET.gridSig || NET.snapN % 30 === 0) { NET.gridSig = sig; s.G = G.room.grid; s.M = [...G.floorMap.values()].map((c) => [c.x, c.y, c.type, c.seen ? 1 : 0, c.visited ? 1 : 0, c.curse ? 1 : 0]); }
+    Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines,
+    bn: G.bannerT > 0 ? [G.bannerTxt, rd(G.bannerT)] : 0, sh: rd(G.shake), fd: rd(G.fade), wx: rd(G.whiteFx ?? 0), Pt: (G.portals || []).map((q) => [Math.round(q.x), Math.round(q.y), rd(q.t)]) };   /* 12-04 傳送門同步給房客 */
+  Object.assign(s, packB());
+  if (sig !== NET.gridSig) { NET.gridSig = sig; for (const g of NET.guests) { g.needG = true; g.eSent?.clear(); } }
+  for (const t of G.texts) if (!t._sn) t._sn = ++NET.txN;
   NET.snapN++;
   return s;
 }
-function hostNet(dt) {
-  if (NET.role !== "host" || !G.R || !G.room || !NET.guests.length || ["lobby", "mp", "over"].includes(G.state)) return;
-  NET.sendT -= dt; if (NET.sendT > 0) return; NET.sendT = 1 / 15;
-  netBroadcast(makeSnap()); NET.fx = []; NET.sfx = []; NET.kfx = [];
+// 12-04 卡頓優化：資料瘦身
+// 怪物：0／空的欄位不送；種類、名字、顏色、菁英這些不會變的，只在這位房客第一次看到這隻怪時送（ES），每 3 秒全部補送一次
+const E_STATIC = ["ty", "b", "n", "c", "el"];
+function packE(e) {
+  const o = { i: e.id, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), st: e.st, gh: e.hitsN || 0, gr: e.rollsN || 0, gp: Math.round(e.grip || 0), sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 };
+  for (const k in o) if (k !== "i" && k !== "x" && k !== "y" && !o[k]) delete o[k];
+  return o;
 }
+const eStatic = (e) => [e.type, e.boss ? 1 : 0, e.name, e.boss ? e.d.color : 0, e.elite ?? 0];
+// 子彈：顏色改成編號（每份快照附一張色表），敵人子彈全送（要閃），自己人的子彈最多送 160 顆（只是畫面，平均抽樣）
+const B_MINE_CAP = 160, B_ENEMY_CAP = 400;
+function packB() {
+  const pal = [], pi = new Map(), out = [];
+  const col = (c) => { let i = pi.get(c); if (i === undefined) { i = pal.length; pal.push(c); pi.set(c, i); } return i; };
+  const add = (b, own) => { const a = [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), own, col(b.color), b.slow ? 1 : 0];
+    if (own) a.push(b.dmg === 1 ? 0 : b.dmg, rd(b.freeze || 0), rd(b.burnE || 0), b.curse ? 1 : 0, b.src || 0);   /* 12-04 敵人子彈多帶傷害和效果，房客自己判定中彈用 */
+    while (a.length > 7 && !a[a.length - 1]) a.pop(); out.push(a); };
+  let en = 0, mine = 0; for (const b of G.bullets) if (b.own === "e") en++; else mine++;
+  const step = mine > B_MINE_CAP ? mine / B_MINE_CAP : 1; let acc = 0, ei = 0;
+  for (const b of G.bullets) {
+    if (b.own === "e") { if (ei++ < B_ENEMY_CAP) add(b, 1); }
+    else { acc += 1; if (acc >= step) { acc -= step; add(b, 0); } }
+  }
+  return { B: out, BC: pal };
+}
+const SNAP_IV = 1 / 20;   // 每秒 20 份快照（以前 15）
+const NET_BUSY = 48 * 1024;   // 這位房客的連線還有超過 48KB 沒送出去 → 這次先跳過，不要越積越多（越積越卡的主因）
+function hostNet(dt) {
+  NET.hclk += dt;
+  if (NET.role !== "host" || !G.R || !G.room || !NET.guests.length || ["lobby", "mp", "over"].includes(G.state)) return;
+  NET.sendT -= dt; if (NET.sendT > 0) return; NET.sendT = SNAP_IV;
+  const base = makeSnap(), full = NET.snapN % 60 === 1;
+  const fx = NET.fx, sfx = NET.sfx, kf = NET.kfx; NET.fx = []; NET.sfx = []; NET.kfx = [];
+  for (const g of NET.guests) {
+    const pd = g.pend; pd.fx.push(...fx); pd.sfx.push(...sfx.filter((k) => !pd.sfx.includes(k))); pd.kf.push(...kf);
+    if (pd.fx.length > 60) pd.fx.splice(0, pd.fx.length - 60); if (pd.sfx.length > 24) pd.sfx.splice(0, pd.sfx.length - 24); if (pd.kf.length > 30) pd.kf.splice(0, pd.kf.length - 30);
+    if ((g.link.busy?.() || 0) > NET_BUSY) { g.skipN = (g.skipN || 0) + 1; continue; }
+    if (full) g.eSent.clear();
+    /** @type {any} */ const s = { ...base, aw: 0, fx: pd.fx, sfx: pd.sfx, kf: pd.kf, sn: NET.snapN, ht: Math.round(NET.hclk * 1000) };
+    const ES = {}; let es = 0; for (const e of G.enemies) if (!g.eSent.has(e.id)) { ES[e.id] = eStatic(e); g.eSent.add(e.id); es++; }
+    if (es) s.ES = ES;
+    const X = []; for (const t of G.texts) if (t._sn > g.txN) X.push([Math.round(t.x), Math.round(t.y), t.t, t.c, rd(t.life)]);
+    g.txN = NET.txN; if (X.length) s.X = X.slice(-40);
+    if (g.needG || NET.snapN % 90 === 0) { g.needG = false; s.G = G.room.grid; s.M = [...G.floorMap.values()].map((c) => [c.x, c.y, c.type, c.seen ? 1 : 0, c.visited ? 1 : 0, c.curse ? 1 : 0]); }
+    g.link.send(s); g.pend = { fx: [], sfx: [], kf: [] };
+  }
+}
+// 12-04 房主切到背景：瀏覽器會把遊戲暫停，先跟房客說一聲（房客畫面顯示「房主切到背景了」）
+document.addEventListener("visibilitychange", () => { if (NET.role === "host" && document.hidden && G.R && G.room) { try { const s = { ...makeSnap(), aw: 1, fx: [], sfx: [], kf: [], sn: NET.snapN, ht: Math.round(NET.hclk * 1000) }; for (const g of NET.guests) g.link.send(s); } catch { } } });
 // ---- guest side
 function guestOnData(m) {
   if (!m || typeof m !== "object") return;
@@ -118,6 +174,7 @@ function guestOnData(m) {
     meta.runs++; saveSoon(); NET.myId = m.you;
     G.R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [], mana: !!m.mn, diff: m.df }; DATA.setMode(m.df); accRunStart(m.endless, m.df, !!m.mn);
     G.PL = []; G.ME = null; G.P = null; G.enemies = []; G.bullets = []; G.pickups = []; G.temps = []; G.lines = []; G.drones = []; G.texts = []; G.parts = []; G.floorMap = null; G.room = null; NET.gridMap = new Map();
+    NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined;
     setState("play"); return;
   }
   if (m.t === "s") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) applySnap(m); return; }
@@ -151,16 +208,35 @@ function applySnap(s) {
   if (!G.room.grid) return;
   G.room.cleared = !s.lk; NET.lk = !!s.lk;
   // players (keep objects so the position can be smoothed)
+  // 12-04 補畫面的時間軸用「房主送出時的時間」（s.ht），不是到達時間 → 網路忽快忽慢不會讓動作一頓一頓。
+  //   off＝自己時鐘減房主時鐘的最小值（＝最快那次的網路延遲），ex／exd＝比最快多慢了多少、忽快忽慢多少 → 畫面延後量 delay
+  const ht = (s.ht ?? 0) / 1000, d = NET.clk - ht;
+  if (NET.off === undefined || d < NET.off) NET.off = d; else NET.off += (d - NET.off) * 0.002;
+  const extra = d - NET.off; NET.ex += (extra - NET.ex) * 0.1; NET.exd += (Math.abs(extra - NET.ex) - NET.exd) * 0.1;
+  NET.delay = clamp(SNAP_IV + NET.ex + 2 * NET.exd + 0.01, SNAP_IV, 0.3); NET.curHt = ht;
   const oldP = new Map(G.PL.map((p) => [p.id, p]));
-  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, jumpT: q.jt || 0, jumpDur: q.jd || 0.55, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; } if (!oldP.has(q.id) || newRoom) { p.x = q.x; p.y = q.y; } return p; });
+  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, jumpT: q.jt || 0, jumpDur: q.jd || 0.55, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; }
+    p.speed = q.sp || p.speed || 0;
+    if (q.id === NET.myId) meFromSnap(p, q, !oldP.has(q.id) || newRoom);
+    else { if (!oldP.has(q.id) || newRoom) { p.x = q.x; p.y = q.y; p.sm = null; } pushSample(p, q.x, q.y); }
+    return p; });
   G.ME = G.PL.find((p) => p.id === NET.myId) ?? G.PL[0]; G.P = G.ME;
   const oldE = new Map(G.enemies.map((e) => [e.id, e]));
-  G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; Object.assign(e, { type: q.ty, tx: q.x, ty: q.y, r: q.r, hp: q.hp, maxHp: q.mh, boss: !!q.b, name: i18nAny(q.n), st: q.st, hitsN: q.gh, rollsN: q.gr, grip: q.gp, stT: q.sT, t: q.tt, flash: q.fl ? 0.05 : 0, elite: q.el, spawn: q.sp, frozenT: q.fz, slowT: q.sw, burn: q.bu, aimA: q.aa, shield: q.sd, maxShield: q.msd, bz: q.bz, hasteT: q.hs ? 1 : 0, curse: q.cu, d: q.b ? { name: i18nAny(q.n), color: q.c } : DATA.enemies[q.ty] }); if (newRoom || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; } return e; });
-  G.bullets = s.B.map(([x, y, vx, vy, r, e, color, slow]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color, slow, life: 1 }));
+  const ES = s.ES ?? {};
+  G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? NET.eKnown.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; const st = ES[q.i];
+    if (st) { const [ty, b, n, c, el] = st; Object.assign(e, { type: ty, boss: !!b, name: i18nAny(n), elite: el || undefined, d: b ? { name: i18nAny(n), color: c } : DATA.enemies[ty] }); NET.eKnown.set(q.i, e); }
+    Object.assign(e, { tx: q.x, ty: q.y, r: q.r ?? 0, hp: q.hp ?? 0, maxHp: q.mh ?? 0, st: q.st, hitsN: q.gh ?? 0, rollsN: q.gr ?? 0, grip: q.gp ?? 0, stT: q.sT ?? 0, t: q.tt ?? 0, flash: q.fl ? 0.05 : 0, spawn: q.sp ?? 0, frozenT: q.fz ?? 0, slowT: q.sw ?? 0, burn: q.bu ?? 0, aimA: q.aa ?? 0, shield: q.sd ?? 0, maxShield: q.msd ?? 0, bz: q.bz ?? 0, hasteT: q.hs ? 1 : 0, curse: q.cu ?? 0 });
+    if (newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
+  if (newRoom || NET.eKnown.size > 400) { const live = new Set(s.E.map((q) => q.i)); for (const k of NET.eKnown.keys()) if (!live.has(k)) NET.eKnown.delete(k); }
+  const BC = s.BC ?? [];
+  G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 }));
+  NET.lastSnap = performance.now(); NET.hostAway = !!s.aw;
   G.pickups = s.I.map((q) => ({ kind: q.k, x: q.x, y: q.y, r: q.r, id: q.id, price: q.pr, t: q.t, lava: q.lv, n: q.n, t0: q.t0, sx: q.sx, sy: q.sy, used: !!q.u, hold: q.h }));
-  G.drones = (s.Dr ?? []).map(([x, y, life]) => ({ x, y, life })); G.portals = (s.Pt ?? []).map(([x, y, t]) => ({ x, y, t })); G.temps = s.Tm; G.lines = s.L; G.texts = s.X.map(([x, y, t, c, life]) => ({ x, y, t: i18nAny(t), c, life }));   // 12-01 房主的語言 → 自己的語言
-  for (const [x, y, c, n] of s.fx) burst(x, y, c, n);
-  for (const k of s.sfx) SFX[k]?.();
+  G.drones = (s.Dr ?? []).map(([x, y, life]) => ({ x, y, life })); G.portals = (s.Pt ?? []).map(([x, y, t]) => ({ x, y, t })); G.temps = s.Tm; G.lines = s.L;
+  for (const [x, y, t, c, life] of s.X ?? []) G.texts.push({ x, y, t: i18nAny(t), c, life });   // 12-01 房主的語言 → 自己的語言；12-04 只送新的字，飄字自己算
+  if (G.texts.length > 80) G.texts.splice(0, G.texts.length - 80);
+  for (const [x, y, c, n] of s.fx ?? []) burst(x, y, c, n);
+  for (const k of s.sfx ?? []) SFX[k]?.();
   for (const [sk, kind, x, y] of s.kf ?? []) playFx(sk, kind, x, y);
   if (s.bn) { G.bannerTxt = i18nAny(s.bn[0]); G.bannerT = s.bn[1]; }
   G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd); G.whiteFx = Math.max(G.whiteFx ?? 0, s.wx ?? 0);   /* 12-03 Boss 倒下白閃也同步給房客 */
@@ -169,11 +245,73 @@ function applySnap(s) {
   G.waitTxt = s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : s.dw && s.dw[1] === NET.myId ? i18nAny(`等隊友靠過來… ${Math.ceil(s.dw[2])}`) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
   if (G.state === "netwait" || (!s.wt && G.state === "choice")) setState("play");
 }
+// ---- 12-04 卡頓優化（房客端）
+// 1) 補畫面：別的玩家和怪物不再「追」最新位置，而是記下最近幾份快照，畫「稍早一點」的時間點、在兩份快照之間內插 → 動作連續不抖。
+//    延後多少看快照實際到達的間隔（網路越不穩延越多，0.06～0.25 秒）。
+function pushSample(o, x, y) { if (!o.sm) o.sm = []; o.sm.push([NET.curHt ?? NET.clk, x, y]); if (o.sm.length > 6) o.sm.shift(); }
+function sampleAt(o, t) {
+  const s = o.sm; if (!s?.length) return null;
+  if (t <= s[0][0]) return [s[0][1], s[0][2]];
+  for (let i = s.length - 1; i > 0; i--) { const a = s[i - 1], b = s[i]; if (t >= a[0] && t <= b[0]) { const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; } }
+  const b = s[s.length - 1], a = s[s.length - 2]; if (!a) return [b[1], b[2]];
+  const ex = Math.min(t - b[0], 0.1), d = Math.max(b[0] - a[0], 1 / 60);   // 快照晚到：照最後的速度最多往前推 0.1 秒
+  return [b[1] + (b[1] - a[1]) / d * ex, b[2] + (b[2] - a[2]) / d * ex];
+}
+// 2) 本機預測：自己的角色按下就動（不用等房主回傳）。每份快照帶「房主處理到我第幾個輸入、處理了多久」，
+//    拿來對照自己當時算的位置；有落差就在 0.1～0.2 秒內慢慢修正，差太多（被擊退、卡牆）直接跳過去。
+function predictable(p) { return G.state === "play" && !p.down && !(p.frozenT > 0) && !p.grabId && !(p.rollT > 0) && !(p.jumpT > 0) && p.speed > 0; }
+function histAt(t) {
+  const h = NET.hist; if (!h.length || t < h[0][0]) return null;
+  for (let i = h.length - 1; i >= 0; i--) if (h[i][0] <= t) { const a = h[i], b = h[i + 1]; if (!b) return [a[1], a[2]]; const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+  return null;
+}
+function meFromSnap(p, q, reset) {
+  if (reset || !predictable(p) || !NET.predOn) { p.x = reset ? q.x : p.x; p.y = reset ? q.y : p.y; p.cx = p.cy = 0; NET.hist = []; NET.follow = !reset; return; }
+  const sent = NET.qSend.get(q.q); if (sent === undefined) return;
+  const h = histAt(sent + (q.qa || 0) / 1000); if (!h) return;
+  const ex = q.x - h[0], ey = q.y - h[1], d = Math.hypot(ex, ey);
+  if (d > 90) { p.x += ex; p.y += ey; for (const s of NET.hist) { s[1] += ex; s[2] += ey; } p.cx = p.cy = 0; }
+  else if (d > 1.5) { p.cx = ex; p.cy = ey; } else p.cx = p.cy = 0;
+}
+function guestMove(me, inp, dt) {
+  NET.predOn = predictable(me);
+  if (!NET.predOn) {   // 翻滾、倒地、冰凍、被纏住：跟著房主的位置走
+    const k = 1 - Math.exp(-dt * 18); me.x += (me.tx - me.x) * k; me.y += (me.ty - me.y) * k; NET.hist = []; me.cx = me.cy = 0; return;
+  }
+  const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && fk === "frost" ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
+  move(me, inp.pmx * me.speed * slowF * dt, inp.pmy * me.speed * slowF * dt, "player");
+  me.x = clamp(me.x, -2, VW + 2); me.y = clamp(me.y, -2, VH + 2);
+  if (me.cx || me.cy) { const k = 1 - Math.exp(-dt * 12), ax = me.cx * k, ay = me.cy * k; me.x += ax; me.y += ay; me.cx -= ax; me.cy -= ay; for (const s of NET.hist) { s[1] += ax; s[2] += ay; } }
+  NET.hist.push([NET.clk, me.x, me.y]); while (NET.hist.length && NET.hist[0][0] < NET.clk - 2) NET.hist.shift();
+}
+// 12-04 房客自己判定中彈（看到閃過就是閃過）：自己的角色碰到敵人子彈／敵人身體 → 告訴房主扣血；送出後 0.4 秒內不重複送（房主那邊也有無敵時間）
+function guestHits(dt) {
+  NET.hitCd = (NET.hitCd ?? 0) - dt; const me = G.ME;
+  if (NET.hitCd > 0 || G.state !== "play" || me.down || me.inv > 0 || me.rollT > 0 || me.jumpT > 0) return;
+  for (const b of G.bullets) if (b.own === "e" && b.life > 0 && Math.hypot(me.x - b.x, me.y - b.y) < me.r + b.r - 3) {
+    netSend({ t: "hit", k: "b", d: b.dmg ?? 1, x: Math.round(b.x), y: Math.round(b.y), sl: b.slow ? 1 : 0, fz: b.freeze || 0, bn: b.burnE || 0, cu: b.curse ? 1 : 0, s: b.src || 0 });
+    b.life = 0; b.x = -9999; NET.hitCd = 0.4; return;
+  }
+  for (const e of G.enemies) if (!e.dead && !(e.spawn > 0) && e.d?.touch && Math.hypot(me.x - e.x, me.y - e.y) < (e.r || 12) + me.r - 2) { netSend({ t: "hit", k: "t", e: e.id }); NET.hitCd = 0.4; return; }
+}
+// 房主收到房客的中彈：子彈→找房主這邊離那個位置最近的敵人子彈（拿它的效果，並讓它消失），找不到就用房客送來的數值；身體→那隻怪要還在、而且離得不會太遠
+function hostGuestHit(p, m) {
+  if (p.down || !G.room || (p.hitAt ?? -9) > G.R.t - 0.25) return; p.hitAt = G.R.t;
+  if (m.k === "b") {
+    let hb = null, bd = 90; for (const b of G.bullets) if (b.own === "e" && b.life > 0) { const d = Math.hypot(b.x - (+m.x || 0), b.y - (+m.y || 0)); if (d < bd) { bd = d; hb = b; } }
+    const b = hb ?? { dmg: clamp(+m.d || 1, 1, 30), slow: m.sl ? 1 : 0, freeze: clamp(+m.fz || 0, 0, 3), burnE: clamp(+m.bn || 0, 0, 10), curse: !!m.cu, src: m.s | 0, life: 1 };
+    bulletHitPlayer(p, b);
+  } else if (m.k === "t") {
+    const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch); if (!e || dist(e, p) > e.r + p.r + 140) return;
+    if (G.R.mana && (p.ramUntil ?? 0) > G.R.t) return;
+    withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
+  }
+}
 function guestTick(dt) {
-  G.R.t += dt;
-  const k = 1 - Math.exp(-dt * 16);
-  for (const p of G.PL) if (p.tx !== undefined) { p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; }
-  for (const e of G.enemies) if (e.tx !== undefined) { e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; }
+  G.R.t += dt; NET.clk += dt;
+  const rt = NET.clk - (NET.off ?? 0) - NET.delay;   // 換算成房主的時間
+  for (const p of G.PL) if (p !== G.ME) { const v = sampleAt(p, rt); if (v) { p.x = v[0]; p.y = v[1]; } }
+  for (const e of G.enemies) { const v = sampleAt(e, rt); if (v) { e.x = v[0]; e.y = v[1]; } }
   for (const b of G.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
   for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
   G.parts = G.parts.filter((p) => p.life > 0); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
@@ -185,8 +323,19 @@ function guestTick(dt) {
   if (!inp.hasAim) { G.P = G.ME; const tgt = nearestEnemy(); inp.aim = tgt ? Math.atan2(tgt.y - G.ME.y, tgt.x - G.ME.x) : Math.hypot(inp.mx, inp.my) > 0.2 ? Math.atan2(inp.my, inp.mx) : G.ME.aim; }
   if (G.state !== "play") { inp.mx = inp.my = 0; inp.fire = false; }
   NET.inT -= dt;
-  const sig = `${rd(inp.mx)},${rd(inp.my)},${inp.fire ? 1 : 0},${Math.round(inp.aim * 20)}`;
-  if ((sig !== NET.inSig && NET.inT <= 0) || NET.inT <= -0.2) { netSend({ t: "in", mx: rd(inp.mx), my: rd(inp.my), a: Math.round(inp.aim * 100) / 100, f: inp.fire ? 1 : 0 }); NET.inSig = sig; NET.inT = 1 / 30; }
+  // 12-04 本機預測用「送出去的那個值」（四捨五入到 0.1），房主和自己算的才會一樣；輸入固定每 0.05 秒送一次（有變化最快 1/30 秒），每次編號
+  inp.pmx = rd(inp.mx); inp.pmy = rd(inp.my);
+  const sig = `${inp.pmx},${inp.pmy},${inp.fire ? 1 : 0},${Math.round(inp.aim * 20)}`;
+  if ((sig !== NET.inSig && NET.inT <= 0) || NET.inT <= -1 / 60) {
+    NET.inQ++; netSend({ t: "in", q: NET.inQ, mx: inp.pmx, my: inp.pmy, a: Math.round(inp.aim * 100) / 100, f: inp.fire ? 1 : 0 }); NET.inSig = sig; NET.inT = 1 / 30;
+    NET.qSend.set(NET.inQ, NET.clk); if (NET.qSend.size > 120) NET.qSend.delete(NET.inQ - 120);
+  }
+  const stale = performance.now() - (NET.lastSnap ?? performance.now()) > 1200;   /* 12-04 房主切到背景／網路斷了：快照停了 → 不再自己移動、顯示提示 */
+  if (stale) { inp.pmx = inp.pmy = 0; G.waitTxt = NET.hostAway ? "房主切到背景了，遊戲暫停中…" : "等待房主的畫面中…（房主可能切到背景，或網路不穩）"; }
+  else if (NET.wasStale) G.waitTxt = "";
+  NET.wasStale = stale;
+  guestMove(G.ME, inp, dt);
+  if (!stale) guestHits(dt);
   const hint = G.state === "play" && !G.ME.down ? nearItem() : null; $("bUse").classList.toggle("on", !!hint);
   $("hintTxt").textContent = hint ? itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : "";
 }
@@ -194,7 +343,8 @@ function mpStartRun(endless) {
   if (NET.role !== "host") return;
   startRun(endless);
   NET.gridSig = ""; NET.snapN = 0; NET.sendT = 0;
+  for (const g of NET.guests) { g.eSent = new Set(); g.needG = true; g.txN = NET.txN; g.pend = { fx: [], sfx: [], kf: [] }; }
   for (const g of NET.guests) g.link.send({ t: "start", endless: G.R.endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
 }
 
-export { NET, guestTick, hostNet, makeSnap, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netSend, rd };
+export { NET, extractWaitTxt, guestTick, hostNet, makeSnap, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netSend, rd };

@@ -81,6 +81,7 @@ for (const [set, def] of Object.entries(ART_SETS)) {
   }).catch(() => { });
 }
 const spr = (k) => ART.S[ART.mode]?.[k] ?? null;
+const wSpr = (id) => spr("weapons/" + (id === "modgun" ? ABYSS_MODW.look || "pistol" : id));   /* 12-04 自訂武器用玩家選的外觀 */
 // 12-01 主人：Emoji 換成自製像素圖示（art/claude_src/icons_1201.py 畫的）；沒載入（原版畫風／file://）就照舊顯示字元。新增遺物圖示兩邊都要加
 const ICON = { "✦": "power", "⚙": "haste", "◈": "split", "➹": "pierce", "↯": "bounce", "◉": "seek", "♥": "vamp", "❤": "heart", "⬡": "shield", "»": "boots", "⚅": "crit", "♨": "burn", "●": "big", "⊕": "magnet", "❄": "frost", "▮": "beam", "◠": "reach", "⟲": "mirror", "💧": "manamag", "🌀": "siphon", "🔋": "thrift", "☾": "roll", "💰": "coin", "💎": "gem", "🔫": "gun",
   // 12-01 第二批：大廳／選單／成就／外觀／提示文字
@@ -140,4 +141,4 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
-export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, saveCtrl, setCx, spr, tinted };
+export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, saveCtrl, setCx, spr, tinted, wSpr };

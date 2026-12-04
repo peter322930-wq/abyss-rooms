@@ -3,6 +3,7 @@ import { SFX, beep } from './02_audio.js';
 import { hits, los, solidAt } from './06a_collision.js';
 import { breakCrate, burst, damageEnemy } from './06c_damage.js';
 import { stAdd } from './09_story.js';
+import { modFire } from './16_mods.js';
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
 // 11-30 黏性瞄準：上一個目標還活著、看得到、距離沒超過最近敵人的 1.35 倍，就繼續打它（不會在兩隻怪之間一直換）
 const aimLock = new WeakMap();
@@ -36,6 +37,7 @@ function shoot(dt) {
       own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P });
   }
   for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
+  if (G.R.modRun && G.P === G.ME) modFire("fire", { who: "player" });   /* 12-04 積木模組「每開 N 槍」 */
   SFX.shoot(); if (CTRL.feel) G.P.recoil = DATA.feel.shoot.recoil; if (CTRL.feel && G.P === G.ME) G.shake = Math.max(G.shake, DATA.feel.shoot.shake);   /* 12-03 打擊感：開槍後座力 */
 }
 // 12-04 神器•傳送槍：一次只射一發（不吃分裂、穿透、反彈），子彈停下來的地方開傳送門（最多兩個，舊的消失）；怪物走進一個門就被送到另一個（每隻 1.2 秒冷卻、不受傷；Boss 不會被送）

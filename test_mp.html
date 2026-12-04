@@ -58,7 +58,7 @@ async function run() {
   P2.rollT = 0; P2.inv = 0; P2.shield = 0; P2.hp = 1;
   // hit P2 directly through an enemy bullet at its position
   h.bullets.push({ x: P2.x, y: P2.y, vx: 0, vy: 0, r: 6, dmg: 1, own: "e", life: 2, color: "#f00", hit: new Set(), pierce: 0, bounce: 0 });
-  await tickBoth(2);
+  await until(() => P2.down);   // 12-04 房客自己判定中彈 → 要等快照到房客、房客回報
   ok("P2 goes down instead of ending the run", P2.down === true && h.state === "play", { down: P2.down, st: h.state });
   ok("guest sees itself down", await until(() => g.ME.down === true));
   for (const e of h.enemies) h.hurt(e, 99999);

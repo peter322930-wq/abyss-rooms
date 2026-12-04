@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00:02.167 --> 00:00:03.972
+Each rule = WHEN something happens → IF a condition → THEN do something
+
+00:00:03.972 --> 00:00:07.406
+Press "+ New boss rule" and pick the WHEN
+
+00:00:07.406 --> 00:00:10.921
+Use the slider: every 3 seconds
+
+00:00:10.921 --> 00:00:16.208
+Then pick THEN: fire bullets
+
+00:00:16.208 --> 00:00:23.157
+Only sometimes? Add a condition: 50% chance
+
+00:00:23.157 --> 00:00:26.095
+Done: every 3 s, half the time, fire 12 bullets
+
+00:00:26.095 --> 00:00:29.041
+Cards can be moved, copied or deleted; tap one to edit it

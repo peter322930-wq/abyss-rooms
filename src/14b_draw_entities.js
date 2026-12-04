@@ -1,4 +1,4 @@
-import { G, T, TAU, VH, VW, animF, blit, clamp, cx, dist, icDraw, icSpr, spr, tinted } from './00_setup.js';
+import { G, T, TAU, VH, VW, animF, blit, clamp, cx, dist, icDraw, icSpr, spr, tinted, wSpr } from './00_setup.js';
 import { REROLL, rerollCost } from './05_rooms.js';
 import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { npcLines } from './09_story.js';
@@ -204,7 +204,7 @@ function drawPlayerBody() {
     const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w;   // 11-30: 48x48 detailed skins are drawn 1:1
     cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
     blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
-    const ws = spr("weapons/" + G.P.weapons[G.P.wi]), sw = swingPose(w);
+    const ws = wSpr(G.P.weapons[G.P.wi]), sw = swingPose(w);
     drawSwingTrail(w, sw);
     if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4 - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
     else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 8; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }

@@ -14,6 +14,7 @@ step('資料表檢查（data.js）', () => { execFileSync(process.execPath, [pat
 // 12-01 中英切換：程式裡新加的中文沒翻成英文就失敗（node tools/i18n_check.js 看哪些沒翻）
 step('英文翻譯（lang/en.js，有漏翻就失敗）', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'i18n_check.js'), '--strict'], { cwd: R, stdio: 'pipe' }) })
 step('型別檢查（TypeScript）', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'typecheck.js')], { cwd: R, stdio: 'pipe' }) })
+step('積木模組直譯器（tests/mod_runtime_test.js）', () => { execFileSync(process.execPath, [path.join(R, 'tests', 'mod_runtime_test.js')], { cwd: R, stdio: 'pipe' }); execFileSync('python', ['-I', '-X', 'utf8', path.join(R, 'server', 'test_mod_api.py')], { cwd: R, stdio: 'pipe' }) })
 step('地圖生成測試', () => { execFileSync(process.execPath, [path.join(R, 'tests', 'gen_test.js')], { cwd: R, stdio: 'pipe', timeout: 300000 }) })
 step('機器人實玩（無頭瀏覽器）', () => {
   const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(p => fs.existsSync(p))

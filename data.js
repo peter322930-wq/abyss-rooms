@@ -2,10 +2,14 @@
 // enemy / elite affix / run modifier is a table row, the engine only reads these.
 // 12-03 究極簡單的模式開關放在 DATA 外面（DATA 載入後會被整個凍結，見 00_setup.js deepFreeze）
 var ABYSS_MODE = { ultra: false };
+// 12-04 積木模組「自訂武器」：DATA 會被凍結，所以數值放在外面這個物件，DATA.weapons.modgun 用 getter 讀它（只有模組測試局會拿到 modgun；不進商店、寶箱、圖鑑）
+var ABYSS_MODW = { look: "pistol", name: "自訂武器", color: "#ffd25a", dmg: 4, rate: 3, speed: 520, spread: 0.04, count: 1, size: 5, range: 740, pierce: 0, fx: "none" };
 const DATA = {
   // 11-29 owner: "not hard enough" - every hit the player takes is multiplied by this per stage (rounded up)
   enemyDmgMul: [1.5, 1.75, 2, 2],   // 第 4 個＝幽幽之境
   weapons: {
+    modgun: { mod: true, price: 0, get name() { return ABYSS_MODW.name; }, get color() { return ABYSS_MODW.color; }, get dmg() { return ABYSS_MODW.dmg; }, get rate() { return ABYSS_MODW.rate; }, get speed() { return ABYSS_MODW.speed; }, get spread() { return ABYSS_MODW.spread; }, get count() { return ABYSS_MODW.count; }, get size() { return ABYSS_MODW.size; }, get range() { return ABYSS_MODW.range; },
+      get pierce() { return ABYSS_MODW.pierce || 0; }, get chill() { return ABYSS_MODW.fx === "ice" ? 1.2 : 0; }, get ignite() { return ABYSS_MODW.fx === "fire"; }, get blast() { return ABYSS_MODW.fx === "blast" ? 55 : 0; }, get homing() { return ABYSS_MODW.fx === "homing" ? 3 : 0; } },
     pistol:  { name: "星火手槍", color: "#ffd25a", dmg: 4, rate: 3.2, speed: 520, spread: 0.04, count: 1, size: 5, range: 740, price: 0 },
     shotgun: { name: "碎星霰彈", color: "#ff8a5a", dmg: 3, rate: 1.3, speed: 470, spread: 0.42, count: 6, size: 4, range: 430, price: 18 },
     smg:     { name: "蜂群衝鋒槍", color: "#9dff6a", dmg: 2.2, rate: 9, speed: 560, spread: 0.16, count: 1, size: 4, range: 660, price: 20 },

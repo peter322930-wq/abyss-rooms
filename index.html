@@ -106,6 +106,8 @@ body.ctl-left #bSwap { right: auto; left: calc(34px * var(--bs, 1)); } body.ctl-
 .skin span { color: #ffd25a; font-size: 13px; } .skin small { color: #8a90b0; font-size: 11px; line-height: 1.35; } .skin.rare { border-color: #8a3a5a; background: #1e1420; } .skin.on { border-color: #7affc8; box-shadow: 0 0 10px #7affc866; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 4; display: none; pointer-events: none; background: rgba(14,16,28,0.92); border: 1px solid #c8f0a0; border-radius: 10px; padding: 8px 16px; text-align: center; max-width: 92vw; }
 #toast b { display: block; color: #f0ead0; font-size: 15px; } #toast span { font-size: 12px; color: #a8b0c8; }
+  #toast.mini { padding: 2px 10px !important; opacity: 0.85; } #toast.mini b { font-size: 12px; }   /* 12-04 打怪中的成就提示：小一號、半透明 */
+  .btn.ghost { opacity: 0.18 !important; }   /* 12-04 角色走到按鈕底下：按鈕變透明 */
 @media (pointer: coarse) { #toast { bottom: auto; top: 86px; } }
 #hint { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; z-index: 2; font-size: 14px; color: #ffd25a; text-shadow: 0 1px 2px #000; }
   @media (pointer: coarse) { #hint { bottom: auto; top: 54px; } }
@@ -311,14 +313,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="排行榜暱稱（可不填）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存暱稱</button></div><small id="boardMsg"></small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612032358"></script>
-<script src="lang/en.js?v=202612032358"></script>
-<script src="data.js?v=202612032358"></script>
-<script src="lore.js?v=202612032358"></script>
-<script src="achieve.js?v=202612032358"></script>
-<script src="skins.js?v=202612032358"></script>
+<script src="i18n.js?v=202612040911"></script>
+<script src="lang/en.js?v=202612040911"></script>
+<script src="data.js?v=202612040911"></script>
+<script src="lore.js?v=202612040911"></script>
+<script src="achieve.js?v=202612040911"></script>
+<script src="skins.js?v=202612040911"></script>
 <script src="gen.js"></script>
-<script src="net.js"></script>
-<script src="game.js?v=202612032358"></script>
+<script src="net.js?v=202612040911"></script>
+<script src="game.js?v=202612040911"></script>
 </body>
 </html>

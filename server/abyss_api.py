@@ -140,7 +140,7 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "doomExtract": lambda t, d: 1, "doomWins": lambda t, d: 1, "doomMana": lambda t, d: 1, "doomDeep10": lambda t, d: 1, "doomGhost": lambda t, d: d // 3 + 1,
             "sweeps": lambda t, d: t * 4 + 20}   # 12-02 sweeps＝神器•掃帚擊飛次數
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15}
-ARTIFACTS = {"broom": 1000}   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
+ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000}   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
 DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
 DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
@@ -276,7 +276,9 @@ def handle(h, path):
     if op.startswith("mod/"):   # 12-03 積木模組封閉測試（mod_api.py；不碰帳號）
         import mod_api
         with lock:
-            if op in ("mod/save", "mod/want", "mod/code") and _limited(ip, op, 30, 3600):
+            if op in ("mod/save", "mod/want", "mod/code", "mod/avatar", "mod/name") and _limited(ip, op, 30, 3600):   # 12-04 頭像、取名也限次數
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if op in ("mod/report", "mod/start") and _limited(ip, op, 10 if op == "mod/report" else 200, 3600):   # 12-04 檢舉每小時 10 次、開局票每小時 200 張
                 return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
             if op == "mod/play" and _limited(ip, op, 120, 3600):
                 return h.json_out(429, {"error": "太頻繁了"})

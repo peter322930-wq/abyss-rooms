@@ -8,6 +8,10 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
   const PREFIX = "abyssrooms-";
   const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
   const LOOP = new URLSearchParams(location.search).get("nettest") === "1";
+  // 12-04 測試用：?nettest=1&netlag=150 讓本機回環每則訊息晚 150 毫秒（±20% 抖動）到，模擬真實網路延遲
+  const LAG = LOOP ? +(new URLSearchParams(location.search).get("netlag") || 0) : 0;
+  let lastT = 0;   // 照順序到（WebRTC 可靠通道也是照順序）
+  const later = (fn) => { if (!LAG) return fn(); const t = Math.max(performance.now() + LAG * (0.8 + Math.random() * 0.4), lastT); lastT = t; setTimeout(fn, t - performance.now()); };
   let peerjsP = null;
   function loadPeerJS() {
     if (window.Peer) return Promise.resolve();
@@ -22,7 +26,7 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
     bc.onmessage = (ev) => {
       const m = ev.data; if (m.to !== "host") return;
       if (m.kind === "hello") { const link = { id: m.from, send: (o) => bc.postMessage({ to: m.from, from: "host", kind: "data", o }), close: () => { bc.postMessage({ to: m.from, from: "host", kind: "bye" }); links.delete(m.from); } }; links.set(m.from, link); bc.postMessage({ to: m.from, from: "host", kind: "welcome" }); cb.onConn(link); }
-      else if (m.kind === "data") { const l = links.get(m.from); if (l) cb.onData(l, m.o); }
+      else if (m.kind === "data") { const l = links.get(m.from); if (l) later(() => cb.onData(l, m.o)); }
       else if (m.kind === "bye") { const l = links.get(m.from); if (l) { links.delete(m.from); cb.onClose(l); } }
     };
     setTimeout(() => cb.onOpen(code), 0);
@@ -32,13 +36,14 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
     const bc = new BroadcastChannel("abyss-net-" + code), me = "g" + Math.random().toString(36).slice(2, 8);
     const link = { id: "host", send: (o) => bc.postMessage({ to: "host", from: me, kind: "data", o }), close: () => { bc.postMessage({ to: "host", from: me, kind: "bye" }); bc.close(); } };
     let ok = false;
-    bc.onmessage = (ev) => { const m = ev.data; if (m.to !== me) return; if (m.kind === "welcome") { ok = true; cb.onConn(link); } else if (m.kind === "data") cb.onData(link, m.o); else if (m.kind === "bye") cb.onClose(link); };
+    bc.onmessage = (ev) => { const m = ev.data; if (m.to !== me) return; if (m.kind === "welcome") { ok = true; cb.onConn(link); } else if (m.kind === "data") later(() => cb.onData(link, m.o)); else if (m.kind === "bye") cb.onClose(link); };
     bc.postMessage({ to: "host", from: me, kind: "hello" });
     setTimeout(() => { if (!ok) cb.onError(new Error(netT("找不到這個房間"))); }, 4000);
     return { close() { link.close(); } };
   }
 
-  function wrap(conn) { return { id: conn.peer, send: (o) => { if (conn.open) conn.send(o); }, close: () => conn.close(), conn }; }
+  // 12-04 busy()：這條連線還有多少沒送出去（WebRTC 緩衝＋PeerJS 自己的排隊）。房主用它決定這一次要不要跳過快照，避免越積越多越卡
+  function wrap(conn) { return { id: conn.peer, send: (o) => { if (conn.open) conn.send(o); }, close: () => conn.close(), busy: () => (conn.dataChannel?.bufferedAmount || 0) + (conn.bufferSize || 0) * 65536, conn }; }
   async function host(cb) {
     const code = newCode();
     if (LOOP) return loopHost(code, cb);

@@ -18,7 +18,10 @@ const spec = { format: S.MOD_FORMAT, limits: S.MOD_LIM, blocks: { events: blocks
   notes: ['rule = { who: "boss"|"player", on: { e: <event id>, ...params }, if: [ { c: <condition id>, ...params } ], do: [ { a: <action id>, ...params } ] }',
     'numeric params may also be { v: "lost"|"time"|"kills", k: <multiplier -5..5>, b: <base> } -> b + k*variable, then clamped to min/max',
     'out-of-range numbers are clamped, unknown blocks are dropped, a rule with no actions is dropped',
-    'boss.floor 1..3 picks which floor guardian you fight, boss.hp 0.5..3 multiplies its HP'] }
+    'boss.floor 1..3 picks which floor guardian you fight, boss.hp 0.5..3 multiplies its HP',
+    'each rule runs at most one copy at a time: if it triggers again while an earlier run is still waiting (wait) or deferred, the new trigger is skipped',
+    'execution budget: each rule may run limits.execRule actions per second, all rules together limits.execPerSec; when a budget runs out the rest of that run is deferred to the next second (not dropped)',
+    'hpBelow with again:"again" fires again every time HP drops below pct after having gone back above it (needs healing); again:"once" (default) fires only once'] }
 const out = process.argv[2] || '.'
 fs.mkdirSync(out, { recursive: true })
 fs.writeFileSync(path.join(out, 'mod_spec.json'), JSON.stringify(spec, null, 1))

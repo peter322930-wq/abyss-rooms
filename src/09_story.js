@@ -166,7 +166,7 @@ function codexTick(dt) {
     if (cx[k].includes(id) || meta.codex?.[k]?.includes(id)) return;
     cx[k].push(id); G.texts.push({ x: G.ME.x, y: G.ME.y - 44, t: `📚 圖鑑新增：${codexName(k, id)}`, c: k === "a" ? "#ff5a5a" : "#ffe08a", life: 1.6 });
   };
-  for (const w of G.ME.weapons || []) add(DATA.weapons[w]?.artifact ? "a" : "w", w);
+  for (const w of G.ME.weapons || []) if (!DATA.weapons[w]?.mod) add(DATA.weapons[w]?.artifact ? "a" : "w", w);
   for (const r of G.ME.relics || []) add("r", r);
   for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; if (e.boss) add("b", G.R.floor); else add("e", e.type); }
 }
