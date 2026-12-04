@@ -24,8 +24,9 @@ function i18nAny(s) {
   const EN = window.ABYSS_EN || {}, toEn = LANG === "en", cjk = I18N_CJK.test(s);
   if (toEn ? !cjk : cjk) return s;   // 已經是自己的語言
   if (I18N_ANY.has(s)) return I18N_ANY.get(s);
+  if (I18N_PAT && I18N_PAT.n !== Object.keys(EN).length) { I18N_PAT = null; I18N_ANY.clear(); }   // 12-04 中文玩家的英文字典是背景晚載的：字典變了就重建
   if (!I18N_PAT) {   // 第一次用到才建：[來源 regex, 來源 placeholder 順序, 目標範本]，兩個方向
-    I18N_PAT = { en: [], zh: [], revExact: new Map() };
+    I18N_PAT = { en: [], zh: [], revExact: new Map(), n: Object.keys(EN).length };
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const mk = (src, dst) => { const order = []; const re = new RegExp("^" + esc(src).replace(/\\\{(\d+)\\\}/g, (m, k) => { order.push(+k); return "([\\s\\S]*?)"; }) + "$"); return [re, order, dst]; };
     for (const [k, v] of Object.entries(EN)) { I18N_PAT.revExact.set(v, k); if (/\{\d+\}/.test(k)) { I18N_PAT.en.push(mk(k, v)); I18N_PAT.zh.push(mk(v, k)); } }
@@ -68,17 +69,27 @@ const ART = { mode: "claude", S: {}, ok: {}, total: 0, done: 0, doneAt: 0 };
 for (const [set, def] of Object.entries(ART_SETS)) {
   ART.S[set] = {};
   if (location.protocol === "file:") break;   // file:// cannot fetch (and stalls headless virtual time) -> classic look
-  fetch(def.base + "manifest.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).then((m) => {
+  // 12-04 載入加速：200 多張小圖改成先載 atlas（tools/build_atlas.py 拼的幾張大圖），在瀏覽器切回一張一張；atlas 沒有的圖照舊單張載
+  const getJ = (f) => fetch(def.base + f, { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).catch(() => null);
+  Promise.all([getJ("manifest.json"), getJ("atlas.json")]).then(([m, at]) => {
     if (!m) return;
     ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 12-03 量載入時間 setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
-    for (const [p, info] of Object.entries(m)) {
-      const img = new Image();
-      const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
-      img.onerror = fin;
-      img.onload = () => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); ART.S[set][p.replace(/\.png$/i, "")] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height }; fin(); };
-      img.src = def.base + p;
+    const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
+    const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height, key }; };
+    const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p; };
+    const inAt = at && at.map ? Object.keys(m).filter((p) => at.map[p]) : [];
+    for (const [p, info] of Object.entries(m)) if (!inAt.includes(p)) single(p, info);
+    if (!inAt.length) return;
+    const sheets = (at.sheets || []).map((n) => { const im = new Image(); im.src = def.base + n + "?v=" + at.v; return im; });
+    let left = sheets.length;
+    const fallback = () => { for (const p of inAt) single(p, m[p]); };
+    for (const sh of sheets) {
+      sh.onerror = () => { sheets.length = 0; fallback(); };   // 大圖載不到就全部改回單張
+      sh.onload = () => { if (--left > 0 || !sheets.length) return;
+        for (const p of inAt) { const [si, x, y, w, h] = at.map[p], c = document.createElement("canvas"); c.width = w; c.height = h;
+          c.getContext("2d").drawImage(sheets[si], x, y, w, h, 0, 0, w, h); put(p, m[p], c); fin(); } };
     }
-  }).catch(() => { });
+  });
 }
 const spr = (k) => ART.S[ART.mode]?.[k] ?? null;
 const wSpr = (id) => spr("weapons/" + (id === "modgun" ? ABYSS_MODW.look || "pistol" : id));   /* 12-04 自訂武器用玩家選的外觀 */
@@ -128,7 +139,7 @@ function icDraw(g, x, y, size) { const s = icSpr(g); if (s) { cx.drawImage(s.img
 function icHtml(g, cls = "pic") { return ICON[g] && ART.ok[ART.mode] ? `<img class="${cls}" src="${ART_SETS[ART.mode].base}icons/${ICON[g]}.png" alt="${g}">` : g; }
 const tintCache = new Map();
 function tinted(s, color) {   // solid-color silhouette (hit flash / wind-up blink / player bullet colors), cached per sprite+color
-  const key = s.img.src + color; let c = tintCache.get(key); if (c) return c;
+  const key = (s.key || s.img.src) + color;   /* 12-04 atlas 切出來的圖是 canvas，沒有 src */ let c = tintCache.get(key); if (c) return c;
   c = document.createElement("canvas"); c.width = s.img.width; c.height = s.img.height; const g = c.getContext("2d");
   g.drawImage(s.img, 0, 0); g.globalCompositeOperation = "source-atop"; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
   tintCache.set(key, c); return c;

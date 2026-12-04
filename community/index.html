@@ -6,11 +6,12 @@
 <link rel="icon" href="../favicon.ico">
 <style>
 /* 12-04 深淵房間玩家社區（封閉測試）：名字（全服唯一）、名片、戰績牆（發文一定要有戰績卡、可附 100 字、讚、檢舉、刪自己的、分享網址）；不做回覆 */
-@font-face { font-family: Cubic11; src: url("../vendor/Cubic_11.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: Cubic11; src: url("../vendor/Cubic_11_sub.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: Cubic11Full; src: url("../vendor/Cubic_11.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-24FF, U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF; }
 :root { --paper: #f0ead0; --gold: #ffd25a; --moss: #8ab06a; --line: #3a4a3e; --bg: #0b0c14; }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
 html { background: #0b0c10; }
-body { margin: 0; min-height: 100vh; background: #0d100e url("../art/claude/tiles/s1_floor_0.png") 0 0 / 48px 48px; background-blend-mode: multiply; image-rendering: pixelated; color: var(--paper); font-family: Cubic11, "Noto Sans TC", sans-serif; }
+body { margin: 0; min-height: 100vh; background: #0d100e url("../art/claude/tiles/s1_floor_0.png") 0 0 / 48px 48px; background-blend-mode: multiply; image-rendering: pixelated; color: var(--paper); font-family: Cubic11, Cubic11Full, "Noto Sans TC", sans-serif; }
 body::before { content: ""; position: fixed; inset: 0; background: rgba(8,10,14,0.86); pointer-events: none; z-index: -1; }
 header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 10px max(14px, env(safe-area-inset-left)); background: #10160f; border-bottom: 3px solid var(--line); }
 header h1 { margin: 0; font-size: 20px; font-weight: normal; color: var(--gold); flex: 1; }
@@ -116,7 +117,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn gold" id="findAdd">＋ 加好友</button><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
   </details>
 </main>
-<script src="../i18n.js?v=c1204c"></script><script src="../lang/en.js?v=c1204c"></script><script src="../data.js?v=c1204c"></script><script src="en.js?v=c1204c"></script>
+<script src="../i18n.js?v=c1204e"></script><script>if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1204e"><\/script>');</script><script src="../data.js?v=c1204e"></script><script src="en.js?v=c1204e"></script>
 <script>
 "use strict";
 (function () {

@@ -15,6 +15,13 @@ step('資料表檢查（data.js）', () => { execFileSync(process.execPath, [pat
 step('英文翻譯（lang/en.js，有漏翻就失敗）', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'i18n_check.js'), '--strict'], { cwd: R, stdio: 'pipe' }) })
 step('型別檢查（TypeScript）', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'typecheck.js')], { cwd: R, stdio: 'pipe' }) })
 step('積木模組直譯器（tests/mod_runtime_test.js）', () => { execFileSync(process.execPath, [path.join(R, 'tests', 'mod_runtime_test.js')], { cwd: R, stdio: 'pipe' }); execFileSync('python', ['-I', '-X', 'utf8', path.join(R, 'server', 'test_mod_api.py')], { cwd: R, stdio: 'pipe' }) })
+// 12-04 載入加速：美術改了但忘了重拼 atlas → 擋下來（舊 atlas 會讓玩家看到舊圖）
+step('美術 atlas 是最新的（art/claude/atlas.json）', () => {
+  const A = path.join(R, 'art', 'claude'), crypto = require('crypto')
+  const man = JSON.parse(fs.readFileSync(path.join(A, 'manifest.json'), 'utf8')), at = JSON.parse(fs.readFileSync(path.join(A, 'atlas.json'), 'utf8'))
+  const bad = Object.keys(man).filter((p) => fs.existsSync(path.join(A, p)) && (!at.map[p] || at.map[p][5] !== crypto.createHash('sha1').update(fs.readFileSync(path.join(A, p))).digest('hex').slice(0, 12)))
+  if (bad.length) throw new Error(`有 ${bad.length} 張圖改過或新增但沒拼進 atlas（例：${bad.slice(0, 3).join('、')}）→ 跑 python -I tools/build_atlas.py`)
+})
 step('地圖生成測試', () => { execFileSync(process.execPath, [path.join(R, 'tests', 'gen_test.js')], { cwd: R, stdio: 'pipe', timeout: 300000 }) })
 step('機器人實玩（無頭瀏覽器）', () => {
   const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(p => fs.existsSync(p))
