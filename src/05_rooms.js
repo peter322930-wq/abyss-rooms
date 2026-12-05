@@ -66,7 +66,7 @@ function roomArrive(c) {
   if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
   if (first && c.type === "start" && G.R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
   if (c.cleared) loreRoomCleared(c);
-  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng); got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
+  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = i === 0 && G.R.newbie && DATA.weapons.sword ? "sword" : G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng);   /* 12-06 第一次玩：必定光劍 */ got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
 }
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {

@@ -507,6 +507,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   // 12-03 主人改：究極簡單也可以開無盡，但不給結晶（複利疊加＋無盡深度會讓結晶爆掉）
   DATA.setMode(G.R.diff);
   if (DF().ultra) G.R.ultraFree = true;   // 12-03 主人再改：究極簡單局內照常拿結晶（刷新商店用），結算一律不帶回
+  if (!daily && !(meta.runs > 0)) G.R.newbie = 1;   // 12-06 主人：第一次玩的那局，起始房間必定放光劍，新手比較好打
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = daily || modRun ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
@@ -631,7 +632,7 @@ function roomArrive(c) {
   if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
   if (first && c.type === "start" && G.R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
   if (c.cleared) loreRoomCleared(c);
-  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng); got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
+  if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = i === 0 && G.R.newbie && DATA.weapons.sword ? "sword" : G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng);   /* 12-06 第一次玩：必定光劍 */ got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
 }
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {
