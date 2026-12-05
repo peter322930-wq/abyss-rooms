@@ -9,7 +9,7 @@ import { burst, ghostCurse, hurtPlayer } from './06c_damage.js';
 import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } from './08_player.js';
 import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
-import { nextReasons, renderLobby, setState } from './11_panels.js';
+import { nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
 import { bulletHitPlayer, itemLabel, readLocalInput } from './13_update.js';
 import { BC } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
@@ -237,7 +237,7 @@ function guestOnData(m) {
     $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
-    achCheck(); return;
+    achCheck(); surveyOffer(!!m.win, !!m.info?.extracted); return;   // 12-05 新手問卷（房客也有）
   }
 }
 function applyMap(s) { const old = G.floorMap; G.floorMap = new Map(); for (const [x, y, type, seen, visited, curse, trial] of s.M) { const k = GEN.key(x, y), c = old?.get(k) && old.get(k).type === type && G.R.depth === NET.mapDepth ? old.get(k) : { x, y, type }; c.seen = !!seen; c.visited = !!visited; c.curse = !!curse; c.trial = !!trial; c.tw = trial ? 0 : 5; G.floorMap.set(k, c); } NET.mapDepth = G.R.depth; }

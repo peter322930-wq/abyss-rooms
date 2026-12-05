@@ -1978,7 +1978,81 @@ function endRun(win, extracted) {
   if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "") });
   if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: G.R.depth, floor: G.R.floor, win: !!win, endless: !!G.R.endless, st, info: runInfo(), codex: G.R.cx }); }
   achCheck();
+  surveyOffer(win, extracted);
 }
+// ---------------------------------------------------------------- 12-05 主人：新手問卷
+// 只給新手：前幾局（伺服器記的局數 ≤ SV_RUNS）結算時，結算畫面多一顆按鈕「花 30 秒幫遊戲變得更好玩，送 💎100」；
+// 點了才開問卷（不擋畫面），按「不用了」或填完就不再出現，忽略的話最多出現 SV_SHOW 次。結晶不管填什麼都給（至少答一題），
+// 伺服器版由伺服器發（每個帳號一次），本機版記在這台裝置。答案存在伺服器 abyss_survey.jsonl，每天的報表和意見資料庫會收。
+const SV_KEY = "abyss_survey", SV_RUNS = 3, SV_SHOW = 3, SV_GIFT = 100;
+const SV_Q1 = [["fun", _L("😄 好玩")], ["ok", _L("🙂 還可以")], ["meh", _L("😐 普通")], ["bored", _L("🙁 無聊")]];
+const SV_Q2 = [["feel", _L("操作手感")], ["lost", _L("不知道要做什麼")], ["hard", _L("太難")], ["easy", _L("太簡單")], ["touch", _L("手機操作不好用")], ["art", _L("畫面")], ["audio", _L("音樂音效")], ["variety", _L("武器遺物變化太少")], ["slow", _L("節奏太慢")], ["lag", _L("會卡頓")]];
+const SV_Q3 = [["yes", _L("會")], ["maybe", _L("可能")], ["no", _L("不會")]];
+function svState() { try { const o = JSON.parse(localStorage.getItem(SV_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; } }
+function svSave(o) { try { localStorage.setItem(SV_KEY, JSON.stringify(o)); } catch { } }
+function surveyOffer(win, extracted) {
+  const s = svState(); if (s.done || s.no || (s.n ?? 0) >= SV_SHOW || meta.survey || (meta.runs ?? 0) > SV_RUNS || G.R?.modRun) return;
+  s.n = (s.n ?? 0) + 1; svSave(s);
+  const ctx = G.R ? { depth: G.R.depth, floor: G.R.floor, diff: G.R.diff, endless: !!G.R.endless, mana: !!G.R.mana, win: !!win, ex: !!extracted, ch: (G.ME ?? G.P)?.char ?? "", t: Math.round(G.R.t || 0), net: NET.role || "" } : {};
+  const box = document.createElement("div"); box.id = "svOffer"; box.className = "svOffer";
+  const go = document.createElement("button"); go.className = "upgGo"; go.textContent = _L`📝 花 30 秒幫遊戲變得更好玩，送 💎${SV_GIFT}`; go.onclick = () => surveyOpen(ctx);
+  const no = document.createElement("button"); no.className = "svNo"; no.textContent = _L("不用了"); no.onclick = () => { const t = svState(); t.no = 1; svSave(t); box.remove(); };
+  box.append(go, no); $("overBody").appendChild(box);
+}
+function surveyOpen(ctx) {
+  if ($("svWrap")) return;
+  const pick = { q1: "", q2: [], q3: "" };
+  const wrap = document.createElement("div"); wrap.id = "svWrap"; wrap.className = "svWrap";
+  const card = document.createElement("div"); card.className = "svCard"; wrap.appendChild(card);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const x = el("button", "svX", "✕"); x.onclick = () => wrap.remove(); card.appendChild(x);
+  card.appendChild(el("h3", "", _L("📝 幫深淵房間變得更好玩")));
+  card.appendChild(el("p", "svSub", _L`點選就好，30 秒填完，送你 💎${SV_GIFT}`));
+  const group = (title, opts, multi, key) => {
+    card.appendChild(el("div", "svQ", title)); const row = el("div", "svRow");
+    for (const [id, lab] of opts) { const b = el("button", "svOpt", lab); b.onclick = () => {
+      if (multi) { const i = pick[key].indexOf(id); if (i >= 0) pick[key].splice(i, 1); else if (pick[key].length < 3) pick[key].push(id); }
+      else pick[key] = pick[key] === id ? "" : id;
+      for (const c of row.children) { const cid = /** @type {any} */ (c).dataset.id; c.classList.toggle("on", multi ? pick[key].includes(cid) : pick[key] === cid); } };
+      b.dataset.id = id; row.appendChild(b); }
+    card.appendChild(row);
+  };
+  group(_L("1. 這局玩起來感覺怎樣？"), SV_Q1, false, "q1");
+  group(_L("2. 哪裡最想改進？（可以複選，最多 3 個）"), SV_Q2, true, "q2");
+  group(_L("3. 會想再玩一局嗎？"), SV_Q3, false, "q3");
+  card.appendChild(el("div", "svQ", _L("4. 還有什麼想說的？（選填）")));
+  const ta = /** @type {HTMLTextAreaElement} */ (el("textarea", "svText")); ta.maxLength = 200; ta.rows = 3; ta.placeholder = _L("哪裡不好玩、想要什麼、遇到什麼問題都可以（200 字內）"); card.appendChild(ta);
+  const msg = el("div", "svMsg"); const send = el("button", "svSend", _L`送出，領 💎${SV_GIFT}`);
+  send.onclick = async () => {
+    const text = ta.value.trim().slice(0, 200);
+    if (!pick.q1 && !pick.q2.length && !pick.q3 && !text) { msg.textContent = _L("至少回答一題喔"); return; }
+    send.disabled = true; msg.textContent = _L("送出中…");
+    const body = { q1: pick.q1, q2: pick.q2, q3: pick.q3, text, ctx: { ...ctx, lang: LANG } };
+    const finish = (txt) => { const t = svState(); t.done = 1; svSave(t); $("svOffer")?.remove(); card.replaceChildren(el("h3", "", _L("🙏 謝謝你！")), el("p", "svSub", txt)); const ok = el("button", "svSend", _L("好")); ok.onclick = () => wrap.remove(); card.appendChild(ok); };
+    if (!ACC.on) {   // 本機版：結晶記在這台裝置
+      meta.crystals = Math.min(DATA.crystalCap.hold, (meta.crystals ?? 0) + SV_GIFT); meta.survey = 1; saveNow();
+      fetch("/api/abyss/survey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { });
+      finish(_L`已經送你 💎${SV_GIFT}，你的意見我會一條一條看`); return;
+    }
+    try { await api("survey", body); finish(_L`已經送你 💎${SV_GIFT}（目前結晶 ${meta.crystals}），你的意見我會一條一條看`); }
+    catch (e) { if (e.status === 409) { finish(_L("這個帳號之前已經填過了，謝謝你再幫忙一次（結晶只送一次）")); return; } send.disabled = false; msg.textContent = _L("⚠ 送出失敗，等一下再按一次"); }
+  };
+  card.append(msg, send);
+  document.body.appendChild(wrap);
+}
+if (!document.getElementById("svCss")) { const st = document.createElement("style"); st.id = "svCss"; st.textContent = `
+.svOffer{margin-top:10px;display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+.svNo{background:none;border:0;color:#9a96b8;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}
+.svWrap{position:fixed;inset:0;background:rgba(5,4,12,.78);z-index:60;display:flex;align-items:center;justify-content:center;padding:10px}
+.svCard{position:relative;background:#1a1828;border:2px solid #4a4470;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:16px 16px 14px;color:#e8e4ff;font-family:Cubic11,sans-serif;box-shadow:0 6px 0 #0a0814}
+.svCard h3{margin:0 0 4px;font-size:18px;color:#ffd25a}.svSub{margin:0 0 10px;color:#b8b4d8;font-size:13px}
+.svQ{margin:10px 0 6px;font-size:14px}.svRow{display:flex;flex-wrap:wrap;gap:6px}
+.svOpt{background:#2a2640;border:2px solid #4a4470;color:#e8e4ff;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+.svOpt.on{background:#4a3a8a;border-color:#ffd25a;color:#fff}
+.svText{width:100%;box-sizing:border-box;background:#0f0e18;color:#e8e4ff;border:2px solid #4a4470;padding:6px;font:inherit;font-size:13px;resize:vertical}
+.svMsg{min-height:18px;margin:8px 0 4px;color:#ff9a8a;font-size:13px}
+.svSend{background:#3a7a4a;border:2px solid #7affa8;color:#fff;padding:8px 18px;font:inherit;font-size:15px;cursor:pointer;display:block;margin:0 auto}
+.svSend:disabled{opacity:.5}.svX{position:absolute;top:6px;right:8px;background:none;border:0;color:#9a96b8;font-size:18px;cursor:pointer}`; document.head.appendChild(st); }
 // 12-01 主人：暫停時列出持有的天賦，點了跳說明視窗（右上角 ✕ 關閉）
 function renderPauseRelics() {
   { const P = G.ME ?? G.P, c = P && DATA.chars[P.char], el = $("pauseSkill"); if (el) el.textContent = c ? _L`${c.icon} ${c.name}：${c.desc}${c.skill ? (isTouch ? _L("（按「技能」按鈕施放）") : _L("（按 R 鍵施放）")) : ""}` : ""; }   // 12-01 主人：暫停畫面顯示目前角色的技能
@@ -2617,7 +2691,7 @@ function guestOnData(m) {
     $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
-    achCheck(); return;
+    achCheck(); surveyOffer(!!m.win, !!m.info?.extracted); return;   // 12-05 新手問卷（房客也有）
   }
 }
 function applyMap(s) { const old = G.floorMap; G.floorMap = new Map(); for (const [x, y, type, seen, visited, curse, trial] of s.M) { const k = GEN.key(x, y), c = old?.get(k) && old.get(k).type === type && G.R.depth === NET.mapDepth ? old.get(k) : { x, y, type }; c.seen = !!seen; c.visited = !!visited; c.curse = !!curse; c.trial = !!trial; c.tw = trial ? 0 : 5; G.floorMap.set(k, c); } NET.mapDepth = G.R.depth; }

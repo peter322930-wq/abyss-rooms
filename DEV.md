@@ -184,3 +184,14 @@
 - 翻完一樣跑 test_all（英文嚴格檢查）和 `node tools/i18n_check.js --ja --mods`。
 
 - 12-05 簡體中文（zhs）：`python -I -X utf8 tools/zhs_build.py` 用 OpenCC tw2sp 把所有繁中字串轉成 lang/zhs.js（加了中文字串就重跑，跟 auto_translate 一起跑）。i18n.js：zh-CN／SG／Hans 瀏覽器自動簡體、語言按鈕 繁中→简中→English→日本語；00_setup LANG＝zhs 時查 ABYSS_ZHS；i18nAny 認得簡體房主的字（rev.zhs）。社區頁、製作說明頁還沒有簡體。
+
+
+## 神器準則（主人 2026-12-05 定）
+
+新增或修改神器（`DATA.artifacts`、weapons 裡 `artifact: true`）前，先確認符合這三項：
+
+1. **不能直接造成傷害**（`dmg: 0`，靠位移、控場、吸怪、傳送這類效果）
+2. **盡量要有趣**：要有幽默的小字（`note` 欄位，例如「送啦」「轉轉回收中！」）
+3. **盡量要實用**：玩家真的會想拿來用
+
+另外：價格 1000、掉率很低，伺服器 `server/abyss_api.py` 的 `ARTIFACTS` 要一起加。
