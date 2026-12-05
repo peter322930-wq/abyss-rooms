@@ -874,6 +874,19 @@ function portalTick(dt) {
     if (e.dead || e.spawn > 0 || e.boss) continue; e.ptCd = (e.ptCd ?? 0) - dt; if (e.ptCd > 0) continue;
     for (let i = 0; i < 2; i++) { const a = L[i], b = L[1 - i]; if (Math.hypot(e.x - a.x, e.y - a.y) < 18 + (e.r ?? 12) * 0.6) { e.x = b.x; e.y = b.y; e.ptCd = 1.2; burst(a.x, a.y, "#7a9aff", 10); burst(b.x, b.y, "#ffa040", 10); G.texts.push({ x: b.x, y: b.y - (e.r ?? 12) - 12, t: _L("送啦"), c: "#d8c8ff", life: 0.9 }); break; } }
   }
+  // 12-05 主人：玩家和隊友也能走傳送門。傳過去之後要先走出那個門的範圍才能再傳（不然站著會來回彈）；在空中（推進器）不傳
+  for (const p of G.PL) {
+    if (p.down || p.jumpT > 0) continue; const R = 18 + (p.r ?? 12) * 0.6;
+    const inIdx = L.findIndex((q) => Math.hypot(p.x - q.x, p.y - q.y) < R);
+    if (inIdx < 0) { p.ptLock = false; continue; }
+    if (p.ptLock) continue;
+    const a = L[inIdx], b = L[1 - inIdx], pr = p.r ?? 12; let to = [b.x, b.y];
+    if (hits(b.x, b.y, pr, "player")) { to = null; for (let s = 6; s <= 40 && !to; s += 6) for (let k = 0; k < 8; k++) { const x = b.x + Math.cos(k * Math.PI / 4) * s, y = b.y + Math.sin(k * Math.PI / 4) * s; if (!hits(x, y, pr, "player")) { to = [x, y]; break; } } }   // 門開在牆邊：找旁邊的空地，不會卡進牆
+    if (!to) continue;
+    p.x = to[0]; p.y = to[1]; p.ptLock = true;
+    burst(a.x, a.y, "#7a9aff", 12); burst(b.x, b.y, "#ffa040", 12); beep(880, 0.08, "sine", 0.05, 1400);
+    G.texts.push({ x: b.x, y: b.y - (p.r ?? 12) - 14, t: _L("咻～"), c: "#d8c8ff", life: 0.8 });
+  }
 }
 // 12-04 神器•反重力推進器：往移動方向（沒在移動就往瞄準方向）跳 210 像素，找得到空地才落；0.55 秒在空中、不會被打、穿過牆和怪
 function startJump(P, w) {

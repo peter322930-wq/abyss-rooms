@@ -895,3 +895,9 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "技能「治癒之光」：自己回復 20% 最大血量和 20% 護盾（藍量模式再回 20% 藍量）；連線時所有還站著的隊友也一起回復，身上會出現光環。冷卻 18 秒。": "Skill \"Healing Light\": restore 20% of your max HP and 20% shield (Mana Mode also restores 20% MP). In co-op, all teammates still standing are healed too and get a glow ring. 18s cooldown.",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "咻～": "Whoosh~",
+  "子彈停下來的地方（飛到盡頭、打到敵人或牆）會開一個傳送門，場上最多兩個；怪物、你和隊友走進傳送門都會被送到另一個（怪物不會受傷）": "Where a bullet stops (flies to the end, hits an enemy or a wall), it opens a portal. Max two on the field; monsters, you, and teammates who enter a portal get sent to the other one (monsters take no damage).",
+});
