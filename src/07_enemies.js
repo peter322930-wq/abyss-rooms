@@ -24,6 +24,7 @@ function updateEnemy(e, dt) {
   if (e.burn > 0) { e.burn -= dt; e.burnT -= dt; if (e.burnT <= 0) { e.burnT = 0.5; damageEnemy(e, 1.2 * Math.max(1, G.P.burn) * (G.P.burnMul ?? 1), false, false); G.parts.push({ x: e.x, y: e.y - e.r, vx: 0, vy: -40, life: 0.4, c: "#ff8a2a", s: 3 }); } if (e.dead) return; }
   if (e.regen) e.hp = Math.min(e.maxHp, e.hp + e.regen * dt);
   const toP = Math.atan2(G.P.y - e.y, G.P.x - e.x), dP = dist(e, G.P), mode = e.d.ghost ? "ghost" : "walk";
+  if (e.bh) return;   // 12-05 被引力干涉炮的黑洞吸住：位置由 bholeTick 控制，不能動、不能攻擊
   if (e.kbT > 0) {   // 12-02 被神器•掃帚擊飛中：越飛越慢，撞牆就停（撞牆冒白煙），飛行中不能行動
     const f = e.kbT / 0.55; e.kbT -= dt;
     if (move(e, e.kvx * dt * f * 1.6, e.kvy * dt * f * 1.6, mode)) { if (!e.kbHit) { e.kbHit = 1; burst(e.x, e.y, "#ffffff", 8); } e.kbT = Math.min(e.kbT, 0.05); }

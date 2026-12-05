@@ -5,7 +5,7 @@ import { keys, mouse, stick, touchBtn } from './03_input.js';
 import { DF, alivePL, banner, coach, nearestPL, saveRun, withP } from './04_run.js';
 import { addEnemy, addTemp, blessOn, floorKind, goRoom, hasRelic, locked, relicExclude, rerollCost, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
 import { hits, move, solidAt } from './06a_collision.js';
-import { jumpTick, makePortal, nearestEnemy, portalTick, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
+import { bholeTick, jumpTick, makeBhole, makePortal, nearestEnemy, portalTick, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, hurtPlayer } from './06c_damage.js';
 import { updateEnemy } from './07_enemies.js';
 import { nearItem, petHit, petHurt, petTick, simOn } from './08_player.js';
@@ -127,7 +127,7 @@ function updateWorld(dt) {
       if (!e.dead && !e.boss) { const d = dist(e, p) || 1; move(e, (e.x - p.x) / d * RM.push, (e.y - p.y) / d * RM.push, "walk"); }
       p.mp = Math.min(p.maxMp, (p.mp ?? 0) + RM.mp);
     }
-    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
+    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
   } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
   // 12-03 主人：藍量模式房間藍晶——戰鬥房打超過 crystal.every 秒，有人 MP 偏低就在房裡長出一顆藍晶（每房最多 max 顆）
@@ -165,10 +165,12 @@ function updateWorld(dt) {
     const bdt = b.own === "e" && blessOn("sands") ? dt * DATA.trial.sands : dt;   // 12-05 時之沙：敵人子彈變慢（射程不變）
     b.life -= bdt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
     if (b.portal && b.life <= 0) { makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
+    if (b.bhole && b.life <= 0) { makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：飛到盡頭開黑洞 */
     if (b.homing && b.own === "p") { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
     const nx = b.x + b.vx * bdt, ny = b.y + b.vy * bdt;
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
     if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
+    if (b.bhole && solidAt(tx, ty, "bullet")) { b.life = 0; makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：打到牆開黑洞 */
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
     if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
       if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
@@ -181,6 +183,7 @@ function updateWorld(dt) {
         if (e.dead || e.spawn > 0 || b.hit.has(e)) continue;
         if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
           b.hit.add(e);
+          if (b.bhole) { b.life = 0; makeBhole(b.x, b.y); break; }   /* 12-05 引力干涉炮：打到敵人開黑洞，不受傷 */
           if (b.portal) { b.life = 0; makePortal(b.x, b.y); break; }   /* 12-04 傳送槍：打到敵人開門，不受傷 */
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
           damageEnemy(e, b.dmg, b.crit, true, b);
@@ -233,6 +236,7 @@ function updateWorld(dt) {
   G.P = G.ME;
   tickDrones(dt);
   portalTick(dt);   /* 12-04 傳送槍 */
+  bholeTick(dt);   /* 12-05 引力干涉炮 */
   modTick(dt);   // 12-03 積木模組
   if (!G.R || !G.ME) return;   /* 12-04 測試發現：模組局打完 modEnd 會把 G.R／G.ME 清掉，這一格後面的程式不能再跑（以前會噴 TypeError） */
   if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way

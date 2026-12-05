@@ -1353,5 +1353,10 @@
   "w": 24,
   "h": 12,
   "frames": 1
+ },
+ "weapons/gravcannon.png": {
+  "w": 30,
+  "h": 14,
+  "frames": 1
  }
 }

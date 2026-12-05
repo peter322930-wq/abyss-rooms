@@ -34,11 +34,12 @@ const DATA = {
     // 12-02 主人：神器（紅字）。不會出現在商店和寶箱，只會在清房時極低機率掉落，或在大廳用結晶買下後開場帶進去（見 artifacts）
     portalgun: { name: "神器•傳送槍", artifact: true, portal: true, color: "#9a7aff", dmg: 0, rate: 2.2, speed: 560, spread: 0, count: 1, size: 7, range: 540, price: 0, desc: "子彈停下來的地方（飛到盡頭、打到敵人或牆）會開一個傳送門，場上最多兩個；怪物、你和隊友走進傳送門都會被送到另一個（怪物不會受傷）", note: "可以把敵人送走喔！" },   // 12-04
   jetpack: { name: "神器•反重力推進器", artifact: true, jump: 210, color: "#5ad8ff", dmg: 0, rate: 0.75, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 0, desc: "按攻擊就往移動的方向高高跳起（沒在移動就往瞄準的方向），可以越過牆、障礙和怪物，跳在空中的時候不會被打到", note: "我跳出來了，我又跳進去了" },   // 12-04
+    gravcannon: { name: "神器•引力干涉炮", artifact: true, bh: { life: 3.5, pull: 170, catch: 22, orbit: 14, force: 300, eat: 16, bulletPull: 900 }, color: "#8a4aff", dmg: 0, rate: 0.35, speed: 420, spread: 0, count: 1, size: 8, range: 480, price: 0, desc: "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 3.5 秒；把附近的怪物和怪物的子彈吸進去，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞", note: "轉轉回收中！" },   // 12-05 主人設計
   broom:    { name: "神器•掃帚", artifact: true, color: "#ff3a3a", dmg: 0, rate: 1.8, melee: 104, arc: 2.4, kb: 900, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 0, desc: "掃一下就把敵人擊飛到很遠的地方，但完全不會造成傷害", note: "可以把敵人肘飛喔！" },
     orbstaff: { name: "光球法杖", color: "#fff27a", dmg: 9, rate: 0.5, orbit: true, dur: 12, orbs: 2, orbR: 70, spin: 5, orbSize: 11, hitCd: 0.35, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 26 },
   },
   // 12-02 神器：price＝大廳買斷的結晶（伺服器 abyss_api.py ARTIFACTS 要同步），drop＝每清一間普通房掉落的機率
-  artifacts: { broom: { price: 1000, drop: 0.004 }, portalgun: { price: 1000, drop: 0.004 }, jetpack: { price: 1000, drop: 0.004 } },   // 12-04 傳送槍、反重力推進器（伺服器 ARTIFACTS 同步）
+  artifacts: { broom: { price: 1000, drop: 0.004 }, portalgun: { price: 1000, drop: 0.004 }, jetpack: { price: 1000, drop: 0.004 }, gravcannon: { price: 1000, drop: 0.004 } },   // 12-05 引力干涉炮   // 12-04 傳送槍、反重力推進器（伺服器 ARTIFACTS 同步）
   // passive relics (pick 1 of 3 in treasure rooms; shop sells them too)
   relics: {
     // 12-01：同一種遺物的加成改成加法疊加（疊 n 個＝1＋每個×n），用 stack() 換算成「這一個多乘多少」

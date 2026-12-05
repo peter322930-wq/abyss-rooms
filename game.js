@@ -563,7 +563,7 @@ function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0");
 // ---------------------------------------------------------------- rooms
 const DOOR = { n: { x: VW / 2, y: 10 }, s: { x: VW / 2, y: VH - 10 }, w: { x: 10, y: VH / 2 }, e: { x: VW - 10, y: VH / 2 } };
 function goRoom(c, fromDir) {
-  G.room = c; G.portals = []; G.bullets = []; G.parts = [];   /* 12-04 換房間傳送門消失 */ G.texts = []; G.temps = []; G.lines = []; G.drones = [];
+  G.room = c; G.portals = []; G.bholes = []; G.bullets = []; G.parts = [];   /* 12-04 換房間傳送門消失 */ G.texts = []; G.temps = []; G.lines = []; G.drones = [];
   G.enemies = []; G.pickups = c.items; if (G.PL.length > 1) G.meMark = 1.6;   /* 12-04 連線換房：自己的角色閃一圈 */
   G.PL.forEach((q, i) => {   // co-op: everyone comes through the door together, side by side
     const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30;
@@ -840,6 +840,7 @@ function shoot(dt) {
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true); burst(v.x, v.y, w.color, 5); return; } }
   if (w.jump) { startJump(G.P, w); return; }   /* 12-04 神器•反重力推進器 */
   if (w.portal) { firePortal(w); return; }   /* 12-04 神器•傳送槍 */
+  if (w.bh) { fireBhole(w); return; }   /* 12-05 神器•引力干涉炮 */
   if (w.melee) { slashAll(w); if (fs) slashAll(w); return; }
   if (w.orbit) { if (G.P.orbT > 0) { G.P.fireT = 0.2; return; } castOrbs(w, fs); return; }
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
@@ -886,6 +887,60 @@ function portalTick(dt) {
     p.x = to[0]; p.y = to[1]; p.ptLock = true;
     burst(a.x, a.y, "#7a9aff", 12); burst(b.x, b.y, "#ffa040", 12); beep(880, 0.08, "sine", 0.05, 1400);
     G.texts.push({ x: b.x, y: b.y - (p.r ?? 12) - 14, t: _L("咻～"), c: "#d8c8ff", life: 0.8 });
+  }
+}
+// 12-05 神器•引力干涉炮（主人設計）：黑洞彈打到敵人或牆（或飛到盡頭）就開一個黑洞，場上最多一個（開新的舊的會散掉）。
+// 黑洞把附近的怪物和怪物子彈吸進去：子彈吸到中心就消失，怪物被吸住後在裡面轉圈（不能動、不能攻擊、沒有接觸傷害），
+// 黑洞頭上紅色小字「轉轉回收中！」。不造成傷害、Boss 不受影響；黑洞消失時把怪物放出來。
+function fireBhole(w) {
+  const a = G.P.aim; G.bullets.push({ x: G.P.x + Math.cos(a) * 18, y: G.P.y + Math.sin(a) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size, dmg: 0, crit: false, own: "p", life: w.range / w.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: w.color, hit: new Set(), pp: G.P, bhole: true });
+  SFX.shoot(); beep(140, 0.18, "sawtooth", 0.04, -60);
+}
+function bhRelease(h) { for (const e of G.enemies) if (e.bh === h) { e.bh = null; e.kbT = 0; burst(e.x, e.y, "#b070ff", 6); } }
+function makeBhole(x, y) {
+  const B = DATA.weapons.gravcannon.bh; x = clamp(x, T + 16, VW - T - 16); y = clamp(y, T + 16, VH - T - 16);
+  const L = G.bholes || (G.bholes = []); while (L.length) bhRelease(L.shift());
+  L.push({ x, y, t: 0, life: B.life, txtT: 0 }); burst(x, y, "#7a3aff", 22); G.shake = Math.max(G.shake, 4); beep(90, 0.35, "sine", 0.06, -40);
+}
+function bholeTick(dt) {
+  const L = G.bholes; if (!L?.length) return; const B = DATA.weapons.gravcannon.bh;
+  for (let i = L.length - 1; i >= 0; i--) {
+    const h = L[i]; h.t += dt; h.life -= dt;
+    if (h.life <= 0) { bhRelease(h); burst(h.x, h.y, "#c8a0ff", 26); L.splice(i, 1); continue; }
+    let held = 0;
+    for (const e of G.enemies) {
+      if (e.dead || e.spawn > 0 || e.boss) continue;
+      if (e.bh === h) {   // 在黑洞裡轉圈：半徑慢慢縮到 B.orbit，轉速越轉越快
+        held++; e.bhA = (e.bhA ?? 0) + dt * (4 + Math.min(4, h.t)); e.bhR = Math.max(B.orbit, (e.bhR ?? B.orbit) - 60 * dt);
+        e.x = h.x + Math.cos(e.bhA) * e.bhR; e.y = h.y + Math.sin(e.bhA) * e.bhR * 0.75; continue;
+      }
+      if (e.bh) continue;
+      const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
+      if (d < B.catch + (e.r ?? 12) * 0.5) { e.bh = h; e.bhA = Math.atan2(-dy, -dx); e.bhR = d; e.kbT = 0; burst(e.x, e.y, "#b070ff", 8); continue; }
+      if (d < B.pull) { const k = (1 - d / B.pull) * 0.7 + 0.3, s = B.force * k * dt / (d || 1); move(e, dx * s, dy * s, e.d.ghost ? "ghost" : "walk"); }
+    }
+    for (const b of G.bullets) {   // 怪物的子彈：往黑洞彎過去，到中心就被吞掉
+      if (b.own !== "e" || b.life <= 0) continue; const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy);
+      if (d < B.eat) { b.life = 0; if (Math.random() < 0.4) G.parts.push({ x: h.x, y: h.y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, life: 0.25, c: "#d8b8ff", s: 2 }); continue; }
+      if (d < B.pull) { const sp = Math.hypot(b.vx, b.vy) || 1, pull = B.bulletPull * (1 - d / B.pull) * dt; b.vx += dx / d * pull; b.vy += dy / d * pull; const ns = Math.hypot(b.vx, b.vy); b.vx *= sp / ns; b.vy *= sp / ns; }
+    }
+    if (Math.random() < 0.5) { const a = Math.random() * TAU, r = B.pull * (0.6 + Math.random() * 0.4); G.parts.push({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r, vx: -Math.cos(a) * r * 1.6, vy: -Math.sin(a) * r * 1.6, life: 0.55, c: Math.random() < 0.5 ? "#9a6aff" : "#3a1a6a", s: 2 }); }
+    h.txtT -= dt; if (held && h.txtT <= 0) { h.txtT = 0.9; G.texts.push({ x: h.x, y: h.y - 40, t: _L("轉轉回收中！"), c: "#ff4a4a", life: 0.85 }); }
+  }
+}
+function drawBholes() {
+  const L = G.bholes; if (!L?.length) return; const B = DATA.weapons.gravcannon.bh;
+  for (const h of L) {
+    const grow = Math.min(1, h.t * 4), fade = Math.min(1, Math.max(0, h.life) * 2.5), R = 26 * grow * (0.4 + 0.6 * fade), spin = h.t * 5;
+    cx.save(); cx.translate(h.x, h.y);
+    const g = cx.createRadialGradient(0, 0, 0, 0, 0, B.pull * 0.55 * grow); g.addColorStop(0, "rgba(90,30,170,0.32)"); g.addColorStop(1, "rgba(90,30,170,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, B.pull * 0.55 * grow, 0, TAU); cx.fill();   // 外圈的引力暈
+    for (let k = 0; k < 3; k++) {   // 吸積盤：三條旋轉的弧，像素風一格一格畫
+      cx.strokeStyle = k === 0 ? "#c890ff" : k === 1 ? "#8a4aff" : "#ff7ad8"; cx.lineWidth = 3 - k * 0.6; cx.globalAlpha = 0.9 * fade;
+      const rr = R * (1.25 + k * 0.32); cx.beginPath(); cx.ellipse(0, 0, rr, rr * 0.62, 0, spin * (1 + k * 0.35) + k * 2.1, spin * (1 + k * 0.35) + k * 2.1 + Math.PI * 1.1); cx.stroke();
+    }
+    cx.globalAlpha = 1; cx.fillStyle = "#05010c"; cx.beginPath(); cx.arc(0, 0, R * 0.78, 0, TAU); cx.fill();   // 事件視界
+    cx.strokeStyle = "rgba(230,200,255,0.85)"; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(0, 0, R * 0.8, spin * 2, spin * 2 + Math.PI * 1.4); cx.stroke();
+    cx.restore();
   }
 }
 // 12-04 神器•反重力推進器：往移動方向（沒在移動就往瞄準方向）跳 210 像素，找得到空地才落；0.55 秒在空中、不會被打、穿過牆和怪
@@ -1228,6 +1283,7 @@ function updateEnemy(e, dt) {
   if (e.burn > 0) { e.burn -= dt; e.burnT -= dt; if (e.burnT <= 0) { e.burnT = 0.5; damageEnemy(e, 1.2 * Math.max(1, G.P.burn) * (G.P.burnMul ?? 1), false, false); G.parts.push({ x: e.x, y: e.y - e.r, vx: 0, vy: -40, life: 0.4, c: "#ff8a2a", s: 3 }); } if (e.dead) return; }
   if (e.regen) e.hp = Math.min(e.maxHp, e.hp + e.regen * dt);
   const toP = Math.atan2(G.P.y - e.y, G.P.x - e.x), dP = dist(e, G.P), mode = e.d.ghost ? "ghost" : "walk";
+  if (e.bh) return;   // 12-05 被引力干涉炮的黑洞吸住：位置由 bholeTick 控制，不能動、不能攻擊
   if (e.kbT > 0) {   // 12-02 被神器•掃帚擊飛中：越飛越慢，撞牆就停（撞牆冒白煙），飛行中不能行動
     const f = e.kbT / 0.55; e.kbT -= dt;
     if (move(e, e.kvx * dt * f * 1.6, e.kvy * dt * f * 1.6, mode)) { if (!e.kbHit) { e.kbHit = 1; burst(e.x, e.y, "#ffffff", 8); } e.kbT = Math.min(e.kbT, 0.05); }
@@ -2418,7 +2474,7 @@ function makeSnap() {
     E: G.enemies.map((e) => packE(e)),
     I: G.pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n, t0: it.t0, sx: it.sx, sy: it.sy, u: it.used ? 1 : undefined, h: it.hold ? Math.round(it.hold * 10) / 10 : undefined })),
     Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines,
-    bn: G.bannerT > 0 ? [G.bannerTxt, rd(G.bannerT)] : 0, sh: rd(G.shake), fd: rd(G.fade), wx: rd(G.whiteFx ?? 0), Pt: (G.portals || []).map((q) => [Math.round(q.x), Math.round(q.y), rd(q.t)]) };   /* 12-04 傳送門同步給房客 */
+    bn: G.bannerT > 0 ? [G.bannerTxt, rd(G.bannerT)] : 0, sh: rd(G.shake), fd: rd(G.fade), wx: rd(G.whiteFx ?? 0), Pt: (G.portals || []).map((q) => [Math.round(q.x), Math.round(q.y), rd(q.t)]), Bh: (G.bholes || []).map((q) => [Math.round(q.x), Math.round(q.y), rd(q.t), rd(q.life)]) };   /* 12-05 黑洞同步給房客 */   /* 12-04 傳送門同步給房客 */
   Object.assign(s, packB());
   if (sig !== NET.gridSig) { NET.gridSig = sig; for (const g of NET.guests) { g.needG = true; g.eSent?.clear(); } }
   for (const t of G.texts) if (!t._sn) t._sn = ++NET.txN;
@@ -2572,7 +2628,7 @@ function applySnap(s) {
   G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 }));
   NET.lastSnap = performance.now(); NET.hostAway = !!s.aw;
   G.pickups = s.I.map((q) => ({ kind: q.k, x: q.x, y: q.y, r: q.r, id: q.id, price: q.pr, t: q.t, lava: q.lv, n: q.n, t0: q.t0, sx: q.sx, sy: q.sy, used: !!q.u, hold: q.h }));
-  G.drones = (s.Dr ?? []).map(([x, y, life]) => ({ x, y, life })); G.portals = (s.Pt ?? []).map(([x, y, t]) => ({ x, y, t })); G.temps = s.Tm; G.lines = s.L;
+  G.drones = (s.Dr ?? []).map(([x, y, life]) => ({ x, y, life })); G.portals = (s.Pt ?? []).map(([x, y, t]) => ({ x, y, t })); G.bholes = (s.Bh ?? []).map(([x, y, t, life]) => ({ x, y, t, life })); G.temps = s.Tm; G.lines = s.L;
   snapEvents(s);
   if (s.bn) { G.bannerTxt = i18nAny(s.bn[0]); G.bannerT = s.bn[1]; }
   G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd); G.whiteFx = Math.max(G.whiteFx ?? 0, s.wx ?? 0);   /* 12-03 Boss 倒下白閃也同步給房客 */
@@ -2638,7 +2694,7 @@ function hostGuestHit(p, m) {
     const b = hb ?? { dmg: clamp(+m.d || 1, 1, 30), slow: m.sl ? 1 : 0, freeze: clamp(+m.fz || 0, 0, 3), burnE: clamp(+m.bn || 0, 0, 10), curse: !!m.cu, src: m.s | 0, life: 1 };
     bulletHitPlayer(p, b);
   } else if (m.k === "t") {
-    const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch); if (!e || dist(e, p) > e.r + p.r + 140) return;
+    const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch && !q.bh); if (!e || dist(e, p) > e.r + p.r + 140) return;
     if (G.R.mana && (p.ramUntil ?? 0) > G.R.t) return;
     withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
   }
@@ -2797,7 +2853,7 @@ function updateWorld(dt) {
       if (!e.dead && !e.boss) { const d = dist(e, p) || 1; move(e, (e.x - p.x) / d * RM.push, (e.y - p.y) / d * RM.push, "walk"); }
       p.mp = Math.min(p.maxMp, (p.mp ?? 0) + RM.mp);
     }
-    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
+    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
   } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
   // 12-03 主人：藍量模式房間藍晶——戰鬥房打超過 crystal.every 秒，有人 MP 偏低就在房裡長出一顆藍晶（每房最多 max 顆）
@@ -2835,10 +2891,12 @@ function updateWorld(dt) {
     const bdt = b.own === "e" && blessOn("sands") ? dt * DATA.trial.sands : dt;   // 12-05 時之沙：敵人子彈變慢（射程不變）
     b.life -= bdt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
     if (b.portal && b.life <= 0) { makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
+    if (b.bhole && b.life <= 0) { makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：飛到盡頭開黑洞 */
     if (b.homing && b.own === "p") { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
     const nx = b.x + b.vx * bdt, ny = b.y + b.vy * bdt;
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
     if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
+    if (b.bhole && solidAt(tx, ty, "bullet")) { b.life = 0; makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：打到牆開黑洞 */
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
     if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
       if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
@@ -2851,6 +2909,7 @@ function updateWorld(dt) {
         if (e.dead || e.spawn > 0 || b.hit.has(e)) continue;
         if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
           b.hit.add(e);
+          if (b.bhole) { b.life = 0; makeBhole(b.x, b.y); break; }   /* 12-05 引力干涉炮：打到敵人開黑洞，不受傷 */
           if (b.portal) { b.life = 0; makePortal(b.x, b.y); break; }   /* 12-04 傳送槍：打到敵人開門，不受傷 */
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
           damageEnemy(e, b.dmg, b.crit, true, b);
@@ -2903,6 +2962,7 @@ function updateWorld(dt) {
   G.P = G.ME;
   tickDrones(dt);
   portalTick(dt);   /* 12-04 傳送槍 */
+  bholeTick(dt);   /* 12-05 引力干涉炮 */
   modTick(dt);   // 12-03 積木模組
   if (!G.R || !G.ME) return;   /* 12-04 測試發現：模組局打完 modEnd 會把 G.R／G.ME 清掉，這一格後面的程式不能再跑（以前會噴 TypeError） */
   if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way
@@ -2961,7 +3021,7 @@ function draw() {
   if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
   for (const it of G.pickups) drawItem(it);
-  drawPortals();   /* 12-04 傳送槍 */
+  drawPortals();   /* 12-04 傳送槍 */ drawBholes();   /* 12-05 引力干涉炮 */
   drawStoryFx();
   // enemies
   for (const e of G.enemies) { cx.save(); try { drawEnemy(e); } catch (err) { anaErr("drawEnemy:" + (e.type || "?"), err); } cx.restore(); }   // 12-03 單隻怪畫壞了只跳過那隻

@@ -1,6 +1,6 @@
 import { CTRL, G, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
-import { hits, los, solidAt } from './06a_collision.js';
+import { hits, los, move, solidAt } from './06a_collision.js';
 import { breakCrate, burst, damageEnemy } from './06c_damage.js';
 import { stAdd } from './09_story.js';
 import { modFire } from './16_mods.js';
@@ -23,6 +23,7 @@ function shoot(dt) {
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true); burst(v.x, v.y, w.color, 5); return; } }
   if (w.jump) { startJump(G.P, w); return; }   /* 12-04 神器•反重力推進器 */
   if (w.portal) { firePortal(w); return; }   /* 12-04 神器•傳送槍 */
+  if (w.bh) { fireBhole(w); return; }   /* 12-05 神器•引力干涉炮 */
   if (w.melee) { slashAll(w); if (fs) slashAll(w); return; }
   if (w.orbit) { if (G.P.orbT > 0) { G.P.fireT = 0.2; return; } castOrbs(w, fs); return; }
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
@@ -69,6 +70,60 @@ function portalTick(dt) {
     p.x = to[0]; p.y = to[1]; p.ptLock = true;
     burst(a.x, a.y, "#7a9aff", 12); burst(b.x, b.y, "#ffa040", 12); beep(880, 0.08, "sine", 0.05, 1400);
     G.texts.push({ x: b.x, y: b.y - (p.r ?? 12) - 14, t: "咻～", c: "#d8c8ff", life: 0.8 });
+  }
+}
+// 12-05 神器•引力干涉炮（主人設計）：黑洞彈打到敵人或牆（或飛到盡頭）就開一個黑洞，場上最多一個（開新的舊的會散掉）。
+// 黑洞把附近的怪物和怪物子彈吸進去：子彈吸到中心就消失，怪物被吸住後在裡面轉圈（不能動、不能攻擊、沒有接觸傷害），
+// 黑洞頭上紅色小字「轉轉回收中！」。不造成傷害、Boss 不受影響；黑洞消失時把怪物放出來。
+function fireBhole(w) {
+  const a = G.P.aim; G.bullets.push({ x: G.P.x + Math.cos(a) * 18, y: G.P.y + Math.sin(a) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size, dmg: 0, crit: false, own: "p", life: w.range / w.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: w.color, hit: new Set(), pp: G.P, bhole: true });
+  SFX.shoot(); beep(140, 0.18, "sawtooth", 0.04, -60);
+}
+function bhRelease(h) { for (const e of G.enemies) if (e.bh === h) { e.bh = null; e.kbT = 0; burst(e.x, e.y, "#b070ff", 6); } }
+function makeBhole(x, y) {
+  const B = DATA.weapons.gravcannon.bh; x = clamp(x, T + 16, VW - T - 16); y = clamp(y, T + 16, VH - T - 16);
+  const L = G.bholes || (G.bholes = []); while (L.length) bhRelease(L.shift());
+  L.push({ x, y, t: 0, life: B.life, txtT: 0 }); burst(x, y, "#7a3aff", 22); G.shake = Math.max(G.shake, 4); beep(90, 0.35, "sine", 0.06, -40);
+}
+function bholeTick(dt) {
+  const L = G.bholes; if (!L?.length) return; const B = DATA.weapons.gravcannon.bh;
+  for (let i = L.length - 1; i >= 0; i--) {
+    const h = L[i]; h.t += dt; h.life -= dt;
+    if (h.life <= 0) { bhRelease(h); burst(h.x, h.y, "#c8a0ff", 26); L.splice(i, 1); continue; }
+    let held = 0;
+    for (const e of G.enemies) {
+      if (e.dead || e.spawn > 0 || e.boss) continue;
+      if (e.bh === h) {   // 在黑洞裡轉圈：半徑慢慢縮到 B.orbit，轉速越轉越快
+        held++; e.bhA = (e.bhA ?? 0) + dt * (4 + Math.min(4, h.t)); e.bhR = Math.max(B.orbit, (e.bhR ?? B.orbit) - 60 * dt);
+        e.x = h.x + Math.cos(e.bhA) * e.bhR; e.y = h.y + Math.sin(e.bhA) * e.bhR * 0.75; continue;
+      }
+      if (e.bh) continue;
+      const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
+      if (d < B.catch + (e.r ?? 12) * 0.5) { e.bh = h; e.bhA = Math.atan2(-dy, -dx); e.bhR = d; e.kbT = 0; burst(e.x, e.y, "#b070ff", 8); continue; }
+      if (d < B.pull) { const k = (1 - d / B.pull) * 0.7 + 0.3, s = B.force * k * dt / (d || 1); move(e, dx * s, dy * s, e.d.ghost ? "ghost" : "walk"); }
+    }
+    for (const b of G.bullets) {   // 怪物的子彈：往黑洞彎過去，到中心就被吞掉
+      if (b.own !== "e" || b.life <= 0) continue; const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy);
+      if (d < B.eat) { b.life = 0; if (Math.random() < 0.4) G.parts.push({ x: h.x, y: h.y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, life: 0.25, c: "#d8b8ff", s: 2 }); continue; }
+      if (d < B.pull) { const sp = Math.hypot(b.vx, b.vy) || 1, pull = B.bulletPull * (1 - d / B.pull) * dt; b.vx += dx / d * pull; b.vy += dy / d * pull; const ns = Math.hypot(b.vx, b.vy); b.vx *= sp / ns; b.vy *= sp / ns; }
+    }
+    if (Math.random() < 0.5) { const a = Math.random() * TAU, r = B.pull * (0.6 + Math.random() * 0.4); G.parts.push({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r, vx: -Math.cos(a) * r * 1.6, vy: -Math.sin(a) * r * 1.6, life: 0.55, c: Math.random() < 0.5 ? "#9a6aff" : "#3a1a6a", s: 2 }); }
+    h.txtT -= dt; if (held && h.txtT <= 0) { h.txtT = 0.9; G.texts.push({ x: h.x, y: h.y - 40, t: "轉轉回收中！", c: "#ff4a4a", life: 0.85 }); }
+  }
+}
+function drawBholes() {
+  const L = G.bholes; if (!L?.length) return; const B = DATA.weapons.gravcannon.bh;
+  for (const h of L) {
+    const grow = Math.min(1, h.t * 4), fade = Math.min(1, Math.max(0, h.life) * 2.5), R = 26 * grow * (0.4 + 0.6 * fade), spin = h.t * 5;
+    cx.save(); cx.translate(h.x, h.y);
+    const g = cx.createRadialGradient(0, 0, 0, 0, 0, B.pull * 0.55 * grow); g.addColorStop(0, "rgba(90,30,170,0.32)"); g.addColorStop(1, "rgba(90,30,170,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, B.pull * 0.55 * grow, 0, TAU); cx.fill();   // 外圈的引力暈
+    for (let k = 0; k < 3; k++) {   // 吸積盤：三條旋轉的弧，像素風一格一格畫
+      cx.strokeStyle = k === 0 ? "#c890ff" : k === 1 ? "#8a4aff" : "#ff7ad8"; cx.lineWidth = 3 - k * 0.6; cx.globalAlpha = 0.9 * fade;
+      const rr = R * (1.25 + k * 0.32); cx.beginPath(); cx.ellipse(0, 0, rr, rr * 0.62, 0, spin * (1 + k * 0.35) + k * 2.1, spin * (1 + k * 0.35) + k * 2.1 + Math.PI * 1.1); cx.stroke();
+    }
+    cx.globalAlpha = 1; cx.fillStyle = "#05010c"; cx.beginPath(); cx.arc(0, 0, R * 0.78, 0, TAU); cx.fill();   // 事件視界
+    cx.strokeStyle = "rgba(230,200,255,0.85)"; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(0, 0, R * 0.8, spin * 2, spin * 2 + Math.PI * 1.4); cx.stroke();
+    cx.restore();
   }
 }
 // 12-04 神器•反重力推進器：往移動方向（沒在移動就往瞄準方向）跳 210 像素，找得到空地才落；0.55 秒在空中、不會被打、穿過牆和怪
@@ -264,4 +319,4 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
     }
   }
 }
-export { drawPortals, jumpH, jumpTick, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, portalTick, shoot, tickDrones, tickOrbs, weapon };
+export { bholeTick, drawBholes, drawPortals, jumpH, makeBhole, jumpTick, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, portalTick, shoot, tickDrones, tickOrbs, weapon };

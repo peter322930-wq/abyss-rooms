@@ -901,3 +901,10 @@ Object.assign(window.ABYSS_EN, {
   "咻～": "Whoosh~",
   "子彈停下來的地方（飛到盡頭、打到敵人或牆）會開一個傳送門，場上最多兩個；怪物、你和隊友走進傳送門都會被送到另一個（怪物不會受傷）": "Where a bullet stops (flies to the end, hits an enemy or a wall), it opens a portal. Max two on the field; monsters, you, and teammates who enter a portal get sent to the other one (monsters take no damage).",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）3 條
+Object.assign(window.ABYSS_EN, {
+  "轉轉回收中！": "Spinning recycle!",
+  "神器•引力干涉炮": "Artifact • Gravity Interference Cannon",
+  "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 3.5 秒；把附近的怪物和怪物的子彈吸進去，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞": "Fires a black hole shot. On hitting an enemy or wall (or reaching max range), it opens a black hole for 3.5 seconds, pulling in nearby monsters and their bullets. Monsters get trapped spinning inside and can't attack (Bosses unaffected). Only one black hole at a time.",
+});
