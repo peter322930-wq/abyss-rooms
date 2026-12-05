@@ -227,7 +227,7 @@ function guestOnData(m) {
     if (G.R?.st?.talkXh) st.talkXh = G.R.st.talkXh; if (G.R?.st?.gmask) st.gmask = G.R.st.gmask; st.time = Math.round(G.R?.t || 0); if (G.R) G.R.statsDone = true;
     codexMerge();   // 12-02 客人自己的收藏圖鑑
     if (!ACC.on) statsMerge(st);
-    if (!ACC.on) { meta.crystals += m.got; if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
+    if (!ACC.on) { meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + Math.min(m.got, DATA.crystalCap.run)); if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = i18nAny(m.body) + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
     $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
     setState("over");

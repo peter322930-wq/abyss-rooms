@@ -193,6 +193,7 @@ const DATA = {
     boss: { shake: 26, stop: 0.35, white: 0.5 },                  // Boss 倒下：大震、慢動作、白閃
     low: { pct: 0.3, red: 0.22, beat: 1.1 } },                     // 低血量：紅邊心跳（每秒幾下）
   altar: { hp: 1.3, bossCry: 2, hold: 1.5 },
+  crystalCap: { run: 1e9, hold: 9e15 },   // 12-05 主人：每局最多帶回 10 億（排行榜才有得比）；帳號最多持有 9000 兆（伺服器 abyss_api.py 同步）
   // 12-05 試煉之間（朋友點子）：每層最多 1 間、chance 機率出現；打完第一波可以拿武器走人，或站上法陣 hold 秒接受更難的一波（必出菁英、不能離開），打完選 1 個祝福（全隊共享，到下一層結束）
   trial: { chance: 0.3, hold: 1.2, hardWave: 3, sands: 0.65, vampMax: 3, gold: 3, rollDmg: 2.5,
     bless: {

@@ -878,3 +878,10 @@ Object.assign(window.ABYSS_EN, {"打中玩家時（手下打中也算）":"When 
 Object.assign(window.ABYSS_EN, {
   "⚔ 難度": "⚔ Difficulty",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）3 條
+Object.assign(window.ABYSS_EN, {
+  "（這局拿到 {0}，每局最多帶回 10 億）": "(Got {0} this run, max 1 billion per run)",
+  "<b>[{0}]{1}</b><br>{2}到達第 {3} 層{4}　擊殺 {5}　時間 {6}:{7}<br>帶回結晶 <b>{8}</b>{9}{10}<br>遺物：{11}{12}<br><small>種子 {13}</small>": "<b>[{0}]{1}</b><br>{2}Reached Floor {3}{4}　Kills {5}　Time {6}:{7}<br>Crystals brought back <b>{8}</b>{9}{10}<br>Relics: {11}{12}<br><small>Seed {13}</small>",
+  "本週從 {0} 開始，每週一 00:00（台灣時間）重置　每局最多算 10 億結晶": "This week starts at {0}, resets every Monday 00:00 (Taiwan time)　Max 1 billion Crystals counted per run",
+});
