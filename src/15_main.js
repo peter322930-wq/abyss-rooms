@@ -45,13 +45,16 @@ function hudLayout(s, dpr) {
     } else { el.style.display = "none"; HL.ctx = null; HL.el = null; }
   }
   // 12-05 主人：電腦寬螢幕左右有黑邊 → 小地圖和樓層資訊移到右邊黑邊（#hudSide），不再蓋住遊戲畫面
-  { const rm = innerWidth - VW * s - side, Ws = Math.min(260, Math.floor((rm - 8) / s)); let sc = /** @type {HTMLCanvasElement|null} */ (document.getElementById("hudSide"));
-    HL.side = !isTouch && !HL.dock && Ws >= 150;
+  // 12-05 手機橫向：右邊黑邊給按鈕用 → 小地圖放左邊黑邊、暫停鈕下面
+  const tl = isTouch && !HL.dock && innerWidth > innerHeight && G.cvLeft != null, ctop = (innerHeight - VH * s) / 2;
+  { const rm = tl ? (G.cvLeft ?? 0) : innerWidth - VW * s - side, Ws = Math.min(260, Math.floor((rm - 8) / s)); let sc = /** @type {HTMLCanvasElement|null} */ (document.getElementById("hudSide"));
+    HL.side = !HL.dock && (tl ? Ws >= 120 : !isTouch && Ws >= 150);
     if (HL.side && !sc) { sc = document.createElement("canvas"); sc.id = "hudSide"; sc.style.cssText = "position:fixed;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"; document.body.appendChild(sc); }
     if (sc) {
       if (HL.side) {
-        sc.style.display = "block"; sc.style.left = Math.round(side + VW * s + 6) + "px"; sc.style.top = Math.round((innerHeight - VH * s) / 2) + "px"; sc.style.width = Math.round(Ws * s) + "px"; sc.style.height = Math.round(VH * s) + "px";
-        sc.width = Math.round(Ws * dpr); sc.height = Math.round(VH * dpr); HL.sEl = sc; HL.sW = Ws; HL.sCtx = sc.getContext("2d");
+        const top = tl ? Math.max(ctop, 60) : ctop, hh = tl ? innerHeight - top - 4 : VH * s;   // 手機：讓開上面的暫停鈕
+        sc.style.display = "block"; sc.style.left = Math.round(tl ? ((G.cvLeft ?? 0) - Ws * s) / 2 : side + VW * s + 6) + "px"; sc.style.top = Math.round(top) + "px"; sc.style.width = Math.round(Ws * s) + "px"; sc.style.height = Math.round(hh) + "px";
+        sc.width = Math.round(Ws * dpr); sc.height = Math.round(hh / s * dpr); HL.sEl = sc; HL.sW = Ws; HL.sCtx = sc.getContext("2d");
         HL.sCtx.setTransform(dpr, 0, 0, dpr, -(VW - Ws) * dpr, 0); HL.sCtx.imageSmoothingEnabled = false;   // 照遊戲座標畫：x 在 VW-Ws～VW 的東西會落在側邊畫布
       } else { sc.style.display = "none"; HL.sCtx = null; HL.sEl = null; }
     } }

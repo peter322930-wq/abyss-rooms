@@ -183,12 +183,12 @@ function drawHud() {
     if (c.trial && (c.tw ?? 0) < 5 && c.seen) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffb07a"; cx.fillText("⚔", ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }   // 12-05 試煉之間
   }
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
-    const showInfo = !isTouch || HL.dock || now - HL.keyT < 6000;   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
+    const showInfo = !isTouch || HL.dock || SD || now - HL.keyT < 6000;   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
     HL.mapH = oy0 + BOX + 8 + (showInfo ? 44 : 0);
     if (showInfo && SD) {   // 12-05 側邊黑邊：靠左、一行一件事，太寬就縮字
       const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1), maxW = HL.sW - 16;
-      let y = oy0 + BOX + 26; cx.textAlign = "left";
-      const ln = (t, col, gap = 17) => { let fs = 13; cx.font = fs + "px Cubic11, sans-serif"; while (fs > 9 && cx.measureText(t).width > maxW) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } cx.fillStyle = col; fillTextIc(t, mapL - 4, y, fs); y += gap; };
+      let y = oy0 + BOX + (isTouch ? 32 : 26); cx.textAlign = "left";
+      const ln = (t, col, gap = isTouch ? 23 : 17) => { let fs = isTouch ? 19 : 13;   /* 手機畫面縮得比較小 → 字放大 */ cx.font = fs + "px Cubic11, sans-serif"; while (fs > 9 && cx.measureText(t).width > maxW) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } cx.fillStyle = col; fillTextIc(t, mapL - 4, y, fs); y += gap; };
       ln(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`}`, "#ccc");
       ln(`${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}`, "#ccc");
       if (G.R.mult > 1) ln(`💎 結晶×${G.R.mult.toFixed(2)}`, "#7ae8ff");
@@ -316,6 +316,7 @@ function drawBigMap() {
 }addEventListener("pointerdown", (e) => {
   if (G.mapBig) { G.mapBig = false; e.preventDefault(); e.stopPropagation(); return; }
   if (!G.R || !G.floorMap || G.state !== "play" || !HL.mapRect) return;
+  if (HL.side && isTouch) return;   // 12-05 手機橫向小地圖在左邊黑邊＝拇指移動的地方 → 不攔截觸控，免得一按就開大地圖
   const sd = HL.side && HL.sEl, el = sd ? HL.sEl : HL.dock && HL.el ? HL.el : cv, r = el.getBoundingClientRect(); if (!r.width) return;
   const k = (sd ? HL.sW : VW) / r.width, ux = (e.clientX - r.left) * k + (sd ? VW - HL.sW : 0), uy = (e.clientY - r.top) * k, [x, y, w, h] = HL.mapRect;   // 12-05 側邊小地圖也能點開
   if (ux >= x && ux <= x + w && uy >= y && uy <= y + h) { G.mapBig = true; e.preventDefault(); e.stopPropagation(); }
