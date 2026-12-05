@@ -4,7 +4,10 @@ import { last } from './15_main.js';
 const G = {};
 // 12-01 中英切換：build.js 會把程式裡每個中文字串自動包成 _L("…")／_L`…`。中文模式原樣回傳；英文模式查 lang/en.js（找不到就顯示中文並記進 I18N_MISS）。
 // 語言在 i18n.js 決定（網址 ?lang= ＞ 玩家選過的 ＞ 瀏覽器語言），切換語言會重新整理頁面。
-const LANG = window.ABYSS_LANG === "en" ? "en" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : null, I18N_MISS = new Set();
+// 12-05 加日文：LANG＝"ja" 時 I18N_EN 指向 lang/ja.js（名字沿用 I18N_EN，意思是「自己語言的對照表」）
+const LANG = window.ABYSS_LANG === "en" ? "en" : window.ABYSS_LANG === "ja" ? "ja" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : LANG === "ja" ? (window.ABYSS_JA || {}) : null, I18N_MISS = new Set();
+const I18N_VAL = LANG === "ja" ? new Set(Object.values(I18N_EN)) : null;   // 已經翻成日文的字（日文裡也有漢字，trNode 不要再查一次）
+const I18N_KANA = /[぀-ヿ]/;
 function _L(s, ...v) {
   if (Array.isArray(s) && /** @type {any} */ (s).raw) {
     const join = () => s.reduce((a, p, i) => a + p + (i < v.length ? v[i] : ""), "");
@@ -19,20 +22,29 @@ function _L(s, ...v) {
 // 12-01 多人連線：房主傳來的文字（橫幅、飄字、等待訊息、結算）是房主的語言 → 客人這邊自動認出來、換成自己的語言。
 // 不管房主是中文還是英文都可以（英文→中文用反查表）；有數字的句子用範本比對（{0}{1} 的值也會再翻一次，例如 Boss 名字）。
 const I18N_ANY = new Map(); let I18N_PAT = null;
+// 12-05 加日文：房主可能是中文／英文／日文，先認出來源語言（有假名＝日文、有漢字＝中文、其他＝英文），變回中文原文再換成自己的語言。
+//   不是日文玩家的人第一次碰到日文才載 lang/ja.js（ABYSS_LOADJA，在 index.html）；純漢字的日文會被當中文，查不到就原樣顯示。
 function i18nAny(s) {
   if (typeof s !== "string" || !s) return s;
-  const EN = window.ABYSS_EN || {}, toEn = LANG === "en", cjk = I18N_CJK.test(s);
-  if (toEn ? !cjk : cjk) return s;   // 已經是自己的語言
+  const W = /** @type {any} */ (window), kana = I18N_KANA.test(s), src = kana ? "ja" : I18N_CJK.test(s) ? "zh" : "en";
+  if (src === LANG) return s;   // 已經是自己的語言
+  if (kana && !W.ABYSS_JA) { W.ABYSS_LOADJA?.(); return s; }
   if (I18N_ANY.has(s)) return I18N_ANY.get(s);
-  if (I18N_PAT && I18N_PAT.n !== Object.keys(EN).length) { I18N_PAT = null; I18N_ANY.clear(); }   // 12-04 中文玩家的英文字典是背景晚載的：字典變了就重建
-  if (!I18N_PAT) {   // 第一次用到才建：[來源 regex, 來源 placeholder 順序, 目標範本]，兩個方向
-    I18N_PAT = { en: [], zh: [], revExact: new Map(), n: Object.keys(EN).length };
-    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const mk = (src, dst) => { const order = []; const re = new RegExp("^" + esc(src).replace(/\\\{(\d+)\\\}/g, (m, k) => { order.push(+k); return "([\\s\\S]*?)"; }) + "$"); return [re, order, dst]; };
-    for (const [k, v] of Object.entries(EN)) { I18N_PAT.revExact.set(v, k); if (/\{\d+\}/.test(k)) { I18N_PAT.en.push(mk(k, v)); I18N_PAT.zh.push(mk(v, k)); } }
+  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length;
+  if (I18N_PAT && I18N_PAT.n !== n) { I18N_PAT = null; I18N_ANY.clear(); }   // 12-04 字典是背景晚載的：字典變了就重建
+  if (!I18N_PAT) {   // 第一次用到才建：每種來源語言一份 [regex, placeholder 順序, 中文原文 key]
+    I18N_PAT = { n, rev: { en: new Map(), ja: new Map() }, pat: { zh: [], en: [], ja: [] } };
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), zhSeen = new Set();
+    const mk = (from, k) => { const order = []; const re = new RegExp("^" + esc(from).replace(/\\\{(\d+)\\\}/g, (m, i) => { order.push(+i); return "([\\s\\S]*?)"; }) + "$"); return [re, order, k]; };
+    for (const L of ["en", "ja"]) for (const [k, v] of Object.entries(D[L])) {
+      I18N_PAT.rev[L].set(v, k);
+      if (/\{\d+\}/.test(k)) { I18N_PAT.pat[L].push(mk(v, k)); if (!zhSeen.has(k)) { zhSeen.add(k); I18N_PAT.pat.zh.push(mk(k, k)); } }
+    }
   }
-  let out = toEn ? i18nGet(s) : I18N_PAT.revExact.get(s) ?? I18N_PAT.revExact.get(s.trim());
-  if (out == null) for (const [re, order, dst] of I18N_PAT[toEn ? "en" : "zh"]) { const m = re.exec(s); if (!m) continue; const vals = []; order.forEach((k, i) => { vals[k] = i18nAny(m[i + 1]); }); out = dst.replace(/\{(\d+)\}/g, (x, k) => vals[+k] ?? x); break; }
+  const dst = (k) => LANG === "zh" ? k : (LANG === "en" ? D.en : D.ja)[k];
+  const zh = src === "zh" ? s : I18N_PAT.rev[src].get(s) ?? I18N_PAT.rev[src].get(s.trim());
+  let out = zh == null ? null : LANG === "zh" ? zh : i18nGet(zh);
+  if (out == null) for (const [re, order, k] of I18N_PAT.pat[src]) { const t = dst(k); if (t == null) continue; const m = re.exec(s); if (!m) continue; const vals = []; order.forEach((x, i) => { vals[x] = i18nAny(m[i + 1]); }); out = t.replace(/\{(\d+)\}/g, (x, i) => vals[+i] ?? x); break; }
   if (out == null) out = s;
   if (I18N_ANY.size > 800) I18N_ANY.clear(); I18N_ANY.set(s, out); return out;
 }
@@ -122,7 +134,7 @@ function icNode(root) {
 const I18N_CJK = /[㐀-鿿豈-﫿]/;   // 只看漢字（全形空白、標點不算，英文句子裡也會有）
 function trNode(root) {
   if (!I18N_EN || !root) return;
-  const one = (n) => { const s = n.nodeValue, k = s.trim(); if (!k || !I18N_CJK.test(k)) return; const p = n.parentElement; if (!p || p.closest("script,style,textarea,[translate=no]")) return; const t = I18N_EN[k]; if (t == null) { I18N_MISS.add(k); return; } n.nodeValue = s.replace(k, t); };
+  const one = (n) => { const s = n.nodeValue, k = s.trim(); if (!k || !I18N_CJK.test(k) || I18N_VAL && (I18N_VAL.has(k) || I18N_KANA.test(k))) return; const p = n.parentElement; if (!p || p.closest("script,style,textarea,[translate=no]")) return; const t = I18N_EN[k]; if (t == null) { I18N_MISS.add(k); return; } n.nodeValue = s.replace(k, t); };
   if (root.nodeType === 3) one(root);
   else if (root.nodeType === 1) {
     const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = []; while (tw.nextNode()) list.push(tw.currentNode); list.forEach(one);

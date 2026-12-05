@@ -117,16 +117,16 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn gold" id="findAdd">＋ 加好友</button><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
   </details>
 </main>
-<script src="../i18n.js?v=c1204e"></script><script>if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1204e"><\/script>');</script><script src="../data.js?v=c1204e"></script><script src="en.js?v=c1204e"></script>
+<script src="../i18n.js?v=c1205j"></script><script>if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1204e"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1205j"><\/script><script src="ja.js?v=c1205j"><\/script>');</script><script src="../data.js?v=c1204e"></script><script src="en.js?v=c1204e"></script>
 <script>
 "use strict";
 (function () {
   const $ = (id) => document.getElementById(id);
   // 12-04 中英切換：跟遊戲同一個設定（i18n.js）；固定文字直接換，組出來的句子用 T("…{0}…", 值)
-  const EN = window.ABYSS_LANG === "en" ? Object.assign({}, window.ABYSS_EN || {}, window.COMM_EN || {}) : null;
+  const EN = window.ABYSS_LANG === "en" ? Object.assign({}, window.ABYSS_EN || {}, window.COMM_EN || {}) : window.ABYSS_LANG === "ja" ? Object.assign({}, window.ABYSS_JA || {}, window.COMM_JA || {}) : null;   // 12-05 日文：lang/ja.js＋community/ja.js
   const T = (s, ...a) => { let x = EN && EN[s] != null ? EN[s] : s; a.forEach((v, i) => { x = x.split("{" + i + "}").join(v); }); return x; };
   if (EN) {
-    document.documentElement.lang = "en"; document.title = T(document.title);
+    document.documentElement.lang = window.ABYSS_LANG; document.title = T(document.title);
     const tr = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const L = []; while (w.nextNode()) L.push(w.currentNode);
       for (const n of L) { const k = n.nodeValue.trim(); if (k && EN[k] != null && !n.parentElement.closest("script,style,.pt,.nm")) n.nodeValue = n.nodeValue.replace(k, EN[k]); }
       for (const el of root.querySelectorAll ? root.querySelectorAll("[placeholder]") : []) el.placeholder = T(el.placeholder); };
@@ -182,7 +182,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     g.textAlign = "center"; g.fillStyle = "#c8f0a0"; g.font = "30px Cubic11, sans-serif"; g.fillText(charName(r.ch), 250, 590);
     // 右邊：文字
     const X = 500; g.textAlign = "left";
-    g.fillStyle = "#c8a8ff"; g.font = "26px Cubic11, sans-serif"; g.fillText(EN ? "ABYSS ROOMS" : "深淵房間  ABYSS ROOMS", X, 78);
+    g.fillStyle = "#c8a8ff"; g.font = "26px Cubic11, sans-serif"; g.fillText(window.ABYSS_LANG === "en" ? "ABYSS ROOMS" : window.ABYSS_LANG === "ja" ? "深淵の部屋  ABYSS ROOMS" : "深淵房間  ABYSS ROOMS", X, 78);
     g.fillStyle = "#ffffff"; g.font = "54px Cubic11, sans-serif"; g.fillText(name, X, 148);
     const R = result(r); g.fillStyle = R.c; g.font = "64px Cubic11, sans-serif"; g.fillText(R.t, X, 236);
     g.fillStyle = "#a8b0a0"; g.font = "26px Cubic11, sans-serif"; g.fillText(R.s, X, 276);
