@@ -1264,6 +1264,12 @@ function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) NET.
 
 // 12-03 究極簡單：傷害數字很大時縮寫（中文 1.2萬／3.4億／5.6兆，英文 1.2K／3.4M／5.6B）
 function bigNum(v) { v = Math.round(v); if (!isFinite(v)) return "∞"; const en = LANG === "en", N = en ? [1e12, 1e9, 1e6, 1e3] : [1e12, 1e8, 1e4], S = en ? ["T", "B", "M", "K"] : [_L("兆"), _L("億"), _L("萬")]; for (let i = 0; i < N.length; i++) { const n = N[i]; if (v >= (en ? n * 10 : n)) return (v / n).toFixed(v >= n * 100 ? 0 : 1).replace(".0", "") + S[i]; } return String(v); }
+// 12-05 主人：藍量模式限定「幽幽詛咒」——被幽幽之王（子彈或本體）打到，接下來 4 秒上下左右顛倒；再被打到重新計時
+function ghostCurse(p, e) {
+  if (!G.R?.mana || !e?.ghost || !e.boss || !p || p.down) return;
+  const fresh = !(p.confT > 0); p.confT = DATA.mana.ghostCurse.dur;
+  if (fresh) { burst(p.x, p.y, "#b070ff", 16); G.texts.push({ x: p.x, y: p.y - 46, t: _L("👻 幽幽詛咒！方向顛倒"), c: "#d8a8ff", life: 1.4 }); }
+}
 // ---------------------------------------------------------------- enemy AI
 // 11-30 資料驅動：AI 參數＝DATA.ai[ai] 預設值，再用敵人自己的 aiCfg 蓋掉（依敵人種類快取，不放在敵人物件上，所以不影響連線同步／存檔）
 const aiCache = new WeakMap();
@@ -2470,7 +2476,7 @@ function makeSnap() {
   const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, dw: G.doorCall || 0,
     R: { f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0, bl: G.R.bless?.id ?? 0, bu: G.R.bless?.until ?? 0, tw: G.room.trial ? G.room.tw ?? 0 : 0 },
     rm: GEN.key(G.room.x, G.room.y),
-    P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, hl: p.healUntil > performance.now() ? Math.round(p.healUntil - performance.now()) : 0, gd: p.gold || undefined, md: p.medOn ? 1 : 0, jd: p.jumpDur || 0, mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0, sp: rd(p.speed || 0), q: p.inQ || 0, qa: p.inQ ? Math.round((G.R.t - (p.inQt ?? G.R.t)) * 1000) : 0 })),
+    P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, hl: p.healUntil > performance.now() ? Math.round(p.healUntil - performance.now()) : 0, gd: p.gold || undefined, md: p.medOn ? 1 : 0, jd: p.jumpDur || 0, mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), cf: rd(p.confT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0, sp: rd(p.speed || 0), q: p.inQ || 0, qa: p.inQ ? Math.round((G.R.t - (p.inQt ?? G.R.t)) * 1000) : 0 })),
     E: G.enemies.map((e) => packE(e)),
     I: G.pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n, t0: it.t0, sx: it.sx, sy: it.sy, u: it.used ? 1 : undefined, h: it.hold ? Math.round(it.hold * 10) / 10 : undefined })),
     Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines,
@@ -2611,7 +2617,7 @@ function applySnap(s) {
   const extra = d - NET.off; NET.ex += (extra - NET.ex) * 0.1; NET.exd += (Math.abs(extra - NET.ex) - NET.exd) * 0.1;
   const iv = s.iv > 0 ? s.iv / 1000 : SNAP_IV; NET.delay = clamp(iv + NET.ex + 2 * NET.exd + 0.01, iv, 0.3);   /* 12-05 房主快照頻率會依大小調整（s.iv 毫秒） */ NET.curHt = ht;
   const oldP = new Map(G.PL.map((p) => [p.id, p]));
-  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, jumpT: q.jt || 0, healUntil: q.hl ? performance.now() + q.hl : (p.healUntil || 0), gold: q.gd ?? 0, medOn: !!q.md, jumpDur: q.jd || 0.55, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; }
+  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, jumpT: q.jt || 0, healUntil: q.hl ? performance.now() + q.hl : (p.healUntil || 0), gold: q.gd ?? 0, medOn: !!q.md, jumpDur: q.jd || 0.55, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, confT: q.cf || 0, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; }
     p.speed = q.sp || p.speed || 0;
     if (q.id === NET.myId) meFromSnap(p, q, !oldP.has(q.id) || newRoom);
     else { if (!oldP.has(q.id) || newRoom) { p.x = q.x; p.y = q.y; p.sm = null; } pushSample(p, q.x, q.y); }
@@ -2696,7 +2702,7 @@ function hostGuestHit(p, m) {
   } else if (m.k === "t") {
     const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch && !q.bh); if (!e || dist(e, p) > e.r + p.r + 140) return;
     if (G.R.mana && (p.ramUntil ?? 0) > G.R.t) return;
-    withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });
+    withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; const landed = p.inv <= 0 && p.rollT <= 0; hurtPlayer(e.d.touch); if (landed) ghostCurse(p, e); });
   }
 }
 function guestTick(dt) {
@@ -2744,7 +2750,7 @@ function mpStartRun(endless) {
 // 房客判定中彈 → 傳 hit 給房主（12_net hostOnData）→ 房主用 bulletHitPlayer／接觸傷害照常扣血。陷阱、爆炸、雷射、熔岩還是房主判定。
 function remoteHit(q) { return NET.role === "host" && !!q.link && q !== G.ME; }
 function bulletHitPlayer(q, b) {
-  G.P = q; if (b.slow && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0) G.P.slowT = 1.6; if (b.freeze && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0 && (G.P.freezeImmT ?? 0) <= 0) { G.P.frozenT = b.freeze; G.P.freezeImmT = b.freeze + DATA.status.freezeImmune; G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("🧊 冰凍！"), c: "#cfefff", life: 0.9 }); } if (b.curse && G.P.inv <= 0 && G.P.rollT <= 0) G.P.curseT = 3; const landed = G.P.inv <= 0 && G.P.rollT <= 0; hurtPlayer(b.dmg); if (landed && b.vamp) { const s = G.enemies.find((q) => q.id === b.src && !q.dead); if (s) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * b.vamp); } if (landed && b.burnE && !G.P.lavaImmune) { if (!(G.P.burnT > 0)) G.P.burnTick = 1.1; G.P.burnT = Math.max(G.P.burnT ?? 0, b.burnE); } b.life = 0;
+  G.P = q; if (b.slow && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0) G.P.slowT = 1.6; if (b.freeze && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0 && (G.P.freezeImmT ?? 0) <= 0) { G.P.frozenT = b.freeze; G.P.freezeImmT = b.freeze + DATA.status.freezeImmune; G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("🧊 冰凍！"), c: "#cfefff", life: 0.9 }); } if (b.curse && G.P.inv <= 0 && G.P.rollT <= 0) G.P.curseT = 3; const landed = G.P.inv <= 0 && G.P.rollT <= 0; hurtPlayer(b.dmg); if (landed && b.src) ghostCurse(G.P, G.enemies.find((q) => q.id === b.src)); if (landed && b.vamp) { const s = G.enemies.find((q) => q.id === b.src && !q.dead); if (s) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * b.vamp); } if (landed && b.burnE && !G.P.lavaImmune) { if (!(G.P.burnT > 0)) G.P.burnTick = 1.1; G.P.burnT = Math.max(G.P.burnT ?? 0, b.burnE); } b.life = 0;
   G.P = G.ME;
 }
 // ---------------------------------------------------------------- update
@@ -2773,6 +2779,7 @@ function readLocalInput(p) {
   let mx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0), my = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
   if (stick.id !== null) { mx = stick.dx; my = stick.dy; }
   const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
+  if (p.confT > 0) { mx = -mx; my = -my; }   // 12-05 藍量模式幽幽之王「幽幽詛咒」：上下左右顛倒（只在讀本機輸入時反轉一次，房客送出去的已經是反過的）
   const inp = p.inp; inp.mx = mx; inp.my = my; inp.fire = mouse.down || keys.has("j") || touchBtn.fire;
   inp.hasAim = false;
   if (G.usingMouse) { inp.aim = Math.atan2(mouse.y - p.y, mouse.x - p.x); inp.hasAim = true; }
@@ -2804,7 +2811,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && fk === "frost" ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
     if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
   }
-  P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
+  P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.confT = (P.confT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
   if (P.pet) petTick(P, dt);
   { const fk = floorKind(P.x, P.y);
     if (fk === "frost" && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
@@ -2853,7 +2860,7 @@ function updateWorld(dt) {
       if (!e.dead && !e.boss) { const d = dist(e, p) || 1; move(e, (e.x - p.x) / d * RM.push, (e.y - p.y) / d * RM.push, "walk"); }
       p.mp = Math.min(p.maxMp, (p.mp ?? 0) + RM.mp);
     }
-    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
+    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; const landed = p.inv <= 0 && p.rollT <= 0; hurtPlayer(e.d.touch); if (landed) ghostCurse(p, e); });   // 12-03 衝撞後短暫不吃接觸傷害
   } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
   // 12-03 主人：藍量模式房間藍晶——戰鬥房打超過 crystal.every 秒，有人 MP 偏低就在房裡長出一顆藍晶（每房最多 max 顆）
@@ -3628,6 +3635,7 @@ function hudStatus() {
   const P = G.P, L = [];
   if (P.frozenT > 0) L.push(["#cfefff", _L`🧊 冰凍中（${P.frozenT.toFixed(1)}）`]);
   if (P.burnT > 0) L.push(["#ff8a3a", _L("🔥 灼燒中（翻滾可以滅火）")]);
+  if (P.confT > 0) L.push(["#d8a8ff", _L`👻 幽幽詛咒：方向顛倒（${Math.ceil(P.confT)} 秒）`]);   // 12-05
   if (P.slowT > 0 && !P.frostImmune) L.push(["#9adfff", _L("❄ 緩速中")]);
   if (P.curseT > 0) L.push(["#d8a8ff", _L`☠ 詛咒：射速 -40%（${P.curseT.toFixed(1)}）`]);
   return L;

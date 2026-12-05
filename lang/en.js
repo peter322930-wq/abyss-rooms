@@ -908,3 +908,9 @@ Object.assign(window.ABYSS_EN, {
   "神器•引力干涉炮": "Artifact • Gravity Interference Cannon",
   "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 3.5 秒；把附近的怪物和怪物的子彈吸進去，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞": "Fires a black hole shot. On hitting an enemy or wall (or reaching max range), it opens a black hole for 3.5 seconds, pulling in nearby monsters and their bullets. Monsters get trapped spinning inside and can't attack (Bosses unaffected). Only one black hole at a time.",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "👻 幽幽詛咒！方向顛倒": "👻 Wisp Curse! Controls reversed",
+  "👻 幽幽詛咒：方向顛倒（{0} 秒）": "👻 Wisp Curse: Controls reversed ({0}s)",
+});

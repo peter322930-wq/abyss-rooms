@@ -137,4 +137,10 @@ function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) NET.
 
 // 12-03 究極簡單：傷害數字很大時縮寫（中文 1.2萬／3.4億／5.6兆，英文 1.2K／3.4M／5.6B）
 function bigNum(v) { v = Math.round(v); if (!isFinite(v)) return "∞"; const en = LANG === "en", N = en ? [1e12, 1e9, 1e6, 1e3] : [1e12, 1e8, 1e4], S = en ? ["T", "B", "M", "K"] : ["兆", "億", "萬"]; for (let i = 0; i < N.length; i++) { const n = N[i]; if (v >= (en ? n * 10 : n)) return (v / n).toFixed(v >= n * 100 ? 0 : 1).replace(".0", "") + S[i]; } return String(v); }
-export { breakCrate, burst, damageEnemy, enemyShot, explode, hurtPlayer };
+// 12-05 主人：藍量模式限定「幽幽詛咒」——被幽幽之王（子彈或本體）打到，接下來 4 秒上下左右顛倒；再被打到重新計時
+function ghostCurse(p, e) {
+  if (!G.R?.mana || !e?.ghost || !e.boss || !p || p.down) return;
+  const fresh = !(p.confT > 0); p.confT = DATA.mana.ghostCurse.dur;
+  if (fresh) { burst(p.x, p.y, "#b070ff", 16); G.texts.push({ x: p.x, y: p.y - 46, t: "👻 幽幽詛咒！方向顛倒", c: "#d8a8ff", life: 1.4 }); }
+}
+export { breakCrate, burst, damageEnemy, enemyShot, explode, ghostCurse, hurtPlayer };

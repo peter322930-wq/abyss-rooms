@@ -6,7 +6,7 @@ import { DF, alivePL, banner, coach, nearestPL, saveRun, withP } from './04_run.
 import { addEnemy, addTemp, blessOn, floorKind, goRoom, hasRelic, locked, relicExclude, rerollCost, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
 import { hits, move, solidAt } from './06a_collision.js';
 import { bholeTick, jumpTick, makeBhole, makePortal, nearestEnemy, portalTick, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
-import { breakCrate, burst, damageEnemy, explode, hurtPlayer } from './06c_damage.js';
+import { breakCrate, burst, damageEnemy, explode, ghostCurse, hurtPlayer } from './06c_damage.js';
 import { updateEnemy } from './07_enemies.js';
 import { nearItem, petHit, petHurt, petTick, simOn } from './08_player.js';
 import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
@@ -18,7 +18,7 @@ import { modFire, modTick } from './16_mods.js';
 // 房客判定中彈 → 傳 hit 給房主（12_net hostOnData）→ 房主用 bulletHitPlayer／接觸傷害照常扣血。陷阱、爆炸、雷射、熔岩還是房主判定。
 function remoteHit(q) { return NET.role === "host" && !!q.link && q !== G.ME; }
 function bulletHitPlayer(q, b) {
-  G.P = q; if (b.slow && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0) G.P.slowT = 1.6; if (b.freeze && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0 && (G.P.freezeImmT ?? 0) <= 0) { G.P.frozenT = b.freeze; G.P.freezeImmT = b.freeze + DATA.status.freezeImmune; G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "🧊 冰凍！", c: "#cfefff", life: 0.9 }); } if (b.curse && G.P.inv <= 0 && G.P.rollT <= 0) G.P.curseT = 3; const landed = G.P.inv <= 0 && G.P.rollT <= 0; hurtPlayer(b.dmg); if (landed && b.vamp) { const s = G.enemies.find((q) => q.id === b.src && !q.dead); if (s) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * b.vamp); } if (landed && b.burnE && !G.P.lavaImmune) { if (!(G.P.burnT > 0)) G.P.burnTick = 1.1; G.P.burnT = Math.max(G.P.burnT ?? 0, b.burnE); } b.life = 0;
+  G.P = q; if (b.slow && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0) G.P.slowT = 1.6; if (b.freeze && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0 && (G.P.freezeImmT ?? 0) <= 0) { G.P.frozenT = b.freeze; G.P.freezeImmT = b.freeze + DATA.status.freezeImmune; G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "🧊 冰凍！", c: "#cfefff", life: 0.9 }); } if (b.curse && G.P.inv <= 0 && G.P.rollT <= 0) G.P.curseT = 3; const landed = G.P.inv <= 0 && G.P.rollT <= 0; hurtPlayer(b.dmg); if (landed && b.src) ghostCurse(G.P, G.enemies.find((q) => q.id === b.src)); if (landed && b.vamp) { const s = G.enemies.find((q) => q.id === b.src && !q.dead); if (s) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * b.vamp); } if (landed && b.burnE && !G.P.lavaImmune) { if (!(G.P.burnT > 0)) G.P.burnTick = 1.1; G.P.burnT = Math.max(G.P.burnT ?? 0, b.burnE); } b.life = 0;
   G.P = G.ME;
 }
 // ---------------------------------------------------------------- update
@@ -47,6 +47,7 @@ function readLocalInput(p) {
   let mx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0), my = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
   if (stick.id !== null) { mx = stick.dx; my = stick.dy; }
   const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
+  if (p.confT > 0) { mx = -mx; my = -my; }   // 12-05 藍量模式幽幽之王「幽幽詛咒」：上下左右顛倒（只在讀本機輸入時反轉一次，房客送出去的已經是反過的）
   const inp = p.inp; inp.mx = mx; inp.my = my; inp.fire = mouse.down || keys.has("j") || touchBtn.fire;
   inp.hasAim = false;
   if (G.usingMouse) { inp.aim = Math.atan2(mouse.y - p.y, mouse.x - p.x); inp.hasAim = true; }
@@ -78,7 +79,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && fk === "frost" ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
     if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
   }
-  P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
+  P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.confT = (P.confT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
   if (P.pet) petTick(P, dt);
   { const fk = floorKind(P.x, P.y);
     if (fk === "frost" && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
@@ -127,7 +128,7 @@ function updateWorld(dt) {
       if (!e.dead && !e.boss) { const d = dist(e, p) || 1; move(e, (e.x - p.x) / d * RM.push, (e.y - p.y) / d * RM.push, "walk"); }
       p.mp = Math.min(p.maxMp, (p.mp ?? 0) + RM.mp);
     }
-    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; hurtPlayer(e.d.touch); });   // 12-03 衝撞後短暫不吃接觸傷害
+    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; const landed = p.inv <= 0 && p.rollT <= 0; hurtPlayer(e.d.touch); if (landed) ghostCurse(p, e); });   // 12-03 衝撞後短暫不吃接觸傷害
   } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
   // 12-03 主人：藍量模式房間藍晶——戰鬥房打超過 crystal.every 秒，有人 MP 偏低就在房裡長出一顆藍晶（每房最多 max 顆）

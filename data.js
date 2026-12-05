@@ -207,7 +207,8 @@ const DATA = {
       crit: { icon: "👁", name: "暴擊之眼", desc: "暴擊率 +40%" },
       phoenix: { icon: "🪶", name: "不死鳥之羽", desc: "倒下時以半血復活一次（只生效一次）" },
     } },   // 12-02 第一層貪婪祭壇：站上去 1.5 秒接受詛咒 → 這層怪物血量 ×1.3、這層 Boss 結晶 ×2
-  mana: { start: 60, crystals: 1.5, perUp: 10, cost: { normal: 1, rapid: 1 / 3, laser: 2, cast: 3 }, rapidRate: 5, drop: 0.08, dropElite: 0.3, orb: 5, bossOrb: 30,
+  mana: { ghostCurse: { dur: 4 },   // 12-05 主人：藍量模式被幽幽之王打到＝幽幽詛咒，4 秒內上下左右顛倒（再被打到重新計時）
+    start: 60, crystals: 1.5, perUp: 10, cost: { normal: 1, rapid: 1 / 3, laser: 2, cast: 3 }, rapidRate: 5, drop: 0.08, dropElite: 0.3, orb: 5, bossOrb: 30,
     room: 3, crate: 0.01, npc: 10, spring: 0.2, potion: { chance: 0.3, base: 15, perFloor: 1.4, perLoop: 1.6, amount: 20, max: 2 },
     ram: { base: 3, perDepth: 0.5, rollMul: 2, cd: 0.35, inv: 0.45, push: 26, mp: 1 }, rareRelic: 0.03, magnetMax: 0.3,
     // 12-03 主人（空藍改善）：pity＝連續幾隻怪沒掉 MP 球、下一隻必掉；crystal＝戰鬥房打超過 every 秒長出一顆藍晶（補 n 點，每房最多 max 顆，有人 MP 低於 need 才長）；

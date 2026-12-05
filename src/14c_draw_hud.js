@@ -19,6 +19,7 @@ function hudStatus() {
   const P = G.P, L = [];
   if (P.frozenT > 0) L.push(["#cfefff", `🧊 冰凍中（${P.frozenT.toFixed(1)}）`]);
   if (P.burnT > 0) L.push(["#ff8a3a", "🔥 灼燒中（翻滾可以滅火）"]);
+  if (P.confT > 0) L.push(["#d8a8ff", `👻 幽幽詛咒：方向顛倒（${Math.ceil(P.confT)} 秒）`]);   // 12-05
   if (P.slowT > 0 && !P.frostImmune) L.push(["#9adfff", "❄ 緩速中"]);
   if (P.curseT > 0) L.push(["#d8a8ff", `☠ 詛咒：射速 -40%（${P.curseT.toFixed(1)}）`]);
   return L;
