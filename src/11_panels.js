@@ -428,6 +428,7 @@ const CTL_OPTS = [
   { lab: "左手模式", key: "left", opts: [[false, "關"], [true, "開"]] },
   { lab: "受傷震動", key: "vib", opts: [[true, "開"], [false, "關"]] },
     { lab: "打擊感", key: "feel", opts: [[true, "開"], [false, "關"]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
+    { lab: "光影效果", key: "gfx", opts: [[true, "開"], [false, "關"]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
   { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["high", "高"], ["low", "省電"]] },
   { lab: "對話文字", key: "dlg", opts: [["m", "中"], ["l", "大"], ["s", "小"]] },   /* 12-05 主人：NPC 對話框字的大小 */

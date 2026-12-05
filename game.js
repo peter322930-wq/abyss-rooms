@@ -66,7 +66,7 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, cam: "auto", dlg: "m" }, o); })();   // 12-03 shake：畫面震動 強／中／關
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m" }, o); })();   // 12-03 shake：畫面震動 強／中／關
 function applyCtrl() { document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); }
 // 12-03 主人：按鈕大小 100%～200% 自由拉；直式手機太窄時自動縮到放得下（不會跑出螢幕外）
 function ctlScale() { const s = Math.max(1, Math.min(2, Number(CTRL.size) || 1)); return Math.round(Math.min(s, Math.max(1, (innerWidth - 12) / 262)) * 100) / 100; }
@@ -2168,6 +2168,7 @@ const CTL_OPTS = [
   { lab: _L("左手模式"), key: "left", opts: [[false, _L("關")], [true, _L("開")]] },
   { lab: _L("受傷震動"), key: "vib", opts: [[true, _L("開")], [false, _L("關")]] },
     { lab: _L("打擊感"), key: "feel", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
+    { lab: _L("光影效果"), key: "gfx", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: _L("畫面震動"), key: "shake", opts: [["mid", _L("中")], ["strong", _L("強")], ["off", _L("關")]] },
   { lab: _L("畫質"), key: "quality", opts: [["auto", _L("自動")], ["high", _L("高")], ["low", _L("省電")]] },
   { lab: _L("對話文字"), key: "dlg", opts: [["m", _L("中")], ["l", _L("大")], ["s", _L("小")]] },   /* 12-05 主人：NPC 對話框字的大小 */
@@ -2935,7 +2936,9 @@ function draw() {
   for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
   for (const t of G.temps) { const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
+  if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
+  if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
   for (const it of G.pickups) drawItem(it);
   drawPortals();   /* 12-04 傳送槍 */
@@ -2980,6 +2983,7 @@ function draw() {
   for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
   cx.globalAlpha = 1;
   cx.restore();
+  if (gfxOn()) gfxGrade();
   feelFx();
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
@@ -2990,7 +2994,7 @@ const BGC = { cv: null, ctx: null, key: "", lava: [], torches: [], amb: [] };
 function roomKey(pix) {
   const g = G.room.grid; let h = 0;
   for (let y = 0; y < RH; y++) { const r = g[y]; for (let x = 0; x < RW; x++) h = (Math.imul(h, 31) + r[x]) | 0; }
-  return `${G.R.floor}|${G.R.depth}|${G.room.x},${G.room.y}|${locked() ? 1 : 0}|${h}|${pix ? 1 : 0}|${lowVisuals() ? 1 : 0}|${cx.canvas.width}x${cx.canvas.height}`;
+  return `${G.R.floor}|${G.R.depth}|${G.room.x},${G.room.y}|${locked() ? 1 : 0}|${h}|${pix ? 1 : 0}|${lowVisuals() ? 1 : 0}${gfxOn() ? "g" : ""}|${cx.canvas.width}x${cx.canvas.height}`;
 }
 function bakeRoom(F, st, pixFloor, key) {
   const main = cx, W = main.canvas.width, H = main.canvas.height;
@@ -3013,6 +3017,7 @@ function bakeRoom(F, st, pixFloor, key) {
     }
     for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (G.room.grid[y][x] === 6) drawCover(x, y, x * T, y * T);
     drawRoomDecor(F);
+    if (gfxOn()) gfxBake();
     if (!lowVisuals()) {   // 四周暗角（以前每格畫一次全畫面的漸層）
       cx.save(); cx.globalCompositeOperation = "multiply";
       const shade = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .22, VW / 2, VH / 2, Math.max(VW, VH) * .72);
@@ -3088,6 +3093,92 @@ function drawRoomLighting(F) {
   cx.save(); cx.globalCompositeOperation = "lighter";
   const gl = glowImg(); for (const [x, y, radius, alpha, phase] of lights) { const flick = .82 + .18 * Math.sin(sec * 8 + phase); cx.globalAlpha = alpha * flick; cx.drawImage(gl, x - radius, y - radius, radius * 2, radius * 2); } cx.globalAlpha = 1;
   cx.restore();
+}
+// ---------------------------------------------------------------- 12-05 畫面升級 A（主人：先搞 A 看看）
+// 不換圖，只加：①地板明暗起伏＋牆腳陰影＋牆邊碎石（烘進房間快取）②動態光影：地板壓暗、玩家／火把／岩漿／子彈把附近照亮
+// ③怪物和玩家腳下影子 ④光裡飄的灰塵 ⑤每關淡淡的色調。設定「光影效果 開／關」，低畫質自動關。
+// 暗層畫在怪物和子彈「底下」：只有地板變暗，戰鬥要看的東西亮度不變。
+function gfxOn() { return CTRL.gfx !== false && !G.gfxOff && !lowVisuals(); }   // G.gfxOff：測試截圖用
+const GFX_DARK = { 1: "10,16,12", 2: "6,12,26", 3: "22,7,5", 4: "13,7,24" }, GFX_A = { 1: 0.5, 2: 0.46, 3: 0.42, 4: 0.52 };
+const GFX_TINT = { 1: "70,140,90", 2: "80,150,255", 3: "255,110,50", 4: "170,110,255" };
+function gfxBake() {
+  const g = G.room.grid, at = (x, y) => (y < 0 || y >= RH || x < 0 || x >= RW) ? 1 : g[y][x];
+  const solid = v => v === 1 || v === 6;
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+    const v = g[y][x]; if (v !== 0 && v !== 4) continue;
+    const px = x * T, py = y * T;
+    // 大片明暗起伏（兩格一塊的雜湊，再跟隔壁混一點）＝地板不再是同一個顏色
+    const n = hashRoom(x >> 1, y >> 1, 31) * 0.6 + hashRoom(x, y, 32) * 0.4;
+    cx.fillStyle = n < 0.5 ? `rgba(0,0,0,${(0.5 - n) * 0.22})` : `rgba(255,240,210,${(n - 0.5) * 0.06})`; cx.fillRect(px, py, T, T);
+    // 牆腳陰影：上面是牆＝往下一大片影子；左右是牆＝細一點
+    if (solid(at(x, y - 1))) { const gr = cx.createLinearGradient(0, py, 0, py + 22); gr.addColorStop(0, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)"); cx.fillStyle = gr; cx.fillRect(px, py, T, 22); }
+    if (solid(at(x - 1, y))) { const gr = cx.createLinearGradient(px, 0, px + 10, 0); gr.addColorStop(0, "rgba(0,0,0,0.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); cx.fillStyle = gr; cx.fillRect(px, py, 10, T); }
+    if (solid(at(x + 1, y))) { const gr = cx.createLinearGradient(px + T, 0, px + T - 10, 0); gr.addColorStop(0, "rgba(0,0,0,0.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); cx.fillStyle = gr; cx.fillRect(px + T - 10, py, 10, T); }
+    if (at(x, y - 1) === 2) { cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 5, py, T - 10, 7); }
+    // 牆邊碎石／苔（只在貼牆的格子）
+    const nearWall = solid(at(x, y - 1)) || solid(at(x - 1, y)) || solid(at(x + 1, y)) || solid(at(x, y + 1));
+    const r = hashRoom(x, y, 33);
+    if (nearWall && r < 0.45 && !isDoorTile(x, y)) {
+      const fl = G.R.floor, rock = fl === 2 ? ["#7fa9bd", "#c8e6f2"] : fl === 3 ? ["#3a2420", "#6a3a2a"] : fl === 4 ? ["#4a3f66", "#8a7ab0"] : ["#4a4a3c", "#77735e"];
+      for (let i = 0; i < 3; i++) { const k = hashRoom(x, y, 40 + i); if (k > 0.75) continue; const sx = px + 4 + Math.floor(k * 30), sy = py + 4 + Math.floor(hashRoom(x, y, 50 + i) * 30), s = 2 + Math.floor(k * 4) % 3;
+        cx.fillStyle = "rgba(0,0,0,0.35)"; cx.fillRect(sx, sy + 1, s + 1, s); cx.fillStyle = rock[0]; cx.fillRect(sx, sy, s, s); cx.fillStyle = rock[1]; cx.fillRect(sx, sy, Math.max(1, s - 1), 1); }
+      if (fl === 1 && r < 0.18) { cx.fillStyle = "rgba(70,120,55,0.55)"; cx.fillRect(px + 2, py + (solid(at(x, y - 1)) ? 0 : 30), 14, 4); cx.fillRect(px + 6, py + (solid(at(x, y - 1)) ? 3 : 27), 8, 3); }
+    }
+    // 少數地板的污漬／裂縫
+    if (r > 0.94) { cx.fillStyle = "rgba(0,0,0,0.18)"; cx.beginPath(); cx.ellipse(px + 20, py + 20, 10 + (r * 100) % 6, 6, r * 6, 0, TAU); cx.fill(); }
+    else if (r > 0.9) { cx.strokeStyle = "rgba(0,0,0,0.35)"; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(px + 6, py + 14 + (r * 300) % 12); cx.lineTo(px + 17, py + 20); cx.lineTo(px + 24, py + 17); cx.lineTo(px + 34, py + 26); cx.stroke(); }
+  }
+  // 掩體與木箱下方的影子
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { const v = g[y][x]; if ((v === 2 || v === 6) && at(x, y + 1) === 0) { cx.fillStyle = "rgba(0,0,0,0.3)"; cx.fillRect(x * T + 3, (y + 1) * T, T - 6, 6); } }
+}
+let LC = null, LMASK = null;
+function lightMask() {
+  if (LMASK) return LMASK;
+  LMASK = document.createElement("canvas"); LMASK.width = LMASK.height = 128; const g = LMASK.getContext("2d");
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.45, "rgba(0,0,0,0.75)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return LMASK;
+}
+function gfxDark() {
+  const S = 0.5, W = Math.ceil(VW * S), H = Math.ceil(VH * S), fl = G.R.floor;   // 半解析度就夠（光是柔的），手機省效能
+  if (!LC) { LC = document.createElement("canvas"); }
+  if (LC.width !== W || LC.height !== H) { LC.width = W; LC.height = H; }
+  const c = LC.getContext("2d"), sec = performance.now() / 1000, m = lightMask();
+  c.globalCompositeOperation = "source-over"; c.clearRect(0, 0, W, H);
+  c.fillStyle = `rgba(${GFX_DARK[fl] || GFX_DARK[1]},${GFX_A[fl] ?? 0.5})`; c.fillRect(0, 0, W, H);
+  c.globalCompositeOperation = "destination-out";
+  const hole = (x, y, r, a = 1) => { c.globalAlpha = a; c.drawImage(m, (x - r) * S, (y - r) * S, r * 2 * S, r * 2 * S); };
+  for (const p of G.PL) if (p.hp > 0) hole(p.x, p.y, 250, 1);
+  for (const [x, y, ph] of BGC.torches) hole(x, y + 6, 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
+  for (const [x, y] of BGC.lava) hole(x * T + 20, y * T + 20, 70, 0.55);
+  let n = 0; for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
+  for (const it of G.pickups) if (it.kind === "weapon" || it.kind === "crystal" || it.kind === "relic") hole(it.x, it.y, 55, 0.45);
+  for (const e of G.enemies) if (e.boss) hole(e.x, e.y, 140, 0.6);
+  c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+  cx.save(); cx.imageSmoothingEnabled = true; cx.drawImage(LC, 0, 0, VW, VH); cx.restore();
+}
+// 光裡的灰塵：每間房 36 顆，慢慢飄；靠近光（玩家、火把）才看得到
+const DUST = { room: null, list: [] };
+function gfxDust() {
+  if (DUST.room !== G.room) { DUST.room = G.room; DUST.list = []; for (let i = 0; i < 36; i++) DUST.list.push({ x: Math.random() * VW, y: Math.random() * VH, vx: (Math.random() - 0.5) * 6, vy: -2 - Math.random() * 5, ph: Math.random() * TAU, s: Math.random() < 0.3 ? 2 : 1 }); }
+  const sec = performance.now() / 1000, dt = 1 / 60, fl = G.R.floor, col = fl === 3 ? "255,170,90" : fl === 2 ? "200,235,255" : fl === 4 ? "215,195,255" : "235,230,200";
+  const lights = []; for (const p of G.PL) if (p.hp > 0) lights.push([p.x, p.y, 250]); for (const [x, y] of BGC.torches) lights.push([x, y, 150]);
+  for (const d of DUST.list) {
+    d.x += (d.vx + Math.sin(sec * 0.7 + d.ph) * 4) * dt; d.y += d.vy * dt;
+    if (d.y < -4) { d.y = VH + 4; d.x = Math.random() * VW; } if (d.x < -4) d.x = VW + 4; if (d.x > VW + 4) d.x = -4;
+    let b = 0; for (const [lx, ly, lr] of lights) { const k = 1 - Math.hypot(d.x - lx, d.y - ly) / lr; if (k > b) b = k; }
+    if (b <= 0) continue;
+    cx.fillStyle = `rgba(${col},${(0.25 + 0.35 * Math.sin(sec * 1.3 + d.ph) ** 2) * b})`; cx.fillRect(Math.round(d.x), Math.round(d.y), d.s, d.s);
+  }
+}
+// 腳下影子（怪物、玩家）：讓角色「站在地上」
+function gfxShadows() {
+  cx.fillStyle = "rgba(0,0,0,0.32)";
+  for (const e of G.enemies) { if (e.spawn > 0 || e.d?.ghost) continue; const r = e.r * (e.boss ? 1.1 : 0.95); cx.beginPath(); cx.ellipse(e.x, e.y + e.r * 0.85, r, r * 0.34, 0, 0, TAU); cx.fill(); }
+  for (const p of G.PL) { if (p.hp <= 0) continue; const r = p.r || 12; cx.beginPath(); cx.ellipse(p.x, p.y + r * 0.95, r * 0.95, r * 0.34, 0, 0, TAU); cx.fill(); }
+}
+// 每關淡淡的色調（疊在整個畫面，HUD 不受影響）
+function gfxGrade() {
+  const fl = G.R.floor; cx.save(); cx.globalCompositeOperation = "soft-light"; cx.fillStyle = `rgba(${GFX_TINT[fl] || GFX_TINT[1]},0.22)`; cx.fillRect(0, 0, VW, VH); cx.restore();
 }
 // 12-04 主人：Boss 房掩體（格子 6）的美術要配合每一關。苔石地窖＝長苔的石塊、冰晶礦坑＝冰晶塊、熔岩神殿＝黑曜石＋熔岩裂紋、
 // 幽幽之境＝刻符文的幽冥石碑。相連的掩體格會接成一整塊（相鄰那邊不畫邊框）。
@@ -3760,7 +3851,7 @@ function drawNpcDialog() {
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
-const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
+const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop|rogue_gfx/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
   lastR: null, lastDepth: 0, bossDepth: 0, bossT: 0, wpn: {}, skills: 0, skillCdPrev: 0, errs: 0, sentAt: 0, ended: false, beatT: 0 };
 {
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
