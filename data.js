@@ -228,7 +228,7 @@ const DATA = {
     rookie: { name: "見習生", price: 0, color: "#4a8aff", icon: "🙂", skill: null, desc: "基本角色，沒有技能。" },
     walker: { name: "遊行者", price: 15, color: "#7ad0ff", icon: "🌀", skill: "翻滾", cd: 14, dur: 6, desc: "技能「翻滾」：6 秒內翻滾距離 ×2、傷害 +10%。冷卻 14 秒。" },
     firex:  { name: "火力克斯", price: 15, color: "#ff8a3a", icon: "🔥", skill: "火力支援", cd: 16, dur: 6, desc: "技能「火力支援」：6 秒內武器發射的子彈變成雙倍（近戰武器一次砍兩刀）。冷卻 16 秒。" },
-    priest: { name: "慕斯", price: 15, color: "#ffe9a0", icon: "✚", skill: "治癒之光", cd: 18, dur: 0, heal: 1, desc: "技能「治癒之光」：自己回 1 顆心；連線時所有還站著的隊友也一起回 1 顆心，回血的瞬間身上會出現光環。冷卻 18 秒。" },   // 12-04 主人新增職業
+    priest: { name: "慕斯", price: 15, color: "#ffe9a0", icon: "✚", skill: "治癒之光", cd: 18, dur: 0, healPct: 0.2, desc: "技能「治癒之光」：自己回復 20% 最大血量和 20% 護盾（藍量模式再回 20% 藍量）；連線時所有還站著的隊友也一起回復，身上會出現光環。冷卻 18 秒。" },   // 12-05 主人：改成百分比，後期心多了也有用   // 12-04 主人新增職業
     druid:  { name: "德魯伊", price: 15, color: "#7ae87a", icon: "🌿", skill: "召喚森靈", cd: 20, dur: 0, desc: "技能「召喚森靈」：召喚一隻森靈跟著你，會對敵人發射圓形子彈，有自己的血量；倒下後可以再召喚。冷卻 20 秒。" },
   },
   difficulty: {

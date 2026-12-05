@@ -53,9 +53,16 @@ function useSkill() {
   G.P.skillCd = c.cd; G.P.skillT = c.dur;
   if (G.P.char === "druid") summonPet(G.P);
   if (G.P.char === "priest") {   // 12-04 牧師：自己和所有還站著的隊友各回 1 顆心，身上出現光環（healUntil 給畫面用，連線會同步）
-    const h = c.heal ?? 1, until = performance.now() + 1100;
-    for (const q of G.PL) { if (q.down) continue; const before = q.hp; q.hp = Math.min(q.maxHp, q.hp + h); q.healUntil = until; burst(q.x, q.y, "#ffe9a0", 16);
-      G.texts.push({ x: q.x, y: q.y - 42, t: q.hp > before ? `+${q.hp - before} ❤` : "❤ 已滿", c: "#ffb0c0", life: 1 }); }
+    // 12-05 主人：固定 1 顆心到後期沒用 → 改成各回最大血量 20%、護盾 20%（無條件進位，至少 1），藍量模式再回 20% 藍
+    const pct = c.healPct ?? 0.2, until = performance.now() + 1100;
+    for (const q of G.PL) { if (q.down) continue;
+      const hb = q.hp, sb = q.shield ?? 0;
+      q.hp = Math.min(q.maxHp, q.hp + Math.max(1, Math.ceil(q.maxHp * pct)));
+      if (q.maxShield > 0) q.shield = Math.min(q.maxShield, sb + Math.max(1, Math.ceil(q.maxShield * pct)));
+      let mpGain = 0; if (G.R?.mana && q.maxMp > 0) { const mb = q.mp ?? 0; q.mp = Math.min(q.maxMp, mb + q.maxMp * pct); mpGain = Math.round(q.mp - mb); }
+      q.healUntil = until; burst(q.x, q.y, "#ffe9a0", 16);
+      const parts = []; if (q.hp > hb) parts.push(`+${q.hp - hb} ❤`); if ((q.shield ?? 0) > sb) parts.push(`+${q.shield - sb} 🛡`); if (mpGain > 0) parts.push(`+${mpGain} MP`);
+      G.texts.push({ x: q.x, y: q.y - 42, t: parts.length ? parts.join(" ") : "已滿", c: "#ffb0c0", life: 1.2 }); }
   }
   burst(G.P.x, G.P.y, c.color, 20); playFx(G.P.skin, "skill", G.P.x, G.P.y); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `${c.icon} ${c.skill}！`, c: c.color, life: 1.2 }); beep(520, 0.2, "triangle", 0.06, 300);
 }

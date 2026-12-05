@@ -890,3 +890,8 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "光影效果": "Lighting Effects",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "技能「治癒之光」：自己回復 20% 最大血量和 20% 護盾（藍量模式再回 20% 藍量）；連線時所有還站著的隊友也一起回復，身上會出現光環。冷卻 18 秒。": "Skill \"Healing Light\": restore 20% of your max HP and 20% shield (Mana Mode also restores 20% MP). In co-op, all teammates still standing are healed too and get a glow ring. 18s cooldown.",
+});
