@@ -153,6 +153,7 @@
 ## 12-02～12-03 版本紀錄（v2.3～v2.9）
 - **v2.3 貪婪祭壇＋本週排行榜**
   - 貪婪祭壇：只在一般模式第一層，隨機放在一間普通戰鬥房（用 `seed+777` 自己的亂數，不影響這局其他隨機）。站上去 `DATA.altar.hold`（1.5 秒）接受詛咒 → 這層怪物血量 ×1.3、Boss 結晶 ×2（`DATA.altar`，05_rooms `altarOn()`、07_enemies 結晶計算、13_update 站立判定、14b 畫祭壇）。只有房主在算，客人看快照。
+  - 試煉之間（12-05，朋友點子）：每層 `DATA.trial.chance`（30%）機率把一間普通戰鬥房標成 `c.trial`（05_rooms `trialPlan`，自己的亂數）。`c.tw`：1 第一波 → 2 選擇（拿 trialQuit 武器＝結束；站 `trialgo` 法陣 `hold` 秒＝接受）→ 3 困難波（`spawnWave(c, hardWave)`，必出菁英、門鎖）→ 4 三選一祝福（kind `bless`）→ 5 結束。祝福 `G.R.bless = {id, until}` 全隊共享、到下一層結束（`blessExpire` 在 enterFloor），同時只有一個；數值類在 `blessApply` 套用／還原，其餘在 06c（金身、不死鳥、吸血）、13_update（時之沙 dt、雷霆翻滾傷害）。連線同步：快照 R.bl/bu/tw、玩家 gd、地圖第 7 欄。測試 `test_trial.html`。
   - 排行榜：伺服器 `server/abyss_api.py`（`BOARD_FILE`，`op=board`／`op=name`）。只記伺服器結算後帶回 ≥1 顆的局，一般／無盡分開，每個帳號每週只留最好的一局，每週一 00:00（台灣時間）重置；暱稱 1～12 字（中英數字底線，空字串＝匿名）。沒有伺服器的版本（itch.io）不顯示排行按鈕。
 - **v2.4 神器•掃帚＋收藏圖鑑**
   - 神器（紅字武器）：`data.js` weapons 的 `artifact` 旗標＋`DATA.artifacts`（price 大廳買斷、drop 每清一間普通房掉落機率）。不進商店／寶箱牌堆；買下後永久擁有，可選開場帶不帶（`meta.arts`／`meta.carry`；伺服器 `ARTIFACTS` 要同步價格）。

@@ -3,7 +3,7 @@ import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
 import { DF, alivePL, banner, coach, nearestPL, saveRun, withP } from './04_run.js';
-import { addEnemy, addTemp, floorKind, goRoom, hasRelic, locked, relicExclude, rerollCost, spawnWave, stageRelic } from './05_rooms.js';
+import { addEnemy, addTemp, blessOn, floorKind, goRoom, hasRelic, locked, relicExclude, rerollCost, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
 import { hits, move, solidAt } from './06a_collision.js';
 import { jumpTick, makePortal, nearestEnemy, portalTick, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, hurtPlayer } from './06c_damage.js';
@@ -68,8 +68,13 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     if (P.rollT > 0 || P.lavaImmune) { P.burnT = 0; G.texts.push({ x: P.x, y: P.y - 26, t: "滅火！", c: "#7ad0ff", life: 0.7 }); } else if (P.burnTick <= 0) { P.burnTick = DATA.status.burnTick; hurtPlayer(1, "dot"); } }
   const stuck = P.frozenT > 0 || !!P.grabId;
   if (P.jumpT > 0) { jumpTick(P, dt); return; }   /* 12-04 反重力推進器：在空中不能移動、射擊，也不會被打 */
-  if (P.rollT > 0) { P.rollT -= dt; move(P, P.rx * 520 * dt, P.ry * 520 * dt, "player"); G.parts.push({ x: P.x, y: P.y, vx: 0, vy: 0, life: 0.2, c: "#7ad0ff", s: 5 }); }
+  if (P.rollT > 0) { P.rollT -= dt; move(P, P.rx * 520 * dt, P.ry * 520 * dt, "player"); G.parts.push({ x: P.x, y: P.y, vx: 0, vy: 0, life: 0.2, c: blessOn("thunder") ? "#ffe14a" : "#7ad0ff", s: 5 });
+    if (blessOn("thunder") && NET.role !== "guest") {   // 12-05 雷霆步伐：翻滾撞到的敵人吃傷害（每次翻滾每隻只撞一次）
+      P.rollHit = P.rollHit ?? []; const wd = DATA.weapons[P.weapons[P.wi]]?.dmg ?? 2;
+      for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !P.rollHit.includes(e.id) && dist(e, P) < e.r + P.r + 8) { P.rollHit.push(e.id); G.lines.push({ x0: P.x, y0: P.y, x1: e.x, y1: e.y, life: 0.15, c: "#ffe14a" }); withP(P, () => damageEnemy(e, DATA.trial.rollDmg * wd * P.dmgMul, false, true)); }
+    } }
   else {
+    P.rollHit = null;
     const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && fk === "frost" ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
     if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
   }
@@ -110,7 +115,7 @@ function updateWorld(dt) {
   // enemies (each one chases / shoots at the nearest standing player)
   for (const e of G.enemies) if (!e.dead) try {   // 12-03 單隻怪出錯：記錄錯誤；一般怪連錯 3 次就移除（不給獎勵），Boss 只跳過這一格
     G.P = nearestPL(e) ?? G.ME;
-    updateEnemy(e, dt);
+    updateEnemy(e, blessOn("sands") ? dt * DATA.trial.sands : dt);   // 12-05 時之沙：敵人整體變慢
     if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
     // 12-01 藍量模式：沒 MP 的玩家碰到怪＝衝撞；翻滾中撞 ×2
     // 12-03 主人：衝撞改良——先算衝撞再算接觸傷害；撞中後 ram.inv 秒不吃接觸傷害、把怪撞飛（Boss 不飛）、回 ram.mp 點 MP
@@ -145,6 +150,7 @@ function updateWorld(dt) {
     G.room.cleared = true; SFX.door(); loreRoomCleared(G.room); if (G.room.type === "normal") coach("door", "💡 門開了：走到門口去下一間，右上角小地圖看得到還沒去過的房間"); for (const q of alivePL()) playFx(q.skin, "clear", q.x, q.y); if (G.room.curse) stAdd("curse");
     for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (G.R.mana && G.room.type !== "start") for (const q of alivePL()) { q.mp = Math.min(q.maxMp, (q.mp ?? 0) + DATA.mana.room); G.texts.push({ x: q.x, y: q.y - 34, t: `+${DATA.mana.room} MP（清房）`, c: "#7ab8ff", life: 1 }); }   // 12-01
+    trialCleared(G.room);   // 12-05 試煉之間
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
     if (G.room.type === "normal" && Math.random() < 0.3) G.pickups.push({ kind: Math.random() < 0.5 * DF().heal * (G.R.healMul ?? 1) ? "heartsmall" : "coin", x: VW / 2, y: VH / 2, r: 9 });
     const sr = stageRelic(); if (sr && (G.R.endless || !hasRelic(sr)) && G.room.type === "normal" && Math.random() < 0.15) { G.pickups.push({ kind: "relic", id: sr, x: VW / 2, y: VH / 2 - 40, r: 16 }); banner(`${DATA.relics[sr].icon} 地上出現了「${DATA.relics[sr].name}」！`); }
@@ -156,10 +162,11 @@ function updateWorld(dt) {
   // bullets
   const sprout = (b) => { if (!b.seed || G.room.cleared || Math.random() >= b.seedP) return; const sc = G.enemies.filter((q) => !q.dead && q.type === b.seed).length; if (sc >= DATA.status.sproutCap || G.enemies.length >= 14 || hits(b.x, b.y, 9, "walk")) return; const s = addEnemy(b.seed, b.x, b.y, Math.random, { noElite: true }); s.spawn = 0.5; burst(b.x, b.y, "#7ad45a", 8); };   // 11-30
   for (const b of G.bullets) {
-    b.life -= dt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
+    const bdt = b.own === "e" && blessOn("sands") ? dt * DATA.trial.sands : dt;   // 12-05 時之沙：敵人子彈變慢（射程不變）
+    b.life -= bdt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
     if (b.portal && b.life <= 0) { makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
     if (b.homing && b.own === "p") { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
-    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    const nx = b.x + b.vx * bdt, ny = b.y + b.vy * bdt;
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
     if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
@@ -210,6 +217,7 @@ function updateWorld(dt) {
     const d = dist(G.P, it);
     if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
     if (it.kind === "altar" && !it.used && d >= G.P.r + it.r) it.hold = 0;   // 12-02 離開祭壇就重來
+    if (it.kind === "trialgo" && !it.gone) { if (d < G.P.r + it.r) { it.hold = (it.hold ?? 0) + dt; if (it.hold >= DATA.trial.hold) trialAccept(it); } else it.hold = Math.max(0, (it.hold ?? 0) - dt * 2); continue; }   // 12-05 試煉法陣
     if (d < G.P.r + it.r) {
       if (it.kind === "coin") { G.P.coins++; it.gone = true; SFX.coin(); stAdd("coins"); }
       else if (it.kind === "lore") { it.gone = true; loreGain(it.id, true); }
@@ -240,10 +248,11 @@ function updateWorld(dt) {
 function itemLabel(it) {
   const pr = it.price ? `　💰${it.price}` : "";
   if (it.kind === "weapon" && DATA.weapons[it.id]?.artifact) { const w = DATA.weapons[it.id]; return `✦ ${w.name}：${w.desc}（${w.note}）${pr}`; }   // 12-02 神器
-  if (it.kind === "weapon") { const w = DATA.weapons[it.id], tag = w.laser ? "瞬發激光、穿透整條直線" : w.shuriken ? `穿牆、${w.dur} 秒內每 ${w.zap} 秒電擊 ${w.zapN} 個敵人` : w.orbit ? `${w.orbs} 顆光球環繞 ${w.dur} 秒、可擋子彈、換武器也持續` : w.melee ? "近戰、可斬斷子彈" : w.chain ? `連鎖 ${w.chain} 個敵人` : w.spinup ? "越射越快" : w.ignite ? "點燃敵人" : w.chill ? "命中緩速" : w.bounceW ? `反彈 ${w.bounceW} 次` : w.pierce ? `穿透 ${w.pierce}` : ""; return `${w.name}（傷害 ${w.dmg}×${w.count}、射速 ${w.rate}${tag ? "、" + tag : ""}）${pr}`; }
+  if (it.kind === "weapon") { const w = DATA.weapons[it.id], tag = w.laser ? "瞬發激光、穿透整條直線" : w.shuriken ? `穿牆、${w.dur} 秒內每 ${w.zap} 秒電擊 ${w.zapN} 個敵人` : w.orbit ? `${w.orbs} 顆光球環繞 ${w.dur} 秒、可擋子彈、換武器也持續` : w.melee ? "近戰、可斬斷子彈" : w.chain ? `連鎖 ${w.chain} 個敵人` : w.spinup ? "越射越快" : w.ignite ? "點燃敵人" : w.chill ? "命中緩速" : w.bounceW ? `反彈 ${w.bounceW} 次` : w.pierce ? `穿透 ${w.pierce}` : ""; return `${it.trialQuit ? "⚔ 拿走＝結束試煉：" : ""}${w.name}（傷害 ${w.dmg}×${w.count}、射速 ${w.rate}${tag ? "、" + tag : ""}）${pr}`; }
   if (it.kind === "relic") return `${DATA.relics[it.id].icon} ${DATA.relics[it.id].name}：${DATA.relics[it.id].desc}${pr}`;
   if (it.kind === "heart") return `回復 2 點生命${pr}`;
   if (it.kind === "chest") return "寶箱：三選一遺物";
+  if (it.kind === "bless") { const B = DATA.trial.bless[it.id]; return B ? `${B.icon} ${B.name}：${B.desc}（全隊，到下一層結束）` : ""; }   // 12-05 試煉之間
   if (it.kind === "reroll") { const RC = rerollCost(); return `🔄 刷新商店商品：花 ${RC.coins} 金幣＋${RC.crystals} 結晶（每刷一次下次翻倍；目前 💰${G.P.coins}、💎${Math.floor(G.R.crystals)}）`; }
   if (it.kind === "npc") { const L = npcLines(it.id); return it.id === "xh" ? "🔒 鎖匠學徒 小禾：說話" : it.id === "cat" ? "🐱 麻糬：摸摸看" : `${L?.who ?? "鄰居"}：聊天`; }
   if (it.kind === "portal") return G.R.floor === 3 && G.R.ghostAt !== G.R.depth ? (G.R.endless ? "傳送門：撤離、繼續深入或挑戰幽幽之王" : "傳送門：通關或挑戰幽幽之王") : !G.R.endless && G.R.floor >= 3 ? "離開深淵（通關）" : "傳送門：撤離或繼續深入";

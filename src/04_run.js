@@ -1,6 +1,6 @@
 import { G, VH, VW, dist, isTouch } from './00_setup.js';
 import { accRunStart, meta, readSigned, saveSoon, signSave } from './01_save.js';
-import { goRoom, relicBan } from './05_rooms.js';
+import { blessExpire, goRoom, relicBan, trialPlan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
 import { lorePlanFloor, stAdd } from './09_story.js';
 import { SKINS, ownedSkin } from './10_skins.js';
@@ -127,6 +127,7 @@ function enterFloor(depth) {
   lorePlanFloor();   // 11-29 side story
   if (G.R.mana && G.R.rng() < DATA.mana.spring) { const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1); if (cand.length) { const c = cand[Math.floor(G.R.rng() * cand.length)]; c.items.push({ kind: "spring", x: VW / 2, y: VH / 2 + 50, r: 22 }); c.spring = true; } }   // 12-01 魔力泉
   if (!G.R.endless && depth === 1) { const ar = GEN.rng(G.R.seed + 777), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring); if (cand.length) { const c = cand[Math.floor(ar() * cand.length)]; c.items.push({ kind: "altar", x: VW / 2, y: VH / 2 + 50, r: 24 }); c.altar = true; } }   // 12-02 貪婪祭壇（用自己的亂數，不影響這局其他隨機）
+  trialPlan(depth); blessExpire();   // 12-05 試煉之間（每層最多 1 間）；上一層拿的祝福到期就拿掉
   const start = [...G.floorMap.values()].find((c) => c.type === "start");
   goRoom(start, null);
   const tr = DATA.floors[n].trap;

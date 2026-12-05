@@ -151,6 +151,8 @@ function drawHud() {
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId); const g = Math.min(100, Math.round(v?.grip ?? 0)), bw = 240, bx = VW / 2 - bw / 2, by = VH - 78; cx.textAlign = "center"; cx.font = "16px Cubic11, sans-serif"; cx.fillStyle = "#9aff7a"; fillTextIc("🌿 被纏住了！連按翻滾、射擊或推搖桿掙扎", VW / 2, VH - 86, 16);
     cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 2, by - 2, bw + 4, 14); cx.fillStyle = "#2a3a20"; cx.fillRect(bx, by, bw, 10); cx.fillStyle = "#9aff7a"; cx.fillRect(bx, by, bw * g / 100, 10);   /* 11-30 掙扎值條 */ cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; }
   { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; fillTextIc(`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
+  { const tw = NET.role === "guest" ? G.R.trialW : G.room.trial ? G.room.tw ?? 0 : 0, TT = { 1: "⚔ 試煉之間：第一波", 2: "⚔ 拿武器結束，或站上法陣接受試煉", 3: "⚔ 試煉之間：困難波（門已鎖）", 4: "✨ 選一個祝福" }[tw]; if (TT) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#ffb07a"; fillTextIc(TT, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }   // 12-05 試煉之間
+  { const B = G.R.bless && DATA.trial.bless[G.R.bless.id]; if (B) { cx.textAlign = "center"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ffe14a"; fillTextIc(`${B.icon} ${B.name}（到第 ${G.R.bless.until} 層結束）${(G.P.gold ?? 0) > 0 ? "　🛡×" + G.P.gold : ""}${G.P.phoenix ? "　🪶" : ""}`, VW / 2, 58, 12); cx.textAlign = "left"; } }   // 12-05 試煉祝福
   { const c = DATA.chars[G.P.char]; if (c?.skill) { cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? `生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? `冷卻 ${G.P.skillCd.toFixed(1)}s` : "就緒！"; fillTextIc(`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? `　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
     const sb = $("bSkill"); if (sb) { sb.style.display = c?.skill ? "flex" : "none"; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); const sk = sb.querySelector(".bsk"), tx = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : ""; if (sk && sk.textContent !== tx) sk.textContent = tx; } }   // 12-04 圖示＋冷卻秒數（不再寫技能名稱）
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
@@ -169,6 +171,7 @@ function drawHud() {
     const ic = { boss: "☠", treasure: "★", shop: "$" }[c.type];
     if (ic) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.type === "boss" ? "#ff5a5a" : "#ffd25a"; cx.fillText(ic, ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }
     if (c.curse && !c.cleared) { if (c !== G.room) { cx.fillStyle = "#6a2a9a"; cx.fillRect(ox + c.x * S + 1, oy + c.y * S + 1, S - 2, S - 2); } cx.font = "bold " + Math.max(12, Math.round(S * 0.7)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c === G.room ? "#8a2ad0" : "#f0d8ff"; cx.fillText("!", ox + c.x * S + S / 2, oy + c.y * S + S * 0.8); }   // 12-04 主人：詛咒房在小地圖標驚嘆號（打完就拿掉）
+    if (c.trial && (c.tw ?? 0) < 5 && c.seen) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffb07a"; cx.fillText("⚔", ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }   // 12-05 試煉之間
   }
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
     const showInfo = !isTouch || HL.dock || now - HL.keyT < 6000;   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
@@ -286,8 +289,8 @@ function drawBigMap() {
     if (!q.seen) continue;
     const X = ox + q.x * S, Y = oy + q.y * S, cur = q.curse && !q.cleared;
     c.fillStyle = q === G.room ? "#ffffff" : cur ? "#6a2a9a" : q.visited ? "#6a7a9a" : "#2e3448"; c.fillRect(X + g, Y + g, S - g * 2, S - g * 2);
-    const ic = cur ? "!" : { boss: "☠", treasure: "★", shop: "$" }[q.type];
-    if (ic) { c.font = Math.round(S * 0.5) + "px Cubic11, sans-serif"; c.fillStyle = ic === "!" ? "#f0d8ff" : q.type === "boss" ? "#ff5a5a" : "#ffd25a"; c.fillText(ic, X + S / 2, Y + S * 0.68); }
+    const ic = cur ? "!" : q.trial && (q.tw ?? 0) < 5 ? "⚔" : { boss: "☠", treasure: "★", shop: "$" }[q.type];
+    if (ic) { c.font = Math.round(S * 0.5) + "px Cubic11, sans-serif"; c.fillStyle = ic === "!" ? "#f0d8ff" : ic === "⚔" ? "#ffb07a" : q.type === "boss" ? "#ff5a5a" : "#ffd25a"; c.fillText(ic, X + S / 2, Y + S * 0.68); }
   }
   c.font = "20px Cubic11, sans-serif"; c.fillStyle = "#ffd25a"; c.fillText(`🗺 ${DATA.floors[G.R.floor].name}　第 ${G.R.depth} 層`, W / 2, 46);
   c.font = "13px Cubic11, sans-serif"; c.fillStyle = "#9a96b8"; c.fillText("白色＝你在這裡　☠ Boss　★ 寶箱　$ 商店　! 詛咒房", W / 2, H - 46); c.fillText("點任何地方關閉", W / 2, H - 24);

@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bot</title></head>
+<body>
+<!-- automated smoke test: loads the real game page in an iframe-free way (same DOM), plays with an invincible bot, records errors -->
+<pre id="out">running</pre>
+<script>
+const errors = []; window.onerror = (m, s, l, c, e) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const log = []; const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="lore.js"></script><script src="achieve.js"></script><script src="skins.js"></script><script src="gen.js"></script><script src="game.js"></script>
+<script>
+const out = {}; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const RUN = () => { if (!window.__abyss) { RUN.n = (RUN.n || 0) + 1; if (RUN.n > 40) { document.getElementById("out").textContent = "NOHOOK " + JSON.stringify(typeof errors!=="undefined"?errors:0) + JSON.stringify(out); return; } return setTimeout(RUN, 100); } const A = window.__abyss; try {
+  A.startRun(false); A.setAuto(); A.clearRoom();
+  const P = () => A.P, killAll = () => { for (const e of A.enemies) { e.spawn = 0; A.hurt(e, 1e9); } for (let i = 0; i < 30; i++) A.step(0.05); };
+  const c = [...A.floorMap.values()].find((q) => q.type === "normal" && !q.curse);
+  c.trial = true; c.tw = undefined; c.cleared = false; c.items = []; A.goRoom(c, null);
+  P().inv = 999; out.w1 = [A.room.tw, A.enemies.length];
+  killAll(); out.afterW1 = [A.state, A.enemies.length, A.room.tw, A.room.cleared, A.pickups.map((q) => q.kind + (q.trialQuit ? "*" : "")).join(",")];
+  const go = A.pickups.find((q) => q.kind === "trialgo"); for (let i = 0; i < 20; i++) { P().x = go.x; P().y = go.y; P().inv = 999; A.step(0.1); }
+  out.hard = [A.room.tw, A.room.cleared, A.enemies.length, A.enemies.filter((e) => e.elite).length, A.pickups.some((q) => q.trialQuit)];
+  killAll(); out.afterHard = [A.room.tw, A.pickups.filter((q) => q.kind === "bless").map((q) => q.id).join(",")];
+  const b = A.pickups.find((q) => q.kind === "bless"); P().x = b.x; P().y = b.y; A.interact();
+  out.picked = [A.R.bless?.id, A.R.bless?.until, A.room.tw, A.pickups.filter((q) => q.kind === "bless" && !q.gone).length];
+  const give = (id) => { A.pickups.push({ kind: "bless", id, x: P().x, y: P().y, r: 20 }); A.interact(); A.step(0.02); };
+  for (const id of ["crit"]) {} const base = { dmg: P().dmgMul, shots: P().extraShots, crit: P().crit, roll: P().rollCd };
+  give("rage"); out.rage = P().dmgMul / base.dmg;
+  give("storm"); out.storm = [P().dmgMul === base.dmg, P().extraShots - base.shots];
+  give("crit"); out.crit = [P().extraShots === base.shots, +(P().crit - base.crit).toFixed(2)];
+  give("thunder"); out.thunder = [Math.abs(P().crit - base.crit) < 1e-9, +(P().rollCd / base.roll).toFixed(2)];
+  { A.clearRoom(); const e = A.spawn(DATA.floors[1].pool[0], P().x + 60, P().y); const hp0 = e.hp; P().mx = 1; P().my = 0; P().rollCdT = 0; A.doAct("roll"); for (let i = 0; i < 6; i++) A.step(0.04); out.rollHit = +(hp0 - e.hp).toFixed(1); A.clearRoom(); }
+  give("gold"); { const c2 = [...A.floorMap.values()].find((q) => q !== A.room && q.type === "normal"); c2.cleared = true; A.goRoom(c2, null); out.goldRoom = P().gold; P().inv = 0; P().rollT = 0; const hp0 = P().hp, sh0 = P().shield; const e = A.spawn(DATA.floors[1].pool[0], P().x, P().y); A.step(0.02); out.goldHit = [P().gold, hp0 - P().hp, sh0 - P().shield]; A.clearRoom(); }
+  give("vamp"); { P().hp = P().maxHp - 2; const hp0 = P().hp; for (let k = 0; k < 4; k++) { const e = A.spawn(DATA.floors[1].pool[0], P().x + 200, P().y); A.hurt(e, 1e9, 1); } out.vamp = [P().hp - hp0, A.room.vampN]; P().hp = P().maxHp; for (let k = 0; k < 2; k++) { const e = A.spawn(DATA.floors[1].pool[0], P().x + 200, P().y); A.hurt(e, 1e9, 1); } out.vampCap = A.room.vampN; A.clearRoom(); }
+  give("phoenix"); { P().hp = 1; P().inv = 0; P().shield = 0; P().shieldT = 99; P().rollT = 0; P().revive = 0; const e = A.spawn(DATA.floors[1].pool[0], P().x, P().y); for (let i = 0; i < 8; i++) { e.x = P().x; e.y = P().y; A.G.hitstop = 0; A.step(0.03); } out.phoenix = [e.dead, e.d.touch, P().inv, A.G.hitstop, A.state, P().hp, P().phoenix]; A.clearRoom(); }
+  give("sands"); { const e = A.spawn(DATA.floors[1].pool[0], P().x + 200, P().y); P().inv = 999; for (let i = 0; i < 10; i++) A.step(0.05); out.sandsOk = A.state; A.clearRoom(); }
+  give("rage"); const d0 = A.R.depth; A.enterFloor(d0 + 1); out.nextFloor = A.R.bless?.id; A.enterFloor(d0 + 2); out.expired = [A.R.bless, +(P().dmgMul / base.dmg).toFixed(3)];
+  let n = 0; for (let s = 1; s <= 60; s++) { A.R.seed = s * 7919; A.enterFloor(1); n += [...A.floorMap.values()].filter((q) => q.trial).length; } out.trialRate60 = n;
+  out.snapTw = !!A.snap().R;
+} catch (e) { out.err = e.message + " " + e.stack.split("\n")[1]; } document.getElementById("out").textContent = JSON.stringify(out); }; setTimeout(RUN, 50);
+</script></body></html>

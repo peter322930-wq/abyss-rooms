@@ -72,6 +72,21 @@ function drawItem(it) {
     cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = it.used ? "#a88" : "#ff8a9a"; cx.fillText(it.used ? "祭壇已接受詛咒" : "☠ 貪婪祭壇", it.x, it.y - R - 14);
     if (!it.used) { cx.fillStyle = "#ffd0d6"; cx.fillText("站上去 1.5 秒：這層怪物更強、Boss 結晶 ×2", it.x, it.y + R + 22); }
     return; }
+  if (it.kind === "trialgo") {   // 12-05 試煉法陣：紅色旋轉法陣，站上去跑一圈進度
+    const t = performance.now() / 700, R = it.r; cx.fillStyle = `rgba(220,40,30,${0.22 + 0.08 * Math.sin(t * 3)})`; cx.beginPath(); cx.ellipse(it.x, it.y, R + 8, (R + 8) * 0.6, 0, 0, TAU); cx.fill();
+    cx.strokeStyle = "rgba(255,110,70,0.9)"; cx.lineWidth = 2; for (let i = 0; i < 2; i++) { cx.beginPath(); cx.ellipse(it.x, it.y, R - i * 9, (R - i * 9) * 0.6, 0, t * (i ? -1 : 1), t * (i ? -1 : 1) + TAU * 0.75); cx.stroke(); }
+    cx.font = "20px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText("⚔", it.x, it.y + 7);
+    if (it.hold > 0) { cx.strokeStyle = "#ffd25a"; cx.lineWidth = 4; cx.beginPath(); cx.arc(it.x, it.y, R + 6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, it.hold / DATA.trial.hold)); cx.stroke(); }
+    cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ff9a7a"; cx.fillText("⚔ 接受試煉", it.x, it.y - R - 12);
+    cx.fillStyle = "#ffd8cc"; cx.fillText("站上去：更難的一波（必出菁英）→ 選祝福", it.x, it.y + R + 22);
+    return; }
+  if (it.kind === "bless") {   // 12-05 試煉祝福：金色光柱＋圖示＋名字
+    const B = DATA.trial.bless[it.id]; if (!B) { it.gone = true; return; } const t = performance.now() / 300, y = it.y + Math.sin(t + it.x) * 3;
+    const g = cx.createRadialGradient(it.x, y, 2, it.x, y, 30); g.addColorStop(0, "rgba(255,225,120,0.55)"); g.addColorStop(1, "rgba(255,200,80,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(it.x, y, 30, 0, TAU); cx.fill();
+    cx.font = "24px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(B.icon, it.x, y + 8);
+    cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#ffe14a"; cx.fillText(B.name, it.x, it.y + 40);
+    cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#fff4cc"; cx.fillText(B.desc.length > 14 ? B.desc.slice(0, 14) + "…" : B.desc, it.x, it.y + 55);
+    return; }
   const isp = { coin: ["items/coin", 20, 0], crystal: ["items/crystal", 22, bob], heartsmall: ["items/heart_small", 22, bob], heart: ["items/heart_big", 32, bob], chest: ["items/chest_closed", 46, bob], portal: ["items/portal", it.r * 2.4, 0], weapon: ["weapons/" + it.id, 0, bob], relic: ["relics/" + it.id, 32, bob] }[it.kind];
   const is = isp && spr(isp[0]);
   if (is) {

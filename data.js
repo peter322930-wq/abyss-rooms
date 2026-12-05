@@ -192,7 +192,19 @@ const DATA = {
     shoot: { shake: 1.2, recoil: 5 },                              // 開槍：畫面微震＋槍往後縮
     boss: { shake: 26, stop: 0.35, white: 0.5 },                  // Boss 倒下：大震、慢動作、白閃
     low: { pct: 0.3, red: 0.22, beat: 1.1 } },                     // 低血量：紅邊心跳（每秒幾下）
-  altar: { hp: 1.3, bossCry: 2, hold: 1.5 },   // 12-02 第一層貪婪祭壇：站上去 1.5 秒接受詛咒 → 這層怪物血量 ×1.3、這層 Boss 結晶 ×2
+  altar: { hp: 1.3, bossCry: 2, hold: 1.5 },
+  // 12-05 試煉之間（朋友點子）：每層最多 1 間、chance 機率出現；打完第一波可以拿武器走人，或站上法陣 hold 秒接受更難的一波（必出菁英、不能離開），打完選 1 個祝福（全隊共享，到下一層結束）
+  trial: { chance: 0.3, hold: 1.2, hardWave: 3, sands: 0.65, vampMax: 3, gold: 3, rollDmg: 2.5,
+    bless: {
+      rage: { icon: "🩸", name: "狂怒之血", desc: "傷害 ×2" },
+      storm: { icon: "🌪", name: "彈幕風暴", desc: "每次射擊多 3 發子彈" },
+      sands: { icon: "⏳", name: "時之沙", desc: "敵人和敵人的子彈變慢 35%" },
+      vamp: { icon: "🦇", name: "吸血契約", desc: "擊殺敵人回 1 顆心（每間房最多 3 顆）" },
+      gold: { icon: "🛡", name: "金身", desc: "每進一間房，獲得 3 層金身，各擋下一次傷害" },
+      thunder: { icon: "⚡", name: "雷霆步伐", desc: "翻滾冷卻 -70%，翻滾撞到敵人造成傷害" },
+      crit: { icon: "👁", name: "暴擊之眼", desc: "暴擊率 +40%" },
+      phoenix: { icon: "🪶", name: "不死鳥之羽", desc: "倒下時以半血復活一次（只生效一次）" },
+    } },   // 12-02 第一層貪婪祭壇：站上去 1.5 秒接受詛咒 → 這層怪物血量 ×1.3、這層 Boss 結晶 ×2
   mana: { start: 60, crystals: 1.5, perUp: 10, cost: { normal: 1, rapid: 1 / 3, laser: 2, cast: 3 }, rapidRate: 5, drop: 0.08, dropElite: 0.3, orb: 5, bossOrb: 30,
     room: 3, crate: 0.01, npc: 10, spring: 0.2, potion: { chance: 0.3, base: 15, perFloor: 1.4, perLoop: 1.6, amount: 20, max: 2 },
     ram: { base: 3, perDepth: 0.5, rollMul: 2, cd: 0.35, inv: 0.45, push: 26, mp: 1 }, rareRelic: 0.03, magnetMax: 0.3,

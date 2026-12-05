@@ -2,7 +2,7 @@ import { $, G, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { ACC, accDo, meta, saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { banner, withP } from './04_run.js';
-import { rerollShop } from './05_rooms.js';
+import { blessSet, rerollShop } from './05_rooms.js';
 import { hits, los, move } from './06a_collision.js';
 import { weapon } from './06b_weapons.js';
 import { burst } from './06c_damage.js';
@@ -15,16 +15,23 @@ function doAct(a) { if (a === "use" && G.ME && !G.ME.down && G.state === "play")
 function simOn() { return G.state === "play" || (NET.role === "host" && (["pause", "journal", "ach"].includes(G.state) || (NET.guests.length > 0 && ["choice", "extract", "netwait"].includes(G.state)))); }   // 12-03 主人：連線時房主選遺物／選撤離，遊戲照跑，房客可以自由移動   // co-op: the host's pause menu does not stop the game
 function roll() { if (!simOn() || G.P.down) return;
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && q.st === "grab"); if (v) { v.rollsN = (v.rollsN ?? 0) + 1; v.grip = (v.grip ?? 0) + DATA.ai.vine.rollPow; G.shake = Math.max(G.shake, 4); burst(G.P.x, G.P.y, "#9aff7a", 8); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "掙扎！", c: "#9aff7a", life: 0.6 }); beep(300, 0.06, "square", 0.03, 120); return; } G.P.grabId = 0; }   // 11-30
-  if (G.P.frozenT > 0 || G.P.rollCdT > 0) return; let dx = G.P.mx, dy = G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
+  if (G.P.frozenT > 0 || G.P.rollCdT > 0) return; let dx = G.P.mx, dy = G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; G.P.rollHit = []; if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
 function swapWeapon() { if (!simOn() || G.P.down || G.P.weapons.length < 2) return; G.P.wi = (G.P.wi + 1) % G.P.weapons.length; G.P.fireT = 0.15; G.texts.push({ x: G.P.x, y: G.P.y - 24, t: weapon().name, c: weapon().color, life: 0.9 }); }
-function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!["weapon", "relic", "heart", "chest", "portal", "reroll", "npc", "mppot"].includes(it.kind)) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
+function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!["weapon", "relic", "heart", "chest", "portal", "reroll", "npc", "mppot", "bless"].includes(it.kind) || it.gone) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
 function interact() {
   if (!simOn() || G.P.down) return; const it = nearItem(); if (!it) return;
   if (it.kind === "npc") { if (G.P === G.ME) npcTalk(it); return; }
   if (it.kind === "reroll") { rerollShop(it); return; }
   if (it.price && G.P.coins < it.price) { G.texts.push({ x: it.x, y: it.y - 26, t: "金幣不足", c: "#ff6a6a", life: 0.8 }); beep(120, 0.1); return; }
   if (it.price) { G.P.coins -= it.price; stAdd("buys"); }
+  if (it.kind === "bless") {   // 12-05 試煉之間：選一個祝福，全隊共享
+    const B = DATA.trial.bless[it.id]; if (!B) return;
+    blessSet(it.id); for (const q of G.pickups) if (q.kind === "bless") q.gone = true; G.room.tw = 5;
+    for (const q of G.PL) if (!q.down) burst(q.x, q.y, "#ffd25a", 20);
+    SFX.pick(); banner(`${B.icon} 全隊獲得祝福「${B.name}」：${B.desc}（到第 ${G.R.bless.until} 層結束）`); return;
+  }
   if (it.kind === "weapon") {
+    if (it.trialQuit) { it.trialQuit = false; G.room.tw = 5; for (const q of G.pickups) if (q.kind === "trialgo") q.gone = true; }   // 12-05 拿武器＝結束試煉
     if (G.P.weapons.length < 2) { G.P.weapons.push(it.id); G.P.wi = G.P.weapons.length - 1; G.pickups.splice(G.pickups.indexOf(it), 1); }
     else {   // 11-29 swap: the old weapon always stays on the floor (bought ones used to be deleted)
       const old = G.P.weapons[G.P.wi]; G.P.weapons[G.P.wi] = it.id;

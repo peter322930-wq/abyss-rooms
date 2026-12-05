@@ -16,13 +16,14 @@ function goRoom(c, fromDir) {
     if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
     else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
     q.rollT = 0;
+    if (blessOn("gold") && NET.role !== "guest") q.gold = DATA.trial.gold;   // 12-05 金身：每間房補滿
     if (q.pet) placePet(q);
   });
   const first = !c.visited; c.visited = true;
   for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
   c.seen = true;
   if (!c.cleared) {
-    if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else spawnWave(c);
+    if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner("⚔ 試煉之間：先打倒這一波敵人"); } else spawnWave(c);
     if (G.enemies.length) SFX.door();
   }
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
@@ -156,4 +157,56 @@ function relicBan() { const melee = G.P.weapons.some((w) => DATA.weapons[w]?.mel
 
 // 12-02 貪婪祭壇：這一層（第一層）接受了詛咒
 function altarOn() { return !!G.R && G.R.altar === G.R.depth && G.R.floor !== 4; }
-export { DOOR, REROLL, addEnemy, addTemp, altarOn, floorKind, goRoom, hasRelic, locked, relicBan, relicExclude, rerollCost, rerollShop, spawnBoss, spawnWave, stageRelic };
+// 12-05 試煉之間（朋友點子）：c.tw＝1 第一波、2 選擇（拿武器走人／站法陣）、3 困難波、4 選祝福、5 結束
+// 祝福全隊共享，到「下一層」結束（G.R.bless = { id, until }）；同時只有一個，新的取代舊的
+function trialPlan(depth) {
+  if (!G.R || G.R.floor === 4) return; const r = GEN.rng(G.R.seed + depth * 313 + 7);
+  if (r() >= DATA.trial.chance) return;
+  const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring && !c.altar);
+  if (cand.length) cand[Math.floor(r() * cand.length)].trial = true;
+}
+function blessOn(id) { return G.R?.bless?.id === id; }
+function blessApply(p, id, s) {   // s＝1 套用、-1 拿掉（數值類用乘除／加減，拿掉剛好還原）
+  if (id === "rage") p.dmgMul *= s > 0 ? 2 : 0.5;
+  else if (id === "storm") p.extraShots += 3 * s;
+  else if (id === "crit") p.crit += 0.4 * s;
+  else if (id === "thunder") p.rollCd *= s > 0 ? 0.3 : 1 / 0.3;
+  else if (id === "gold") p.gold = s > 0 ? DATA.trial.gold : 0;
+  else if (id === "phoenix") p.phoenix = s > 0 ? 1 : 0;
+}
+function blessSet(id) {
+  const old = G.R.bless; if (old) for (const p of G.PL) blessApply(p, old.id, -1);
+  G.R.bless = id ? { id, until: G.R.depth + 1 } : null;
+  if (id) for (const p of G.PL) blessApply(p, id, 1);
+}
+function blessExpire() {
+  if (!G.R?.bless || G.R.depth <= G.R.bless.until) return;
+  const B = DATA.trial.bless[G.R.bless.id]; blessSet(null);
+  if (B) setTimeout(() => { if (G.R && G.state === "play") banner(`${B.icon} 祝福「${B.name}」的效果結束了`); }, 6000);
+}
+function trialWeapon() {
+  const own = G.PL.flatMap((p) => p.weapons), got = [];
+  for (let i = 0; i < 3; i++) { const w = G.R.weaponDeck.draw(G.R.rng, [...own, ...got]); if (w && DATA.weapons[w]) got.push(w); }
+  got.sort((a, b) => (DATA.weapons[b].price ?? 0) - (DATA.weapons[a].price ?? 0));   // 抽 3 把挑最貴（最強）的
+  return got[0] ?? DATA.start.fallbackDrop;
+}
+function trialCleared(c) {   // 13_update 清房時呼叫
+  if (!c.trial) return;
+  if (c.tw === 1) {
+    c.tw = 2;
+    c.items.push({ kind: "weapon", id: trialWeapon(), x: VW / 2 - 100, y: VH / 2 + 20, r: 16, trialQuit: true });
+    c.items.push({ kind: "trialgo", x: VW / 2 + 100, y: VH / 2 + 20, r: 26 });
+    banner("⚔ 拿走武器＝結束試煉；站上紅色法陣＝接受更難的試煉，打贏選一個祝福");
+  } else if (c.tw === 3) {
+    c.tw = 4; const ids = Object.keys(DATA.trial.bless), r = G.R.rng, pick = [];
+    while (pick.length < 3 && pick.length < ids.length) { const k = ids[Math.floor(r() * ids.length)]; if (!pick.includes(k)) pick.push(k); }
+    pick.forEach((id, i) => { c.items.push({ kind: "bless", id, x: VW / 2 + (i - 1) * 150, y: VH / 2, r: 20 }); burst(VW / 2 + (i - 1) * 150, VH / 2, "#ffd25a", 16); });
+    banner("✨ 試煉完成！選一個祝福（全隊共享，效果到下一層結束）");
+  }
+}
+function trialAccept(it) {   // 站滿法陣：開始困難波
+  const c = G.room; it.gone = true; for (const q of G.pickups) if (q.trialQuit) q.gone = true;
+  c.tw = 3; c.cleared = false; spawnWave(c, DATA.trial.hardWave);
+  burst(it.x, it.y, "#ff5a3a", 40); G.shake = Math.max(G.shake, 8); SFX.door(); banner("⚔ 試煉開始！門已鎖上，打倒所有菁英");
+}
+export { DOOR, REROLL, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, goRoom, hasRelic, locked, relicBan, relicExclude, rerollCost, rerollShop, spawnBoss, spawnWave, stageRelic, trialAccept, trialCleared, trialPlan };

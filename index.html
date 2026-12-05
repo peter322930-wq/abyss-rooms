@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0c14">
 <!-- 12-05 載入加速：網頁一到就開始抓美術（manifest／atlas 和大圖），不用等 game.js 下載完；遊戲在 00_setup 接手。版本號跟著 game.js?v= 一起換 -->
-<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612051358".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&at.sheets)window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
+<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612051418".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&at.sheets)window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -378,14 +378,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="玩家名稱（全服唯一）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存名稱</button></div><small id="boardMsg"></small><small class="boardRule">名稱全服唯一（排行榜和玩家社區共用）・第一次取名後 7 天能改一次</small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612051358"></script>
-<script>/* 12-04 載入加速：英文模式才在開頭載 lang/en.js；中文玩家等網頁載完 2 秒後在背景載（連線時翻譯英文房主的訊息要用） *//* 12-05 日文模式開頭載 lang/ja.js（英文也背景載，翻英文房主的訊息用）；其他語言碰到日文房主的訊息才載 ja.js（ABYSS_LOADJA） */window.ABYSS_LOADJA=function(){if(window.__jaL)return;window.__jaL=1;var s=document.createElement("script");s.src="lang/ja.js?v=202612051358";document.head.appendChild(s);};if(window.ABYSS_LANG==="ja"){window.__jaL=1;document.write('<script src="lang/ja.js?v=202612051358"><\/script>');}if(window.ABYSS_LANG==="zhs")document.write('<script src="lang/zhs.js?v=202612051358"><\/script>');/* 12-05 簡體中文 */if(window.ABYSS_LANG==="en")document.write('<script src="lang/en.js?v=202612051358"><\/script>');else addEventListener("load",function(){setTimeout(function(){var s=document.createElement("script");s.src="lang/en.js?v=202612051358";document.head.appendChild(s);},2000);});</script>
-<script src="data.js?v=202612051358"></script>
-<script src="lore.js?v=202612051358"></script>
-<script src="achieve.js?v=202612051358"></script>
-<script src="skins.js?v=202612051358"></script>
-<script src="gen.js?v=202612051358"></script>
-<script src="net.js?v=202612051358"></script>
-<script src="game.js?v=202612051358"></script>
+<script src="i18n.js?v=202612051418"></script>
+<script>/* 12-04 載入加速：英文模式才在開頭載 lang/en.js；中文玩家等網頁載完 2 秒後在背景載（連線時翻譯英文房主的訊息要用） *//* 12-05 日文模式開頭載 lang/ja.js（英文也背景載，翻英文房主的訊息用）；其他語言碰到日文房主的訊息才載 ja.js（ABYSS_LOADJA） */window.ABYSS_LOADJA=function(){if(window.__jaL)return;window.__jaL=1;var s=document.createElement("script");s.src="lang/ja.js?v=202612051418";document.head.appendChild(s);};if(window.ABYSS_LANG==="ja"){window.__jaL=1;document.write('<script src="lang/ja.js?v=202612051418"><\/script>');}if(window.ABYSS_LANG==="zhs")document.write('<script src="lang/zhs.js?v=202612051418"><\/script>');/* 12-05 簡體中文 */if(window.ABYSS_LANG==="en")document.write('<script src="lang/en.js?v=202612051418"><\/script>');else addEventListener("load",function(){setTimeout(function(){var s=document.createElement("script");s.src="lang/en.js?v=202612051418";document.head.appendChild(s);},2000);});</script>
+<script src="data.js?v=202612051418"></script>
+<script src="lore.js?v=202612051418"></script>
+<script src="achieve.js?v=202612051418"></script>
+<script src="skins.js?v=202612051418"></script>
+<script src="gen.js?v=202612051418"></script>
+<script src="net.js?v=202612051418"></script>
+<script src="game.js?v=202612051418"></script>
 </body>
 </html>
