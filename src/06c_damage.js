@@ -32,13 +32,14 @@ function hurtPlayer(n, src = "mob") {
   G.P.shieldT = G.P.shieldDelay;
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
   // 12-01 每格護盾最多擋 SB 點；12-05 主人：護盾溢流——沒擋完的傷害接著用下一格，護盾全用完才扣血（至少用掉 1 格，跟以前一樣）
+  const modHp0 = G.P.hp;   /* 12-05 積木模組「這一下的傷害」＝實際扣掉的血 */
   if (G.P.shield > 0) { let left = n, used = 0; do { G.P.shield--; used++; left = Math.max(0, left - SB); } while (left > 0 && G.P.shield > 0); G.P.hp -= left; if (used > 1 || left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: left > 0 ? `護盾 ×${used} 擋 ${n - left}，穿透 ${left}` : `護盾 ×${used} 擋下 ${n}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }
   if (src === "mob" && G.R.floor === 4 && !G.R.stolen && Math.random() < DATA.ghost.steal && G.enemies.some((q) => q.ghost && !q.dead)) stealWeapon(G.P);   // 11-30
   { const MD = DATA.mana.drain; if (src === "mob" && G.R.mana && MD.floors.includes(G.R.floor) && (G.P.mp ?? 0) > 0 && Math.random() < MD.chance) { const d = Math.min(G.P.mp, MD.amount); G.P.mp -= d; G.texts.push({ x: G.P.x, y: G.P.y - 46, t: `💧 MP -${d}`, c: "#7ab8ff", life: 1 }); burst(G.P.x, G.P.y, "#3a7aff", 8); } }   // 12-01 主人：藍量模式第二、三大關被怪打中 15% 扣 MP
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
   if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110) && G.bullets.every((b) => b.own === "p" || Math.hypot(b.x - x, b.y - y) > 90)) {   /* 12-04 也避開敵人子彈，不會被傳進彈幕連吃兩下 */ burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: "⟲ 被傳送了！", c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
   G.P.inv = 1; G.shake = 8; SFX.hurt();
-  if (G.R.modRun && n > 0) modFire("hurt", { who: "player" });   // 12-03 積木模組
+  if (G.R.modRun && n > 0) { const d = Math.max(0, modHp0 - G.P.hp); modFire("hurt", { who: "player", dmg: d }); if (src === "mob") modFire("hitP", { who: "boss", dmg: d }); }   /* 12-03 積木模組；12-05 加「Boss 打中玩家時」 */
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
   if (G.P.hp <= 0) {
     if (G.P.phoenix) { G.P.phoenix = 0; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; burst(G.P.x, G.P.y, "#ff8a3a", 40); burst(G.P.x, G.P.y, "#ffd25a", 24); G.shake = Math.max(G.shake, 10); banner(`🪶 ${G.PL.length > 1 ? G.P.name + " 的" : ""}不死鳥之羽：浴火重生！`); return; }   // 12-05 試煉祝福（只生效一次）
@@ -62,7 +63,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src && e.reflect && (e.reflT ?? 0) <= 0 && Math.random() < e.reflect) { e.reflT = 0.35; enemyShot(e, Math.atan2(G.P.y - e.y, G.P.x - e.x), 260, 1, 6, "#ffffff"); }
   if (src && e.st === "grab") { e.hitsN = (e.hitsN ?? 0) + 1; e.grip = (e.grip ?? 0) + DATA.ai.vine.hitPow; }   // 11-30 掙扎值   // 11-30 纏藤怪：纏住玩家時被打中的次數（掙脫條件之一）
   if (dmg > 0) stAdd("dmg", Math.min(dmg, Math.max(0, e.hp))); e.hp -= dmg; e.flash = 0.08;
-  if (G.R.modRun && e.boss && dmg > 0) modFire("hurt", { who: "boss" });   // 12-03 積木模組
+  if (G.R.modRun && e.boss && dmg > 0) modFire("hurt", { who: "boss", dmg });   /* 12-03 積木模組 */
   if (e.ghost && src) {   // 11-30 幽幽之王：玩家打中它有機會奪回武器；吸收了幻影披風會閃開
     if (G.R.stolen && Math.random() < DATA.ghost.retake) { returnWeapon("⚔ 奪回了"); stAdd("ghostRetakes"); }
     if (e.dodge && (e.dodgeCd ?? 0) <= 0 && Math.random() < e.dodge && e.hp > 0) { e.dodgeCd = 3; const a = Math.random() * TAU, x = e.x + Math.cos(a) * 110, y = e.y + Math.sin(a) * 110; if (x > 80 && y > 80 && x < G.room.grid[0].length * T - 80 && y < G.room.grid.length * T - 80) { burst(e.x, e.y, "#b8a8ff", 14); e.x = x; e.y = y; burst(x, y, "#b8a8ff", 14); } }

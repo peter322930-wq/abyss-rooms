@@ -79,8 +79,16 @@ for (const mode of ['again', 'once']) {
   for (const t of T) {
     const v = S.modValidate(t)
     chk(`範例「${t.name}」檢查器 0 警告、規則數不變`, v.warn.length === 0 && v.mod.rules.length === t.rules.length, v.warn.join('；'))
-    const { R } = run(t, 40, (R, b, tt, S2) => { b.hp = Math.max(10, 100 - tt * 2); if (Math.floor(tt * 20) % 20 === 0) { S2.modFire('kill', { who: 'player' }); S2.modFire('bhit', { who: 'player', e: b }); for (let k = 0; k < 6; k++) S2.modFire('fire', { who: 'player' }) } })
+    const { R } = run(t, 40, (R, b, tt, S2) => { b.hp = Math.max(10, 100 - tt * 2); if (Math.floor(tt * 20) % 20 === 0) { S2.modFire('kill', { who: 'player' }); S2.modFire('bhit', { who: 'player', e: b }); for (let k = 0; k < 6; k++) S2.modFire('fire', { who: 'player' }); S2.modFire('hitP', { who: 'boss', dmg: 2 }) } })
     chk(`範例「${t.name}」模擬 40 秒沒錯誤且有觸發`, !R.err && Object.values(R.fired).some((n) => n > 0), 'err=' + R.err + ' fired=' + JSON.stringify(R.fired))
   }
+}
+// 12-05 「打中玩家時」＋變數「這一下的傷害」：只能用在 Boss、數值跟著傷害、事件結束後變 0
+{
+  const { S } = make()
+  chk('打中玩家時只能用在 Boss', S.modValidate(M([{ who: 'player', on: { e: 'hitP' }, if: [], do: [add('A')] }])).mod.rules.length === 0)
+  const { R } = run(M([{ who: 'boss', on: { e: 'hitP' }, if: [], do: [{ a: 'cset', v: 'A', op: 'add', n: { v: 'dmg', k: 2, b: 1 } }] }]), 2, (R, b, tt, S2) => { if (tt === 0.5) S2.modFire('hitP', { who: 'boss', dmg: 3 }); if (tt === 0.6) S2.modFire('hitP', { who: 'boss', dmg: 3 }); if (tt === 1.5) S2.modFire('hitP', { who: 'boss', dmg: 1 }) })
+  chk('吸血數值＝傷害×2＋1，0.3 秒內只算一次', R.cnt.A === 7 + 3, 'A=' + R.cnt.A)
+  chk('事件結束後傷害變數歸零', R.ctxDmg === 0, 'ctxDmg=' + R.ctxDmg)
 }
 console.log(ok ? 'ALL PASS' : 'SOME FAILED'); process.exit(ok ? 0 : 1)

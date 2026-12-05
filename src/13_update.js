@@ -184,7 +184,7 @@ function updateWorld(dt) {
           if (b.portal) { b.life = 0; makePortal(b.x, b.y); break; }   /* 12-04 傳送槍：打到敵人開門，不受傷 */
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
           damageEnemy(e, b.dmg, b.crit, true, b);
-          if (G.R.modRun && !b.modB && (b.pp ?? G.ME) === G.ME) modFire("bhit", { who: "player", e });   /* 12-04 積木模組「我的子彈打中敵人時」（模組自己射的子彈不算，避免連鎖） */
+          if (G.R.modRun && !b.modB && (b.pp ?? G.ME) === G.ME) modFire("bhit", { who: "player", e, dmg: b.dmg });   /* 12-04 積木模組「我的子彈打中敵人時」（模組自己射的子彈不算，避免連鎖） */
           if (!CTRL.feel) G.hitstop = Math.max(G.hitstop, 0.015); else { const F = DATA.feel.hit; G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); e.pop = F.pop;
             { const now = performance.now(); if (now - (G.hitSndT ?? 0) > 45) { G.hitSndT = now; beep(b.crit ? 900 : 520, 0.035, "square", 0.03, -300); } }   /* 12-03 打擊感：爆擊多停一下＋小擊退（每隻怪 0.15 秒最多推一次，免得連射把怪推到動不了） */
             if (!e.dead && (e.knT ?? 0) <= G.R.t) { e.knT = G.R.t + 0.15; const sp = Math.hypot(b.vx, b.vy) || 1, k = e.boss ? F.bossKnock : e.elite ? F.eliteKnock : F.knock; if (k > 0) move(e, b.vx / sp * k, b.vy / sp * k, e.d?.ghost ? "ghost" : "walk"); } }

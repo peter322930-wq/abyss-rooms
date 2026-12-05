@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0c14">
 <!-- 12-05 載入加速：網頁一到就開始抓美術（manifest／atlas 和大圖），不用等 game.js 下載完；遊戲在 00_setup 接手。版本號跟著 game.js?v= 一起換 -->
-<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612051418".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&at.sheets)window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
+<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612051620".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&at.sheets)window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -298,6 +298,68 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
   #lobby #shopBox { order: 17; } #lobby #lobbyStats, #lobby #acctInfo { order: 18; font-size: 11px; }
   #lobby .ctlBox { order: 19; font-size: 13px; }
 }</style>
+<style>
+
+/* ===== 設計 B：營火營地（Claude） ===== */
+#lobby.hmB { padding: 0; gap: 0; justify-content: flex-start; background: linear-gradient(#0b0a1a, #1c1426 260px, #130e12 420px, #0d0a10) !important; }
+#lobby.hmB > .bWrap { margin: 0 auto auto !important; }
+.hmB .bWrap { width: min(900px, 100%); box-sizing: border-box; padding: 40px 14px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.hmB .bScene { position: relative; width: 100vw; max-width: 100vw; height: 170px; margin: -40px calc(50% - 50vw) 0; overflow: hidden; image-rendering: pixelated; }
+.hmB .bScene i, .hmB .bStars, .hmB .bMoon { position: absolute; display: block; pointer-events: none; }
+.hmB .bStars { left: 0; right: 0; top: 0; height: 170px; background-image: radial-gradient(1px 1px at 12% 20%, #fff, transparent), radial-gradient(1px 1px at 30% 8%, #cde, transparent), radial-gradient(2px 2px at 48% 26%, #fff8, transparent),
+  radial-gradient(1px 1px at 66% 14%, #fff, transparent), radial-gradient(1px 1px at 82% 30%, #dde, transparent), radial-gradient(2px 2px at 92% 10%, #fff9, transparent), radial-gradient(1px 1px at 6% 40%, #fff, transparent); animation: bTw 4s steps(2) infinite; }
+@keyframes bTw { 50% { opacity: 0.6; } }
+.hmB .bMoon { left: 14%; top: 40px; width: 36px; height: 36px; background: #f0e6c0; box-shadow: 0 0 0 6px rgba(240,230,192,0.08), 0 0 40px rgba(240,230,192,0.25); clip-path: polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%); }
+.hmB .bGate { left: 50%; bottom: 40px; width: 150px; height: 90px; margin-left: -75px; background: #050308; clip-path: polygon(10% 100%, 10% 30%, 30% 8%, 70% 8%, 90% 30%, 90% 100%);
+  box-shadow: inset 0 -30px 40px rgba(214,74,38,0.4); }
+.hmB .bGround { left: 0; right: 0; bottom: 0; height: 44px; background: url("art/claude/tiles/s1_wall_front.png") 0 0 / 44px 44px repeat-x; filter: brightness(0.7); }
+.hmB .bFire { left: calc(50% - 190px); bottom: 34px; width: 60px; height: 54px; background: url("art/claude/story/campfire.png") 0 0 / 240px 54px no-repeat; animation: bFireF 0.6s steps(4) infinite;
+  filter: drop-shadow(0 0 12px rgba(255,160,60,0.8)); }
+@keyframes bFireF { to { background-position: -240px 0; } }
+.hmB .bScene::after { content: ""; position: absolute; left: calc(50% - 270px); bottom: 0; width: 220px; height: 160px; background: radial-gradient(ellipse at 50% 80%, rgba(255,150,60,0.30), transparent 65%); animation: bFl 0.9s steps(3) infinite; pointer-events: none; }
+@keyframes bFl { 50% { opacity: 0.75; } }
+.hmB .bHero { left: calc(50% - 270px); bottom: 36px; width: 72px; height: 72px; background: url("art/claude/player/player_idle.png") 0 0 / 144px 72px no-repeat; animation: bHeroF 1s steps(2) infinite; }
+@keyframes bHeroF { to { background-position: -144px 0; } }
+.hmB .bCat { left: calc(50% + 120px); bottom: 38px; width: 48px; height: 36px; background: url("art/claude/story/cat.png") 0 0 / 192px 36px no-repeat; animation: bCatF 1.4s steps(4) infinite; }
+@keyframes bCatF { to { background-position: -192px 0; } }
+.hmB .bTitle { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 4px; }
+.hmB h1 { font-size: clamp(46px, 9vw, 84px); letter-spacing: 8px; color: #ffe7b0; margin: 0;
+  text-shadow: 0 4px 0 #a0521e, 0 8px 0 #3a1a0c, 4px 6px 0 #3a1a0c, -4px 6px 0 #3a1a0c; }
+.hmB .mTag { color: #e8d2a8; font-size: 15px; background: rgba(20,12,8,0.75); padding: 4px 12px; }
+.hmB .bPlay { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 560px; }
+.hmB .bPlay > .big { width: 100%; }
+.hmB #bStart { background: #e08a2a !important; color: #2a1406; text-shadow: 0 1px 0 rgba(255,255,255,0.35); font-size: 28px; padding: 18px 20px 22px; letter-spacing: 4px; }
+.hmB #bContinue { background: #6a8a3a !important; font-size: 16px; }
+.hmB .modeRow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.hmB .modeRow .big, .hmB #bDaily { min-width: 0; font-size: 15px; padding: 12px 6px 14px; letter-spacing: 0; display: flex; align-items: center; justify-content: center; text-align: center; border: 0 !important; }
+.hmB #bDaily { background: #1d6a7a !important; color: #e6fbff !important; box-shadow: inset 0 4px 0 rgba(255,255,255,0.22), inset 0 -6px 0 rgba(0,0,0,0.35) !important; }
+.hmB #todayState { color: #d8c0ff; font-size: 13px; }
+.hmB .bBoard { display: grid; grid-template-columns: 1fr; gap: 12px; width: 100%; }
+@media (min-width: 900px) { .hmB .bBoard { grid-template-columns: 1fr 1fr; } }
+.hmB .bCol { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; background: repeating-linear-gradient(0deg, #2a1c14 0 22px, #241812 22px 24px); border: 3px solid #5a3a22; box-shadow: inset 0 3px 0 rgba(255,220,160,0.08), 5px 5px 0 rgba(0,0,0,0.45); }
+.hmB .charH, .hmB .bH2 { font-size: 16px !important; color: #ffd890; margin: 0 !important; }
+.hmB .bCol .row { max-width: 100%; gap: 6px; } .hmB .bCol .meta { min-width: 96px !important; }
+.hmB #charInfo, .hmB #diffInfo { font-size: 12px; color: #cdb898; }
+.hmB .subRow { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); width: 100%; max-width: none; gap: 8px; }
+.hmB .subRow .meta { min-width: 0; font-size: 14px; align-items: center; justify-content: center; text-align: center; padding: 10px 6px; color: #f0e0c0 !important; border-color: #5a3a22 !important;
+  background: #2a1c14 !important; }
+.hmB .bFoot { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 700px; }
+.hmB .bFoot .lobbyDesc, .hmB .bFoot .endlessDesc, .hmB .bFoot .keys { font-size: 12px; color: #9a8a70; margin: 0; }
+.hmB #bLang { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 10px; z-index: 6; font-size: 13px; padding: 6px 10px; min-width: 0; }
+.hmB #crysBadge { z-index: 7; }
+@media (max-width: 600px) { .hmB .bWrap { padding-top: 60px; } .hmB .bFire { left: calc(50% - 150px); } .hmB .bHero { left: calc(50% - 190px); transform: scale(0.8); transform-origin: 50% 100%; } .hmB .bCat { left: calc(50% + 90px); } .hmB .bScene::after { left: calc(50% - 230px); }
+  .hmB .modeRow { grid-template-columns: 1fr 1fr; } .hmB #bDaily { grid-column: 1 / -1; } .hmB .subRow { grid-template-columns: 1fr 1fr; } .hmB .subRow .meta { font-size: 12px; } }
+@media (max-height: 520px) and (min-width: 600px) { .hmB .bWrap { padding-top: 30px; } .hmB .bScene { height: 100px; } .hmB h1 { font-size: 42px; } .hmB .bHero, .hmB .bFire, .hmB .bCat { transform: scale(0.75); transform-origin: 50% 100%; }
+  .hmB #bStart { font-size: 22px; padding: 12px; } .hmB .modeRow .big, .hmB #bDaily { padding: 8px 6px 10px; } }
+#lobby.hmB .bPlay > *, #lobby.hmB .bBoard *, #lobby.hmB .modeRow > *, #lobby.hmB .bTitle > * { order: 0 !important; }
+#lobby.hmB .modeRow { display: grid !important; grid-template-columns: repeat(3, 1fr); max-width: none; width: 100%; }
+#lobby.hmB #bDaily, #lobby.hmB #bEndless, #lobby.hmB #bMp { width: auto !important; max-width: none !important; grid-column: auto !important; }
+#lobby.hmB #bStart { white-space: nowrap; width: 100%; max-width: none; }
+.hmB .mTag { display: block !important; }
+@media (max-height: 520px) and (min-width: 600px) { .hmB .bMoon { display: none; } }
+@media (max-width: 600px) { #lobby.hmB #bStart { font-size: 21px; letter-spacing: 1px; } #lobby.hmB #bDaily, #lobby.hmB #bEndless, #lobby.hmB #bMp { font-size: 13px; } }
+
+</style>
 </head>
 <body>
 <!-- 12-05 開場載入畫面：網頁一到就有東西看（以前遊戲程式下載完才出現大廳，慢的網路要黑屏 5 秒以上，三成的人在這之前就走了） -->
@@ -311,34 +373,45 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="coach"></div>
 <div id="toast"></div>
 
-<div id="lobby" class="panel">
+<div id="lobby" class="panel hmB">
   <div id="crysBadge" title="結晶：買永久升級、角色、神器　紅寶石：解鎖終焉難度、造型"><span id="cbCry"></span><span id="cbRuby"></span></div>
   <button class="meta" id="bLang" translate="no" onclick="ABYSS_SETLANG(ABYSS_NEXTLANG())" style="align-self:flex-end">🌐 繁中 / 简中 / English<span class="jaOpt" translate="no"> / 日本語</span></button>
-  <small id="rotHint" class="rotHint">📱 把手機橫過來玩，戰鬥畫面會大很多</small>
-  <h1>深淵房間</h1>
-  <small class="mTag">清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small>
-  <p class="lobbyDesc">一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
-  <h2 class="charH" style="font-size:18px;margin-top:2px">🧙 選擇角色</h2>
-  <div class="row" id="charRow"></div>
-  <small id="charInfo"></small>
-  <div class="row" id="diffRow"></div>
-  <small id="diffInfo"></small>
-  <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
-  <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
-  <small id="todayState" style="color:#c8b8ff"></small>
-  <div class="modeRow"><button class="meta" id="bDaily" style="border-color:#7ae8ff;color:#bff4ff">📅 每日挑戰：全服同一張地圖，比誰最快通關</button>
-  <button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
-  <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button></div>
-  <div class="row subRow"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bBoard" style="border-color:#ffd25a">🥇 本週排行</button><button class="meta" id="bFriends" style="border-color:#ffb84a;color:#ffb84a">🤝 好友<small id="frBadge"></small></button><button class="meta" id="bComm" style="display:none;border-color:#7affc8;color:#7affc8"><span>👥 玩家社區</span><img id="commTop" alt="" hidden><small id="commTopTxt"></small></button><button class="meta" id="bUpg" style="border-color:#7ae8ff;color:#7ae8ff">💎 永久升級</button><button class="meta" id="bArtShop" style="border-color:#ffd25a;color:#ffd25a">✦ 神器商店</button><button class="meta" id="bCodex" style="border-color:#ff5a5a">📚 收藏圖鑑</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
-  <small class="endlessDesc">無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
-  <details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details>
-  <small id="lobbyStats"></small>
-  <small id="acctInfo" style="display:none"></small>
-  <details id="shopBox" open><summary class="shopSum">💎 永久升級</summary><div class="row" id="metaShop"></div></details>
-  <div class="keys lobbyKeys">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停<br>手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</div>
-  <small><a href="credits.html" target="_blank">製作說明與授權</a></small>
+  <div class="bWrap">
+    <div class="bScene" aria-hidden="true"><i class="bStars"></i><i class="bMoon"></i><i class="bGate"></i><i class="bGround"></i><i class="bFire"></i><i class="bHero"></i><i class="bCat"></i></div>
+    <div class="bTitle">
+      <small id="rotHint" class="rotHint">📱 把手機橫過來玩，戰鬥畫面會大很多</small>
+      <h1>深淵房間</h1>
+      <small class="mTag">清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small>
+    </div>
+    <div class="bPlay">
+      <button class="big" id="bContinue" style="display:none;background:linear-gradient(180deg,#ffb84a,#d0782a);box-shadow:0 4px 0 #8a4a1a"></button>
+      <button class="big" id="bStart">⚔ 一般模式（3 層通關）</button>
+      <small id="todayState" style="color:#c8b8ff"></small>
+      <div class="modeRow"><button class="big" id="bEndless" style="background:linear-gradient(180deg,#b05aff,#6a2ad0);box-shadow:0 4px 0 #3a1a8a">∞ 無盡模式</button>
+      <button class="big" id="bMp" style="background:linear-gradient(180deg,#2ab08a,#16805a);box-shadow:0 4px 0 #0e5a3e">👥 多人連線（房間代碼）</button>
+      <button class="meta" id="bDaily" style="border-color:#7ae8ff;color:#bff4ff">📅 每日挑戰：全服同一張地圖，比誰最快通關</button></div>
+    </div>
+    <div class="bBoard">
+      <div class="bCol"><h2 class="charH" style="font-size:18px;margin-top:2px">🧙 選擇角色</h2>
+        <div class="row" id="charRow"></div>
+<small id="charInfo"></small></div>
+      <div class="bCol"><h2 class="bH2">⚔ 難度</h2>
+        <div class="row" id="diffRow"></div>
+<small id="diffInfo"></small></div>
+    </div>
+    <div class="row subRow"><button class="meta" id="bJournal" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch" style="border-color:#b84a5a">🏆 成就</button><button class="meta" id="bBoard" style="border-color:#ffd25a">🥇 本週排行</button><button class="meta" id="bFriends" style="border-color:#ffb84a;color:#ffb84a">🤝 好友<small id="frBadge"></small></button><button class="meta" id="bComm" style="display:none;border-color:#7affc8;color:#7affc8"><span>👥 玩家社區</span><img id="commTop" alt="" hidden><small id="commTopTxt"></small></button><button class="meta" id="bUpg" style="border-color:#7ae8ff;color:#7ae8ff">💎 永久升級</button><button class="meta" id="bArtShop" style="border-color:#ffd25a;color:#ffd25a">✦ 神器商店</button><button class="meta" id="bCodex" style="border-color:#ff5a5a">📚 收藏圖鑑</button><button class="meta" id="bSkins" style="border-color:#c07aff">🎭 造型</button></div>
+    <div class="bFoot">
+      <p class="lobbyDesc">一間一間清空房間、撿武器和遺物，打倒每層最深處的守護者。打完 Boss 要決定：<b>帶著結晶撤離</b>，還是<b>冒更大的險繼續往下</b>。結晶可以買永久升級。</p>
+      <small class="endlessDesc">無盡模式：三大關一直循環，怪物和你都會一層一層無限變強，遺物可以重複疊加。隨時可以在暫停選單關掉、帶著結晶回來。</small>
+      <details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details>
+      <small id="lobbyStats"></small>
+<small id="acctInfo" style="display:none"></small>
+      <details id="shopBox" open><summary class="shopSum">💎 永久升級</summary><div class="row" id="metaShop"></div></details>
+      <div class="keys lobbyKeys">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、Esc 暫停<br>手機：左半邊拖曳移動、按住「射擊」自動瞄準最近的敵人</div>
+      <small><a href="credits.html" target="_blank">製作說明與授權</a></small>
+    </div>
+  </div>
 </div>
-
 <script>try { if (matchMedia("(pointer: coarse)").matches) { document.getElementById("shopBox").open = false; document.getElementById("bDaily").textContent = "📅 每日挑戰"; document.getElementById("bMp").textContent = "👥 多人連線"; document.getElementById("bEndless").textContent = "∞ 無盡模式"; } } catch (e) { }</script>
 <div id="mp" class="panel">
   <h2>👥 多人連線</h2>
@@ -378,14 +451,14 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="玩家名稱（全服唯一）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存名稱</button></div><small id="boardMsg"></small><small class="boardRule">名稱全服唯一（排行榜和玩家社區共用）・第一次取名後 7 天能改一次</small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612051418"></script>
-<script>/* 12-04 載入加速：英文模式才在開頭載 lang/en.js；中文玩家等網頁載完 2 秒後在背景載（連線時翻譯英文房主的訊息要用） *//* 12-05 日文模式開頭載 lang/ja.js（英文也背景載，翻英文房主的訊息用）；其他語言碰到日文房主的訊息才載 ja.js（ABYSS_LOADJA） */window.ABYSS_LOADJA=function(){if(window.__jaL)return;window.__jaL=1;var s=document.createElement("script");s.src="lang/ja.js?v=202612051418";document.head.appendChild(s);};if(window.ABYSS_LANG==="ja"){window.__jaL=1;document.write('<script src="lang/ja.js?v=202612051418"><\/script>');}if(window.ABYSS_LANG==="zhs")document.write('<script src="lang/zhs.js?v=202612051418"><\/script>');/* 12-05 簡體中文 */if(window.ABYSS_LANG==="en")document.write('<script src="lang/en.js?v=202612051418"><\/script>');else addEventListener("load",function(){setTimeout(function(){var s=document.createElement("script");s.src="lang/en.js?v=202612051418";document.head.appendChild(s);},2000);});</script>
-<script src="data.js?v=202612051418"></script>
-<script src="lore.js?v=202612051418"></script>
-<script src="achieve.js?v=202612051418"></script>
-<script src="skins.js?v=202612051418"></script>
-<script src="gen.js?v=202612051418"></script>
-<script src="net.js?v=202612051418"></script>
-<script src="game.js?v=202612051418"></script>
+<script src="i18n.js?v=202612051620"></script>
+<script>/* 12-04 載入加速：英文模式才在開頭載 lang/en.js；中文玩家等網頁載完 2 秒後在背景載（連線時翻譯英文房主的訊息要用） *//* 12-05 日文模式開頭載 lang/ja.js（英文也背景載，翻英文房主的訊息用）；其他語言碰到日文房主的訊息才載 ja.js（ABYSS_LOADJA） */window.ABYSS_LOADJA=function(){if(window.__jaL)return;window.__jaL=1;var s=document.createElement("script");s.src="lang/ja.js?v=202612051620";document.head.appendChild(s);};if(window.ABYSS_LANG==="ja"){window.__jaL=1;document.write('<script src="lang/ja.js?v=202612051620"><\/script>');}if(window.ABYSS_LANG==="zhs")document.write('<script src="lang/zhs.js?v=202612051620"><\/script>');/* 12-05 簡體中文 */if(window.ABYSS_LANG==="en")document.write('<script src="lang/en.js?v=202612051620"><\/script>');else addEventListener("load",function(){setTimeout(function(){var s=document.createElement("script");s.src="lang/en.js?v=202612051620";document.head.appendChild(s);},2000);});</script>
+<script src="data.js?v=202612051620"></script>
+<script src="lore.js?v=202612051620"></script>
+<script src="achieve.js?v=202612051620"></script>
+<script src="skins.js?v=202612051620"></script>
+<script src="gen.js?v=202612051620"></script>
+<script src="net.js?v=202612051620"></script>
+<script src="game.js?v=202612051620"></script>
 </body>
 </html>

@@ -27,6 +27,7 @@ const MB = {
     kill: { zh: "擊殺敵人時", p: [], only: "player" },
     fire: { zh: "每開 {n} 槍時", p: [{ k: "n", t: "n", lo: 1, hi: 30, d: 5, u: "槍" }], only: "player" },   /* 12-04 自訂武器用 */
     bhit: { zh: "我的子彈打中敵人時", p: [], only: "player" },
+    hitP: { zh: "打中玩家時（手下打中也算）", p: [], only: "boss" },   /* 12-05 封閉測試朋友要「攻擊能回血」：配變數「這一下的傷害」＝吸血 */
   },
   cond: {
     chance: { zh: "機率 {pct}%", p: [{ k: "pct", t: "n", lo: 1, hi: 100, d: 20, u: "%" }] },
@@ -51,7 +52,7 @@ const MB = {
   },
 };
 // 數值可以是固定數字，或「變數×倍數＋基本值」：{ v: "lost"（已損失血量 %）| "time"（戰鬥秒數）| "kills"（擊殺數）, k, b }
-const MOD_VARS = { lost: "已損失血量 %", hp: "自己生命 %", time: "戰鬥秒數", kills: "擊殺數", foes: "場上怪物數", fired: "這條規則觸發次數", cA: "計數器 A", cB: "計數器 B", cC: "計數器 C", cD: "計數器 D", cE: "計數器 E", cF: "計數器 F" };   // 12-03 朋友回報後多 3 種＋計數器
+const MOD_VARS = { lost: "已損失血量 %", hp: "自己生命 %", time: "戰鬥秒數", kills: "擊殺數", foes: "場上怪物數", fired: "這條規則觸發次數", dmg: "這一下的傷害", cA: "計數器 A", cB: "計數器 B", cC: "計數器 C", cD: "計數器 D", cE: "計數器 E", cF: "計數器 F" };   // 12-03 朋友回報後多 3 種＋計數器
 const MOD_OPS = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => (b === 0 ? 0 : a / b) };   // 12-03 學 Scratch：數值可以是算式 { op, a, b }（最多 3 層）
 const MOD_PN = { sec: "間隔", pct: "百分比", n: "數量", speed: "子彈速度", dmg: "每發傷害", dur: "持續", amt: "數值", mul: "倍率" };   // 滑桿上的參數名稱
 const MOD_SUMMON = { slime: "slime", bat: "icebat", skel: "archer", spark: "firewisp" };
@@ -118,6 +119,10 @@ const MOD_TEMPLATES = [
   { format: 1, name: "越拖越強", desc: "戰鬥越久 Boss 子彈越多；你血少於 40% 會爆發（可以重複）", boss: { floor: 1, hp: 1.2 }, learn: "數字跟著時間變＋「補回來再掉下去會再觸發」", rules: [
     { who: "boss", on: { e: "every", sec: 4 }, if: [], do: [{ a: "bullets", n: { v: "time", k: 0.1, b: 4 }, aim: "ring", kind: "plain", speed: 200, dmg: 1 }] },
     { who: "player", on: { e: "hpBelow", pct: 40, again: "again" }, if: [], do: [{ a: "power", who: "self", mul: 2, dur: 6 }, { a: "speed", who: "self", mul: 1.3, dur: 6 }, { a: "say", msg: "背水一戰！" }] }] },
+  { format: 1, name: "吸血伯爵", desc: "Boss 每打中你一次就吸血回復，打得越痛回越多；別讓它碰到你", boss: { floor: 2, hp: 1.2 }, learn: "「打中玩家時」＋數字跟著「這一下的傷害」變＝吸血", rules: [   /* 12-05 封閉測試朋友的吸血鬼Boss 想要「攻擊能回血」 */
+    { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [{ a: "bullets", n: 5, aim: "fan", kind: "plain", speed: 230, dmg: 1 }] },
+    { who: "boss", on: { e: "hitP" }, if: [], do: [{ a: "heal", who: "self", amt: { v: "dmg", k: 2, b: 1 } }] },
+    { who: "boss", on: { e: "hitP" }, if: [{ c: "chance", pct: 30 }], do: [{ a: "say", msg: "血的味道……" }] }] },
 ];
 const MOD_TPL_INLINE = 6;   /* 12-04 編輯器上直接顯示前 6 個（教學影片第 1 段拍的就是這排），其他放「📚 全部範例」 */
 // ---------------------------------------------------------------- 檢查器：不合規的直接修正或丟掉（回傳乾淨的模組＋問題清單）
@@ -148,7 +153,7 @@ function modValidate(m) {
   if (m?.format && m.format > MOD_FORMAT) warn.push("這個模組是用比較新的版本做的，有些積木可能不支援");
   for (const r of (Array.isArray(m?.rules) ? m.rules : []).slice(0, MOD_LIM.rules)) {
     const who = r?.who === "player" ? "player" : "boss", e = r?.on?.e; if (!MB.ev[e]) { warn.push(`不認得的事件 ${e}，整條規則略過`); continue; }
-    if (MB.ev[e].only && MB.ev[e].only !== who) { warn.push(`「${MB.ev[e].zh}」只能用在玩家身上`); continue; }
+    if (MB.ev[e].only && MB.ev[e].only !== who) { warn.push(MB.ev[e].only === "boss" ? `「${MB.ev[e].zh}」只能用在 Boss 身上` : `「${MB.ev[e].zh}」只能用在玩家身上`); continue; }
     const on = { e, ...modBlock(MB.ev, e, r.on, warn) };
     const one = (c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn), ...(c.neg ? { neg: true } : {}) } : null;   // 12-03 neg＝「不是」
     const conds = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.conds).map((c) => c?.c === "any" ? (() => { const of = (Array.isArray(c.of) ? c.of : []).slice(0, MOD_LIM.conds).map(one).filter(Boolean); return of.length ? { c: "any", of, ...(c.neg ? { neg: true } : {}) } : null; })() : one(c)).filter(Boolean);   /* any＝「或」 */
@@ -172,7 +177,7 @@ function modVal(v, R, owner, depth = 0) {
   if (v.op) { if (depth > 3 || !MOD_OPS[v.op]) return 0; const r = MOD_OPS[v.op](Number(modVal(v.a, R, owner, depth + 1)) || 0, Number(modVal(v.b, R, owner, depth + 1)) || 0); return Number.isFinite(r) ? Math.max(-99999, Math.min(99999, r)) : 0; }
   if (typeof v.v === "string" && /^c[A-F]$/.test(v.v)) return (v.b ?? 0) + (v.k ?? 1) * (R.cnt[v.v[1]] ?? 0);
   const hpPct = owner ? Math.round(100 * Math.max(0, owner.hp) / owner.maxHp) : 100;
-  const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : v.v === "hp" ? hpPct : v.v === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss).length : v.v === "fired" ? (R.fired[R.mod.rules.indexOf(R.cur)] ?? 0) : 100 - hpPct;
+  const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : v.v === "hp" ? hpPct : v.v === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss).length : v.v === "fired" ? (R.fired[R.mod.rules.indexOf(R.cur)] ?? 0) : v.v === "dmg" ? (R.ctxDmg ?? 0) : 100 - hpPct;   /* dmg＝觸發這次的那一下傷害（等待之後變 0） */
   return v.b + v.k * x;
 }
 function modOwner(R, who) { return who === "boss" ? G.enemies.find((e) => e.boss && !e.dead) : G.ME; }
@@ -201,10 +206,13 @@ function modFire(e, ctx = {}) {
     if (e === "hurt") { const k = R.mod.rules.indexOf(rule); if ((R.hurtCd[k] ?? 0) > R.t) continue; R.hurtCd[k] = R.t + 0.5; }   // 受傷事件每條規則最快 0.5 秒一次
     if (e === "fire") { const k = R.mod.rules.indexOf(rule); R.shots[k] = (R.shots[k] ?? 0) + 1; if (R.shots[k] % Math.max(1, rule.on.n || 1)) continue; }   /* 12-04 每開 N 槍 */
     if (e === "bhit") { const k = R.mod.rules.indexOf(rule); if ((R.hurtCd["b" + k] ?? 0) > R.t) continue; R.hurtCd["b" + k] = R.t + 0.1; R.ctxFoe = ctx.e; }   /* 子彈打中：每條最快 0.1 秒一次，「對手」＝被打中的那隻 */
+    if (e === "hitP") { const k = R.mod.rules.indexOf(rule); if ((R.hurtCd["p" + k] ?? 0) > R.t) continue; R.hurtCd["p" + k] = R.t + 0.3; }   /* 12-05 打中玩家：每條最快 0.3 秒一次 */
+    R.ctxDmg = Math.max(0, Number(ctx.dmg) || 0);
     if (!rule.if.every((c) => modCond(c, rule, owner, R))) continue;
     modRunActs(rule, owner, R, 0);
     R.ctxFoe = null;
   }
+  R.ctxDmg = 0;
 }
 // 依序做行為；碰到「等待」就把後面的排進 R.pending，時間到了在 modTick 接著做（最多同時 40 個等待）
 // 12-03 分支：do 裡可以有 { a: "if", if: [條件], do: [行為], else: [行為] }（只一層）。用「框架堆疊」記走到哪裡，等待／分支都能接著走。

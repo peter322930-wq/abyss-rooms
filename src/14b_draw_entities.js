@@ -1,4 +1,4 @@
-import { G, T, TAU, VH, VW, animF, blit, clamp, cx, dist, icDraw, icSpr, spr, tinted, wSpr } from './00_setup.js';
+import { G, T, TAU, VH, VW, animF, blit, cx, dist, icDraw, icSpr, spr, tinted, wSpr } from './00_setup.js';
 import { REROLL, rerollCost } from './05_rooms.js';
 import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { npcLines } from './09_story.js';

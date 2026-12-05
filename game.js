@@ -1091,13 +1091,14 @@ function hurtPlayer(n, src = "mob") {
   G.P.shieldT = G.P.shieldDelay;
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
   // 12-01 每格護盾最多擋 SB 點；12-05 主人：護盾溢流——沒擋完的傷害接著用下一格，護盾全用完才扣血（至少用掉 1 格，跟以前一樣）
+  const modHp0 = G.P.hp;   /* 12-05 積木模組「這一下的傷害」＝實際扣掉的血 */
   if (G.P.shield > 0) { let left = n, used = 0; do { G.P.shield--; used++; left = Math.max(0, left - SB); } while (left > 0 && G.P.shield > 0); G.P.hp -= left; if (used > 1 || left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: left > 0 ? _L`護盾 ×${used} 擋 ${n - left}，穿透 ${left}` : _L`護盾 ×${used} 擋下 ${n}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }
   if (src === "mob" && G.R.floor === 4 && !G.R.stolen && Math.random() < DATA.ghost.steal && G.enemies.some((q) => q.ghost && !q.dead)) stealWeapon(G.P);   // 11-30
   { const MD = DATA.mana.drain; if (src === "mob" && G.R.mana && MD.floors.includes(G.R.floor) && (G.P.mp ?? 0) > 0 && Math.random() < MD.chance) { const d = Math.min(G.P.mp, MD.amount); G.P.mp -= d; G.texts.push({ x: G.P.x, y: G.P.y - 46, t: `💧 MP -${d}`, c: "#7ab8ff", life: 1 }); burst(G.P.x, G.P.y, "#3a7aff", 8); } }   // 12-01 主人：藍量模式第二、三大關被怪打中 15% 扣 MP
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
   if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110) && G.bullets.every((b) => b.own === "p" || Math.hypot(b.x - x, b.y - y) > 90)) {   /* 12-04 也避開敵人子彈，不會被傳進彈幕連吃兩下 */ burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: _L("⟲ 被傳送了！"), c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
   G.P.inv = 1; G.shake = 8; SFX.hurt();
-  if (G.R.modRun && n > 0) modFire("hurt", { who: "player" });   // 12-03 積木模組
+  if (G.R.modRun && n > 0) { const d = Math.max(0, modHp0 - G.P.hp); modFire("hurt", { who: "player", dmg: d }); if (src === "mob") modFire("hitP", { who: "boss", dmg: d }); }   /* 12-03 積木模組；12-05 加「Boss 打中玩家時」 */
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
   if (G.P.hp <= 0) {
     if (G.P.phoenix) { G.P.phoenix = 0; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; burst(G.P.x, G.P.y, "#ff8a3a", 40); burst(G.P.x, G.P.y, "#ffd25a", 24); G.shake = Math.max(G.shake, 10); banner(_L`🪶 ${G.PL.length > 1 ? G.P.name + _L(" 的") : ""}不死鳥之羽：浴火重生！`); return; }   // 12-05 試煉祝福（只生效一次）
@@ -1121,7 +1122,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src && e.reflect && (e.reflT ?? 0) <= 0 && Math.random() < e.reflect) { e.reflT = 0.35; enemyShot(e, Math.atan2(G.P.y - e.y, G.P.x - e.x), 260, 1, 6, "#ffffff"); }
   if (src && e.st === "grab") { e.hitsN = (e.hitsN ?? 0) + 1; e.grip = (e.grip ?? 0) + DATA.ai.vine.hitPow; }   // 11-30 掙扎值   // 11-30 纏藤怪：纏住玩家時被打中的次數（掙脫條件之一）
   if (dmg > 0) stAdd("dmg", Math.min(dmg, Math.max(0, e.hp))); e.hp -= dmg; e.flash = 0.08;
-  if (G.R.modRun && e.boss && dmg > 0) modFire("hurt", { who: "boss" });   // 12-03 積木模組
+  if (G.R.modRun && e.boss && dmg > 0) modFire("hurt", { who: "boss", dmg });   /* 12-03 積木模組 */
   if (e.ghost && src) {   // 11-30 幽幽之王：玩家打中它有機會奪回武器；吸收了幻影披風會閃開
     if (G.R.stolen && Math.random() < DATA.ghost.retake) { returnWeapon(_L("⚔ 奪回了")); stAdd("ghostRetakes"); }
     if (e.dodge && (e.dodgeCd ?? 0) <= 0 && Math.random() < e.dodge && e.hp > 0) { e.dodgeCd = 3; const a = Math.random() * TAU, x = e.x + Math.cos(a) * 110, y = e.y + Math.sin(a) * 110; if (x > 80 && y > 80 && x < G.room.grid[0].length * T - 80 && y < G.room.grid.length * T - 80) { burst(e.x, e.y, "#b8a8ff", 14); e.x = x; e.y = y; burst(x, y, "#b8a8ff", 14); } }
@@ -2832,7 +2833,7 @@ function updateWorld(dt) {
           if (b.portal) { b.life = 0; makePortal(b.x, b.y); break; }   /* 12-04 傳送槍：打到敵人開門，不受傷 */
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
           damageEnemy(e, b.dmg, b.crit, true, b);
-          if (G.R.modRun && !b.modB && (b.pp ?? G.ME) === G.ME) modFire("bhit", { who: "player", e });   /* 12-04 積木模組「我的子彈打中敵人時」（模組自己射的子彈不算，避免連鎖） */
+          if (G.R.modRun && !b.modB && (b.pp ?? G.ME) === G.ME) modFire("bhit", { who: "player", e, dmg: b.dmg });   /* 12-04 積木模組「我的子彈打中敵人時」（模組自己射的子彈不算，避免連鎖） */
           if (!CTRL.feel) G.hitstop = Math.max(G.hitstop, 0.015); else { const F = DATA.feel.hit; G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); e.pop = F.pop;
             { const now = performance.now(); if (now - (G.hitSndT ?? 0) > 45) { G.hitSndT = now; beep(b.crit ? 900 : 520, 0.035, "square", 0.03, -300); } }   /* 12-03 打擊感：爆擊多停一下＋小擊退（每隻怪 0.15 秒最多推一次，免得連射把怪推到動不了） */
             if (!e.dead && (e.knT ?? 0) <= G.R.t) { e.knT = G.R.t + 0.15; const sp = Math.hypot(b.vx, b.vy) || 1, k = e.boss ? F.bossKnock : e.elite ? F.eliteKnock : F.knock; if (k > 0) move(e, b.vx / sp * k, b.vy / sp * k, e.d?.ghost ? "ghost" : "walk"); } }
@@ -3865,6 +3866,7 @@ const MB = {
     kill: { zh: _L("擊殺敵人時"), p: [], only: "player" },
     fire: { zh: _L("每開 {n} 槍時"), p: [{ k: "n", t: "n", lo: 1, hi: 30, d: 5, u: _L("槍") }], only: "player" },   /* 12-04 自訂武器用 */
     bhit: { zh: _L("我的子彈打中敵人時"), p: [], only: "player" },
+    hitP: { zh: _L("打中玩家時（手下打中也算）"), p: [], only: "boss" },   /* 12-05 封閉測試朋友要「攻擊能回血」：配變數「這一下的傷害」＝吸血 */
   },
   cond: {
     chance: { zh: _L("機率 {pct}%"), p: [{ k: "pct", t: "n", lo: 1, hi: 100, d: 20, u: "%" }] },
@@ -3889,7 +3891,7 @@ const MB = {
   },
 };
 // 數值可以是固定數字，或「變數×倍數＋基本值」：{ v: "lost"（已損失血量 %）| "time"（戰鬥秒數）| "kills"（擊殺數）, k, b }
-const MOD_VARS = { lost: _L("已損失血量 %"), hp: _L("自己生命 %"), time: _L("戰鬥秒數"), kills: _L("擊殺數"), foes: _L("場上怪物數"), fired: _L("這條規則觸發次數"), cA: _L("計數器 A"), cB: _L("計數器 B"), cC: _L("計數器 C"), cD: _L("計數器 D"), cE: _L("計數器 E"), cF: _L("計數器 F") };   // 12-03 朋友回報後多 3 種＋計數器
+const MOD_VARS = { lost: _L("已損失血量 %"), hp: _L("自己生命 %"), time: _L("戰鬥秒數"), kills: _L("擊殺數"), foes: _L("場上怪物數"), fired: _L("這條規則觸發次數"), dmg: _L("這一下的傷害"), cA: _L("計數器 A"), cB: _L("計數器 B"), cC: _L("計數器 C"), cD: _L("計數器 D"), cE: _L("計數器 E"), cF: _L("計數器 F") };   // 12-03 朋友回報後多 3 種＋計數器
 const MOD_OPS = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => (b === 0 ? 0 : a / b) };   // 12-03 學 Scratch：數值可以是算式 { op, a, b }（最多 3 層）
 const MOD_PN = { sec: _L("間隔"), pct: _L("百分比"), n: _L("數量"), speed: _L("子彈速度"), dmg: _L("每發傷害"), dur: _L("持續"), amt: _L("數值"), mul: _L("倍率") };   // 滑桿上的參數名稱
 const MOD_SUMMON = { slime: "slime", bat: "icebat", skel: "archer", spark: "firewisp" };
@@ -3956,6 +3958,10 @@ const MOD_TEMPLATES = [
   { format: 1, name: _L("越拖越強"), desc: _L("戰鬥越久 Boss 子彈越多；你血少於 40% 會爆發（可以重複）"), boss: { floor: 1, hp: 1.2 }, learn: _L("數字跟著時間變＋「補回來再掉下去會再觸發」"), rules: [
     { who: "boss", on: { e: "every", sec: 4 }, if: [], do: [{ a: "bullets", n: { v: "time", k: 0.1, b: 4 }, aim: "ring", kind: "plain", speed: 200, dmg: 1 }] },
     { who: "player", on: { e: "hpBelow", pct: 40, again: "again" }, if: [], do: [{ a: "power", who: "self", mul: 2, dur: 6 }, { a: "speed", who: "self", mul: 1.3, dur: 6 }, { a: "say", msg: _L("背水一戰！") }] }] },
+  { format: 1, name: _L("吸血伯爵"), desc: _L("Boss 每打中你一次就吸血回復，打得越痛回越多；別讓它碰到你"), boss: { floor: 2, hp: 1.2 }, learn: _L("「打中玩家時」＋數字跟著「這一下的傷害」變＝吸血"), rules: [   /* 12-05 封閉測試朋友的吸血鬼Boss 想要「攻擊能回血」 */
+    { who: "boss", on: { e: "every", sec: 3 }, if: [], do: [{ a: "bullets", n: 5, aim: "fan", kind: "plain", speed: 230, dmg: 1 }] },
+    { who: "boss", on: { e: "hitP" }, if: [], do: [{ a: "heal", who: "self", amt: { v: "dmg", k: 2, b: 1 } }] },
+    { who: "boss", on: { e: "hitP" }, if: [{ c: "chance", pct: 30 }], do: [{ a: "say", msg: _L("血的味道……") }] }] },
 ];
 const MOD_TPL_INLINE = 6;   /* 12-04 編輯器上直接顯示前 6 個（教學影片第 1 段拍的就是這排），其他放「📚 全部範例」 */
 // ---------------------------------------------------------------- 檢查器：不合規的直接修正或丟掉（回傳乾淨的模組＋問題清單）
@@ -3986,7 +3992,7 @@ function modValidate(m) {
   if (m?.format && m.format > MOD_FORMAT) warn.push(_L("這個模組是用比較新的版本做的，有些積木可能不支援"));
   for (const r of (Array.isArray(m?.rules) ? m.rules : []).slice(0, MOD_LIM.rules)) {
     const who = r?.who === "player" ? "player" : "boss", e = r?.on?.e; if (!MB.ev[e]) { warn.push(_L`不認得的事件 ${e}，整條規則略過`); continue; }
-    if (MB.ev[e].only && MB.ev[e].only !== who) { warn.push(_L`「${MB.ev[e].zh}」只能用在玩家身上`); continue; }
+    if (MB.ev[e].only && MB.ev[e].only !== who) { warn.push(MB.ev[e].only === "boss" ? _L`「${MB.ev[e].zh}」只能用在 Boss 身上` : _L`「${MB.ev[e].zh}」只能用在玩家身上`); continue; }
     const on = { e, ...modBlock(MB.ev, e, r.on, warn) };
     const one = (c) => MB.cond[c?.c] ? { c: c.c, ...modBlock(MB.cond, c.c, c, warn), ...(c.neg ? { neg: true } : {}) } : null;   // 12-03 neg＝「不是」
     const conds = (list) => (Array.isArray(list) ? list : []).slice(0, MOD_LIM.conds).map((c) => c?.c === "any" ? (() => { const of = (Array.isArray(c.of) ? c.of : []).slice(0, MOD_LIM.conds).map(one).filter(Boolean); return of.length ? { c: "any", of, ...(c.neg ? { neg: true } : {}) } : null; })() : one(c)).filter(Boolean);   /* any＝「或」 */
@@ -4010,7 +4016,7 @@ function modVal(v, R, owner, depth = 0) {
   if (v.op) { if (depth > 3 || !MOD_OPS[v.op]) return 0; const r = MOD_OPS[v.op](Number(modVal(v.a, R, owner, depth + 1)) || 0, Number(modVal(v.b, R, owner, depth + 1)) || 0); return Number.isFinite(r) ? Math.max(-99999, Math.min(99999, r)) : 0; }
   if (typeof v.v === "string" && /^c[A-F]$/.test(v.v)) return (v.b ?? 0) + (v.k ?? 1) * (R.cnt[v.v[1]] ?? 0);
   const hpPct = owner ? Math.round(100 * Math.max(0, owner.hp) / owner.maxHp) : 100;
-  const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : v.v === "hp" ? hpPct : v.v === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss).length : v.v === "fired" ? (R.fired[R.mod.rules.indexOf(R.cur)] ?? 0) : 100 - hpPct;
+  const x = v.v === "time" ? R.t : v.v === "kills" ? G.R.kills : v.v === "hp" ? hpPct : v.v === "foes" ? G.enemies.filter((e) => !e.dead && !e.boss).length : v.v === "fired" ? (R.fired[R.mod.rules.indexOf(R.cur)] ?? 0) : v.v === "dmg" ? (R.ctxDmg ?? 0) : 100 - hpPct;   /* dmg＝觸發這次的那一下傷害（等待之後變 0） */
   return v.b + v.k * x;
 }
 function modOwner(R, who) { return who === "boss" ? G.enemies.find((e) => e.boss && !e.dead) : G.ME; }
@@ -4039,10 +4045,13 @@ function modFire(e, ctx = {}) {
     if (e === "hurt") { const k = R.mod.rules.indexOf(rule); if ((R.hurtCd[k] ?? 0) > R.t) continue; R.hurtCd[k] = R.t + 0.5; }   // 受傷事件每條規則最快 0.5 秒一次
     if (e === "fire") { const k = R.mod.rules.indexOf(rule); R.shots[k] = (R.shots[k] ?? 0) + 1; if (R.shots[k] % Math.max(1, rule.on.n || 1)) continue; }   /* 12-04 每開 N 槍 */
     if (e === "bhit") { const k = R.mod.rules.indexOf(rule); if ((R.hurtCd["b" + k] ?? 0) > R.t) continue; R.hurtCd["b" + k] = R.t + 0.1; R.ctxFoe = ctx.e; }   /* 子彈打中：每條最快 0.1 秒一次，「對手」＝被打中的那隻 */
+    if (e === "hitP") { const k = R.mod.rules.indexOf(rule); if ((R.hurtCd["p" + k] ?? 0) > R.t) continue; R.hurtCd["p" + k] = R.t + 0.3; }   /* 12-05 打中玩家：每條最快 0.3 秒一次 */
+    R.ctxDmg = Math.max(0, Number(ctx.dmg) || 0);
     if (!rule.if.every((c) => modCond(c, rule, owner, R))) continue;
     modRunActs(rule, owner, R, 0);
     R.ctxFoe = null;
   }
+  R.ctxDmg = 0;
 }
 // 依序做行為；碰到「等待」就把後面的排進 R.pending，時間到了在 modTick 接著做（最多同時 40 個等待）
 // 12-03 分支：do 裡可以有 { a: "if", if: [條件], do: [行為], else: [行為] }（只一層）。用「框架堆疊」記走到哪裡，等待／分支都能接著走。

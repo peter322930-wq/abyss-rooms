@@ -873,3 +873,8 @@ Object.assign(window.ABYSS_EN, {
   "不死鳥之羽": "Phoenix Feather",
   "倒下時以半血復活一次（只生效一次）": "Revive once at half HP when downed (only once)",
 });
+Object.assign(window.ABYSS_EN, {"打中玩家時（手下打中也算）":"When hitting the player (minions count too)","這一下的傷害":"damage of this hit","「{0}」只能用在 Boss 身上":"\"{0}\" only works on the Boss","吸血伯爵":"Vampire Count","Boss 每打中你一次就吸血回復，打得越痛回越多；別讓它碰到你":"Each time the Boss hits you it heals, more for harder hits; don't let it touch you","「打中玩家時」＋數字跟著「這一下的傷害」變＝吸血":"\"When hitting the player\" + a number that follows \"damage of this hit\" = lifesteal","血的味道……":"The taste of blood..."});
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "⚔ 難度": "⚔ Difficulty",
+});
