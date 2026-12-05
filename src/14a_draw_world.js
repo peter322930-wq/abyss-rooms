@@ -1,5 +1,5 @@
 import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
-import { withP } from './04_run.js';
+import { here, withP } from './04_run.js';
 import { floorKind, locked } from './05_rooms.js';
 import { isDoorTile } from './06a_collision.js';
 import { drawBholes, drawPortals, orbPos } from './06b_weapons.js';
@@ -46,9 +46,9 @@ function draw() {
   // enemies
   for (const e of G.enemies) { cx.save(); try { drawEnemy(e); } catch (err) { anaErr("drawEnemy:" + (e.type || "?"), err); } cx.restore(); }   // 12-03 單隻怪畫壞了只跳過那隻
   // players (co-op: everyone; the local player last so it is on top)
-  for (const p of G.PL) if (p !== G.ME) withP(p, drawPlayer);
+  for (const p of G.PL) if (p !== G.ME && here(p)) withP(p, drawPlayer);
   if (G.ME) withP(G.ME, drawPlayer);
-  for (const p of G.PL) if (p.pet) drawPet(p.pet);
+  for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
   // bullets
   const bpP = spr("fx/bullet_player"), bpE = spr("fx/bullet_enemy"), bpF = spr("fx/bullet_frost");
   for (const b of G.bullets) { const bs = b.own === "e" ? (b.slow ? bpF || bpE : bpE) : bpP; if (bs) { if (b.own === "e") blit(bs, b.x, b.y, animF(10), b.r * 2.6); else { blit(bs, b.x, b.y, animF(10), b.r * 2.8, false, tinted(bs, b.color)); blit(bs, b.x, b.y, animF(10), b.r * 1.4); } continue; } cx.fillStyle = b.color; cx.shadowColor = b.color; cx.shadowBlur = 8; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
@@ -70,7 +70,7 @@ function draw() {
     cx.closePath(); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(0, 0, 3, 0, TAU); cx.fill(); cx.restore(); cx.shadowBlur = 0;
   }
   modDraw(cx);   // 12-03 積木模組的友方單位
-  for (const p of G.PL) if (p.orbT > 0 && p.orbN) {   // 11-29 orbit staff orbs
+  for (const p of G.PL) if (p.orbT > 0 && p.orbN && here(p)) {   // 11-29 orbit staff orbs
     const blink = p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
     const os = spr("fx/light_orb");   /* 12-03 像素光球圖，底下留一圈柔光 */
     for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { const g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rr * 1.8); g.addColorStop(0, "rgba(255,230,90,0.35)"); g.addColorStop(1, "rgba(255,230,90,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(o.x, o.y, rr * 1.8, 0, TAU); cx.fill(); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = 16; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
@@ -247,7 +247,7 @@ function gfxDark() {
   c.fillStyle = `rgba(${GFX_DARK[fl] || GFX_DARK[1]},${GFX_A[fl] ?? 0.5})`; c.fillRect(0, 0, W, H);
   c.globalCompositeOperation = "destination-out";
   const hole = (x, y, r, a = 1) => { c.globalAlpha = a; c.drawImage(m, (x - r) * S, (y - r) * S, r * 2 * S, r * 2 * S); };
-  for (const p of G.PL) if (p.hp > 0) hole(p.x, p.y, 250, 1);
+  for (const p of G.PL) if (p.hp > 0 && here(p)) hole(p.x, p.y, 250, 1);
   for (const [x, y, ph] of BGC.torches) hole(x, y + 6, 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
   for (const [x, y] of BGC.lava) hole(x * T + 20, y * T + 20, 70, 0.55);
   let n = 0; for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
@@ -261,7 +261,7 @@ const DUST = { room: null, list: [] };
 function gfxDust() {
   if (DUST.room !== G.room) { DUST.room = G.room; DUST.list = []; for (let i = 0; i < 36; i++) DUST.list.push({ x: Math.random() * VW, y: Math.random() * VH, vx: (Math.random() - 0.5) * 6, vy: -2 - Math.random() * 5, ph: Math.random() * TAU, s: Math.random() < 0.3 ? 2 : 1 }); }
   const sec = performance.now() / 1000, dt = 1 / 60, fl = G.R.floor, col = fl === 3 ? "255,170,90" : fl === 2 ? "200,235,255" : fl === 4 ? "215,195,255" : "235,230,200";
-  const lights = []; for (const p of G.PL) if (p.hp > 0) lights.push([p.x, p.y, 250]); for (const [x, y] of BGC.torches) lights.push([x, y, 150]);
+  const lights = []; for (const p of G.PL) if (p.hp > 0 && here(p)) lights.push([p.x, p.y, 250]); for (const [x, y] of BGC.torches) lights.push([x, y, 150]);
   for (const d of DUST.list) {
     d.x += (d.vx + Math.sin(sec * 0.7 + d.ph) * 4) * dt; d.y += d.vy * dt;
     if (d.y < -4) { d.y = VH + 4; d.x = Math.random() * VW; } if (d.x < -4) d.x = VW + 4; if (d.x > VW + 4) d.x = -4;
@@ -274,7 +274,7 @@ function gfxDust() {
 function gfxShadows() {
   cx.fillStyle = "rgba(0,0,0,0.32)";
   for (const e of G.enemies) { if (e.spawn > 0 || e.d?.ghost) continue; const r = e.r * (e.boss ? 1.1 : 0.95); cx.beginPath(); cx.ellipse(e.x, e.y + e.r * 0.85, r, r * 0.34, 0, 0, TAU); cx.fill(); }
-  for (const p of G.PL) { if (p.hp <= 0) continue; const r = p.r || 12; cx.beginPath(); cx.ellipse(p.x, p.y + r * 0.95, r * 0.95, r * 0.34, 0, 0, TAU); cx.fill(); }
+  for (const p of G.PL) { if (p.hp <= 0 || !here(p)) continue; const r = p.r || 12; cx.beginPath(); cx.ellipse(p.x, p.y + r * 0.95, r * 0.95, r * 0.34, 0, 0, TAU); cx.fill(); }
 }
 // 每關淡淡的色調（疊在整個畫面，HUD 不受影響）
 function gfxGrade() {

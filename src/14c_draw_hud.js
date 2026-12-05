@@ -1,5 +1,5 @@
 import { $, CTRL, G, TAU, VH, VW, blit, clamp, cv, cx, fillTextIc, icDraw, icSpr, isTouch, setCx, spr, wSpr } from './00_setup.js';
-import { DF, scale, threat } from './04_run.js';
+import { DF, here, scale, threat } from './04_run.js';
 import { DOOR, altarOn, locked } from './05_rooms.js';
 import { weapon } from './06b_weapons.js';
 import { NET, netMiss } from './12_net.js';
@@ -93,7 +93,7 @@ function hudFrameEnd() { if (!HL.used && HL.dirty && HL.ctx) { HL.ctx.save(); HL
 function hudNear(x0, y0, x1, y1) {
   const C = G.cam, sx = (o) => C?.on ? (o.x - C.x) * C.z : o.x, sy = (o) => C?.on ? (o.y - C.y) * C.z : o.y;   // 12-05 鏡頭跟隨：用畫面上的位置判斷
   const hit = (o, p) => !!o && sx(o) > x0 - p && sx(o) < x1 + p && sy(o) > y0 - p && sy(o) < y1 + p;
-  return G.PL.some((q) => hit(q, 26)) || G.enemies.some((e) => !e.dead && hit(e, e.r ?? 14)) || G.bullets.some((b) => b.own === "e" && hit(b, 8));
+  return G.PL.some((q) => here(q) && hit(q, 26)) || G.enemies.some((e) => !e.dead && hit(e, e.r ?? 14)) || G.bullets.some((b) => b.own === "e" && hit(b, 8));
 }
 function drawHud() {
   cinTick();
@@ -144,7 +144,7 @@ function drawHud() {
       let nm = String(q.name ?? ""); while (nm.length > 1 && cx.measureText(nm).width > 50) nm = nm.slice(0, -1); if (nm !== String(q.name ?? "")) nm += "…"; cx.fillStyle = q.col; cx.fillText(nm, 10, yy); const bx = 10 + cx.measureText(nm).width + 6, bw = 64;
       if (q.down) { cx.fillStyle = "#c98080"; cx.fillText("☠ 倒下", bx, yy); }
       else { const mh = Math.max(1, q.maxHp || q.hp || 1), f = Math.max(0, Math.min(1, (q.hp || 0) / mh)); cx.save(); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(bx - 1, yy - 9, bw + 2, 8); cx.fillStyle = "#3a1c24"; cx.fillRect(bx, yy - 8, bw, 6); cx.fillStyle = f < 0.3 ? "#ff8a4a" : "#ff4a6a"; cx.fillRect(bx, yy - 8, Math.round(bw * f), 6); cx.restore();
-        cx.fillStyle = "#ffc0cc"; cx.fillText(`${Math.max(0, Math.ceil(q.hp || 0))}/${mh}${q.shield > 0 ? " ⬡" + Math.ceil(q.shield) : ""}`, bx + bw + 5, yy); }
+        cx.fillStyle = "#ffc0cc"; cx.fillText(`${Math.max(0, Math.ceil(q.hp || 0))}/${mh}${q.shield > 0 ? " ⬡" + Math.ceil(q.shield) : ""}${here(q) ? "" : "　🚪別間"}`, bx + bw + 5, yy); }   /* 12-05 分頭探索：隊友在別的房間 */
       yy += 16; } }
   if (G.P.rollCdT > 0) { cx.fillStyle = "#7ad0ff"; cx.fillRect(10, (G.P.relics.length ? ry : 86 + MPO()) + 16 * (hudStatus().length + Math.max(0, G.PL.length - 1)) + 4, 50 * (1 - G.P.rollCdT / (0.9 * G.P.rollCd)), 3); }
   cx.restore(); hudEnd();
@@ -172,6 +172,7 @@ function drawHud() {
     const ic = { boss: "☠", treasure: "★", shop: "$" }[c.type];
     if (ic) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.type === "boss" ? "#ff5a5a" : "#ffd25a"; cx.fillText(ic, ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }
     if (c.curse && !c.cleared) { if (c !== G.room) { cx.fillStyle = "#6a2a9a"; cx.fillRect(ox + c.x * S + 1, oy + c.y * S + 1, S - 2, S - 2); } cx.font = "bold " + Math.max(12, Math.round(S * 0.7)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c === G.room ? "#8a2ad0" : "#f0d8ff"; cx.fillText("!", ox + c.x * S + S / 2, oy + c.y * S + S * 0.8); }   // 12-04 主人：詛咒房在小地圖標驚嘆號（打完就拿掉）
+    for (const q of G.PL) if (q !== G.ME && !here(q) && (q.rm ?? G.floorMap.get(q.rk)) === c) { const k = G.PL.indexOf(q); cx.fillStyle = q.col || "#fff"; cx.fillRect(ox + c.x * S + 2 + (k % 2) * (S - 8), oy + c.y * S + 2 + (k > 1 ? S - 8 : 0), 4, 4); }   // 12-05 分頭探索：隊友在哪間（小色點）
     if (c.trial && (c.tw ?? 0) < 5 && c.seen) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffb07a"; cx.fillText("⚔", ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }   // 12-05 試煉之間
   }
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }

@@ -1,5 +1,6 @@
 import { CTRL, G, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
+import { here } from './04_run.js';
 import { hits, los, move, solidAt } from './06a_collision.js';
 import { breakCrate, burst, damageEnemy } from './06c_damage.js';
 import { stAdd } from './09_story.js';
@@ -60,7 +61,7 @@ function portalTick(dt) {
   }
   // 12-05 主人：玩家和隊友也能走傳送門。傳過去之後要先走出那個門的範圍才能再傳（不然站著會來回彈）；在空中（推進器）不傳
   for (const p of G.PL) {
-    if (p.down || p.jumpT > 0) continue; const R = 18 + (p.r ?? 12) * 0.6;
+    if (p.down || p.jumpT > 0 || !here(p)) continue; const R = 18 + (p.r ?? 12) * 0.6;
     const inIdx = L.findIndex((q) => Math.hypot(p.x - q.x, p.y - q.y) < R);
     if (inIdx < 0) { p.ptLock = false; continue; }
     if (p.ptLock) continue;

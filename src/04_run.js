@@ -15,8 +15,11 @@ G.drones = []; G.temps = []; G.lines = []; G.bullets = []; G.enemies = []; G.par
 G.PL = []; G.ME = null;
 const PCOL = ["#4a8aff", "#5ae08a", "#ffb04a", "#ff7ad0"];
 function withP(p, fn) { const old = G.P; G.P = p; try { return fn(); } finally { G.P = old; } }
-function alivePL() { return G.PL.filter((p) => !p.down); }
-function nearestPL(o) { let best = null, bd = 1e9; for (const p of G.PL) { if (p.down) continue; const d = dist(o, p); if (d < bd) { bd = d; best = p; } } return best; }
+// 12-05 主人：連線分頭探索——沒在打仗時大家可以各自去不同的非戰鬥房。房主：p.rm＝那個人所在的房間（G.room＝目前正在算的那間）；
+//   房客：p.away＝那個隊友不在我這間（快照帶的）。here(p)＝這個玩家在「目前這間」，怪物、子彈、撿東西、畫圖都只看同一間的人
+function here(p) { return p.rm ? p.rm === G.room : !p.away; }
+function alivePL() { return G.PL.filter((p) => !p.down && here(p)); }
+function nearestPL(o) { let best = null, bd = 1e9; for (const p of G.PL) { if (p.down || !here(p)) continue; const d = dist(o, p); if (d < bd) { bd = d; best = p; } } return best; }
 function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "explorer") {
   const L = (id) => Math.min(up?.[id] ?? 0, DATA.meta.find((u) => u.id === id)?.max ?? Infinity);
   const p = { x: VW / 2, y: VH / 2, r: 12, hp: 6, maxHp: 6, shield: 2, maxShield: 2, shieldDelay: 3, shieldT: 0, inv: 0, speed: 190,
@@ -40,9 +43,9 @@ G.runSaveT = 3;
 function runSafe() { return G.R && !G.R.modRun && G.R.floor !== 4 && !NET.role && G.ME && !G.ME.down && G.room && G.floorMap && (G.state === "play" || G.state === "pause") && !G.enemies.some((e) => !e.dead); }
 function saveRun() {
   if (!runSafe()) return false;
-  const pl = { ...G.ME }; delete pl.inp; delete pl.link; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
+  const pl = { ...G.ME }; delete pl.inp; delete pl.link; delete pl.rm; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
   const r = { ...G.R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
-  const data = { v: 1, at: Date.now(), R: r, rd: G.R.relicDeck.state(), wd: G.R.weaponDeck.state(), P: pl, room: GEN.key(G.room.x, G.room.y), rooms: [...G.floorMap.values()] };
+  const data = { v: 1, at: Date.now(), R: r, rd: G.R.relicDeck.state(), wd: G.R.weaponDeck.state(), P: pl, room: GEN.key(G.room.x, G.room.y), rooms: [...G.floorMap.values()].map((c) => c.W ? { ...c, W: undefined } : c) };
   try { localStorage.setItem(RUN_KEY, signSave(data)); return true; } catch { return false; }
 }
 function loadRunSave() { const r = readSigned(RUN_KEY); if (r.status === "tampered") { clearRunSave(); G.saveWarn = "⚠ 「繼續上一局」的存檔被手動修改過，已刪除。"; return null; } const s = r.data; return s && s.v === 1 && s.R && s.P && s.rooms ? s : null; }
@@ -154,4 +157,4 @@ function banner(t) { G.bannerTxt = t; G.bannerT = 2.6; }
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
 function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0"); } catch { } }
 
-export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };
+export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };

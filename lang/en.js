@@ -914,3 +914,9 @@ Object.assign(window.ABYSS_EN, {
   "👻 幽幽詛咒！方向顛倒": "👻 Wisp Curse! Controls reversed",
   "👻 幽幽詛咒：方向顛倒（{0} 秒）": "👻 Wisp Curse: Controls reversed ({0}s)",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "⚔ 隊友開打了！全隊集合": "⚔ Teammates are fighting! Everyone regroup",
+  "🚪別間": "🚪Other room",
+});

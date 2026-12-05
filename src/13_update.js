@@ -2,8 +2,8 @@ import { $, CTRL, G, RH, RW, T, VH, VW, clamp, dist, isTouch } from './00_setup.
 import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
-import { DF, alivePL, banner, coach, nearestPL, saveRun, withP } from './04_run.js';
-import { addEnemy, addTemp, blessOn, floorKind, goRoom, hasRelic, locked, relicExclude, rerollCost, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
+import { DF, alivePL, banner, coach, here, nearestPL, saveRun, withP } from './04_run.js';
+import { addEnemy, addTemp, blessOn, floorKind, gatherTo, goRoom, hasRelic, inRoom, locked, relicExclude, rerollCost, rmOf, roomsSplit, soloMove, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
 import { hits, move, solidAt } from './06a_collision.js';
 import { bholeTick, jumpTick, makeBhole, makePortal, nearestEnemy, portalTick, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, ghostCurse, hurtPlayer } from './06c_damage.js';
@@ -22,7 +22,6 @@ function bulletHitPlayer(q, b) {
   G.P = G.ME;
 }
 // ---------------------------------------------------------------- update
-const DOOR_WAIT = 3, DOOR_NEAR = 170;   /* 12-04 連線出門集合：最多等 3 秒；隊友都在 170 內就直接走 */
 function update(dt) {
   G.R.t += dt;
   G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
@@ -31,16 +30,31 @@ function update(dt) {
   // 12-03 連線：房主在選單裡（選遺物／撤離）時世界照跑 → 房主原地不動、暫時無敵；正在選遺物的房客也無敵
   if (G.state !== "play") { const i = G.ME.inp; i.mx = 0; i.my = 0; i.fire = false; G.ME.inv = Math.max(G.ME.inv || 0, 0.3); }
   if (NET.pick?.p) NET.pick.p.inv = Math.max(NET.pick.p.inv || 0, 0.3);
-  for (const p of G.PL) { if (p.down) continue; G.P = p; if (updatePlayer(p, dt / (G.slowK || 1)) === "room") { G.P = G.ME; return; } if (!simOn()) { G.P = G.ME; return; } }
+  // 12-05 主人：連線時改回「戰鬥房一個人進去全隊被拉進去」；沒在打仗時各自探索非戰鬥房（房主這邊一間一間算）
+  const subs = new Map(); if (G.PL.length > 1) for (const p of G.PL) { const c = rmOf(p); if (c !== G.room) { if (!subs.has(c)) subs.set(c, []); subs.get(c).push(p); } }
+  for (const p of G.PL) { if (p.down || !here(p)) continue; G.P = p; if (updatePlayer(p, dt / (G.slowK || 1)) === "room") { G.P = G.ME; return; } if (!simOn()) { G.P = G.ME; return; } }
   G.P = G.ME;
-  if (G.doorW && G.R.t - G.doorW.last > 0.25) G.doorW = null;   /* 12-04 帶隊的人離開門口 → 取消集合 */
-  G.doorCall = G.doorW ? [G.doorW.dir, G.doorW.p.id, Math.max(0, G.doorW.t)] : 0;
-  if (G.PL.length > 1 && !NET.pick) G.waitTxt = G.doorW ? (G.doorW.p === G.ME ? `等隊友靠過來… ${Math.ceil(G.doorW.t)}` : `${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`) : "";
+  G.doorCall = 0;
+  roomFx(dt);
+  updateWorld(dt);
+  G.P = G.ME;
+  if (!G.R || !G.ME) return;
+  for (const [c, ps] of subs) { if (c === G.room) continue;
+    const gather = inRoom(c, () => {
+      for (const p of ps) { if (p.down || p.rm !== c) continue; G.P = p; if (updatePlayer(p, dt) === "room") break; }
+      G.P = G.ME; if (G.pullTo) return false;
+      roomFx(dt); updateWorld(dt); G.P = G.ME;
+      return G.enemies.some((e) => !e.dead);   // 這間開打了（例如接了試煉）
+    });
+    if (G.pullTo) { const [n, d] = G.pullTo; G.pullTo = null; G.fade = 0.25; goRoom(n, d); return; }
+    if (gather) { gatherTo(c); return; }
+  }
+  if (roomsSplit() && G.enemies.some((e) => !e.dead)) gatherTo(G.room);   // 房主這間開打了，別間的人拉回來
+}
+function roomFx(dt) {
   for (const t of G.temps) { if (t.warn > 0) t.warn -= dt; else t.life -= dt; }
   G.temps = G.temps.filter((t) => t.warn > 0 || t.life > 0);
   for (const l of G.lines) l.life -= dt; G.lines = G.lines.filter((l) => l.life > 0);
-  updateWorld(dt);
-  G.P = G.ME;
 }
 // local keyboard / mouse / touch -> p.inp (the same shape a guest sends over the network)
 function readLocalInput(p) {
@@ -99,17 +113,12 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   if (!locked() && (G.PL.length < 2 || !P.down)) {   // 12-04 主人：連線時誰都可以帶隊出門（以前只有房主）
     let dir = null;
     if (P.y < 4) dir = "n"; else if (P.y > VH - 4) dir = "s"; else if (P.x < 4) dir = "w"; else if (P.x > VW - 4) dir = "e";
-    if (dir && G.room.doors[dir] && G.PL.length > 1) {   /* 12-04 主人：隊友離很遠時房主一進門大家就被拉走、看不清自己在哪 → 先在門口等隊友集合（最多 DOOR_WAIT 秒，大家都靠過來就馬上走） */
-      const far = G.PL.some((q) => q !== P && !q.down && Math.hypot(q.x - P.x, q.y - P.y) > DOOR_NEAR);
-      if (far) {
-        if (!G.doorW || G.doorW.dir !== dir || G.doorW.p !== P || G.R.t - G.doorW.last > 0.25) G.doorW = { dir, p: P, t: DOOR_WAIT, last: G.R.t };
-        G.doorW.t -= dt; G.doorW.last = G.R.t;
-        P.x = clamp(P.x, 1, VW - 1); P.y = clamp(P.y, 1, VH - 1);   // 站在門口等，不會走出畫面
-        if (G.doorW.t > 0) dir = null;
-      }
-    }
-    if (dir && G.room.doors[dir]) { G.doorW = null; if (G.room.type === "start" && !G.guideOff) { G.guideOff = true; try { localStorage.setItem("abyss_leftstart", "1"); } catch { } }   // 12-03 走出起始房間一次後就不再顯示指路箭頭
-      const [dx, dy] = GEN.DIRS[dir]; const next = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy)); G.fade = 0.25; goRoom(next, dir); return "room"; }
+    // 12-05 主人：大家比較喜歡「一個人進戰鬥房全隊被拉進去」→ 拿掉 12-04 的門口等集合；非戰鬥房（已清完／商店／寶箱）各走各的
+    if (dir && G.room.doors[dir]) { if (G.room.type === "start" && !G.guideOff && P === G.ME) { G.guideOff = true; try { localStorage.setItem("abyss_leftstart", "1"); } catch { } }   // 12-03 走出起始房間一次後就不再顯示指路箭頭
+      const [dx, dy] = GEN.DIRS[dir]; const next = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy));
+      if (G.PL.length > 1 && next.cleared) { soloMove(P, next, dir); return "moved"; }
+      if (G.sub) { G.pullTo = [next, dir]; return "room"; }   // 在算別間時不能直接換，回到房主那間再拉全隊
+      G.fade = 0.25; goRoom(next, dir); return "room"; }
   }
 }
 function updateWorld(dt) {
@@ -117,7 +126,7 @@ function updateWorld(dt) {
   for (const e of G.enemies) if (!e.dead) try {   // 12-03 單隻怪出錯：記錄錯誤；一般怪連錯 3 次就移除（不給獎勵），Boss 只跳過這一格
     G.P = nearestPL(e) ?? G.ME;
     updateEnemy(e, blessOn("sands") ? dt * DATA.trial.sands : dt);   // 12-05 時之沙：敵人整體變慢
-    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
+    if (!e.dead && e.spawn <= 0 && e.d.touch) for (const p of G.PL) if (p.pet && here(p) && dist(e, p.pet) < e.r + p.pet.r && (p.pet.inv ?? 0) <= 0) { petHurt(p, e.d.touch); p.pet && (p.pet.inv = 0.6); }
     // 12-01 藍量模式：沒 MP 的玩家碰到怪＝衝撞；翻滾中撞 ×2
     // 12-03 主人：衝撞改良——先算衝撞再算接觸傷害；撞中後 ram.inv 秒不吃接觸傷害、把怪撞飛（Boss 不飛）、回 ram.mp 點 MP
     if (G.R.mana && !e.dead && e.spawn <= 0) for (const p of alivePL()) if ((p.mp ?? 0) < 1 + DATA.mana.ram.mp && dist(e, p) < e.r + p.r + 2) {
@@ -159,7 +168,7 @@ function updateWorld(dt) {
     for (const [aid, A] of Object.entries(DATA.artifacts)) if (G.room.type === "normal" && !G.PL.some((q) => q.weapons.includes(aid)) && !G.pickups.some((q) => q.id === aid) && Math.random() < A.drop) { G.pickups.push({ kind: "weapon", id: aid, x: VW / 2 + 40, y: VH / 2 - 40, r: 16 }); burst(VW / 2 + 40, VH / 2 - 40, "#ff3a3a", 40); G.shake = Math.max(G.shake, 6); banner(`✦ 傳說中的神器出現了：${DATA.weapons[aid].name}！`); break; }   // 12-02 神器：清房時極低機率出現
   }
   // co-op: downed players get back up 1.5 s after the room is clear
-  if (G.room.cleared && !G.enemies.length) for (const p of G.PL) if (p.down && (p.downT = (p.downT ?? 0) + dt) > 1.5) { p.down = false; p.downT = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 2; G.texts.push({ x: p.x, y: p.y - 30, t: `✚ ${p.name} 復活`, c: "#7affc8", life: 1.6 }); SFX.pick(); }
+  if (G.room.cleared && !G.enemies.length) for (const p of G.PL) if (p.down && here(p) && (p.downT = (p.downT ?? 0) + dt) > 1.5) { p.down = false; p.downT = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 2; G.texts.push({ x: p.x, y: p.y - 30, t: `✚ ${p.name} 復活`, c: "#7affc8", life: 1.6 }); SFX.pick(); }
   // bullets
   const sprout = (b) => { if (!b.seed || G.room.cleared || Math.random() >= b.seedP) return; const sc = G.enemies.filter((q) => !q.dead && q.type === b.seed).length; if (sc >= DATA.status.sproutCap || G.enemies.length >= 14 || hits(b.x, b.y, 9, "walk")) return; const s = addEnemy(b.seed, b.x, b.y, Math.random, { noElite: true }); s.spawn = 0.5; burst(b.x, b.y, "#7ad45a", 8); };   // 11-30
   for (const b of G.bullets) {
@@ -170,7 +179,7 @@ function updateWorld(dt) {
     if (b.homing && b.own === "p") { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
     const nx = b.x + b.vx * bdt, ny = b.y + b.vy * bdt;
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
-    if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
+    if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down || !here(q)) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
     if (b.bhole && solidAt(tx, ty, "bullet")) { b.life = 0; makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：打到牆開黑洞 */
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
     if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
@@ -196,7 +205,7 @@ function updateWorld(dt) {
           if (b.pierce-- <= 0) { b.life = 0; break; }
         }
       }
-    } else if (!petHit(b)) for (const q of G.PL) { if (q.down || remoteHit(q)) continue; if (Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r - 3) { bulletHitPlayer(q, b); break; } }
+    } else if (!petHit(b)) for (const q of G.PL) { if (q.down || remoteHit(q) || !here(q)) continue; if (Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r - 3) { bulletHitPlayer(q, b); break; } }
   }
   G.P = G.ME;
   G.bullets = G.bullets.filter((b) => b.life > 0);
@@ -238,7 +247,7 @@ function updateWorld(dt) {
   tickDrones(dt);
   portalTick(dt);   /* 12-04 傳送槍 */
   bholeTick(dt);   /* 12-05 引力干涉炮 */
-  modTick(dt);   // 12-03 積木模組
+  if (!G.sub) modTick(dt);   // 12-03 積木模組
   if (!G.R || !G.ME) return;   /* 12-04 測試發現：模組局打完 modEnd 會把 G.R／G.ME 清掉，這一格後面的程式不能再跑（以前會噴 TypeError） */
   if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way
   G.room.items = G.pickups = G.pickups.filter((it) => !it.gone);
@@ -246,6 +255,7 @@ function updateWorld(dt) {
   for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
   G.parts = G.parts.filter((p) => p.life > 0); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
   for (const t of G.texts) { t.life -= dt; t.y -= 30 * dt; } G.texts = G.texts.filter((t) => t.life > 0);
+  if (G.sub) return;   // 12-05 在算別間：畫面抖動、提示字只跟房主自己那間
   G.shake = Math.max(0, G.shake - 40 * dt); G.bannerT -= dt; G.fade = Math.max(0, G.fade - dt);
   const hint = nearItem(); $("bUse").classList.toggle("on", !!hint);
   $("hintTxt").textContent = hint ? itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : "";

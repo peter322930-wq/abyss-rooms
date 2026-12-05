@@ -13,7 +13,7 @@ const rubies = () => Math.max(0, achDone().length - (meta.rubySpent || 0));
 function fxPart(o) { o.l0 = o.life; if (G.parts.length < 700) G.parts.push(o); }
 function playFx(skin, kind, x, y) {
   const S = SKINS[skin]; if (!S) return; const f = S.fx, C = f.c, pick = (i) => C[i % C.length], sh = f.shape === "sq" ? null : f.shape;
-  if (NET.role === "host" && NET.kfx.length < 30) NET.kfx.push([skin, kind, Math.round(x), Math.round(y)]);
+  if (NET.role === "host" && NET.kfx.length < 30) { const f = /** @type {any} */ ([skin, kind, Math.round(x), Math.round(y)]); f.rm = G.room; NET.kfx.push(f); }
   if (kind === "roll") { for (let i = 0; i < (skin === "prism" ? 4 : 2); i++) fxPart({ x: x + (Math.random() - 0.5) * 10, y: y + 6 + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 20, life: skin === "ninja" ? 0.7 : 0.45, c: pick(i + (Math.random() * 9 | 0)), s: skin === "ninja" ? 9 : 4, sh: skin === "ninja" ? "smoke" : sh }); return; }
   if (kind === "clear") { for (let i = 0; i < 10; i++) fxPart({ x: x + (Math.random() - 0.5) * 26, y: y + 8, vx: (Math.random() - 0.5) * 30, vy: -60 - Math.random() * 60, life: 0.9, c: pick(i), s: 4, sh }); return; }
   // skill: a ring of the outfit's shapes flying out, plus an inner sparkle; a few outfits get their own extra

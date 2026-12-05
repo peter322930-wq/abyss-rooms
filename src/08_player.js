@@ -1,7 +1,7 @@
 import { $, G, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { ACC, accDo, meta, saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
-import { banner, withP } from './04_run.js';
+import { banner, here, withP } from './04_run.js';
 import { blessSet, rerollShop } from './05_rooms.js';
 import { hits, los, move } from './06a_collision.js';
 import { weapon } from './06b_weapons.js';
@@ -122,7 +122,7 @@ function petTick(p, dt) {
   const pt = p.pet; if (!pt) return; pt.hp -= n; burst(pt.x, pt.y, "#9aff8a", 6);
   if (pt.hp <= 0) { burst(pt.x, pt.y, "#9aff8a", 24); G.texts.push({ x: pt.x, y: pt.y - 20, t: "森靈倒下了", c: "#9aff8a", life: 1.2 }); p.pet = null; }
 }
-function petHit(b) { for (const q of G.PL) { const pt = q.pet; if (pt && Math.hypot(pt.x - b.x, pt.y - b.y) < pt.r + b.r - 2) { petHurt(q, b.dmg); b.life = 0; return true; } } return false; }
+function petHit(b) { for (const q of G.PL) { const pt = q.pet; if (pt && here(q) && Math.hypot(pt.x - b.x, pt.y - b.y) < pt.r + b.r - 2) { petHurt(q, b.dmg); b.life = 0; return true; } } return false; }
 function drawPet(pt) {
   const bob = Math.sin((pt.t ?? performance.now() / 1000) * 6) * 2;
   cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(pt.x, pt.y + 11, 10, 4, 0, 0, TAU); cx.fill();

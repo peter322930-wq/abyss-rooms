@@ -11,14 +11,50 @@ const DOOR = { n: { x: VW / 2, y: 10 }, s: { x: VW / 2, y: VH - 10 }, w: { x: 10
 function goRoom(c, fromDir) {
   G.room = c; G.portals = []; G.bholes = []; G.bullets = []; G.parts = [];   /* 12-04 換房間傳送門消失 */ G.texts = []; G.temps = []; G.lines = []; G.drones = [];
   G.enemies = []; G.pickups = c.items; if (G.PL.length > 1) G.meMark = 1.6;   /* 12-04 連線換房：自己的角色閃一圈 */
+  if (G.floorMap) for (const o of G.floorMap.values()) o.W = null;   // 12-05 分頭探索：全隊到齊 → 別間的暫存畫面不要了
   G.PL.forEach((q, i) => {   // co-op: everyone comes through the door together, side by side
-    const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30;
-    if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
-    else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
-    q.rollT = 0;
-    if (blessOn("gold") && NET.role !== "guest") q.gold = DATA.trial.gold;   // 12-05 金身：每間房補滿
-    if (q.pet) placePet(q);
+    placeAtDoor(q, fromDir, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30);
+    q.rm = c;
   });
+  roomArrive(c);
+}
+// 12-05 站到門口（從 fromDir 那個門出去 → 出現在新房間對面的門口）；off＝並排的位移
+function placeAtDoor(q, fromDir, off = 0) {
+  if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
+  else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
+  q.rollT = 0;
+  if (blessOn("gold") && NET.role !== "guest") q.gold = DATA.trial.gold;   // 12-05 金身：每間房補滿
+  if (q.pet) placePet(q);
+}
+// ---------------------------------------------------------------- 12-05 主人：連線分頭探索
+// 戰鬥房（還沒清完）有人走進去 → 全隊一起被拉進去（goRoom）；沒在打仗時，走進非戰鬥房（商店、寶箱房、清完的房間）各走各的，
+// 每個人的畫面跟著自己。房主的瀏覽器一次算好幾間：G.room＝房主自己那間，別間的子彈／特效先收在 room.W，輪到算那間時換進來。
+const W_KEYS = ["bullets", "enemies", "portals", "bholes", "temps", "lines", "drones", "parts", "texts"];
+function rmOf(p) { return p.rm || G.room; }
+function wStash() { const c = G.room; c.items = G.pickups; const W = {}; for (const k of W_KEYS) W[k] = G[k] || []; c.W = W; }
+function wLoad(c) { G.room = c; G.pickups = c.items || (c.items = []); const W = c.W || {}; for (const k of W_KEYS) G[k] = W[k] || []; c.W = null; }
+function inRoom(c, fn) {   // 暫時把「目前這間」換成 c 來跑 fn（G.sub＝正在算別間）
+  if (!c || c === G.room) return fn();
+  const main = G.room, sub = G.sub; wStash(); wLoad(c); G.sub = c;
+  try { return fn(); } finally { G.sub = sub; wStash(); wLoad(main); }
+}
+function roomsSplit() { return G.PL.length > 1 && G.PL.some((p) => rmOf(p) !== G.room); }
+// 一個人自己走進非戰鬥房
+function soloMove(p, next, dir) {
+  const from = rmOf(p);
+  placeAtDoor(p, dir); p.rm = next; p.ptLock = false;
+  if (p === G.ME && from === G.room && !G.sub) { wStash(); wLoad(next); G.fade = 0.25; G.meMark = 1.6; }   // 房主自己換房：畫面跟著走
+  if (!G.PL.some((q) => rmOf(q) === from)) from.W = null;   // 那間沒人了：暫存的子彈特效丟掉
+  inRoom(next, () => roomArrive(next));
+}
+// 有人在別間開打（例如接了試煉）→ 其他人全部拉過去
+function gatherTo(c) {
+  if (c !== G.room) { wStash(); wLoad(c); G.fade = 0.25; }
+  let i = 0; for (const q of G.PL) if (q.rm !== c) { placeAtDoor(q, null, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 30); i++; q.rm = c; }
+  for (const o of G.floorMap.values()) if (o !== c) o.W = null;
+  G.meMark = 1.6; banner("⚔ 隊友開打了！全隊集合");
+}
+function roomArrive(c) {
   const first = !c.visited; c.visited = true;
   for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
   c.seen = true;
@@ -209,4 +245,4 @@ function trialAccept(it) {   // 站滿法陣：開始困難波
   c.tw = 3; c.cleared = false; spawnWave(c, DATA.trial.hardWave);
   burst(it.x, it.y, "#ff5a3a", 40); G.shake = Math.max(G.shake, 8); SFX.door(); banner("⚔ 試煉開始！門已鎖上，打倒所有菁英");
 }
-export { DOOR, REROLL, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, goRoom, hasRelic, locked, relicBan, relicExclude, rerollCost, rerollShop, spawnBoss, spawnWave, stageRelic, trialAccept, trialCleared, trialPlan };
+export { DOOR, REROLL, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, gatherTo, goRoom, hasRelic, inRoom, locked, rmOf, roomsSplit, soloMove, relicBan, relicExclude, rerollCost, rerollShop, spawnBoss, spawnWave, stageRelic, trialAccept, trialCleared, trialPlan };
