@@ -56,6 +56,11 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   const { mx, my } = P.inp, m = Math.hypot(mx, my);
   P.mx = mx; P.my = my;
   P.inv -= dt; P.rollCdT -= dt; P.buffT -= dt;
+  if (G.R?.mana) {   // 12-05 主人：藍量模式冥想——不移動、不攻擊、不翻滾 1 秒後快速回藍；被打就中斷（hurtPlayer 歸零）
+    const M = DATA.mana.meditate, still = m < 0.15 && !P.inp.fire && !(P.rollT > 0) && !(P.jumpT > 0);
+    P.medT = still ? (P.medT ?? 0) + dt : 0; P.medOn = P.medT >= M.delay && (P.mp ?? 0) < (P.maxMp ?? 0);
+    if (P.medOn) { P.mp = Math.min(P.maxMp, P.mp + M.rate * dt); if (Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 26, y: P.y + 10, vx: 0, vy: -55, life: 0.6, c: Math.random() < 0.5 ? "#7ab8ff" : "#bfe2ff", s: 3 }); }
+  }
   // 11-30 冰凍（不能移動、不能翻滾）、纏藤（不能移動）、灼燒（每秒扣血，翻滾滅火）
   P.frozenT = (P.frozenT ?? 0) - dt; P.freezeImmT = (P.freezeImmT ?? 0) - dt;
   if (P.grabId && !G.enemies.some((q) => q.id === P.grabId && !q.dead && q.st === "grab")) P.grabId = 0;

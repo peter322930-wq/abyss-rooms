@@ -6,8 +6,8 @@ const G = {};
 // 12-01 中英切換：build.js 會把程式裡每個中文字串自動包成 _L("…")／_L`…`。中文模式原樣回傳；英文模式查 lang/en.js（找不到就顯示中文並記進 I18N_MISS）。
 // 語言在 i18n.js 決定（網址 ?lang= ＞ 玩家選過的 ＞ 瀏覽器語言），切換語言會重新整理頁面。
 // 12-05 加日文：LANG＝"ja" 時 I18N_EN 指向 lang/ja.js（名字沿用 I18N_EN，意思是「自己語言的對照表」）
-const LANG = window.ABYSS_LANG === "en" ? "en" : window.ABYSS_LANG === "ja" ? "ja" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : LANG === "ja" ? (window.ABYSS_JA || {}) : null, I18N_MISS = new Set();
-const I18N_VAL = LANG === "ja" ? new Set(Object.values(I18N_EN)) : null;   // 已經翻成日文的字（日文裡也有漢字，trNode 不要再查一次）
+const LANG = window.ABYSS_LANG === "en" ? "en" : window.ABYSS_LANG === "ja" ? "ja" : window.ABYSS_LANG === "zhs" ? "zhs" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : LANG === "ja" ? (window.ABYSS_JA || {}) : LANG === "zhs" ? (/** @type {any} */ (window).ABYSS_ZHS || {}) : null, I18N_MISS = new Set();   // 12-05 zhs＝簡體中文（lang/zhs.js，OpenCC 從繁中自動轉）
+const I18N_VAL = LANG === "ja" || LANG === "zhs" ? new Set(Object.values(I18N_EN)) : null;   // 已經翻成日文的字（日文裡也有漢字，trNode 不要再查一次）
 const I18N_KANA = /[぀-ヿ]/;
 function _L(s, ...v) {
   if (Array.isArray(s) && /** @type {any} */ (s).raw) {
@@ -31,19 +31,20 @@ function i18nAny(s) {
   if (src === LANG) return s;   // 已經是自己的語言
   if (kana && !W.ABYSS_JA) { W.ABYSS_LOADJA?.(); return s; }
   if (I18N_ANY.has(s)) return I18N_ANY.get(s);
-  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length;
+  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {}, zhs: W.ABYSS_ZHS || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length + Object.keys(D.zhs).length * 7;
   if (I18N_PAT && I18N_PAT.n !== n) { I18N_PAT = null; I18N_ANY.clear(); }   // 12-04 字典是背景晚載的：字典變了就重建
   if (!I18N_PAT) {   // 第一次用到才建：每種來源語言一份 [regex, placeholder 順序, 中文原文 key]
-    I18N_PAT = { n, rev: { en: new Map(), ja: new Map() }, pat: { zh: [], en: [], ja: [] } };
+    I18N_PAT = { n, rev: { en: new Map(), ja: new Map(), zhs: new Map() }, pat: { zh: [], en: [], ja: [] } };
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), zhSeen = new Set();
     const mk = (from, k) => { const order = []; const re = new RegExp("^" + esc(from).replace(/\\\{(\d+)\\\}/g, (m, i) => { order.push(+i); return "([\\s\\S]*?)"; }) + "$"); return [re, order, k]; };
     for (const L of ["en", "ja"]) for (const [k, v] of Object.entries(D[L])) {
       I18N_PAT.rev[L].set(v, k);
       if (/\{\d+\}/.test(k)) { I18N_PAT.pat[L].push(mk(v, k)); if (!zhSeen.has(k)) { zhSeen.add(k); I18N_PAT.pat.zh.push(mk(k, k)); } }
     }
+    for (const [k, v] of Object.entries(D.zhs)) { I18N_PAT.rev.zhs.set(v, k); if (/\{\d+\}/.test(k)) I18N_PAT.pat.zh.push(mk(v, k)); }   // 12-05 簡體房主的字 → 繁中原文
   }
-  const dst = (k) => LANG === "zh" ? k : (LANG === "en" ? D.en : D.ja)[k];
-  const zh = src === "zh" ? s : I18N_PAT.rev[src].get(s) ?? I18N_PAT.rev[src].get(s.trim());
+  const dst = (k) => LANG === "zh" ? k : (LANG === "en" ? D.en : LANG === "ja" ? D.ja : D.zhs)[k];
+  const zh = src === "zh" ? (I18N_PAT.rev.zhs.get(s) ?? s) : I18N_PAT.rev[src].get(s) ?? I18N_PAT.rev[src].get(s.trim());
   let out = zh == null ? null : LANG === "zh" ? zh : i18nGet(zh);
   if (out == null) for (const [re, order, k] of I18N_PAT.pat[src]) { const t = dst(k); if (t == null) continue; const m = re.exec(s); if (!m) continue; const vals = []; order.forEach((x, i) => { vals[x] = i18nAny(m[i + 1]); }); out = t.replace(/\{(\d+)\}/g, (x, i) => vals[+i] ?? x); break; }
   if (out == null) out = s;
@@ -65,7 +66,7 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true }, o); })();   // 12-03 shake：畫面震動 強／中／關
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, cam: "auto", dlg: "m" }, o); })();   // 12-03 shake：畫面震動 強／中／關
 function applyCtrl() { document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); }
 // 12-03 主人：按鈕大小 100%～200% 自由拉；直式手機太窄時自動縮到放得下（不會跑出螢幕外）
 function ctlScale() { const s = Math.max(1, Math.min(2, Number(CTRL.size) || 1)); return Math.round(Math.min(s, Math.max(1, (innerWidth - 12) / 262)) * 100) / 100; }
@@ -373,7 +374,7 @@ addEventListener("keydown", (e) => { const k = keyName(e); if (CODE[e.code] || k
 addEventListener("keyup", (e) => keys.delete(keyName(e)));
 const releaseAll = () => { keys.clear(); mouse.down = false; resetTouch(); };
 addEventListener("blur", releaseAll); document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
-function toView(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * VW, y: (e.clientY - r.top) / r.height * VH }; }
+function toView(e) { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * VW, y = (e.clientY - r.top) / r.height * VH, C = G.cam; return C?.on ? { x: C.x + x / C.z, y: C.y + y / C.z } : { x, y }; }   // 12-05 鏡頭跟隨：螢幕座標換回房間座標
 // 11-29 fix: after tapping a panel button (relic / extract after the boss) the browser fires a fake "mouse" event at the tap point
 // once the panel closes; that switched a phone to mouse-aim and the player kept facing that spot (top-right). Mouse events within
 // 1 s of a touch are ignored and any touch goes back to auto-aim. The mouse position is tracked over the whole page so it is never stale.
@@ -779,7 +780,7 @@ function shoot(dt) {
   if (w.spinup) G.P.spin = want ? Math.min(1.5, G.P.spin + dt) : Math.max(0, G.P.spin - dt * 2);
   if (!want || G.P.fireT > 0 || G.P.rollT > 0) return;
   G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1));
-  if (G.R?.mana && !manaPay(w)) return;   // 12-01 藍量模式：每次攻擊扣 MP，不夠就打不出來（改用身體衝撞）
+  if (G.R?.mana && !manaPay(w)) { echoBolt(); return; }   // 12-01 藍量模式：每次攻擊扣 MP；12-05 不夠就自動改射免費的殘響彈
   const fs = G.P.char === "firex" && G.P.skillT > 0;
   // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true); burst(v.x, v.y, w.color, 5); return; } }
@@ -849,8 +850,8 @@ function drawPortals() {
 function manaCost(w) { const C = DATA.mana.cost; return w.laser ? C.laser : w.orbit || w.shuriken ? C.cast : !w.melee && w.rate >= DATA.mana.rapidRate ? C.rapid : C.normal; }
 function manaPay(w) {
   const c = manaCost(w);
-  if ((G.P.mp ?? 0) + 1e-9 < c) {
-    // 12-03 主人：MP 不夠 → 用血透支（每 blood.mpPerHp 點 MP 扣 1 血；剩 minHp 血就不能透支，只能衝撞）
+  if ((G.P.mp ?? 0) + 1e-9 < c) return false;   // 12-05 主人：沒 MP 不再用血透支（新手最容易被搞死），改射殘響彈（echoBolt）＋站著冥想回藍
+  if (false) {   // 舊的血透支（保留程式碼，不再使用）
     const B = DATA.mana.blood;
     if (G.P.hp > B.minHp) {
       G.P.bloodMp = (G.P.bloodMp ?? 0) + c;
@@ -861,6 +862,13 @@ function manaPay(w) {
     G.P.fireT = 0.3; if (!G.P.noMpT || performance.now() - G.P.noMpT > 1200) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("💧 沒 MP、血也不夠透支！用身體撞怪（撞中回 MP）"), c: "#7ab8ff", life: 1.1 }); beep(140, 0.06, "square", 0.03); } return false; }
   if (!(G.P.thrift > 0 && Math.random() < G.P.thrift)) G.P.mp = Math.max(0, G.P.mp - c);
   return true;
+}
+// 12-05 藍量模式：沒 MP 時的免費殘響彈（傷害約手槍的 45%、射速慢），保證任何時候都打得出去
+function echoBolt() {
+  const E = DATA.mana.echo, a = G.P.aim;
+  G.P.fireT = Math.max(G.P.fireT, 1 / E.rate);
+  G.bullets.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * E.speed, vy: Math.sin(a) * E.speed, r: 5, dmg: E.dmg * G.P.dmgMul, crit: false, own: "p", life: E.range / E.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.5, blast: 0, color: "#7ab8ff", hit: new Set(), pp: G.P });
+  if (!G.P.noMpT || performance.now() - G.P.noMpT > 3000) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 34, t: _L("💧 沒 MP：改射殘響彈　站著不動可以冥想回藍"), c: "#7ab8ff", life: 1.4 }); }
 }
 function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
 function areaK() { return 1 + 0.5 * ((G.P.sizeMul || 1) - 1); }   // gentler growth for explosions / zap reach / orbit ring (巨彈模組 adds 0.5 to sizeMul each)
@@ -1019,6 +1027,7 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
 function hurtPlayer(n, src = "mob") {
   if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.jumpT > 0 || G.P.down || !simOn()) return;   /* 12-04 反重力推進器在空中不會被打 */
+  G.P.medT = 0;   // 12-05 被打中斷冥想
   /* 11-30 受傷手機震動：12-03 改成在 14c feelTick 偵測自己掉血時震（房客也會震） */
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
   if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
@@ -1555,10 +1564,10 @@ function npcLines(id) {
 function npcTalk(it) {
   const L = npcLines(it.id); if (!L) return;
   let i; do { i = Math.floor(Math.random() * L.lines.length); } while (L.lines.length > 1 && i === npcLast[it.id]);
-  npcLast[it.id] = i; G.npcSay = { x: it.x, y: it.y, who: L.who, t: L.lines[i], until: performance.now() + 5500 };
+  npcLast[it.id] = i; G.npcSay = { x: it.x, y: it.y, who: L.who, t: L.lines[i], t0: performance.now(), until: performance.now() + Math.max(4500, [...String(L.lines[i])].length * 90 + 2500) };   // 12-05 對話框逐字打出，字多就停久一點
   if (G.R) { G.R.st = G.R.st || {}; if (it.id === "xh") G.R.st.talkXh = (G.R.st.talkXh || 0) + 1; else if (it.id[0] === "g") G.R.st.gmask = (G.R.st.gmask || 0) | (1 << +it.id.slice(1)); }
   // 12-01 藍量模式：每層每位 NPC 第一次對話，MP 上限 +10 並補 10
-  if (G.R?.mana && G.ME && NET.role !== "guest") { const k = it.id + ":" + G.R.depth; G.R.npcMp = G.R.npcMp || {}; if (!G.R.npcMp[k]) { G.R.npcMp[k] = 1; G.ME.maxMp += DATA.mana.npc; G.ME.mp = Math.min(G.ME.maxMp, (G.ME.mp ?? 0) + DATA.mana.npc); G.R.npcTalks = (G.R.npcTalks ?? 0) + 1; if (G.R.npcTalks === 3) stAdd("manaNpc3"); G.texts.push({ x: G.ME.x, y: G.ME.y - 40, t: _L`💧 MP 上限 +${DATA.mana.npc}`, c: "#7ab8ff", life: 1.6 }); } }
+  if (G.R?.mana && G.P && NET.role !== "guest") { const Q = G.P, k = it.id + ":" + G.R.depth + ":" + Q.id; G.R.npcMp = G.R.npcMp || {}; if (!G.R.npcMp[k]) { G.R.npcMp[k] = 1; Q.maxMp += DATA.mana.npc; Q.mp = Math.min(Q.maxMp, (Q.mp ?? 0) + DATA.mana.npc); if (Q === G.ME) { G.R.npcTalks = (G.R.npcTalks ?? 0) + 1; if (G.R.npcTalks === 3) stAdd("manaNpc3"); } G.texts.push({ x: Q.x, y: Q.y - 40, t: _L`💧 MP 上限 +${DATA.mana.npc}`, c: "#7ab8ff", life: 1.6 }); } }   // 12-05 修：連線時房客找 NPC 聊天，加的是房客自己（以前加到房主身上）；每個人各算一次
   beep(520, 0.05, "triangle", 0.03); achCheck();
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
@@ -1679,6 +1688,7 @@ onClick("bSkins", () => { G.panelFrom = "lobby"; renderSkins(); setState("skins"
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
+  if (G.mapBig) { G.mapBig = false; const bm = document.getElementById("bigMap"); if (bm) bm.style.display = "none"; }   // 12-05 換畫面就關掉大地圖
   { const bt = document.getElementById("boot"); if (bt) { bt.classList.add("out"); setTimeout(() => bt.remove(), 260); } }   // 12-05 開場載入畫面：第一次切畫面就淡出
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? _L`等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? _L`等待 ${NET.pick.p.name} 選遺物…` : "";
@@ -1756,10 +1766,12 @@ function nextReasons(got, win, extracted) {
   const art = Object.entries(DATA.artifacts).find(([id]) => !meta.arts?.[id]);
   if (art) { const [id, A] = art; L.push(have >= A.price ? _L`✦ 結晶夠買${DATA.weapons[id].name}了（${A.price}），去大廳收藏圖鑑看看` : _L`✦ 離${DATA.weapons[id].name}（${A.price}）還差 ${A.price - have} 顆`); }
   { let best = null; for (const u of DATA.meta) { const lv = Math.floor(+meta.up?.[u.id] || 0); if (lv >= u.max) continue; const c = u.cost[lv]; if (!best || c < best.c) best = { n: u.name, c }; }
-    if (best) L.push(have >= best.c ? _L`⬆ 現在就買得起升級「${best.n}」（${best.c}）` : _L`⬆ 下一個升級「${best.n}」還差 ${best.c - have} 顆`); }
+    if (best) L.push(have >= best.c ? _L`⬆ 現在就買得起升級「${best.n}」（${best.c}）<br><button class="upgGo" onclick="ABYSS_GOUPG()">💎 去買永久升級，下一局更強</button>` : _L`⬆ 下一個升級「${best.n}」還差 ${best.c - have} 顆`); }   // 12-05 主人：很多新手不知道有永久升級 → 買得起就給一顆會發光的按鈕，直接帶去升級
   { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } L.push(_L`📚 收藏圖鑑 ${n} / ${all}`); }
   return L.length ? `<div class="nextWhy">${L.map((s) => `<div>${s}</div>`).join("")}</div>` : "";
 }
+// 12-05 結算畫面「去買永久升級」：回大廳並打開永久升級區
+/** @type {any} */ (window).ABYSS_GOUPG = () => { $("bAgain").click(); setTimeout(() => $("bUpg")?.click(), 150); };
 function teamRelics() { return G.PL.length > 1 ? G.PL.map((p) => _L`${p.name}：${p.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join(_L("、")) || _L("無")}`).join("<br>") : G.P.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join(_L("、")) || _L("無"); }
 // 11-30 給伺服器存的這一局摘要（種子碼查詢用）：種子、難度、模式、每個玩家的角色／武器／遺物、深入修飾
 function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loop ?? 0, kills: G.R.kills ?? 0, t: Math.round(G.R.t || 0), mods: G.R.mods ?? [], mana: !!G.R.mana, extracted: !!G.R.extracted, players: G.PL.map((p) => ({ n: p.name, ch: p.char, w: p.weapons, r: p.relics })) }; }
@@ -1843,6 +1855,9 @@ function renderLobby() {
     b.onclick = () => { if (maxed || meta.crystals < cost) return; if (!buyOk("up:" + u.id, b, `💎${cost}`)) return; if (ACC.on) { if (!ACC.ok) { ACC.msg = _L("⚠ 連不到進度伺服器，現在不能購買。　"); renderLobby(); return; } accDo("buy", { kind: "up", id: u.id }, true); return; } meta.crystals -= cost; meta.up[u.id] = l + 1; saveNow(); renderLobby(); SFX.pick(); };
     box.appendChild(b);
   }
+  { // 12-05 主人：新手不知道有永久升級 → 有買得起的升級時，永久升級區和跳轉鈕會發光，標題加「有升級買得起！」
+    const can = DATA.meta.some((u) => { const l = lv(u.id); return l < u.max && meta.crystals >= u.cost[l]; }), sb = $("shopBox"), sum = sb?.querySelector("summary");
+    sb?.classList.toggle("canBuy", can); $("bUpg")?.classList.toggle("canBuy", can); if (sum) { let tag = sum.querySelector(".canTag"); if (can && !tag) { tag = document.createElement("span"); tag.className = "canTag"; tag.textContent = _L("　有升級買得起！"); sum.appendChild(tag); } else if (!can && tag) tag.remove(); } }
 }
 // ---------------------------------------------------------------- 11-29 冒險者手記 / 成就 panels
 G.panelFrom = "lobby";
@@ -2090,6 +2105,8 @@ const CTL_OPTS = [
     { lab: _L("打擊感"), key: "feel", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
     { lab: _L("畫面震動"), key: "shake", opts: [["mid", _L("中")], ["strong", _L("強")], ["off", _L("關")]] },
   { lab: _L("畫質"), key: "quality", opts: [["auto", _L("自動")], ["high", _L("高")], ["low", _L("省電")]] },
+  { lab: _L("對話文字"), key: "dlg", opts: [["m", _L("中")], ["l", _L("大")], ["s", _L("小")]] },   /* 12-05 主人：NPC 對話框字的大小 */
+  { lab: _L("鏡頭"), key: "cam", opts: [["auto", _L("自動")], ["follow", _L("跟隨角色")], ["room", _L("整間房")]] },   /* 12-05 自動＝手機跟隨、電腦整間房 */
 ];
 function renderCtl() {
   for (const row of document.querySelectorAll(".ctlRow")) {
@@ -2311,7 +2328,7 @@ function makeSnap() {
   const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, dw: G.doorCall || 0,
     R: { f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0 },
     rm: GEN.key(G.room.x, G.room.y),
-    P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, hl: p.healUntil > performance.now() ? Math.round(p.healUntil - performance.now()) : 0, jd: p.jumpDur || 0, mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0, sp: rd(p.speed || 0), q: p.inQ || 0, qa: p.inQ ? Math.round((G.R.t - (p.inQt ?? G.R.t)) * 1000) : 0 })),
+    P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, hl: p.healUntil > performance.now() ? Math.round(p.healUntil - performance.now()) : 0, md: p.medOn ? 1 : 0, jd: p.jumpDur || 0, mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), sn: p.swingN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0, sp: rd(p.speed || 0), q: p.inQ || 0, qa: p.inQ ? Math.round((G.R.t - (p.inQt ?? G.R.t)) * 1000) : 0 })),
     E: G.enemies.map((e) => packE(e)),
     I: G.pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n, t0: it.t0, sx: it.sx, sy: it.sy, u: it.used ? 1 : undefined, h: it.hold ? Math.round(it.hold * 10) / 10 : undefined })),
     Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines,
@@ -2452,7 +2469,7 @@ function applySnap(s) {
   const extra = d - NET.off; NET.ex += (extra - NET.ex) * 0.1; NET.exd += (Math.abs(extra - NET.ex) - NET.exd) * 0.1;
   const iv = s.iv > 0 ? s.iv / 1000 : SNAP_IV; NET.delay = clamp(iv + NET.ex + 2 * NET.exd + 0.01, iv, 0.3);   /* 12-05 房主快照頻率會依大小調整（s.iv 毫秒） */ NET.curHt = ht;
   const oldP = new Map(G.PL.map((p) => [p.id, p]));
-  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, jumpT: q.jt || 0, healUntil: q.hl ? performance.now() + q.hl : (p.healUntil || 0), jumpDur: q.jd || 0.55, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; }
+  G.PL = s.P.map((q) => { const p = oldP.get(q.id) ?? { id: q.id, x: q.x, y: q.y, r: 12, inp: {}, rollCd: 1 }; Object.assign(p, { skin: SKINS[q.kn] ? q.kn : "explorer", name: q.n, col: q.c, tx: q.x, ty: q.y, hp: q.hp, maxHp: q.mh, shield: q.sh, maxShield: q.ms, inv: q.iv, rollT: q.rt, jumpT: q.jt || 0, healUntil: q.hl ? performance.now() + q.hl : (p.healUntil || 0), medOn: !!q.md, jumpDur: q.jd || 0.55, mx: q.mx, my: q.my, aim: q.a, face: Math.cos(q.a) >= 0 ? 1 : -1, weapons: q.w, wi: q.wi, coins: q.co, relics: q.rl, buffT: q.bt, slowT: q.sl, frozenT: q.fr || 0, burnT: q.bn || 0, grabId: q.gb || 0, frostImmune: !!q.fi, rollCdT: q.rc, rollCd: q.rcd, down: !!q.dn, mp: q.mp ?? 0, maxMp: q.mmp ?? 0, curseT: q.cs, char: q.ch, skillT: q.sk, skillCd: q.sc, pet: q.pt ? { x: q.pt[0], y: q.pt[1], hp: q.pt[2], maxHp: q.pt[3], r: 11 } : null, orbT: q.ob ? q.ob[0] : 0, orbN: q.ob ? q.ob[1] : 0, orbRad: q.ob ? q.ob[2] : 0, orbRr: q.ob ? q.ob[3] || 10 : 10 }); if ((q.sn || 0) !== (p.swingN || 0)) { if (p.swingN !== undefined) p.swingAt = performance.now(); p.swingN = q.sn || 0; }
     p.speed = q.sp || p.speed || 0;
     if (q.id === NET.myId) meFromSnap(p, q, !oldP.has(q.id) || newRoom);
     else { if (!oldP.has(q.id) || newRoom) { p.x = q.x; p.y = q.y; p.sm = null; } pushSample(p, q.x, q.y); }
@@ -2623,6 +2640,11 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   const { mx, my } = P.inp, m = Math.hypot(mx, my);
   P.mx = mx; P.my = my;
   P.inv -= dt; P.rollCdT -= dt; P.buffT -= dt;
+  if (G.R?.mana) {   // 12-05 主人：藍量模式冥想——不移動、不攻擊、不翻滾 1 秒後快速回藍；被打就中斷（hurtPlayer 歸零）
+    const M = DATA.mana.meditate, still = m < 0.15 && !P.inp.fire && !(P.rollT > 0) && !(P.jumpT > 0);
+    P.medT = still ? (P.medT ?? 0) + dt : 0; P.medOn = P.medT >= M.delay && (P.mp ?? 0) < (P.maxMp ?? 0);
+    if (P.medOn) { P.mp = Math.min(P.maxMp, P.mp + M.rate * dt); if (Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 26, y: P.y + 10, vx: 0, vy: -55, life: 0.6, c: Math.random() < 0.5 ? "#7ab8ff" : "#bfe2ff", s: 3 }); }
+  }
   // 11-30 冰凍（不能移動、不能翻滾）、纏藤（不能移動）、灼燒（每秒扣血，翻滾滅火）
   P.frozenT = (P.frozenT ?? 0) - dt; P.freezeImmT = (P.freezeImmT ?? 0) - dt;
   if (P.grabId && !G.enemies.some((q) => q.id === P.grabId && !q.dead && q.st === "grab")) P.grabId = 0;
@@ -2812,10 +2834,25 @@ function itemLabel(it) {
   return "";
 }
 
+// ---------------------------------------------------------------- 12-05 鏡頭跟隨（玩家：畫面能不能跟著角色動）
+// 手機直拿時房間要縮到符合手機寬度、東西很小 → 放大 1.45 倍、鏡頭跟著自己的角色，碰到房間邊緣就停。
+// 設定「鏡頭」：自動（手機跟隨：直拿 1.45、橫拿 1.3；電腦整間房）／跟隨角色／整間房。畫面外的怪物在邊緣畫箭頭（14c camArrows）。
+G.cam = { z: 1, x: 0, y: 0, on: false, room: null };
+function camUpdate() {
+  const C = G.cam, P = G.ME || G.P; if (!P || !G.room) { C.on = false; return; }
+  const mode = CTRL.cam || "auto", portrait = innerHeight > innerWidth, Z = mode === "room" || (mode === "auto" && !isTouch) ? 1 : portrait ? 1.45 : 1.3;   // 12-05 朋友橫屏玩：手機橫拿也自動跟隨（畫面較寬，放大 1.3）；電腦自動＝整間房
+  const snap = C.room !== G.room; C.room = G.room;
+  C.z = snap ? Z : C.z + (Z - C.z) * 0.15; if (Math.abs(C.z - Z) < 0.004) C.z = Z;
+  const vw = VW / C.z, vh = VH / C.z, tx = clamp(P.x - vw / 2, 0, VW - vw), ty = clamp(P.y - vh / 2, 0, VH - vh);
+  if (snap) { C.x = tx; C.y = ty; } else { C.x += (tx - C.x) * 0.18; C.y += (ty - C.y) * 0.18; }
+  C.x = clamp(C.x, 0, VW - vw); C.y = clamp(C.y, 0, VH - vh); C.on = C.z > 1.001;
+}
+function camApply(c) { const C = G.cam; if (C?.on) { c.scale(C.z, C.z); c.translate(-C.x, -C.y); } }
 // ---------------------------------------------------------------- draw
 function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
+  camUpdate(); camApply(cx);
   { const sm = DATA.feel.shakeMul[CTRL.shake] ?? 1, s = G.shake * sm; if (s > 0) cx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }   /* 12-03 畫面震動設定 強／中／關 */
   // 12-02 手機順暢度：地板、牆、木箱、裝飾、四周暗角每間房只畫一次存起來（BGC），之後每格只貼一張圖；會動的岩漿格照常即時畫
   const st = "tiles/s" + G.R.floor + "_", pixFloor = spr(st + "floor_0");
@@ -2872,6 +2909,7 @@ function draw() {
   feelFx();
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
+  drawBigMap();   // 12-05 點小地圖放大
 }
 // 12-02 靜態房間圖層快取：房間、門鎖狀態、木箱有沒有被打破、像素圖載好了沒、畫質、解析度，任何一個變了才重畫
 const BGC = { cv: null, ctx: null, key: "", lava: [], torches: [], amb: [] };
@@ -2896,7 +2934,7 @@ function bakeRoom(F, st, pixFloor, key) {
       if (v === 0) { if ((x + y) % 2) { cx.fillStyle = "rgba(255,255,255,0.025)"; cx.fillRect(px, py, T, T); } if (isDoorTile(x, y)) { cx.fillStyle = locked() ? "#8a2a2a" : F.accent; cx.fillRect(px + 2, py + 2, T - 4, T - 4); } continue; }
       if (v === 1) { cx.fillStyle = F.wall; cx.fillRect(px, py, T, T); cx.fillStyle = "rgba(0,0,0,0.25)"; cx.fillRect(px, py + T - 8, T, 8); cx.fillStyle = "rgba(255,255,255,0.06)"; cx.fillRect(px, py, T, 4); }
       if (v === 2) { cx.fillStyle = "#b07a3a"; cx.fillRect(px + 5, py + 5, T - 10, T - 10); cx.strokeStyle = "#4a3418"; cx.lineWidth = 3; cx.strokeRect(px + 5, py + 5, T - 10, T - 10); cx.beginPath(); cx.moveTo(px + 5, py + 5); cx.lineTo(px + T - 5, py + T - 5); cx.stroke(); crateMark(px, py); }
-      if (v === 3) { cx.fillStyle = "#07070c"; cx.fillRect(px + 2, py + 2, T - 4, T - 4); }
+      if (v === 3) pitTile(px, py, x, y);
       if (v === 4) { cx.fillStyle = "#a8dcf0"; cx.globalAlpha = 0.55; cx.fillRect(px + 1, py + 1, T - 2, T - 2); cx.globalAlpha = 1; cx.strokeStyle = "rgba(255,255,255,0.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(px + 8, py + 30); cx.lineTo(px + 20, py + 12); cx.lineTo(px + 32, py + 28); cx.moveTo(px + 14, py + 22); cx.lineTo(px + 26, py + 22); cx.stroke(); }
     }
     for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (G.room.grid[y][x] === 6) drawCover(x, y, x * T, y * T);
@@ -3023,12 +3061,24 @@ function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses th
   if (v === 6) return true;   // 掩體本體在 bakeRoom 最後一輪畫（影子才不會被下一格地板蓋掉）
   if (v === 0) return isDoorTile(x, y) ? put(st + (locked() ? "door_locked" : "door_open")) || false : true;
   if (v === 2) { const ok = put(st + "crate"); if (ok) crateMark(px, py); return ok; }
-  if (v === 3) return put(st + "pit");
+  if (v === 3) { pitTile(px, py, x, y); return true; }   // 12-05 坑洞：全黑＋碰到地板的邊緣一圈螢光（主人：洞要像洞，不要像掩體）
   if (v === 4) return put("tiles/s2_ice");
   if (v === 5) { const k = floorKind(px + 20, py + 20); return k === "lava" ? put("tiles/s3_lava", animF(5)) : k === "warn" ? put("tiles/s3_vent_warn", animF(8)) : put("tiles/s3_vent_idle"); }
   return false;
 }
 // 11-29 owner: crates looked too much like walls -> bright gold frame, metal corner studs and a light X strap on top of the art
+// 12-05 坑洞：洞裡全黑；只在「旁邊不是坑洞」的那幾邊畫一圈各關顏色的螢光，相鄰的坑洞連成一個大洞、中間不會有線
+const PIT_GLOW = { 1: "125,255,170", 2: "122,232,255", 3: "255,138,58", 4: "200,138,255" };
+function pitTile(px, py, x, y) {
+  const g = G.room.grid, isPit = (xx, yy) => yy >= 0 && yy < g.length && xx >= 0 && xx < g[0].length && g[yy][xx] === 3, c = PIT_GLOW[G.R?.floor] || PIT_GLOW[1];
+  cx.fillStyle = "#010103"; cx.fillRect(px, py, T, T);
+  const sides = [[!isPit(x, y - 1), px, py, T, 1], [!isPit(x, y + 1), px, py + T - 1, T, 1], [!isPit(x - 1, y), px, py, 1, T], [!isPit(x + 1, y), px + T - 1, py, 1, T]];
+  for (const [on, sx, sy, w, h] of sides) {
+    if (!on) continue;
+    const ix = w === 1 ? (sx === px ? 1 : -1) : 0, iy = h === 1 ? (sy === py ? 1 : -1) : 0;
+    for (let k = 0; k < 5; k++) { cx.fillStyle = `rgba(${c},${[0.95, 0.45, 0.22, 0.1, 0.04][k]})`; cx.fillRect(sx + ix * k * 2, sy + iy * k * 2, w === 1 ? 2 : w, h === 1 ? 2 : h); }
+  }
+}
 function crateMark(px, py) {
   const a = 6, b = T - 12;
   cx.strokeStyle = "#ffc25a"; cx.lineWidth = 2; cx.strokeRect(px + a, py + a, b, b);
@@ -3118,14 +3168,7 @@ function drawNpc(it) {
 }
 function drawStoryFx() {
   const L = G.room?.lore; if (L && L.where === "crate" && L.tgt && !L.placed && G.room.grid[L.tgt[1]]?.[L.tgt[0]] === 2) fireflies(L.tgt[0] * T + 20, L.tgt[1] * T + 14, 4, 18);
-  if (!G.npcSay || performance.now() > G.npcSay.until) { G.npcSay = null; return; }
-  cx.font = "13px Cubic11, sans-serif"; const maxW = 230, words = [...G.npcSay.t], rows = []; let cur = "";
-  for (const ch of words) { if (cx.measureText(cur + ch).width > maxW) { rows.push(cur); cur = ch; } else cur += ch; } if (cur) rows.push(cur);
-  const w = Math.max(...rows.map((r) => cx.measureText(r).width), cx.measureText(G.npcSay.who).width) + 20, h = rows.length * 17 + 26;
-  const right = G.npcSay.x < VW / 2, bx = clamp(right ? G.npcSay.x + 34 : G.npcSay.x - 34 - w, 6, VW - w - 6), by = clamp(G.npcSay.y - h / 2 - 6, 170, VH - h - 6);   // beside the speaker, below the HUD / minimap
-  cx.fillStyle = "rgba(14,16,28,0.92)"; cx.strokeStyle = "#c8f0a0"; cx.lineWidth = 1.5; cx.beginPath(); cx.roundRect ? cx.roundRect(bx, by, w, h, 8) : cx.rect(bx, by, w, h); cx.fill(); cx.stroke();
-  cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#c8f0a0"; cx.fillText(G.npcSay.who, bx + 10, by + 16);
-  cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#f0f0f4"; rows.forEach((r, i) => cx.fillText(r, bx + 10, by + 34 + i * 17));
+  // 12-05 主人：NPC 對話改成劇情遊戲那種畫面下方的對話框（14c drawNpcDialog），這裡只剩螢火蟲
 }
 function drawItem(it) {
   if ((it.kind === "relic" && !DATA.relics[it.id]) || (it.kind === "weapon" && !DATA.weapons[it.id])) { it.gone = true; return; }   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
@@ -3254,6 +3297,10 @@ function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
 function drawPlayerStatus() {
   const P = G.P; if (P.down) return; const t = performance.now() / 1000;
+  if (P.medOn) {   // 12-05 藍量模式冥想：腳下藍色光圈慢慢呼吸＋頭上「冥想」
+    const k = 0.5 + 0.5 * Math.sin(t * 4); cx.save(); cx.globalAlpha = 0.5 + k * 0.4; cx.strokeStyle = "#7ab8ff"; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(P.x, P.y + 12, 18 + k * 4, 7 + k * 2, 0, 0, TAU); cx.stroke();
+    cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#bfe2ff"; cx.fillText(_L("冥想 +MP"), P.x, P.y - 46); cx.restore();
+  }
   if (P.healUntil > t * 1000) {   // 12-04 牧師治癒之光：金色光環從腳下往外擴、身上一道光柱、上升的小十字
     const k = 1 - (P.healUntil - t * 1000) / 1100;   // 0 → 1
     cx.save(); cx.globalAlpha = Math.max(0, 1 - k) * 0.9;
@@ -3392,13 +3439,14 @@ function hudEnd() { cx.globalAlpha = 1; if (HL.dock) setCx(null); }
 function hudFrameStart() { HL.used = false; }
 function hudFrameEnd() { if (!HL.used && HL.dirty && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = false; } }
 function hudNear(x0, y0, x1, y1) {
-  const hit = (o, p) => !!o && o.x > x0 - p && o.x < x1 + p && o.y > y0 - p && o.y < y1 + p;
+  const C = G.cam, sx = (o) => C?.on ? (o.x - C.x) * C.z : o.x, sy = (o) => C?.on ? (o.y - C.y) * C.z : o.y;   // 12-05 鏡頭跟隨：用畫面上的位置判斷
+  const hit = (o, p) => !!o && sx(o) > x0 - p && sx(o) < x1 + p && sy(o) > y0 - p && sy(o) < y1 + p;
   return G.PL.some((q) => hit(q, 26)) || G.enemies.some((e) => !e.dead && hit(e, e.r ?? 14)) || G.bullets.some((b) => b.own === "e" && hit(b, 8));
 }
 function drawHud() {
   cinTick();
   HL.used = true;
-  drawExitGuide(); drawCoopGuide(); if (isTouch) btnFade();
+  cx.save(); camApply(cx); drawExitGuide(); drawCoopGuide(); cx.restore(); camArrows(); drawNpcDialog(); if (isTouch) btnFade();   // 12-05 引導箭頭是房間座標 → 跟著鏡頭
   if (G.waitTxt) { cx.save(); cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(G.waitTxt).width + 18; cx.globalAlpha = 0.72; cx.fillStyle = "#0b0c14"; cx.fillRect(VW / 2 - w / 2, 4, w, 20); cx.globalAlpha = 1; cx.fillStyle = "#ffd25a"; cx.fillText(G.waitTxt, VW / 2, 14); cx.restore(); }   // 12-03 連線：誰在做選擇（不擋畫面）
   if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
   else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
@@ -3456,23 +3504,28 @@ function drawHud() {
     const sb = $("bSkill"); if (sb) { sb.style.display = c?.skill ? "flex" : "none"; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); const sk = sb.querySelector(".bsk"), tx = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : ""; if (sk && sk.textContent !== tx) sk.textContent = tx; } }   // 12-04 圖示＋冷卻秒數（不再寫技能名稱）
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
-  const S = isTouch && !HL.dock ? 9 : 12, ox = VW - 9 * S - 8, oy = 8; HL.mapX = ox - 8;
-  cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; pixPanel(ox - 5, oy - 5, 9 * S + 10, 9 * S + 10); cx.shadowOffsetX = 1; cx.shadowOffsetY = 1;
+  // 12-05 玩家：小地圖太小 → 框加大，而且照這層看得到的房間範圍自動放大、置中（以前固定 9×9 格，房間只擠在一角）
+  const BOX = isTouch && !HL.dock ? 112 : 150, mapL = VW - BOX - 8, oy0 = 8; HL.mapX = mapL - 8;
+  let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const c of G.floorMap.values()) if (c.seen) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
+  if (x1 < x0) { x0 = x1 = G.room.x; y0 = y1 = G.room.y; }
+  const S = Math.max(9, Math.min(isTouch && !HL.dock ? 24 : 28, Math.floor(BOX / Math.max(x1 - x0 + 1, y1 - y0 + 1, 4))));
+  const ox = mapL + Math.floor((BOX - (x1 - x0 + 1) * S) / 2) - x0 * S, oy = oy0 + Math.floor((BOX - (y1 - y0 + 1) * S) / 2) - y0 * S;
+  cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; pixPanel(mapL - 5, oy0 - 5, BOX + 10, BOX + 10); cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; HL.mapRect = [mapL - 5, oy0 - 5, BOX + 10, BOX + 10];   // 12-05 點小地圖放大用
   for (const c of G.floorMap.values()) {
     if (!c.seen) continue;
     cx.fillStyle = c === G.room ? "#ffffff" : c.visited ? "#6a7a9a" : "#2e3448";
     cx.fillRect(ox + c.x * S + 1, oy + c.y * S + 1, S - 2, S - 2);
     const ic = { boss: "☠", treasure: "★", shop: "$" }[c.type];
-    if (ic) { cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.type === "boss" ? "#ff5a5a" : "#ffd25a"; cx.fillText(ic, ox + c.x * S + S / 2, oy + c.y * S + S - 3); }
-    if (c.curse && !c.cleared) { if (c !== G.room) { cx.fillStyle = "#6a2a9a"; cx.fillRect(ox + c.x * S + 1, oy + c.y * S + 1, S - 2, S - 2); } cx.font = "bold 12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c === G.room ? "#8a2ad0" : "#f0d8ff"; cx.fillText("!", ox + c.x * S + S / 2, oy + c.y * S + S - 2); }   // 12-04 主人：詛咒房在小地圖標驚嘆號（打完就拿掉）
+    if (ic) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.type === "boss" ? "#ff5a5a" : "#ffd25a"; cx.fillText(ic, ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }
+    if (c.curse && !c.cleared) { if (c !== G.room) { cx.fillStyle = "#6a2a9a"; cx.fillRect(ox + c.x * S + 1, oy + c.y * S + 1, S - 2, S - 2); } cx.font = "bold " + Math.max(12, Math.round(S * 0.7)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c === G.room ? "#8a2ad0" : "#f0d8ff"; cx.fillText("!", ox + c.x * S + S / 2, oy + c.y * S + S * 0.8); }   // 12-04 主人：詛咒房在小地圖標驚嘆號（打完就拿掉）
   }
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
     const showInfo = !isTouch || HL.dock || now - HL.keyT < 6000;   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
-    HL.mapH = oy + 9 * S + 8 + (showInfo ? 44 : 0);
+    HL.mapH = oy0 + BOX + 8 + (showInfo ? 44 : 0);
     if (showInfo) {
       { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
-        cx.fillStyle = "#ff9a7a"; fillTextIc(_L`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? _L`、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? _L`，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, 9 * S + 46); if (altarOn()) { cx.fillStyle = "#ff6a7a"; fillTextIc(_L("☠ 貪婪詛咒：這層 Boss 結晶 ×2"), VW - 8, 9 * S + 62); } }
-      cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`${G.R.daily ? _L("📅 每日挑戰 ") : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? _L("隱藏關") : _L`第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? _L` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? _L`  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, 9 * S + 26);
+        cx.fillStyle = "#ff9a7a"; fillTextIc(_L`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? _L`、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? _L`，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, BOX + 46); if (altarOn()) { cx.fillStyle = "#ff6a7a"; fillTextIc(_L("☠ 貪婪詛咒：這層 Boss 結晶 ×2"), VW - 8, BOX + 62); } }
+      cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`${G.R.daily ? _L("📅 每日挑戰 ") : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? _L("隱藏關") : _L`第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? _L` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? _L`  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, BOX + 26);
     } }
   cx.textAlign = "left"; hudEnd();
   // 11-30 幽幽之王：血條下列出吸收的天賦、被奪的武器
@@ -3551,7 +3604,68 @@ function netStatus() {
   cx.fillStyle = "#9a96b8"; cx.fillText("📶", x, y); x += 14;
   for (const [t, c] of parts) { cx.fillStyle = c; cx.fillText(t, x, y); x += cx.measureText(t).width + 10; }
   cx.restore();
-}// ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
+}
+// 12-05 鏡頭跟隨時，畫面外的怪物在邊緣畫箭頭（紅＝怪、紫＝Boss），才不會被看不到的怪偷襲
+function camArrows() {
+  const C = G.cam; if (!C?.on || G.state !== "play") return;
+  const vw = VW / C.z, vh = VH / C.z;
+  for (const e of G.enemies) {
+    if (e.dead || e.spawn > 0) continue;
+    if (e.x > C.x - 6 && e.x < C.x + vw + 6 && e.y > C.y - 6 && e.y < C.y + vh + 6) continue;
+    const sx = (e.x - C.x) * C.z, sy = (e.y - C.y) * C.z, ax = clamp(sx, 14, VW - 14), ay = clamp(sy, 14, VH - 14), a = Math.atan2(sy - VH / 2, sx - VW / 2), r = e.boss ? 13 : 9;
+    cx.save(); cx.translate(ax, ay); cx.rotate(a); cx.globalAlpha = 0.85; cx.fillStyle = e.boss ? "#c86bff" : "#ff5a5a";
+    cx.beginPath(); cx.moveTo(r, 0); cx.lineTo(-r * 0.7, -r * 0.75); cx.lineTo(-r * 0.7, r * 0.75); cx.closePath(); cx.fill(); cx.restore();
+  }
+}
+// 12-05 主人：點一下小地圖放大到幾乎全螢幕，點任何地方恢復（電腦也可以按 M）。單人時打開會暫停。
+let BM = null;   // 全螢幕的地圖畫布（蓋住整個手機畫面，不只遊戲那一塊）
+function drawBigMap() {
+  if (!G.mapBig || !G.floorMap || !G.room) { if (BM && BM.style.display !== "none") BM.style.display = "none"; return; }
+  if (!BM) { BM = document.createElement("canvas"); BM.id = "bigMap"; Object.assign(BM.style, { position: "fixed", left: "0", top: "0", width: "100vw", height: "100vh", zIndex: "55", touchAction: "none" }); document.body.appendChild(BM); }
+  BM.style.display = "block";
+  const W = innerWidth, H = innerHeight, d = Math.min(2, devicePixelRatio || 1);
+  if (BM.width !== Math.round(W * d) || BM.height !== Math.round(H * d)) { BM.width = Math.round(W * d); BM.height = Math.round(H * d); }
+  const c = BM.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, H);
+  let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const q of G.floorMap.values()) if (q.seen) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  if (x1 < x0) return;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, S = Math.max(24, Math.min(120, Math.floor(Math.min(W * 0.9 / w, (H - 110) * 0.92 / h))));
+  const ox = Math.floor((W - w * S) / 2) - x0 * S, oy = Math.floor((H - h * S) / 2) - y0 * S, g = Math.max(2, Math.round(S * 0.09));
+  c.globalAlpha = 0.92; c.fillStyle = "#06070e"; c.fillRect(0, 0, W, H); c.globalAlpha = 1; c.textAlign = "center"; c.textBaseline = "alphabetic";
+  for (const q of G.floorMap.values()) {
+    if (!q.seen) continue;
+    const X = ox + q.x * S, Y = oy + q.y * S, cur = q.curse && !q.cleared;
+    c.fillStyle = q === G.room ? "#ffffff" : cur ? "#6a2a9a" : q.visited ? "#6a7a9a" : "#2e3448"; c.fillRect(X + g, Y + g, S - g * 2, S - g * 2);
+    const ic = cur ? "!" : { boss: "☠", treasure: "★", shop: "$" }[q.type];
+    if (ic) { c.font = Math.round(S * 0.5) + "px Cubic11, sans-serif"; c.fillStyle = ic === "!" ? "#f0d8ff" : q.type === "boss" ? "#ff5a5a" : "#ffd25a"; c.fillText(ic, X + S / 2, Y + S * 0.68); }
+  }
+  c.font = "20px Cubic11, sans-serif"; c.fillStyle = "#ffd25a"; c.fillText(_L`🗺 ${DATA.floors[G.R.floor].name}　第 ${G.R.depth} 層`, W / 2, 46);
+  c.font = "13px Cubic11, sans-serif"; c.fillStyle = "#9a96b8"; c.fillText(_L("白色＝你在這裡　☠ Boss　★ 寶箱　$ 商店　! 詛咒房"), W / 2, H - 46); c.fillText(_L("點任何地方關閉"), W / 2, H - 24);
+}addEventListener("pointerdown", (e) => {
+  if (G.mapBig) { G.mapBig = false; e.preventDefault(); e.stopPropagation(); return; }
+  if (!G.R || !G.floorMap || G.state !== "play" || !HL.mapRect) return;
+  const el = HL.dock && HL.el ? HL.el : cv, r = el.getBoundingClientRect(); if (!r.width) return;
+  const k = VW / r.width, ux = (e.clientX - r.left) * k, uy = (e.clientY - r.top) * k, [x, y, w, h] = HL.mapRect;
+  if (ux >= x && ux <= x + w && uy >= y && uy <= y + h) { G.mapBig = true; e.preventDefault(); e.stopPropagation(); }
+}, true);
+addEventListener("keydown", (e) => { if ((e.key === "m" || e.key === "M") && G.R && (G.state === "play" || G.mapBig)) G.mapBig = !G.mapBig; else if (e.key === "Escape" && G.mapBig) { G.mapBig = false; e.stopPropagation(); } }, true);
+// 12-05 主人：NPC 對話像劇情遊戲——畫面下方一條對話框，左上角名牌，文字一個字一個字打出來，打完右下角 ▼ 閃
+function drawNpcDialog() {
+  const S = G.npcSay, now = performance.now(); if (!S || now > S.until) { if (S) G.npcSay = null; return; }
+  const t0 = S.t0 ?? (S.until - 5500), chars = [...String(S.t)], shown = Math.min(chars.length, Math.floor((now - t0) / 32)), full = shown >= chars.length;
+  const land = isTouch && innerWidth > innerHeight, x = 12, w = VW - 24 - (land ? 190 : 0);   // 手機橫拿：右下角有按鈕，對話框讓開
+  const FS = { s: 13, m: 15, l: 19 }[CTRL.dlg] || 15, LH = FS + 6;   // 設定「對話文字：小／中／大」
+  cx.save(); cx.font = FS + "px Cubic11, sans-serif"; cx.textAlign = "left"; cx.textBaseline = "alphabetic";
+  const rows = []; let cur = ""; for (const ch of chars) { if (ch === "\n" || cx.measureText(cur + ch).width > w - 36) { rows.push(cur); cur = ch === "\n" ? "" : ch; } else cur += ch; } if (cur) rows.push(cur);
+  const h = 24 + Math.min(4, rows.length) * LH + 12, y = VH - h - 44, a = Math.min(1, (now - t0) / 150, (S.until - now) / 300);
+  cx.globalAlpha = Math.max(0, a);
+  cx.fillStyle = "rgba(8,10,20,0.9)"; cx.fillRect(x, y, w, h); cx.strokeStyle = "#c8f0a0"; cx.lineWidth = 2; cx.strokeRect(x + 1, y + 1, w - 2, h - 2); cx.strokeStyle = "rgba(200,240,160,0.25)"; cx.lineWidth = 1; cx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+  cx.font = "13px Cubic11, sans-serif"; const nw = cx.measureText(S.who).width + 22; cx.fillStyle = "#c8f0a0"; cx.fillRect(x + 14, y - 13, nw, 22); cx.fillStyle = "#14200e"; cx.fillText(S.who, x + 25, y + 3);
+  cx.font = FS + "px Cubic11, sans-serif"; cx.fillStyle = "#f2f2f6"; let left = shown;
+  rows.slice(0, 4).forEach((r, i) => { const part = [...r].slice(0, Math.max(0, left)).join(""); left -= [...r].length; if (part) cx.fillText(part, x + 18, y + 14 + FS + i * LH); });
+  if (full && Math.floor(now / 400) % 2) { cx.fillStyle = "#c8f0a0"; cx.fillText("▼", x + w - 24, y + h - 10); }
+  cx.restore();
+}
+// ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
 const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
@@ -4674,7 +4788,7 @@ function stage(k, fn) { const t0 = performance.now(); try { fn(); } catch (err) 
 function tick(dt) {
   stage("misc", () => { toastTick(dt); musicTick(dt); anaTick(dt); codexTick(dt); });
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) stage("upd", () => guestTick(dt)); }
-  else if (simOn()) { if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; } stage("upd", () => update(dt)); }
+  else if (simOn() && !(G.mapBig && !NET.role)) {   /* 12-05 單人時大地圖打開＝暫停 */ if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; } stage("upd", () => update(dt)); }
   if (NET.role === "host") stage("net", () => hostNet(dt));
   stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; draw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
 }

@@ -2,7 +2,7 @@ import sys, os, glob
 sys.path.insert(0, r"C:\AI\_tools_py\fonttools")
 from fontTools import subset
 from fontTools.ttLib import TTFont
-files = ["game.js", "data.js", "lore.js", "achieve.js", "skins.js", "gen.js", "net.js", "i18n.js", "index.html", "credits.html", "lang/en.js"] + glob.glob("community/*.html") + glob.glob("community/*.js")
+files = ["game.js", "data.js", "lore.js", "achieve.js", "skins.js", "gen.js", "net.js", "i18n.js", "index.html", "credits.html", "lang/en.js", "lang/ja.js"] + glob.glob("community/*.html") + glob.glob("community/*.js")
 chars = set()
 for f in files:
     chars |= set(open(f, encoding="utf-8").read())

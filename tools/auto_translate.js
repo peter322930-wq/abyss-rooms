@@ -34,7 +34,7 @@ Glossary (Chinese | English):\n${gloss}`
 
 // 3) 檢查（跟 i18n_check／ja_build 一樣的規則）
 const sig = (s, re) => (String(s).match(re) || []).sort().join('|')
-const IDEO = /[㐀-鿿豈-﫿]/, KANA = /[぀-ヿ]/
+const IDEO = /[\u3400-\u9fff\uf900-\ufaff]/u, KANA = /[\u3040-\u30ff]/u   // 12-05 加 u 旗標＋用編碼寫：emoji（🗺）以前會被誤判成中文
 function bad(k, v) {
   if (typeof v !== 'string' || !v.trim()) return '空的'
   if (sig(k, /\{[\w]+\}/g) !== sig(v, /\{[\w]+\}/g)) return '佔位符對不上'

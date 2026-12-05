@@ -17,7 +17,7 @@ function shoot(dt) {
   if (w.spinup) G.P.spin = want ? Math.min(1.5, G.P.spin + dt) : Math.max(0, G.P.spin - dt * 2);
   if (!want || G.P.fireT > 0 || G.P.rollT > 0) return;
   G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1));
-  if (G.R?.mana && !manaPay(w)) return;   // 12-01 藍量模式：每次攻擊扣 MP，不夠就打不出來（改用身體衝撞）
+  if (G.R?.mana && !manaPay(w)) { echoBolt(); return; }   // 12-01 藍量模式：每次攻擊扣 MP；12-05 不夠就自動改射免費的殘響彈
   const fs = G.P.char === "firex" && G.P.skillT > 0;
   // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true); burst(v.x, v.y, w.color, 5); return; } }
@@ -87,8 +87,8 @@ function drawPortals() {
 function manaCost(w) { const C = DATA.mana.cost; return w.laser ? C.laser : w.orbit || w.shuriken ? C.cast : !w.melee && w.rate >= DATA.mana.rapidRate ? C.rapid : C.normal; }
 function manaPay(w) {
   const c = manaCost(w);
-  if ((G.P.mp ?? 0) + 1e-9 < c) {
-    // 12-03 主人：MP 不夠 → 用血透支（每 blood.mpPerHp 點 MP 扣 1 血；剩 minHp 血就不能透支，只能衝撞）
+  if ((G.P.mp ?? 0) + 1e-9 < c) return false;   // 12-05 主人：沒 MP 不再用血透支（新手最容易被搞死），改射殘響彈（echoBolt）＋站著冥想回藍
+  if (false) {   // 舊的血透支（保留程式碼，不再使用）
     const B = DATA.mana.blood;
     if (G.P.hp > B.minHp) {
       G.P.bloodMp = (G.P.bloodMp ?? 0) + c;
@@ -99,6 +99,13 @@ function manaPay(w) {
     G.P.fireT = 0.3; if (!G.P.noMpT || performance.now() - G.P.noMpT > 1200) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "💧 沒 MP、血也不夠透支！用身體撞怪（撞中回 MP）", c: "#7ab8ff", life: 1.1 }); beep(140, 0.06, "square", 0.03); } return false; }
   if (!(G.P.thrift > 0 && Math.random() < G.P.thrift)) G.P.mp = Math.max(0, G.P.mp - c);
   return true;
+}
+// 12-05 藍量模式：沒 MP 時的免費殘響彈（傷害約手槍的 45%、射速慢），保證任何時候都打得出去
+function echoBolt() {
+  const E = DATA.mana.echo, a = G.P.aim;
+  G.P.fireT = Math.max(G.P.fireT, 1 / E.rate);
+  G.bullets.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * E.speed, vy: Math.sin(a) * E.speed, r: 5, dmg: E.dmg * G.P.dmgMul, crit: false, own: "p", life: E.range / E.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.5, blast: 0, color: "#7ab8ff", hit: new Set(), pp: G.P });
+  if (!G.P.noMpT || performance.now() - G.P.noMpT > 3000) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 34, t: "💧 沒 MP：改射殘響彈　站著不動可以冥想回藍", c: "#7ab8ff", life: 1.4 }); }
 }
 function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
 function areaK() { return 1 + 0.5 * ((G.P.sizeMul || 1) - 1); }   // gentler growth for explosions / zap reach / orbit ring (巨彈模組 adds 0.5 to sizeMul each)

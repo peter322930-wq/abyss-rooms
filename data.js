@@ -51,7 +51,7 @@ const DATA = {
     seek:    { name: "尋蹤之眼", desc: "子彈微微追蹤敵人；激光和光劍自動偏向敵人、手裡劍飛向敵人、光球吸引敵人", icon: "◉", apply: (p) => { p.homing = DATA.ultra ? Math.min(DATA.caps.homing, p.homing + 1.4) : p.homing + 1.4; } },
     vamp:    { name: "血契戒指", desc: "擊殺時 12% 回 1 血（最多 50%）", icon: "♥", apply: (p) => { p.lifesteal = Math.min(DATA.caps.chance, p.lifesteal + 0.12); } },
     heart:   { name: "強韌心臟", desc: "最大生命 +2 並回滿", icon: "❤", apply: (p) => { p.maxHp += 2; p.hp = p.maxHp; } },
-    shield:  { name: "護盾電池", desc: "護盾 +1（每格最多擋 3 點傷害），回充更快", icon: "⬡", apply: (p) => { p.maxShield += 1; p.shieldDelay = Math.max(DATA.caps.shieldDelay ?? 0, p.shieldDelay * 0.8); } },
+    shield:  { name: "護盾電池", desc: "護盾 +1（每格最多擋 3 點，擋不完的換下一格擋），回充更快", icon: "⬡", apply: (p) => { p.maxShield += 1; p.shieldDelay = Math.max(DATA.caps.shieldDelay ?? 0, p.shieldDelay * 0.8); } },
     boots:   { name: "疾風靴", desc: "移動速度 +15%", icon: "»", apply: (p) => { if (DATA.ultra && p.speed * 1.15 > 190 * DATA.caps.speed) { p.dmgMul *= DATA.caps.overflow; p.speed = Math.max(p.speed, 190 * DATA.caps.speed); return; } p.speed *= 1.15; } },
     crit:    { name: "幸運骰", desc: "15% 機率造成雙倍傷害（最多 50%）", icon: "⚅", apply: (p) => { if (DATA.ultra && p.crit + 0.15 > 1) { p.critMul = Math.min(6, (p.critMul ?? 2) + (p.crit + 0.15 - 1)); p.crit = 1; if (p.critMul >= 6) p.dmgMul *= DATA.caps.overflow; return; } p.crit = Math.min(DATA.caps.chance, p.crit + 0.15); } },
     burn:    { name: "餘燼核心", desc: "命中使敵人燃燒", icon: "♨", apply: (p) => { p.burn += 1; } },
@@ -198,7 +198,7 @@ const DATA = {
     ram: { base: 3, perDepth: 0.5, rollMul: 2, cd: 0.35, inv: 0.45, push: 26, mp: 1 }, rareRelic: 0.03, magnetMax: 0.3,
     // 12-03 主人（空藍改善）：pity＝連續幾隻怪沒掉 MP 球、下一隻必掉；crystal＝戰鬥房打超過 every 秒長出一顆藍晶（補 n 點，每房最多 max 顆，有人 MP 低於 need 才長）；
     // blood＝MP 不夠時改用血透支（每 mpPerHp 點 MP 扣 1 血，最多扣到剩 minHp 血）；ram.inv＝衝撞後這幾秒不吃接觸傷害、push＝撞飛距離、mp＝撞中回幾點 MP
-    pity: 5, crystal: { every: 20, n: 10, max: 3, need: 5 }, blood: { mpPerHp: 5, minHp: 1 },
+    pity: 5, crystal: { every: 20, n: 10, max: 3, need: 5 }, blood: { mpPerHp: 5, minHp: 1 }, echo: { dmg: 1.8, rate: 2.2, speed: 480, range: 620 }, meditate: { delay: 1, rate: 15 },   /* 12-05 主人：沒 MP 改射免費殘響彈（不再用血透支）；站著不動 1 秒冥想，每秒回 15 MP */
     drain: { floors: [2, 3], chance: 0.15, amount: 10 } },   // 12-01 主人：第二、三大關的怪打中你時 15% 機率扣 MP（一次扣 amount 點）
   // 11-30 開局武器（不會出現在武器牌堆）、牌堆抽光時掉的武器
   start: { weapon: "pistol", fallbackDrop: "smg" },
@@ -215,7 +215,7 @@ const DATA = {
     rookie: { name: "見習生", price: 0, color: "#4a8aff", icon: "🙂", skill: null, desc: "基本角色，沒有技能。" },
     walker: { name: "遊行者", price: 15, color: "#7ad0ff", icon: "🌀", skill: "翻滾", cd: 14, dur: 6, desc: "技能「翻滾」：6 秒內翻滾距離 ×2、傷害 +10%。冷卻 14 秒。" },
     firex:  { name: "火力克斯", price: 15, color: "#ff8a3a", icon: "🔥", skill: "火力支援", cd: 16, dur: 6, desc: "技能「火力支援」：6 秒內武器發射的子彈變成雙倍（近戰武器一次砍兩刀）。冷卻 16 秒。" },
-    priest: { name: "牧師", price: 15, color: "#ffe9a0", icon: "✚", skill: "治癒之光", cd: 18, dur: 0, heal: 1, desc: "技能「治癒之光」：自己回 1 顆心；連線時所有還站著的隊友也一起回 1 顆心，回血的瞬間身上會出現光環。冷卻 18 秒。" },   // 12-04 主人新增職業
+    priest: { name: "慕斯", price: 15, color: "#ffe9a0", icon: "✚", skill: "治癒之光", cd: 18, dur: 0, heal: 1, desc: "技能「治癒之光」：自己回 1 顆心；連線時所有還站著的隊友也一起回 1 顆心，回血的瞬間身上會出現光環。冷卻 18 秒。" },   // 12-04 主人新增職業
     druid:  { name: "德魯伊", price: 15, color: "#7ae87a", icon: "🌿", skill: "召喚森靈", cd: 20, dur: 0, desc: "技能「召喚森靈」：召喚一隻森靈跟著你，會對敵人發射圓形子彈，有自己的血量；倒下後可以再召喚。冷卻 20 秒。" },
   },
   difficulty: {

@@ -91,7 +91,7 @@ function campSetup(c) {
 // 12-01 主人：NPC 會看你的職業、這一局的狀況、成就和進度說話（加進原本的台詞池，隨機抽到）
 function npcCtx(full) {
   const P = G.ME ?? G.P, R = G.R, out = []; if (!P || !R) return out;
-  const ch = { rookie: "見習生啊……第一次下來的人，眼睛都跟你一樣亮。", walker: "遊行者？你走路沒聲音，難怪我剛才沒發現你。", firex: "火力克斯，你身上的火藥味從走廊另一頭就聞到了。", druid: "德魯伊……地底下也長得出你那些小東西嗎？", priest: "牧師？這裡很久沒有人帶光下來了。" }[P.char];
+  const ch = { rookie: "見習生啊……第一次下來的人，眼睛都跟你一樣亮。", walker: "遊行者？你走路沒聲音，難怪我剛才沒發現你。", firex: "火力克斯，你身上的火藥味從走廊另一頭就聞到了。", druid: "德魯伊……地底下也長得出你那些小東西嗎？", priest: "慕斯？這裡很久沒有人帶光下來了。" }[P.char];
   if (ch) out.push(ch);
   if (P.hp <= 2) out.push("你在流血。先喘口氣吧，這裡暫時安全。");
   if (!full) return out;
@@ -115,10 +115,10 @@ function npcLines(id) {
 function npcTalk(it) {
   const L = npcLines(it.id); if (!L) return;
   let i; do { i = Math.floor(Math.random() * L.lines.length); } while (L.lines.length > 1 && i === npcLast[it.id]);
-  npcLast[it.id] = i; G.npcSay = { x: it.x, y: it.y, who: L.who, t: L.lines[i], until: performance.now() + 5500 };
+  npcLast[it.id] = i; G.npcSay = { x: it.x, y: it.y, who: L.who, t: L.lines[i], t0: performance.now(), until: performance.now() + Math.max(4500, [...String(L.lines[i])].length * 90 + 2500) };   // 12-05 對話框逐字打出，字多就停久一點
   if (G.R) { G.R.st = G.R.st || {}; if (it.id === "xh") G.R.st.talkXh = (G.R.st.talkXh || 0) + 1; else if (it.id[0] === "g") G.R.st.gmask = (G.R.st.gmask || 0) | (1 << +it.id.slice(1)); }
   // 12-01 藍量模式：每層每位 NPC 第一次對話，MP 上限 +10 並補 10
-  if (G.R?.mana && G.ME && NET.role !== "guest") { const k = it.id + ":" + G.R.depth; G.R.npcMp = G.R.npcMp || {}; if (!G.R.npcMp[k]) { G.R.npcMp[k] = 1; G.ME.maxMp += DATA.mana.npc; G.ME.mp = Math.min(G.ME.maxMp, (G.ME.mp ?? 0) + DATA.mana.npc); G.R.npcTalks = (G.R.npcTalks ?? 0) + 1; if (G.R.npcTalks === 3) stAdd("manaNpc3"); G.texts.push({ x: G.ME.x, y: G.ME.y - 40, t: `💧 MP 上限 +${DATA.mana.npc}`, c: "#7ab8ff", life: 1.6 }); } }
+  if (G.R?.mana && G.P && NET.role !== "guest") { const Q = G.P, k = it.id + ":" + G.R.depth + ":" + Q.id; G.R.npcMp = G.R.npcMp || {}; if (!G.R.npcMp[k]) { G.R.npcMp[k] = 1; Q.maxMp += DATA.mana.npc; Q.mp = Math.min(Q.maxMp, (Q.mp ?? 0) + DATA.mana.npc); if (Q === G.ME) { G.R.npcTalks = (G.R.npcTalks ?? 0) + 1; if (G.R.npcTalks === 3) stAdd("manaNpc3"); } G.texts.push({ x: Q.x, y: Q.y - 40, t: `💧 MP 上限 +${DATA.mana.npc}`, c: "#7ab8ff", life: 1.6 }); } }   // 12-05 修：連線時房客找 NPC 聊天，加的是房客自己（以前加到房主身上）；每個人各算一次
   beep(520, 0.05, "triangle", 0.03); achCheck();
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each

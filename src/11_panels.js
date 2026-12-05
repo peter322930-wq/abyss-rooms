@@ -13,6 +13,7 @@ import { modEnd } from './16_mods.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
+  if (G.mapBig) { G.mapBig = false; const bm = document.getElementById("bigMap"); if (bm) bm.style.display = "none"; }   // 12-05 換畫面就關掉大地圖
   { const bt = document.getElementById("boot"); if (bt) { bt.classList.add("out"); setTimeout(() => bt.remove(), 260); } }   // 12-05 開場載入畫面：第一次切畫面就淡出
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
@@ -90,10 +91,12 @@ function nextReasons(got, win, extracted) {
   const art = Object.entries(DATA.artifacts).find(([id]) => !meta.arts?.[id]);
   if (art) { const [id, A] = art; L.push(have >= A.price ? `✦ 結晶夠買${DATA.weapons[id].name}了（${A.price}），去大廳收藏圖鑑看看` : `✦ 離${DATA.weapons[id].name}（${A.price}）還差 ${A.price - have} 顆`); }
   { let best = null; for (const u of DATA.meta) { const lv = Math.floor(+meta.up?.[u.id] || 0); if (lv >= u.max) continue; const c = u.cost[lv]; if (!best || c < best.c) best = { n: u.name, c }; }
-    if (best) L.push(have >= best.c ? `⬆ 現在就買得起升級「${best.n}」（${best.c}）` : `⬆ 下一個升級「${best.n}」還差 ${best.c - have} 顆`); }
+    if (best) L.push(have >= best.c ? `⬆ 現在就買得起升級「${best.n}」（${best.c}）<br><button class="upgGo" onclick="ABYSS_GOUPG()">💎 去買永久升級，下一局更強</button>` : `⬆ 下一個升級「${best.n}」還差 ${best.c - have} 顆`); }   // 12-05 主人：很多新手不知道有永久升級 → 買得起就給一顆會發光的按鈕，直接帶去升級
   { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } L.push(`📚 收藏圖鑑 ${n} / ${all}`); }
   return L.length ? `<div class="nextWhy">${L.map((s) => `<div>${s}</div>`).join("")}</div>` : "";
 }
+// 12-05 結算畫面「去買永久升級」：回大廳並打開永久升級區
+/** @type {any} */ (window).ABYSS_GOUPG = () => { $("bAgain").click(); setTimeout(() => $("bUpg")?.click(), 150); };
 function teamRelics() { return G.PL.length > 1 ? G.PL.map((p) => `${p.name}：${p.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join("、") || "無"}`).join("<br>") : G.P.relics.map((k) => DATA.relics[k].icon + DATA.relics[k].name).join("、") || "無"; }
 // 11-30 給伺服器存的這一局摘要（種子碼查詢用）：種子、難度、模式、每個玩家的角色／武器／遺物、深入修飾
 function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loop ?? 0, kills: G.R.kills ?? 0, t: Math.round(G.R.t || 0), mods: G.R.mods ?? [], mana: !!G.R.mana, extracted: !!G.R.extracted, players: G.PL.map((p) => ({ n: p.name, ch: p.char, w: p.weapons, r: p.relics })) }; }
@@ -177,6 +180,9 @@ function renderLobby() {
     b.onclick = () => { if (maxed || meta.crystals < cost) return; if (!buyOk("up:" + u.id, b, `💎${cost}`)) return; if (ACC.on) { if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買。　"; renderLobby(); return; } accDo("buy", { kind: "up", id: u.id }, true); return; } meta.crystals -= cost; meta.up[u.id] = l + 1; saveNow(); renderLobby(); SFX.pick(); };
     box.appendChild(b);
   }
+  { // 12-05 主人：新手不知道有永久升級 → 有買得起的升級時，永久升級區和跳轉鈕會發光，標題加「有升級買得起！」
+    const can = DATA.meta.some((u) => { const l = lv(u.id); return l < u.max && meta.crystals >= u.cost[l]; }), sb = $("shopBox"), sum = sb?.querySelector("summary");
+    sb?.classList.toggle("canBuy", can); $("bUpg")?.classList.toggle("canBuy", can); if (sum) { let tag = sum.querySelector(".canTag"); if (can && !tag) { tag = document.createElement("span"); tag.className = "canTag"; tag.textContent = "　有升級買得起！"; sum.appendChild(tag); } else if (!can && tag) tag.remove(); } }
 }
 // ---------------------------------------------------------------- 11-29 冒險者手記 / 成就 panels
 G.panelFrom = "lobby";
@@ -424,6 +430,8 @@ const CTL_OPTS = [
     { lab: "打擊感", key: "feel", opts: [[true, "開"], [false, "關"]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
     { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
   { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["high", "高"], ["low", "省電"]] },
+  { lab: "對話文字", key: "dlg", opts: [["m", "中"], ["l", "大"], ["s", "小"]] },   /* 12-05 主人：NPC 對話框字的大小 */
+  { lab: "鏡頭", key: "cam", opts: [["auto", "自動"], ["follow", "跟隨角色"], ["room", "整間房"]] },   /* 12-05 自動＝手機跟隨、電腦整間房 */
 ];
 function renderCtl() {
   for (const row of document.querySelectorAll(".ctlRow")) {

@@ -75,14 +75,14 @@ const GEN = (() => {
     };
   }
 
-  // ---- room interiors: 20 x 12 tiles, border = wall, doors at the middle of each side. 0 floor, 1 wall, 2 crate (breakable), 3 pit
+  // ---- room interiors: 20 x 12 tiles, border = wall, doors at the middle of each side. 0 floor, 1 wall, 2 crate (breakable), 3 pit, 6 boss-room cover
   const RW = 20, RH = 12;
   const LAYOUTS = [
     () => [],                                                                     // open hall
     () => [[4, 3, 1], [15, 3, 1], [4, 8, 1], [15, 8, 1]],                         // four pillars
     () => [[8, 5, 1], [9, 5, 1], [10, 5, 1], [11, 5, 1], [8, 6, 1], [11, 6, 1]],  // centre block with a gap
     () => { const o = []; for (let x = 3; x <= 6; x++) o.push([x, 3, 2], [RW - 1 - x, 8, 2]); return o; },   // crate rows
-    () => [[5, 4, 3], [6, 4, 3], [5, 7, 3], [6, 7, 3], [13, 4, 3], [14, 4, 3], [13, 7, 3], [14, 7, 3]],   // pits
+    () => [[5, 4, 3], [6, 4, 3], [5, 7, 3], [6, 7, 3], [13, 4, 3], [14, 4, 3], [13, 7, 3], [14, 7, 3], [7, 2, 6], [12, 2, 6], [7, 9, 6], [12, 9, 6]],   // pits（12-05 主人：有洞也要有掩體 → 四個角加掩體，擋人也擋子彈；避開門口走道 x9～10）
     () => { const o = []; for (let y = 2; y <= 4; y++) o.push([6, y, 1], [13, y, 1]); for (let y = 7; y <= 9; y++) o.push([6, y, 1], [13, y, 1]); return o; },   // pillars lanes
     () => [[3, 2, 2], [16, 2, 2], [3, 9, 2], [16, 9, 2], [9, 3, 2], [10, 8, 2], [6, 6, 1], [13, 5, 1]],   // scattered
   ];
@@ -105,6 +105,17 @@ const GEN = (() => {
     }
     return g;
   }
+  // 12-04 主人：Boss 房放 1～3 個掩體（打不壞的牆，擋子彈）。只放在四個角落區，避開中央（Boss 出生點）和門口走道。
+  const COVER_SLOTS = [
+    [[4, 3], [5, 3]], [[14, 3], [15, 3]], [[4, 8], [5, 8]], [[14, 8], [15, 8]],          // 橫的
+    [[5, 3], [5, 4]], [[14, 3], [14, 4]], [[5, 7], [5, 8]], [[14, 7], [14, 8]],          // 直的（同一角落二選一）
+  ];
+  function addCovers(g, seed) {
+    const r = rng(seed + 313), n = 1 + r.int(3), corners = [0, 1, 2, 3];
+    for (let i = corners.length - 1; i > 0; i--) { const j = r.int(i + 1); [corners[i], corners[j]] = [corners[j], corners[i]]; }
+    for (const c of corners.slice(0, n)) for (const [x, y] of COVER_SLOTS[c + (r() < 0.5 ? 0 : 4)]) if (g[y][x] === 0) g[y][x] = 6;   // 6 = 掩體：跟牆一樣擋人，而且任何子彈（含穿牆彈、貫穿雷射、Boss 光束）都擋
+    return g;
+  }
   function roomGrid(layout, doors, trap, seed, type) {
     const g = []; for (let y = 0; y < RH; y++) { g.push([]); for (let x = 0; x < RW; x++) g[y].push(x === 0 || y === 0 || x === RW - 1 || y === RH - 1 ? 1 : 0); }
     for (const [x, y, t] of LAYOUTS[layout]()) g[y][x] = t;
@@ -115,6 +126,7 @@ const GEN = (() => {
       g[y][x] = 0;
       for (let k = 1; k <= 3; k++) { const ix = d === "w" ? x + k : d === "e" ? x - k : x, iy = d === "n" ? y + k : d === "s" ? y - k : y; if (g[iy][ix] !== 0) g[iy][ix] = 0; }
     }
+    if (type === "boss" && seed !== undefined) addCovers(g, seed);
     if (trap && seed !== undefined && type !== "start" && type !== "shop" && type !== "treasure") addTraps(g, trap, seed, type === "boss");
     return g;
   }

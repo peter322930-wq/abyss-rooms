@@ -80,6 +80,8 @@ setTimeout(() => { const A = window.__abyss; try {
   const shot = (dmg) => { P().inv = 0; P().rollT = 0; A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0 }); A.step(0.02); };
   fresh(1); Object.assign(P(), { shield: 1, maxShield: 1 }); let h0 = P().hp; shot(1); ok(P().hp === h0 && P().shield === 0, "shieldBlocksSmall", h0 - P().hp);
   fresh(1); Object.assign(P(), { shield: 1, maxShield: 1 }); h0 = P().hp; shot(3); ok(P().hp === h0 - (Math.ceil(3 * DATA.enemyDmgMul[0]) - DATA.armor.shieldBlock), "shieldLeaksBig", h0 - P().hp);
+  // 12-05 護盾溢流：多格護盾時，擋不完的接著用下一格，護盾夠就不扣血
+  { fresh(1); Object.assign(P(), { shield: 5, maxShield: 5 }); const h2 = P().hp, d = Math.ceil(3 * DATA.enemyDmgMul[0]); shot(3); ok(P().hp === h2 && P().shield === 5 - Math.ceil(d / DATA.armor.shieldBlock), "shieldOverflow", { hp: h2 - P().hp, shield: P().shield, d }); }
   { A.startRun(true); A.setAuto(); A.enterFloor(4); fresh(1); A.enterFloor(4); A.clearRoom(); A.room.cleared = false; Object.assign(P(), { hp: 76, maxHp: 76, shield: 0, maxShield: 0, inv: 0 }); const h1 = P().hp; shot(1); const got = h1 - P().hp;
     ok(got >= Math.ceil(76 * (DATA.pctHit.base + DATA.pctHit.perLoop * 1)), "pctHitEndless", { got, depth: A.R.depth, loop: A.R.loop }); A.startRun(false); A.setAuto(); }
   // 存檔不能有循環參照

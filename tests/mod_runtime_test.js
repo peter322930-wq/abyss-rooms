@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path')
 const src = fs.readFileSync(path.join(__dirname, '..', 'src', '16_mods.js'), 'utf8')
 const a = src.indexOf('const MOD_FORMAT'), b = src.indexOf('// Boss 攻擊力倍率')
 if (a < 0 || b < 0) { console.log('找不到積木表／直譯器區段'); process.exit(1) }
-const body = src.slice(a, b).replace(/^export .*$/gm, '') + '\nreturn { MOD_LIM, modValidate, modTick, modFire };'
+const body = src.slice(a, b).replace(/^export .*$/gm, '') + '\nreturn { MOD_LIM, modValidate, modTick, modFire, MOD_TEMPLATES };'
 function make() {
   const G = { state: 'play', enemies: [], bullets: [], texts: [], ME: { x: 100, y: 100, hp: 10, maxHp: 10, speed: 1 }, R: { kills: 0 } }
   const stub = () => { }
@@ -21,7 +21,7 @@ function run(mod, secs, onTick) {
   const R = { mod: m, t: 0, secT: 0, exec: 0, ex: {}, busy: {}, skip: 0, defer: 0, log: [], dbg: false, capHit: 0, timer: {}, done: {}, hurtCd: {}, allies: [], pending: [], flags: {}, cnt: {}, fired: {}, shots: {}, ctxFoe: null, cur: null, pow: 1, bossSeen: false, endT: 0 }
   G.R.modRun = R
   let maxPend = 0
-  for (let i = 0; i < secs * 20; i++) { if (onTick) onTick(R, boss, i / 20); S.modTick(0.05); maxPend = Math.max(maxPend, R.pending.length) }
+  for (let i = 0; i < secs * 20; i++) { if (onTick) onTick(R, boss, i / 20, S); S.modTick(0.05); maxPend = Math.max(maxPend, R.pending.length) }
   return { R, maxPend, S }
 }
 let ok = true
@@ -70,5 +70,17 @@ for (const mode of ['again', 'once']) {
 {
   const { S } = make(); const m = S.modValidate(M([{ who: 'boss', on: { e: 'hpBelow', pct: 30 }, if: [], do: [add('A')] }])).mod
   chk('舊模組預設只一次', m.rules[0].on.again === 'once', JSON.stringify(m.rules[0].on))
+}
+// 12-04 官方範例：每個都要通過檢查器（0 個警告）、名字不重複、模擬打 40 秒不出錯、至少有一條規則真的觸發
+{
+  const { S } = make(); const T = S.MOD_TEMPLATES
+  chk('官方範例至少 10 個', T.length >= 10, 'n=' + T.length)
+  chk('官方範例名字不重複', new Set(T.map((t) => t.name)).size === T.length)
+  for (const t of T) {
+    const v = S.modValidate(t)
+    chk(`範例「${t.name}」檢查器 0 警告、規則數不變`, v.warn.length === 0 && v.mod.rules.length === t.rules.length, v.warn.join('；'))
+    const { R } = run(t, 40, (R, b, tt, S2) => { b.hp = Math.max(10, 100 - tt * 2); if (Math.floor(tt * 20) % 20 === 0) { S2.modFire('kill', { who: 'player' }); S2.modFire('bhit', { who: 'player', e: b }); for (let k = 0; k < 6; k++) S2.modFire('fire', { who: 'player' }) } })
+    chk(`範例「${t.name}」模擬 40 秒沒錯誤且有觸發`, !R.err && Object.values(R.fired).some((n) => n > 0), 'err=' + R.err + ' fired=' + JSON.stringify(R.fired))
+  }
 }
 console.log(ok ? 'ALL PASS' : 'SOME FAILED'); process.exit(ok ? 0 : 1)

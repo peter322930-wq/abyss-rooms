@@ -1,4 +1,4 @@
-import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, setCx, spr, tinted } from './00_setup.js';
+import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
 import { withP } from './04_run.js';
 import { floorKind, locked } from './05_rooms.js';
 import { isDoorTile } from './06a_collision.js';
@@ -6,13 +6,28 @@ import { drawPortals, orbPos } from './06b_weapons.js';
 import { drawPet } from './08_player.js';
 import { drawPart } from './10_skins.js';
 import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entities.js';
-import { drawHud } from './14c_draw_hud.js';
+import { drawBigMap, drawHud } from './14c_draw_hud.js';
 import { anaErr } from './14d_analytics.js';
 import { modDraw } from './16_mods.js';
+// ---------------------------------------------------------------- 12-05 鏡頭跟隨（玩家：畫面能不能跟著角色動）
+// 手機直拿時房間要縮到符合手機寬度、東西很小 → 放大 1.45 倍、鏡頭跟著自己的角色，碰到房間邊緣就停。
+// 設定「鏡頭」：自動（手機跟隨：直拿 1.45、橫拿 1.3；電腦整間房）／跟隨角色／整間房。畫面外的怪物在邊緣畫箭頭（14c camArrows）。
+G.cam = { z: 1, x: 0, y: 0, on: false, room: null };
+function camUpdate() {
+  const C = G.cam, P = G.ME || G.P; if (!P || !G.room) { C.on = false; return; }
+  const mode = CTRL.cam || "auto", portrait = innerHeight > innerWidth, Z = mode === "room" || (mode === "auto" && !isTouch) ? 1 : portrait ? 1.45 : 1.3;   // 12-05 朋友橫屏玩：手機橫拿也自動跟隨（畫面較寬，放大 1.3）；電腦自動＝整間房
+  const snap = C.room !== G.room; C.room = G.room;
+  C.z = snap ? Z : C.z + (Z - C.z) * 0.15; if (Math.abs(C.z - Z) < 0.004) C.z = Z;
+  const vw = VW / C.z, vh = VH / C.z, tx = clamp(P.x - vw / 2, 0, VW - vw), ty = clamp(P.y - vh / 2, 0, VH - vh);
+  if (snap) { C.x = tx; C.y = ty; } else { C.x += (tx - C.x) * 0.18; C.y += (ty - C.y) * 0.18; }
+  C.x = clamp(C.x, 0, VW - vw); C.y = clamp(C.y, 0, VH - vh); C.on = C.z > 1.001;
+}
+function camApply(c) { const C = G.cam; if (C?.on) { c.scale(C.z, C.z); c.translate(-C.x, -C.y); } }
 // ---------------------------------------------------------------- draw
 function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
+  camUpdate(); camApply(cx);
   { const sm = DATA.feel.shakeMul[CTRL.shake] ?? 1, s = G.shake * sm; if (s > 0) cx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }   /* 12-03 畫面震動設定 強／中／關 */
   // 12-02 手機順暢度：地板、牆、木箱、裝飾、四周暗角每間房只畫一次存起來（BGC），之後每格只貼一張圖；會動的岩漿格照常即時畫
   const st = "tiles/s" + G.R.floor + "_", pixFloor = spr(st + "floor_0");
@@ -69,6 +84,7 @@ function draw() {
   feelFx();
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
+  drawBigMap();   // 12-05 點小地圖放大
 }
 // 12-02 靜態房間圖層快取：房間、門鎖狀態、木箱有沒有被打破、像素圖載好了沒、畫質、解析度，任何一個變了才重畫
 const BGC = { cv: null, ctx: null, key: "", lava: [], torches: [], amb: [] };
@@ -93,7 +109,7 @@ function bakeRoom(F, st, pixFloor, key) {
       if (v === 0) { if ((x + y) % 2) { cx.fillStyle = "rgba(255,255,255,0.025)"; cx.fillRect(px, py, T, T); } if (isDoorTile(x, y)) { cx.fillStyle = locked() ? "#8a2a2a" : F.accent; cx.fillRect(px + 2, py + 2, T - 4, T - 4); } continue; }
       if (v === 1) { cx.fillStyle = F.wall; cx.fillRect(px, py, T, T); cx.fillStyle = "rgba(0,0,0,0.25)"; cx.fillRect(px, py + T - 8, T, 8); cx.fillStyle = "rgba(255,255,255,0.06)"; cx.fillRect(px, py, T, 4); }
       if (v === 2) { cx.fillStyle = "#b07a3a"; cx.fillRect(px + 5, py + 5, T - 10, T - 10); cx.strokeStyle = "#4a3418"; cx.lineWidth = 3; cx.strokeRect(px + 5, py + 5, T - 10, T - 10); cx.beginPath(); cx.moveTo(px + 5, py + 5); cx.lineTo(px + T - 5, py + T - 5); cx.stroke(); crateMark(px, py); }
-      if (v === 3) { cx.fillStyle = "#07070c"; cx.fillRect(px + 2, py + 2, T - 4, T - 4); }
+      if (v === 3) pitTile(px, py, x, y);
       if (v === 4) { cx.fillStyle = "#a8dcf0"; cx.globalAlpha = 0.55; cx.fillRect(px + 1, py + 1, T - 2, T - 2); cx.globalAlpha = 1; cx.strokeStyle = "rgba(255,255,255,0.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(px + 8, py + 30); cx.lineTo(px + 20, py + 12); cx.lineTo(px + 32, py + 28); cx.moveTo(px + 14, py + 22); cx.lineTo(px + 26, py + 22); cx.stroke(); }
     }
     for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (G.room.grid[y][x] === 6) drawCover(x, y, x * T, y * T);
@@ -220,12 +236,24 @@ function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses th
   if (v === 6) return true;   // 掩體本體在 bakeRoom 最後一輪畫（影子才不會被下一格地板蓋掉）
   if (v === 0) return isDoorTile(x, y) ? put(st + (locked() ? "door_locked" : "door_open")) || false : true;
   if (v === 2) { const ok = put(st + "crate"); if (ok) crateMark(px, py); return ok; }
-  if (v === 3) return put(st + "pit");
+  if (v === 3) { pitTile(px, py, x, y); return true; }   // 12-05 坑洞：全黑＋碰到地板的邊緣一圈螢光（主人：洞要像洞，不要像掩體）
   if (v === 4) return put("tiles/s2_ice");
   if (v === 5) { const k = floorKind(px + 20, py + 20); return k === "lava" ? put("tiles/s3_lava", animF(5)) : k === "warn" ? put("tiles/s3_vent_warn", animF(8)) : put("tiles/s3_vent_idle"); }
   return false;
 }
 // 11-29 owner: crates looked too much like walls -> bright gold frame, metal corner studs and a light X strap on top of the art
+// 12-05 坑洞：洞裡全黑；只在「旁邊不是坑洞」的那幾邊畫一圈各關顏色的螢光，相鄰的坑洞連成一個大洞、中間不會有線
+const PIT_GLOW = { 1: "125,255,170", 2: "122,232,255", 3: "255,138,58", 4: "200,138,255" };
+function pitTile(px, py, x, y) {
+  const g = G.room.grid, isPit = (xx, yy) => yy >= 0 && yy < g.length && xx >= 0 && xx < g[0].length && g[yy][xx] === 3, c = PIT_GLOW[G.R?.floor] || PIT_GLOW[1];
+  cx.fillStyle = "#010103"; cx.fillRect(px, py, T, T);
+  const sides = [[!isPit(x, y - 1), px, py, T, 1], [!isPit(x, y + 1), px, py + T - 1, T, 1], [!isPit(x - 1, y), px, py, 1, T], [!isPit(x + 1, y), px + T - 1, py, 1, T]];
+  for (const [on, sx, sy, w, h] of sides) {
+    if (!on) continue;
+    const ix = w === 1 ? (sx === px ? 1 : -1) : 0, iy = h === 1 ? (sy === py ? 1 : -1) : 0;
+    for (let k = 0; k < 5; k++) { cx.fillStyle = `rgba(${c},${[0.95, 0.45, 0.22, 0.1, 0.04][k]})`; cx.fillRect(sx + ix * k * 2, sy + iy * k * 2, w === 1 ? 2 : w, h === 1 ? 2 : h); }
+  }
+}
 function crateMark(px, py) {
   const a = 6, b = T - 12;
   cx.strokeStyle = "#ffc25a"; cx.lineWidth = 2; cx.strokeRect(px + a, py + a, b, b);
@@ -276,4 +304,4 @@ function feelFx() {
   }
   if (G.whiteFx > 0) { cx.fillStyle = `rgba(255,255,255,${G.whiteFx})`; cx.fillRect(0, 0, VW, VH); G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2); }
 }
-export { draw, drawLoreItem, fireflies };
+export { camApply, draw, drawLoreItem, fireflies };

@@ -5,8 +5,8 @@ const G = {};
 // 12-01 中英切換：build.js 會把程式裡每個中文字串自動包成 _L("…")／_L`…`。中文模式原樣回傳；英文模式查 lang/en.js（找不到就顯示中文並記進 I18N_MISS）。
 // 語言在 i18n.js 決定（網址 ?lang= ＞ 玩家選過的 ＞ 瀏覽器語言），切換語言會重新整理頁面。
 // 12-05 加日文：LANG＝"ja" 時 I18N_EN 指向 lang/ja.js（名字沿用 I18N_EN，意思是「自己語言的對照表」）
-const LANG = window.ABYSS_LANG === "en" ? "en" : window.ABYSS_LANG === "ja" ? "ja" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : LANG === "ja" ? (window.ABYSS_JA || {}) : null, I18N_MISS = new Set();
-const I18N_VAL = LANG === "ja" ? new Set(Object.values(I18N_EN)) : null;   // 已經翻成日文的字（日文裡也有漢字，trNode 不要再查一次）
+const LANG = window.ABYSS_LANG === "en" ? "en" : window.ABYSS_LANG === "ja" ? "ja" : window.ABYSS_LANG === "zhs" ? "zhs" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : LANG === "ja" ? (window.ABYSS_JA || {}) : LANG === "zhs" ? (/** @type {any} */ (window).ABYSS_ZHS || {}) : null, I18N_MISS = new Set();   // 12-05 zhs＝簡體中文（lang/zhs.js，OpenCC 從繁中自動轉）
+const I18N_VAL = LANG === "ja" || LANG === "zhs" ? new Set(Object.values(I18N_EN)) : null;   // 已經翻成日文的字（日文裡也有漢字，trNode 不要再查一次）
 const I18N_KANA = /[぀-ヿ]/;
 function _L(s, ...v) {
   if (Array.isArray(s) && /** @type {any} */ (s).raw) {
@@ -30,19 +30,20 @@ function i18nAny(s) {
   if (src === LANG) return s;   // 已經是自己的語言
   if (kana && !W.ABYSS_JA) { W.ABYSS_LOADJA?.(); return s; }
   if (I18N_ANY.has(s)) return I18N_ANY.get(s);
-  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length;
+  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {}, zhs: W.ABYSS_ZHS || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length + Object.keys(D.zhs).length * 7;
   if (I18N_PAT && I18N_PAT.n !== n) { I18N_PAT = null; I18N_ANY.clear(); }   // 12-04 字典是背景晚載的：字典變了就重建
   if (!I18N_PAT) {   // 第一次用到才建：每種來源語言一份 [regex, placeholder 順序, 中文原文 key]
-    I18N_PAT = { n, rev: { en: new Map(), ja: new Map() }, pat: { zh: [], en: [], ja: [] } };
+    I18N_PAT = { n, rev: { en: new Map(), ja: new Map(), zhs: new Map() }, pat: { zh: [], en: [], ja: [] } };
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), zhSeen = new Set();
     const mk = (from, k) => { const order = []; const re = new RegExp("^" + esc(from).replace(/\\\{(\d+)\\\}/g, (m, i) => { order.push(+i); return "([\\s\\S]*?)"; }) + "$"); return [re, order, k]; };
     for (const L of ["en", "ja"]) for (const [k, v] of Object.entries(D[L])) {
       I18N_PAT.rev[L].set(v, k);
       if (/\{\d+\}/.test(k)) { I18N_PAT.pat[L].push(mk(v, k)); if (!zhSeen.has(k)) { zhSeen.add(k); I18N_PAT.pat.zh.push(mk(k, k)); } }
     }
+    for (const [k, v] of Object.entries(D.zhs)) { I18N_PAT.rev.zhs.set(v, k); if (/\{\d+\}/.test(k)) I18N_PAT.pat.zh.push(mk(v, k)); }   // 12-05 簡體房主的字 → 繁中原文
   }
-  const dst = (k) => LANG === "zh" ? k : (LANG === "en" ? D.en : D.ja)[k];
-  const zh = src === "zh" ? s : I18N_PAT.rev[src].get(s) ?? I18N_PAT.rev[src].get(s.trim());
+  const dst = (k) => LANG === "zh" ? k : (LANG === "en" ? D.en : LANG === "ja" ? D.ja : D.zhs)[k];
+  const zh = src === "zh" ? (I18N_PAT.rev.zhs.get(s) ?? s) : I18N_PAT.rev[src].get(s) ?? I18N_PAT.rev[src].get(s.trim());
   let out = zh == null ? null : LANG === "zh" ? zh : i18nGet(zh);
   if (out == null) for (const [re, order, k] of I18N_PAT.pat[src]) { const t = dst(k); if (t == null) continue; const m = re.exec(s); if (!m) continue; const vals = []; order.forEach((x, i) => { vals[x] = i18nAny(m[i + 1]); }); out = t.replace(/\{(\d+)\}/g, (x, i) => vals[+i] ?? x); break; }
   if (out == null) out = s;
@@ -64,7 +65,7 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true }, o); })();   // 12-03 shake：畫面震動 強／中／關
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, cam: "auto", dlg: "m" }, o); })();   // 12-03 shake：畫面震動 強／中／關
 function applyCtrl() { document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); }
 // 12-03 主人：按鈕大小 100%～200% 自由拉；直式手機太窄時自動縮到放得下（不會跑出螢幕外）
 function ctlScale() { const s = Math.max(1, Math.min(2, Number(CTRL.size) || 1)); return Math.round(Math.min(s, Math.max(1, (innerWidth - 12) / 262)) * 100) / 100; }

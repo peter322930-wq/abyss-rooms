@@ -11,7 +11,7 @@ addEventListener("keydown", (e) => { const k = keyName(e); if (CODE[e.code] || k
 addEventListener("keyup", (e) => keys.delete(keyName(e)));
 const releaseAll = () => { keys.clear(); mouse.down = false; resetTouch(); };
 addEventListener("blur", releaseAll); document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
-function toView(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * VW, y: (e.clientY - r.top) / r.height * VH }; }
+function toView(e) { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * VW, y = (e.clientY - r.top) / r.height * VH, C = G.cam; return C?.on ? { x: C.x + x / C.z, y: C.y + y / C.z } : { x, y }; }   // 12-05 鏡頭跟隨：螢幕座標換回房間座標
 // 11-29 fix: after tapping a panel button (relic / extract after the boss) the browser fires a fake "mouse" event at the tap point
 // once the panel closes; that switched a phone to mouse-aim and the player kept facing that spot (top-right). Mouse events within
 // 1 s of a touch are ignored and any touch goes back to auto-aim. The mouse position is tracked over the whole page so it is never stale.

@@ -793,3 +793,43 @@ Object.assign(window.ABYSS_EN, { "地城生成中…　Loading…": "Loading…"
 Object.assign(window.ABYSS_EN, { "{0}（你，房主）": "{0} (you, host)", "{0}（房主）": "{0} (host)", "延遲 {0}": "Ping {0}", "漏 {0}": "Lost {0}", "房主 {0}fps": "Host {0}fps", "本機 {0}fps": "You {0}fps" });   // 12-05 聯機名字＋連線狀態
 
 Object.assign(window.ABYSS_EN, { "<em>📱 把手機橫過來玩，畫面會大很多</em>": "<em>📱 Turn your phone sideways for a much bigger view</em>", "<b>深淵房間</b><small>清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small><button id=\"qsGo\">▶ 開始冒險</button>{0}<a id=\"qsLobby\" href=\"#\">先看主選單</a>": "<b>Abyss Rooms</b><small>Clear rooms, grab relics, beat the boss, then decide: extract with your crystals, or gamble and go deeper?</small><button id=\"qsGo\">▶ Start Adventure</button>{0}<a id=\"qsLobby\" href=\"#\">Main menu first</a>", "準備中…": "Getting ready…" });   // 12-05 第一次來跳過大廳
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）4 條
+Object.assign(window.ABYSS_EN, {
+  "鏡頭": "Camera",
+  "跟隨角色": "Follow Player",
+  "整間房": "Whole Room",
+  "白色＝你在這裡　☠ Boss　★ 寶箱　$ 商店　! 詛咒房　｜　點任何地方關閉": "White = You are here　☠ Boss　★ Chest　$ Shop　! Cursed Room　｜　Tap anywhere to close",
+});
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "🗺 {0}　第 {1} 層": "🗺 {0}　Floor {1}",
+});
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "白色＝你在這裡　☠ Boss　★ 寶箱　$ 商店　! 詛咒房": "White = You are here　☠ Boss　★ Chest　$ Shop　! Cursed Room",
+  "點任何地方關閉": "Tap anywhere to close",
+});
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "💧 沒 MP：改射殘響彈　站著不動可以冥想回藍": "💧 No MP: fires Echo Shot instead　Stand still to meditate and regain MP",
+  "冥想 +MP": "Meditate +MP",
+});
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "對話文字": "Dialogue Text",
+});
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "⬆ 現在就買得起升級「{0}」（{1}）<br><button class=\"upgGo\" onclick=\"ABYSS_GOUPG()\">💎 去買永久升級，下一局更強</button>": "⬆ You can afford the upgrade \"{0}\" ({1}) right now<br><button class=\"upgGo\" onclick=\"ABYSS_GOUPG()\">💎 Buy Upgrades, get stronger next run</button>",
+});
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "有升級買得起！": "You can afford an upgrade!",
+});

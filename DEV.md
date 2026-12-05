@@ -181,3 +181,5 @@
 - 日文：`node tools/auto_translate.js ja --mods`（加進 lang_work/ja 再自動跑 ja_build.js）
 - 用 DeepSeek（金鑰 C:/MC_Bedrock_Server/deepseek_key.txt），每 40 條一批，名詞表 GLOSSARY.md／GLOSSARY_JA.md 一起送；{0}／HTML／換行對不上自動重翻，還是不行就列出來手動補。370 條約 30 秒。加 `--dry` 只看不寫。
 - 翻完一樣跑 test_all（英文嚴格檢查）和 `node tools/i18n_check.js --ja --mods`。
+
+- 12-05 簡體中文（zhs）：`python -I -X utf8 tools/zhs_build.py` 用 OpenCC tw2sp 把所有繁中字串轉成 lang/zhs.js（加了中文字串就重跑，跟 auto_translate 一起跑）。i18n.js：zh-CN／SG／Hans 瀏覽器自動簡體、語言按鈕 繁中→简中→English→日本語；00_setup LANG＝zhs 時查 ABYSS_ZHS；i18nAny 認得簡體房主的字（rev.zhs）。社區頁、製作說明頁還沒有簡體。

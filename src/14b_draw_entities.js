@@ -43,14 +43,7 @@ function drawNpc(it) {
 }
 function drawStoryFx() {
   const L = G.room?.lore; if (L && L.where === "crate" && L.tgt && !L.placed && G.room.grid[L.tgt[1]]?.[L.tgt[0]] === 2) fireflies(L.tgt[0] * T + 20, L.tgt[1] * T + 14, 4, 18);
-  if (!G.npcSay || performance.now() > G.npcSay.until) { G.npcSay = null; return; }
-  cx.font = "13px Cubic11, sans-serif"; const maxW = 230, words = [...G.npcSay.t], rows = []; let cur = "";
-  for (const ch of words) { if (cx.measureText(cur + ch).width > maxW) { rows.push(cur); cur = ch; } else cur += ch; } if (cur) rows.push(cur);
-  const w = Math.max(...rows.map((r) => cx.measureText(r).width), cx.measureText(G.npcSay.who).width) + 20, h = rows.length * 17 + 26;
-  const right = G.npcSay.x < VW / 2, bx = clamp(right ? G.npcSay.x + 34 : G.npcSay.x - 34 - w, 6, VW - w - 6), by = clamp(G.npcSay.y - h / 2 - 6, 170, VH - h - 6);   // beside the speaker, below the HUD / minimap
-  cx.fillStyle = "rgba(14,16,28,0.92)"; cx.strokeStyle = "#c8f0a0"; cx.lineWidth = 1.5; cx.beginPath(); cx.roundRect ? cx.roundRect(bx, by, w, h, 8) : cx.rect(bx, by, w, h); cx.fill(); cx.stroke();
-  cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#c8f0a0"; cx.fillText(G.npcSay.who, bx + 10, by + 16);
-  cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#f0f0f4"; rows.forEach((r, i) => cx.fillText(r, bx + 10, by + 34 + i * 17));
+  // 12-05 主人：NPC 對話改成劇情遊戲那種畫面下方的對話框（14c drawNpcDialog），這裡只剩螢火蟲
 }
 function drawItem(it) {
   if ((it.kind === "relic" && !DATA.relics[it.id]) || (it.kind === "weapon" && !DATA.weapons[it.id])) { it.gone = true; return; }   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
@@ -179,6 +172,10 @@ function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
 function drawPlayerStatus() {
   const P = G.P; if (P.down) return; const t = performance.now() / 1000;
+  if (P.medOn) {   // 12-05 藍量模式冥想：腳下藍色光圈慢慢呼吸＋頭上「冥想」
+    const k = 0.5 + 0.5 * Math.sin(t * 4); cx.save(); cx.globalAlpha = 0.5 + k * 0.4; cx.strokeStyle = "#7ab8ff"; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(P.x, P.y + 12, 18 + k * 4, 7 + k * 2, 0, 0, TAU); cx.stroke();
+    cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#bfe2ff"; cx.fillText("冥想 +MP", P.x, P.y - 46); cx.restore();
+  }
   if (P.healUntil > t * 1000) {   // 12-04 牧師治癒之光：金色光環從腳下往外擴、身上一道光柱、上升的小十字
     const k = 1 - (P.healUntil - t * 1000) / 1100;   // 0 → 1
     cx.save(); cx.globalAlpha = Math.max(0, 1 - k) * 0.9;

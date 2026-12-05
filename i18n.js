@@ -8,7 +8,7 @@
   var READY = true;   // 12-01 翻譯完成（false＝只有網址帶 ?lang=en 才進英文、藏起切換鈕；之後大改翻譯時可以暫時改回 false）
   var JA_READY = true;   // 12-05 日文試營運：主人確認後改 true（12-05 主人說上正式服 → true）
   window.ABYSS_JA_READY = JA_READY;
-  var ok = function (x) { return x === "en" || x === "zh" || x === "ja"; };
+  var ok = function (x) { return x === "en" || x === "zh" || x === "ja" || x === "zhs"; };   // 12-05 加簡體中文 zhs
   if (!READY) { window.ABYSS_LANG = q === "en" ? "en" : "zh"; window.ABYSS_I18N_READY = false; document.documentElement.lang = q === "en" ? "en" : "zh-Hant"; }
   if (READY) {
   if (ok(q)) { l = q; try { localStorage.setItem("abyss_lang", q); } catch (e) { } }
@@ -16,18 +16,18 @@
   if (l === "ja" && !JA_READY && q !== "ja") l = null;   // 試營運期間：記住的日文不算，要網址帶 ?lang=ja
   if (!ok(l)) {
     var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];
-    var zh = false, ja = false; for (var i = 0; i < langs.length; i++) { if (/^zh/i.test(langs[i] || "")) { zh = true; break; } if (/^ja/i.test(langs[i] || "")) { ja = true; break; } }
-    l = zh || navigator.webdriver ? "zh" : ja && JA_READY ? "ja" : "en";
+    var zh = false, zhs = false, ja = false; for (var i = 0; i < langs.length; i++) { var s = langs[i] || ""; if (/^zh/i.test(s)) { zh = true; zhs = /^zh-(cn|sg|my|hans)/i.test(s) && !/hant/i.test(s); break; } if (/^ja/i.test(s)) { ja = true; break; } }
+    l = navigator.webdriver ? "zh" : zh ? (zhs ? "zhs" : "zh") : ja && JA_READY ? "ja" : "en";   // 12-05 簡體瀏覽器（zh-CN／SG／Hans）自動用簡體
   }
   window.ABYSS_LANG = l;
-  document.documentElement.lang = l === "en" ? "en" : l === "ja" ? "ja" : "zh-Hant";
+  document.documentElement.lang = l === "en" ? "en" : l === "ja" ? "ja" : l === "zhs" ? "zh-Hans" : "zh-Hant";
   window.ABYSS_I18N_READY = true;
   if (JA_READY || l === "ja") document.documentElement.classList.add("ja-on");
   }
   if (!window.ABYSS_I18N_READY && q !== "en") document.documentElement.classList.add("i18n-off");   // 還沒翻完：藏起切換鈕
   var CJK = /[　-〿㐀-鿿豈-﫿＀-￯]/;
   window.ABYSS_TR = function (root) {
-    var L = window.ABYSS_LANG, EN = L === "en" ? window.ABYSS_EN : L === "ja" ? window.ABYSS_JA : null;
+    var L = window.ABYSS_LANG, EN = L === "en" ? window.ABYSS_EN : L === "ja" ? window.ABYSS_JA : L === "zhs" ? window.ABYSS_ZHS : null;
     if (!EN) return root;
     var seen = [];
     (function walk(o) {
@@ -46,5 +46,5 @@
   // 切換語言：記住並重新整理（試營運期間切到日文要帶 ?lang=ja 才會生效）
   window.ABYSS_SETLANG = function (x) { try { localStorage.setItem("abyss_lang", x); } catch (e) { } var u = new URL(location.href); u.searchParams.delete("lang"); if (x === "ja" && !JA_READY) u.searchParams.set("lang", "ja"); location.replace(u.toString()); };
   // 大廳的語言按鈕：中文 → English →（日本語）→ 中文
-  window.ABYSS_NEXTLANG = function () { var L = window.ABYSS_LANG; return L === "zh" ? "en" : L === "en" ? (JA_READY ? "ja" : "zh") : "zh"; };
+  window.ABYSS_NEXTLANG = function () { var L = window.ABYSS_LANG; return L === "zh" ? "zhs" : L === "zhs" ? "en" : L === "en" ? (JA_READY ? "ja" : "zh") : "zh"; };   // 繁中 → 简中 → English → 日本語
 })();
