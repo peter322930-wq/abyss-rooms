@@ -18,11 +18,19 @@ const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|r
   addEventListener("pagehide", () => anaBye("hide"));
   document.addEventListener("visibilitychange", () => { if (document.hidden) anaBye("bg"); else ANA.ended = false; });
 }
+// 12-05 itch.io 版：遊戲放在 itch 的網址底下 → 紀錄直接送到我們的網域（ABYSS_API_BASE），代號 abyss_itch 分開統計。
+//   跨網域用 text/plain＋no-cors 送（瀏覽器不會先問伺服器能不能送，伺服器照樣當 JSON 讀；回應不用看）
+const API_BASE = /** @type {any} */ (window).ABYSS_API_BASE || "", IS_ITCH = !!(/** @type {any} */ (window).ABYSS_ITCH);
+function apiPost(path, body, beacon = false) {
+  const url = API_BASE + path;
+  if (API_BASE) { if (beacon && navigator.sendBeacon) navigator.sendBeacon(url, new Blob([body], { type: "text/plain" })); else fetch(url, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body, keepalive: true }).catch(() => { }); return; }
+  if (beacon && navigator.sendBeacon) navigator.sendBeacon(url, new Blob([body], { type: "application/json" })); else fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => { });
+}
 function anaEv(k, d = {}) { if (!ANA.on) return; ANA.q.push({ k, t: Math.round((Date.now() - ANA.t0) / 1000), d }); if (ANA.q.length >= 20) anaFlush(); }
 function anaFlush(beacon = false) {
   if (!ANA.on || !ANA.q.length) return;
-  const body = JSON.stringify({ g: "abyss", vid: ANA.vid, sid: ANA.sid, ev: ANA.q.splice(0, 40) }); ANA.sentAt = Date.now();
-  try { if (beacon && navigator.sendBeacon) navigator.sendBeacon("/api/ev", new Blob([body], { type: "application/json" })); else fetch("/api/ev", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => { }); } catch { }
+  const body = JSON.stringify({ g: IS_ITCH ? "abyss_itch" : "abyss", vid: ANA.vid, sid: ANA.sid, ev: ANA.q.splice(0, 40) }); ANA.sentAt = Date.now();
+  try { apiPost("/api/ev", body, beacon); } catch { }
 }
 function runBrief() {
   const R = G.R, P = G.ME; if (!R || !P) return {};
@@ -89,4 +97,4 @@ function anaErr(sys, err) {
   console.error(`[${sys}]`, err);
   anaEv("err", { m, at: at ? "game.js:" + at : "", sys, st: G.state, fl: G.R?.floor ?? 0, dp: G.R?.depth ?? 0 }); anaFlush();
 }
-export { PF, anaClick, anaErr, anaTick };
+export { IS_ITCH, PF, anaClick, anaErr, anaTick, apiPost };

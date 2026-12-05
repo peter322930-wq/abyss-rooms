@@ -7,8 +7,10 @@ OUT_DIR = os.path.join(ROOT, "_itch", "abyss_itch")
 FILES = ["achieve.js", "credits.html", "CREDITS.md", "data.js", "game.js", "gen.js", "i18n.js", "index.html", "lore.js", "net.js", "skins.js", "favicon.ico", "manifest.webmanifest"]
 DIRS = ["art/claude", "lang", "music", "vendor", "icons"]
 INJECT = ('<script>/* itch.io 版：進度存在玩家瀏覽器（沒有我們的伺服器） */try{var q=new URLSearchParams(location.search);'
-          'if(!q.has("api")){q.set("api","0");history.replaceState(null,"",location.pathname+"?"+q.toString()+location.hash);}}catch(e){}</script>'
-          # 12-04 玩家社區、好友、邀請連結都要我們的伺服器 → itch 版藏起來
+          'if(!q.has("api")){q.set("api","0");history.replaceState(null,"",location.pathname+"?"+q.toString()+location.hash);}}catch(e){}'
+          # 12-05 itch 版也把匿名遊玩紀錄＋新手問卷送回我們的伺服器（報表裡叫 abyss_itch），帳號／排行榜／社區照樣關
+          'window.ABYSS_ITCH=1;window.ABYSS_API_BASE="https://abyss.wujiegames.com";</script>'
+          # 12-04 玩家社區、好友、邀請連結都要我們的伺服器 → itch 版藏起來（12-05 起新手問卷開著，答案送回我們的伺服器）
           '<style>#bComm,#bFriends,#bMpInvite,#mpInvMsg,#bToComm{display:none!important}</style>')
 
 if os.path.isdir(OUT_DIR):

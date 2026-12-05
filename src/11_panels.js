@@ -8,7 +8,7 @@ import { giveRelic, renderChars } from './08_player.js';
 import { ACH, LORE, achCheck, achDone, achQueue, codexHave, codexMerge, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
 import { rubies } from './10_skins.js';
 import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd, shareInvite } from './12_net.js';
-import { anaClick } from './14d_analytics.js';
+import { IS_ITCH, anaClick, apiPost } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
@@ -180,7 +180,8 @@ function surveyOpen(ctx) {
       const ok = el("button", "svSend svOk", "好"); ok.onclick = () => wrap.remove(); card.appendChild(ok); };
     if (!ACC.on) {   // 本機版：結晶記在這台裝置
       meta.crystals = Math.min(DATA.crystalCap.hold, (meta.crystals ?? 0) + SV_GIFT); meta.survey = 1; saveNow();
-      fetch("/api/abyss/survey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { });
+      let vid = ""; try { vid = localStorage.getItem("abyss_vid") || ""; } catch { }
+      try { apiPost("/api/abyss/survey_anon", JSON.stringify({ ...body, vid, src: IS_ITCH ? "itch" : "local" })); } catch { }   // 12-05 itch 版／離線版：答案照樣送回我們的伺服器（結晶記在這台裝置）
       finish(`已經送你 💎${SV_GIFT}，你的意見我會一條一條看`); return;
     }
     try { const j = await api("survey", body); finish(`已經送你 💎${SV_GIFT}（目前結晶 ${meta.crystals}），你的意見我會一條一條看`, j.ref); }
