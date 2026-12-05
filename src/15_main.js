@@ -44,6 +44,17 @@ function hudLayout(s, dpr) {
       HL.el = el; HL.ctx = el.getContext("2d"); HL.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); HL.ctx.imageSmoothingEnabled = false;
     } else { el.style.display = "none"; HL.ctx = null; HL.el = null; }
   }
+  // 12-05 主人：電腦寬螢幕左右有黑邊 → 小地圖和樓層資訊移到右邊黑邊（#hudSide），不再蓋住遊戲畫面
+  { const rm = innerWidth - VW * s - side, Ws = Math.min(260, Math.floor((rm - 8) / s)); let sc = /** @type {HTMLCanvasElement|null} */ (document.getElementById("hudSide"));
+    HL.side = !isTouch && !HL.dock && Ws >= 150;
+    if (HL.side && !sc) { sc = document.createElement("canvas"); sc.id = "hudSide"; sc.style.cssText = "position:fixed;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"; document.body.appendChild(sc); }
+    if (sc) {
+      if (HL.side) {
+        sc.style.display = "block"; sc.style.left = Math.round(side + VW * s + 6) + "px"; sc.style.top = Math.round((innerHeight - VH * s) / 2) + "px"; sc.style.width = Math.round(Ws * s) + "px"; sc.style.height = Math.round(VH * s) + "px";
+        sc.width = Math.round(Ws * dpr); sc.height = Math.round(VH * dpr); HL.sEl = sc; HL.sW = Ws; HL.sCtx = sc.getContext("2d");
+        HL.sCtx.setTransform(dpr, 0, 0, dpr, -(VW - Ws) * dpr, 0); HL.sCtx.imageSmoothingEnabled = false;   // 照遊戲座標畫：x 在 VW-Ws～VW 的東西會落在側邊畫布
+      } else { sc.style.display = "none"; HL.sCtx = null; HL.sEl = null; }
+    } }
   if (pb) {
     if (!isTouch || HL.dock) { pb.style.left = ""; pb.style.right = ""; pb.style.top = ""; pb.style.transform = ""; }
     else if (side >= 52) { pb.style.left = Math.round(side / 2 - 20) + "px"; pb.style.right = "auto"; pb.style.top = "8px"; pb.style.transform = "none"; }

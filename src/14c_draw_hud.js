@@ -82,14 +82,21 @@ function drawCinema() {
 // 12-02 主人的朋友（手機）：角色資訊、暫停、地圖擋畫面 →
 //  直立（上方有大片空白）：角色資訊框和小地圖畫到遊戲畫面上方的 #hudTop 畫布（HL.dock，15_main.js 的 resize 決定）
 //  橫向：兩塊半透明，玩家／怪物／敵彈靠近就變得更淡；小地圖縮小；樓層與怪物血量那兩行只在進新樓層時顯示 6 秒
-const HL = { dock: false, el: null, ctx: null, a: 0.88, mapA: 0.88, boxW: 330, boxH: 140, mapX: 0, mapH: 130, key: "", keyT: 0, used: false, dirty: false };
+// 12-05 電腦寬螢幕：小地圖畫到右邊黑邊的 #hudSide（HL.side，15_main.js 的 hudLayout 決定）
+const HL = { dock: false, el: null, ctx: null, a: 0.88, mapA: 0.88, boxW: 330, boxH: 140, mapX: 0, mapH: 130, key: "", keyT: 0, used: false, dirty: false,
+  side: false, sEl: /** @type {any} */ (null), sCtx: /** @type {any} */ (null), sW: 0, sDirty: false, sw: false };
+const sClear = () => { const c = HL.sCtx; if (!c) return; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, HL.sEl.width, HL.sEl.height); c.restore(); };
 function hudBegin(region) {
+  if (region === "map" && HL.side && HL.sCtx) { sClear(); HL.sDirty = true; HL.sw = true; setCx(HL.sCtx); return; }
   if (HL.dock && HL.ctx) { setCx(HL.ctx); return; }
   if (isTouch) cx.globalAlpha = region === "map" ? HL.mapA : HL.a;
 }
-function hudEnd() { cx.globalAlpha = 1; if (HL.dock) setCx(null); }
+function hudEnd() { cx.globalAlpha = 1; if (HL.dock || HL.sw) { HL.sw = false; setCx(null); } }
 function hudFrameStart() { HL.used = false; }
-function hudFrameEnd() { if (!HL.used && HL.dirty && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = false; } }
+function hudFrameEnd() {
+  if (!HL.used && HL.dirty && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = false; }
+  if (!HL.used && HL.sDirty) { sClear(); HL.sDirty = false; }   // 回大廳／選單：側邊小地圖清掉
+}
 function hudNear(x0, y0, x1, y1) {
   const C = G.cam, sx = (o) => C?.on ? (o.x - C.x) * C.z : o.x, sy = (o) => C?.on ? (o.y - C.y) * C.z : o.y;   // 12-05 鏡頭跟隨：用畫面上的位置判斷
   const hit = (o, p) => !!o && sx(o) > x0 - p && sx(o) < x1 + p && sy(o) > y0 - p && sy(o) < y1 + p;
@@ -159,7 +166,7 @@ function drawHud() {
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
   // 12-05 玩家：小地圖太小 → 框加大，而且照這層看得到的房間範圍自動放大、置中（以前固定 9×9 格，房間只擠在一角）
-  const BOX = isTouch && !HL.dock ? 112 : 150, mapL = VW - BOX - 8, oy0 = 8; HL.mapX = mapL - 8;
+  const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : isTouch && !HL.dock ? 112 : 150, mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
   let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const c of G.floorMap.values()) if (c.seen) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
   if (x1 < x0) { x0 = x1 = G.room.x; y0 = y1 = G.room.y; }
   const S = Math.max(9, Math.min(isTouch && !HL.dock ? 24 : 28, Math.floor(BOX / Math.max(x1 - x0 + 1, y1 - y0 + 1, 4))));
@@ -178,7 +185,17 @@ function drawHud() {
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
     const showInfo = !isTouch || HL.dock || now - HL.keyT < 6000;   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
     HL.mapH = oy0 + BOX + 8 + (showInfo ? 44 : 0);
-    if (showInfo) {
+    if (showInfo && SD) {   // 12-05 側邊黑邊：靠左、一行一件事，太寬就縮字
+      const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1), maxW = HL.sW - 16;
+      let y = oy0 + BOX + 26; cx.textAlign = "left";
+      const ln = (t, col, gap = 17) => { let fs = 13; cx.font = fs + "px Cubic11, sans-serif"; while (fs > 9 && cx.measureText(t).width > maxW) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } cx.fillStyle = col; fillTextIc(t, mapL - 4, y, fs); y += gap; };
+      ln(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`}`, "#ccc");
+      ln(`${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}`, "#ccc");
+      if (G.R.mult > 1) ln(`💎 結晶×${G.R.mult.toFixed(2)}`, "#7ae8ff");
+      y += 4; ln(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}`, "#ff9a7a");
+      ln(`（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, "#c98070");
+      if (altarOn()) ln("☠ 貪婪詛咒：這層 Boss 結晶 ×2", "#ff6a7a");
+    } else if (showInfo) {
       { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
         cx.fillStyle = "#ff9a7a"; fillTextIc(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, BOX + 46); if (altarOn()) { cx.fillStyle = "#ff6a7a"; fillTextIc("☠ 貪婪詛咒：這層 Boss 結晶 ×2", VW - 8, BOX + 62); } }
       cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? `  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, BOX + 26);
@@ -299,8 +316,8 @@ function drawBigMap() {
 }addEventListener("pointerdown", (e) => {
   if (G.mapBig) { G.mapBig = false; e.preventDefault(); e.stopPropagation(); return; }
   if (!G.R || !G.floorMap || G.state !== "play" || !HL.mapRect) return;
-  const el = HL.dock && HL.el ? HL.el : cv, r = el.getBoundingClientRect(); if (!r.width) return;
-  const k = VW / r.width, ux = (e.clientX - r.left) * k, uy = (e.clientY - r.top) * k, [x, y, w, h] = HL.mapRect;
+  const sd = HL.side && HL.sEl, el = sd ? HL.sEl : HL.dock && HL.el ? HL.el : cv, r = el.getBoundingClientRect(); if (!r.width) return;
+  const k = (sd ? HL.sW : VW) / r.width, ux = (e.clientX - r.left) * k + (sd ? VW - HL.sW : 0), uy = (e.clientY - r.top) * k, [x, y, w, h] = HL.mapRect;   // 12-05 側邊小地圖也能點開
   if (ux >= x && ux <= x + w && uy >= y && uy <= y + h) { G.mapBig = true; e.preventDefault(); e.stopPropagation(); }
 }, true);
 addEventListener("keydown", (e) => { if ((e.key === "m" || e.key === "M") && G.R && (G.state === "play" || G.mapBig)) G.mapBig = !G.mapBig; else if (e.key === "Escape" && G.mapBig) { G.mapBig = false; e.stopPropagation(); } }, true);

@@ -968,3 +968,10 @@ Object.assign(window.ABYSS_EN, {
   "✔ 已複製連結，貼給朋友就好": "✔ Link copied, just paste it to a friend",
   "複製這個連結給朋友：": "Copy this link for your friend:",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）3 條
+Object.assign(window.ABYSS_EN, {
+  "💎 結晶×{0}": "💎 Crystals×{0}",
+  "⚔ 怪物血量 ×{0}{1}": "⚔ Enemy HP ×{0}{1}",
+  "（越往下越強{0}）": "(Stronger the deeper you go{0})",
+});
