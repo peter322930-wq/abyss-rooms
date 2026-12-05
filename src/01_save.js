@@ -41,7 +41,7 @@ async function api(op, body = {}) {
   const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acct: ACC.acct, ...body }) });
   const j = await r.json().catch(() => ({})); if (j.meta) applyMeta(j.meta);
   if ((op === "me" || op === "name") && r.ok && typeof j.name === "string") ACC.name = j.name;
-  if (!r.ok) throw Object.assign(new Error(i18nAny(j.error) || "HTTP " + r.status), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(i18nAny(j.error) || "HTTP " + r.status), { status: r.status, ref: j.ref });
   return j;
 }
 // 12-03 網路安全：在 IP 網址或 http:// 玩，帳號碼是明碼傳送（公共 Wi-Fi 可能被偷看）→ 自動搬到 https 網域。
@@ -74,7 +74,7 @@ async function accInit() {
     if (ACC.acct) await Promise.race([endPendingFlush(), new Promise((r) => setTimeout(r, 6000))]);
     secureMove(); return;
   }
-  takeMovedAcct();
+  takeMovedAcct(); refTake();
   try { ACC.acct = localStorage.getItem(ACCT_KEY); } catch { }
   try {
     if (ACC.acct) { try { await api("me"); } catch (e) { if (e.status === 404) ACC.acct = null; else throw e; } }
@@ -83,9 +83,17 @@ async function accInit() {
       const j = await api("new", { migrate: mig }); ACC.acct = j.acct;
       try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
     }
-    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck(); endPendingFlush();
+    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck(); endPendingFlush(); refClaim();
   } catch (e) { ACC.ok = false; ACC.err = "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。"; }
   if (G.state === "lobby") renderLobby();
+}
+// 12-05 主人：問卷填完可以分享連結（?ref=代碼），朋友用連結第一次玩 → 伺服器送他 💎50（每個帳號一次、只限新玩家、不能用自己的）
+const REF_IN = "abyss_ref_in";
+function refTake() { try { const u = new URL(location.href), r = (u.searchParams.get("ref") || "").toUpperCase(); if (u.searchParams.has("ref")) { u.searchParams.delete("ref"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); } if (/^[A-Z0-9]{6,12}$/.test(r)) localStorage.setItem(REF_IN, r); } catch { } }
+function refClaim() {
+  let r = null; try { r = localStorage.getItem(REF_IN); } catch { } if (!r) return;
+  api("refgift", { ref: r }).then((j) => { ACC.msg = `🎁 朋友送你 💎${j.gift}！可以去買永久升級　`; SFX.pick(); }).catch(() => { })
+    .finally(() => { try { localStorage.removeItem(REF_IN); } catch { } if (G.state === "lobby") renderLobby(); });
 }
 const acctFmt = (a) => a ? a.replace(/(.{4})(?=.)/g, "$1-") : "";
 async function accSwitch() {

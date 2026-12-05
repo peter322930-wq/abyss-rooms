@@ -958,3 +958,13 @@ Object.assign(window.ABYSS_EN, {
   "這個帳號之前已經填過了，謝謝你再幫忙一次（結晶只送一次）": "This account already submitted. Thanks again (Crystals are one-time only)",
   "⚠ 送出失敗，等一下再按一次": "⚠ Send failed, try again in a moment",
 });
+
+// 2026-12-05 tools/auto_translate.js 自動翻譯（DeepSeek）6 條
+Object.assign(window.ABYSS_EN, {
+  "🎁 朋友送你 💎{0}！可以去買永久升級": "🎁 A friend sent you 💎{0}! Go buy Upgrades",
+  "邀朋友來玩：朋友用你的連結第一次玩，開局就送他 💎{0}": "Invite friends: when they play for the first time with your link, they start with 💎{0}",
+  "🔗 分享給朋友": "🔗 Share with friends",
+  "來玩深淵房間！用我的連結第一次玩，開局送你 💎{0}": "Come play Abyss Rooms! Play for the first time with my link and start with 💎{0}",
+  "✔ 已複製連結，貼給朋友就好": "✔ Link copied, just paste it to a friend",
+  "複製這個連結給朋友：": "Copy this link for your friend:",
+});

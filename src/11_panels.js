@@ -123,7 +123,7 @@ function endRun(win, extracted) {
 // 只給新手：前幾局（伺服器記的局數 ≤ SV_RUNS）結算時，結算畫面多一顆按鈕「花 30 秒幫遊戲變得更好玩，送 💎100」；
 // 點了才開問卷（不擋畫面），按「不用了」或填完就不再出現，忽略的話最多出現 SV_SHOW 次。結晶不管填什麼都給（至少答一題），
 // 伺服器版由伺服器發（每個帳號一次），本機版記在這台裝置。答案存在伺服器 abyss_survey.jsonl，每天的報表和意見資料庫會收。
-const SV_KEY = "abyss_survey", SV_RUNS = 3, SV_SHOW = 3, SV_GIFT = 100;
+const SV_KEY = "abyss_survey", SV_RUNS = 3, SV_SHOW = 3, SV_GIFT = 100, SV_REF = 50;
 const SV_Q1 = [["fun", "😄 好玩"], ["ok", "🙂 還可以"], ["meh", "😐 普通"], ["bored", "🙁 無聊"]];
 const SV_Q2 = [["feel", "操作手感"], ["lost", "不知道要做什麼"], ["hard", "太難"], ["easy", "太簡單"], ["touch", "手機操作不好用"], ["art", "畫面"], ["audio", "音樂音效"], ["variety", "武器遺物變化太少"], ["slow", "節奏太慢"], ["lag", "會卡頓"]];
 const SV_Q3 = [["yes", "會"], ["maybe", "可能"], ["no", "不會"]];
@@ -167,14 +167,24 @@ function surveyOpen(ctx) {
     if (!pick.q1 && !pick.q2.length && !pick.q3 && !text) { msg.textContent = "至少回答一題喔"; return; }
     send.disabled = true; msg.textContent = "送出中…";
     const body = { q1: pick.q1, q2: pick.q2, q3: pick.q3, text, ctx: { ...ctx, lang: LANG } };
-    const finish = (txt) => { const t = svState(); t.done = 1; svSave(t); $("svOffer")?.remove(); card.replaceChildren(el("h3", "", "🙏 謝謝你！"), el("p", "svSub", txt)); const ok = el("button", "svSend", "好"); ok.onclick = () => wrap.remove(); card.appendChild(ok); };
+    const finish = (txt, ref) => { const t = svState(); t.done = 1; svSave(t); $("svOffer")?.remove(); card.replaceChildren(el("h3", "", "🙏 謝謝你！"), el("p", "svSub", txt));
+      if (ref) {   // 12-05 主人：填完可以分享連結，朋友用連結第一次玩送他 💎50
+        card.appendChild(el("p", "svSub", `邀朋友來玩：朋友用你的連結第一次玩，開局就送他 💎${SV_REF}`));
+        const url = location.origin + location.pathname + "?s=svref&ref=" + encodeURIComponent(ref), sm = el("div", "svMsg");
+        const sh = el("button", "svSend svShare", "🔗 分享給朋友");
+        sh.onclick = async () => { const text = `來玩深淵房間！用我的連結第一次玩，開局送你 💎${SV_REF}`;
+          try { if (navigator.share) { await navigator.share({ title: "深淵房間", text, url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+          try { await navigator.clipboard.writeText(text + " " + url); sm.textContent = "✔ 已複製連結，貼給朋友就好"; } catch { prompt("複製這個連結給朋友：", url); } };
+        card.append(sh, sm);
+      }
+      const ok = el("button", "svSend svOk", "好"); ok.onclick = () => wrap.remove(); card.appendChild(ok); };
     if (!ACC.on) {   // 本機版：結晶記在這台裝置
       meta.crystals = Math.min(DATA.crystalCap.hold, (meta.crystals ?? 0) + SV_GIFT); meta.survey = 1; saveNow();
       fetch("/api/abyss/survey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { });
       finish(`已經送你 💎${SV_GIFT}，你的意見我會一條一條看`); return;
     }
-    try { await api("survey", body); finish(`已經送你 💎${SV_GIFT}（目前結晶 ${meta.crystals}），你的意見我會一條一條看`); }
-    catch (e) { if (e.status === 409) { finish("這個帳號之前已經填過了，謝謝你再幫忙一次（結晶只送一次）"); return; } send.disabled = false; msg.textContent = "⚠ 送出失敗，等一下再按一次"; }
+    try { const j = await api("survey", body); finish(`已經送你 💎${SV_GIFT}（目前結晶 ${meta.crystals}），你的意見我會一條一條看`, j.ref); }
+    catch (e) { if (e.status === 409) { finish("這個帳號之前已經填過了，謝謝你再幫忙一次（結晶只送一次）", e.ref); return; } send.disabled = false; msg.textContent = "⚠ 送出失敗，等一下再按一次"; }
   };
   card.append(msg, send);
   document.body.appendChild(wrap);
@@ -191,7 +201,7 @@ if (!document.getElementById("svCss")) { const st = document.createElement("styl
 .svText{width:100%;box-sizing:border-box;background:#0f0e18;color:#e8e4ff;border:2px solid #4a4470;padding:6px;font:inherit;font-size:13px;resize:vertical}
 .svMsg{min-height:18px;margin:8px 0 4px;color:#ff9a8a;font-size:13px}
 .svSend{background:#3a7a4a;border:2px solid #7affa8;color:#fff;padding:8px 18px;font:inherit;font-size:15px;cursor:pointer;display:block;margin:0 auto}
-.svSend:disabled{opacity:.5}.svX{position:absolute;top:6px;right:8px;background:none;border:0;color:#9a96b8;font-size:18px;cursor:pointer}`; document.head.appendChild(st); }
+.svSend:disabled{opacity:.5}.svShare{background:#3a4a8a;border-color:#9ab8ff;margin-bottom:4px}.svOk{margin-top:8px}.svX{position:absolute;top:6px;right:8px;background:none;border:0;color:#9a96b8;font-size:18px;cursor:pointer}`; document.head.appendChild(st); }
 // 12-01 主人：暫停時列出持有的天賦，點了跳說明視窗（右上角 ✕ 關閉）
 function renderPauseRelics() {
   { const P = G.ME ?? G.P, c = P && DATA.chars[P.char], el = $("pauseSkill"); if (el) el.textContent = c ? `${c.icon} ${c.name}：${c.desc}${c.skill ? (isTouch ? "（按「技能」按鈕施放）" : "（按 R 鍵施放）") : ""}` : ""; }   // 12-01 主人：暫停畫面顯示目前角色的技能
