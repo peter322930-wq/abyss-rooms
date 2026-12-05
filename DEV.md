@@ -110,6 +110,7 @@
 - 12-01 後期平衡（主人選 1+2+3+5）：猛擊／連射／金幣磁鐵／巨彈傷害改加法疊加（`DATA.stack`，疊 n 個＝1＋每個×n）；商店刷新同一家每次翻倍（`DATA.reroll`，`rerollCost()`）；分光稜鏡最多多 6 發（`caps.split`，封頂不再出現）；無盡打王成長改加法 +8% 傷害／+3% 射速（`DATA.endlessGrowth`）。幽幽之王吸收的猛擊／連射／疾風也改加法。
 - 12-01 怪物依玩家強度成長（`DATA.adaptive`，`threat()`）：隊上遺物最多的人超過 5 個的部分，每個讓怪物與王血量 +3%、傷害 +1%（一般、無盡都算）；右上角小地圖下方顯示目前加成。無盡模式的層數成長本來就沒上限（scale()：血量 (1+0.5(D-1))×1.12^(D-1)、傷害 +3/輪＋每 2 層 +1、速度、攻擊頻率），兩者相乘。
 - 12-01 後期太肉（主人：無盡第 5 層就 76 血＋5 格護盾）：護盾每格最多擋 3 點（`DATA.armor`），無盡第 4 層起怪物每下多扣最大生命 2%＋每輪 1%（`DATA.pctHit`）。血量主要來自永久升級「生命上限 +1」可買 60 級——要不要削等主人決定。
+- 12-05 主人選「護盾溢流」：每格還是最多擋 `shieldBlock`（＋無盡每輪 `blockPerLoop`），沒擋完的傷害接著用下一格，護盾全用完才扣血（`06c_damage.js` hurtPlayer；測試 `shieldOverflow`）。先放測試網址 /intro/rogue_shield/；12-05 主人說直接上，已上正式版。
 
 - 12-01 匿名遊玩紀錄（主人：玩家做了什麼跟說了什麼一樣重要）：`src/14d_analytics.js`（隨機訪客碼 abyss_vid、每次開網頁 sid；事件 open／run／floor／boss／bossKill／end／beat／bye〔含武器使用秒數、技能次數、離開時在哪〕／err），每幀 `anaTick` 觀察狀態，不改遊戲邏輯；localStorage `abyss_noana=1` 可關。credits.html 也記 view／click（kofi、copy_evm／trx／lpm）／feedback。伺服器 `server/analytics_api.py`（VPS /root/webmap/，/api/ev，每天 analytics/YYYY-MM-DD.jsonl，不存 IP）；報表 `server/analytics_report.py`，本機 `powershell -File tools\stats.ps1 [天數]`。本機測試 `python -I tools\ana_testserver.py 8767`。
 
@@ -174,3 +175,9 @@
   - 補畫面：別的玩家、怪物用房主時間戳 s.ht 內插（NET.off＝最小延遲、NET.delay＝0.05＋平均多慢＋2×抖動，上限 0.3 秒），快照晚到最多照速度外推 0.1 秒。
   - 資料瘦身：快照每秒 20 份；怪物 0 值欄位不送、種類／名字／顏色／菁英只在第一次看到（ES，每 3 秒補送）；子彈顏色改色表 BC、自己人子彈最多 160 顆抽樣（敵彈全送上限 400）；飄字只送新的（t._sn／g.txN）；地圖格子只在換房或每 4.5 秒送。房主每位房客分開打包，連線還有 >48KB 沒送出去（link.busy）就跳過這次，特效／音效留到下次一起送。500 顆子彈的快照 ≈5KB（以前約 25KB 以上）。
   - test_mp.html 有 2 項是舊的斷言（房客選遺物時房主現在照常玩；存檔已簽章所以直接 JSON.parse 讀不到結晶），不是這次改壞的。
+
+## 12-05 自動翻譯（加了中文字串之後）
+- 英文：`node tools/auto_translate.js en`（補到 lang/en.js 後面）
+- 日文：`node tools/auto_translate.js ja --mods`（加進 lang_work/ja 再自動跑 ja_build.js）
+- 用 DeepSeek（金鑰 C:/MC_Bedrock_Server/deepseek_key.txt），每 40 條一批，名詞表 GLOSSARY.md／GLOSSARY_JA.md 一起送；{0}／HTML／換行對不上自動重翻，還是不行就列出來手動補。370 條約 30 秒。加 `--dry` 只看不寫。
+- 翻完一樣跑 test_all（英文嚴格檢查）和 `node tools/i18n_check.js --ja --mods`。

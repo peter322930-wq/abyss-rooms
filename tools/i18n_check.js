@@ -29,7 +29,7 @@ walk(sandbox.__DATA, 'data.js'); walk(sandbox.ABYSS_LORE, 'lore.js'); walk(sandb
 // 比對翻譯檔
 // 12-05 --ja：改檢查日文（lang/ja.js）；積木模組（16_mods／16b_mod_blockly）的字串先不翻，不算沒翻
 const JA = process.argv.includes('--ja')
-if (JA) for (const [k, fs2] of [...keys]) if ([...fs2].every(f => /^16b?_mod/.test(f))) keys.delete(k)
+if (JA && !process.argv.includes('--mods')) for (const [k, fs2] of [...keys]) if ([...fs2].every(f => /^16b?_mod/.test(f))) keys.delete(k)   // 12-05 --mods：積木模組也算
 const ens = { window: {} }; ens.window = ens; vm.createContext(ens); vm.runInContext(fs.readFileSync(path.join(R, JA ? 'lang/ja.js' : 'lang/en.js'), 'utf8'), ens)
 const EN = (JA ? ens.ABYSS_JA : ens.ABYSS_EN) || {}
 const miss = [...keys.keys()].filter(k => EN[k] == null), extra = Object.keys(EN).filter(k => !keys.has(k))
@@ -37,6 +37,7 @@ const byFile = {}; for (const k of miss) for (const f of keys.get(k)) byFile[f] 
 console.log(`要翻譯 ${keys.size} 條，已翻 ${keys.size - miss.length} 條，還沒翻 ${miss.length} 條` + (extra.length ? `（翻譯檔裡有 ${extra.length} 條已經用不到）` : ''))
 if (miss.length) console.log('還沒翻（依檔案）：' + Object.entries(byFile).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${f} ${n}`).join('、'))
 for (const k of process.argv.includes('--all') ? miss : miss.slice(0, 40)) console.log('  ' + JSON.stringify(k))
+{ const i = process.argv.indexOf('--json-out'); if (i > 0) { const o = {}; for (const k of miss) o[k] = [...keys.get(k)]; fs.writeFileSync(process.argv[i + 1], JSON.stringify(o)); } }   // 12-05 給 auto_translate.js 用：還沒翻的字串＋出現在哪些檔
 if (process.argv.includes('--keys')) { const o = {}; for (const [k, fs2] of keys) o[k] = [...fs2]; fs.writeFileSync(path.join(R, 'lang/keys.json'), JSON.stringify(o, null, 1)); console.log('已寫 lang/keys.json') }
 // 英文翻譯的 {0}{1} 數量要跟原文一樣
 const bad = Object.entries(EN).filter(([k, v]) => keys.has(k) && (k.match(/\{\d+\}/g) || []).sort().join() !== (String(v).match(/\{\d+\}/g) || []).sort().join())
