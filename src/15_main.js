@@ -74,7 +74,7 @@ function stage(k, fn) { const t0 = performance.now(); try { fn(); } catch (err) 
 function tick(dt) {
   stage("misc", () => { toastTick(dt); musicTick(dt); anaTick(dt); codexTick(dt); });
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) stage("upd", () => guestTick(dt)); }
-  else if (simOn() && !(G.mapBig && !NET.role)) {   /* 12-05 單人時大地圖打開＝暫停 */ if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; } stage("upd", () => update(dt)); }
+  else if (simOn() && !(G.mapBig && !NET.role)) {   /* 12-05 單人時大地圖打開＝暫停 */ G.slowK = 1; if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; G.slowK = 0.2; } stage("upd", () => update(dt)); G.slowK = 1; }   /* 12-05 F050：命中停頓只讓怪物和子彈變慢，玩家照常速度（13_update updatePlayer 用 dt / slowK） */
   if (NET.role === "host") stage("net", () => hostNet(dt));
   stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; draw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
 }
