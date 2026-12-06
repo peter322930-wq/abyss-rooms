@@ -10,6 +10,7 @@ import { rubies } from './10_skins.js';
 import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd, shareInvite } from './12_net.js';
 import { IS_ITCH, anaClick, apiPost } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
+import { hubOnState, hubRefresh } from './17_hub.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
@@ -18,7 +19,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
 // 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", "射擊", "按住連射，自動瞄準最近的敵人"], ["bRoll", "roll", "翻滾", "往前衝一段，翻滾中不會受傷"], ["bSwap", "swap", "換槍", "切換身上的武器"],
@@ -268,6 +269,7 @@ function renderLobby() {
   { // 12-05 主人：新手不知道有永久升級 → 有買得起的升級時，永久升級區和跳轉鈕會發光，標題加「有升級買得起！」
     const can = DATA.meta.some((u) => { const l = lv(u.id); return l < u.max && meta.crystals >= u.cost[l]; }), sb = $("shopBox"), sum = sb?.querySelector("summary");
     sb?.classList.toggle("canBuy", can); $("bUpg")?.classList.toggle("canBuy", can); if (sum) { let tag = sum.querySelector(".canTag"); if (can && !tag) { tag = document.createElement("span"); tag.className = "canTag"; tag.textContent = "　有升級買得起！"; sum.appendChild(tag); } else if (!can && tag) tag.remove(); } }
+  hubRefresh();   // 12-06 大廳廣場的視窗跟著更新
 }
 // ---------------------------------------------------------------- 11-29 冒險者手記 / 成就 panels
 G.panelFrom = "lobby";
@@ -616,4 +618,4 @@ onClick("bFrBack", () => { renderLobby(); setState("lobby"); });
 onClick("bFrAdd", () => { const n = /** @type {HTMLInputElement} */ ($("frName")).value.trim(); if (!n) { frMsg("請輸入朋友的玩家名稱"); return; } frDo("comm/fadd", n); });
 setTimeout(() => { frPing(); FR.timer = setInterval(frPing, 30000); }, 4000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) frPing(); });
-export { artLabel, buyOk, die, diffUnlocked, endRun, surveyOffer, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };
+export { cxDesc, cxIcon, cxIds, cxName, renderDiff, artLabel, buyOk,die, diffUnlocked, endRun, surveyOffer, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };

@@ -1,3 +1,4 @@
+import { itemRarity } from './14b_draw_entities.js';
 import { $, G, VH, VW, clamp, dist, i18nAny, icHtml, isTouch } from './00_setup.js';
 import { ACC, accRunEnd, accRunStart, meta, saveNow, saveSoon } from './01_save.js';
 import { SFX } from './02_audio.js';
@@ -400,7 +401,7 @@ function guestTick(dt) {
   guestMove(G.ME, inp, dt);
   if (!stale) guestHits(dt);
   const hint = G.state === "play" && !G.ME.down ? nearItem() : null; $("bUse").classList.toggle("on", !!hint);
-  $("hintTxt").textContent = hint ? itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : "";
+  { const RA = hint && itemRarity(hint), ht = $("hintTxt"); ht.textContent = hint ? (RA ? `【${RA.tag}】` : "") + itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : ""; ht.style.borderColor = RA ? RA.col : ""; }
 }
 function mpStartRun(endless) {
   if (NET.role !== "host") return;

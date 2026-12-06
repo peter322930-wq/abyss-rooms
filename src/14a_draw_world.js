@@ -51,7 +51,13 @@ function draw() {
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
   // bullets
   const bpP = spr("fx/bullet_player"), bpE = spr("fx/bullet_enemy"), bpF = spr("fx/bullet_frost");
-  for (const b of G.bullets) { const bs = b.own === "e" ? (b.slow ? bpF || bpE : bpE) : bpP; if (bs) { if (b.own === "e") blit(bs, b.x, b.y, animF(10), b.r * 2.6); else { blit(bs, b.x, b.y, animF(10), b.r * 2.8, false, tinted(bs, b.color)); blit(bs, b.x, b.y, animF(10), b.r * 1.4); } continue; } cx.fillStyle = b.color; cx.shadowColor = b.color; cx.shadowBlur = 8; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
+  // 12-06 日本創作者回饋：敵我子彈混成一片看不清 → 先畫自己的子彈（半透明），再把敵人子彈畫在最上面、加暗色外框＋紅色光暈，一眼分得出要躲哪些
+  { let mine = 0; for (const b of G.bullets) if (b.own !== "e") mine++; const ma = mine > 40 ? 0.5 : mine > 15 ? 0.62 : 0.75; cx.globalAlpha = ma;
+    for (const b of G.bullets) { if (b.own === "e") continue; const bs = bpP; if (bs) { blit(bs, b.x, b.y, animF(10), b.r * 2.8, false, tinted(bs, b.color)); blit(bs, b.x, b.y, animF(10), b.r * 1.4); continue; } cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
+    cx.globalAlpha = 1; const pulse = 0.55 + 0.25 * Math.sin(performance.now() / 90);
+    for (const b of G.bullets) { if (b.own !== "e") continue; const rr = b.r * 1.3 + 2;
+      cx.fillStyle = `rgba(255,40,60,${0.22 * pulse})`; cx.beginPath(); cx.arc(b.x, b.y, rr + 4, 0, TAU); cx.fill(); cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU); cx.stroke();
+      const bs = b.slow ? bpF || bpE : bpE; if (bs) { blit(bs, b.x, b.y, animF(10), b.r * 2.6); continue; } cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); } }
   cx.shadowBlur = 0;
   for (const l of G.lines) if (l.w) {   // 11-29 laser beam: glow + core
     const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;

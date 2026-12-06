@@ -7,6 +7,7 @@ import { addEnemy, addTemp, blessOn, floorKind, gatherTo, goRoom, hasRelic, inRo
 import { hits, move, solidAt } from './06a_collision.js';
 import { bholeTick, jumpTick, makeBhole, makePortal, nearestEnemy, portalTick, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, ghostCurse, hurtPlayer } from './06c_damage.js';
+import { itemRarity } from './14b_draw_entities.js';
 import { updateEnemy } from './07_enemies.js';
 import { nearItem, petHit, petHurt, petTick, simOn } from './08_player.js';
 import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
@@ -258,7 +259,7 @@ function updateWorld(dt) {
   if (G.sub) return;   // 12-05 在算別間：畫面抖動、提示字只跟房主自己那間
   G.shake = Math.max(0, G.shake - 40 * dt); G.bannerT -= dt; G.fade = Math.max(0, G.fade - dt);
   const hint = nearItem(); $("bUse").classList.toggle("on", !!hint);
-  $("hintTxt").textContent = hint ? itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : "";
+  { const RA = hint && itemRarity(hint), ht = $("hintTxt"); ht.textContent = hint ? (RA ? `【${RA.tag}】` : "") + itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : ""; ht.style.borderColor = RA ? RA.col : ""; }   // 12-06 提示字前面標種類／稀有度
 }
 function itemLabel(it) {
   const pr = it.price ? `　💰${it.price}` : "";

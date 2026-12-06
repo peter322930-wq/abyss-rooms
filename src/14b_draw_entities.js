@@ -45,6 +45,13 @@ function drawStoryFx() {
   const L = G.room?.lore; if (L && L.where === "crate" && L.tgt && !L.placed && G.room.grid[L.tgt[1]]?.[L.tgt[0]] === 2) fireflies(L.tgt[0] * T + 20, L.tgt[1] * T + 14, 4, 18);
   // 12-05 主人：NPC 對話改成劇情遊戲那種畫面下方的對話框（14c drawNpcDialog），這裡只剩螢火蟲
 }
+// 12-06 稀有度只是顯示用（照原本的價格分級，不改任何數值）：普通 灰白、稀有 藍、史詩 紫、傳說（神器）紅金；遺物金色，只能拿一次的稀有遺物藍色
+const RARE_RELICS = ["siphon", "thrift"];
+function itemRarity(it) {
+  if (it.kind === "weapon") { const w = DATA.weapons[it.id]; if (!w) return null; if (w.artifact) return { tag: "神器・傳說", col: "#ff5a4a" }; const p = w.price ?? 0; return p >= 28 ? { tag: "武器・史詩", col: "#c48aff" } : p >= 22 ? { tag: "武器・稀有", col: "#5ab0ff" } : { tag: "武器・普通", col: "#d8dce8" }; }
+  if (it.kind === "relic") return RARE_RELICS.includes(it.id) ? { tag: "遺物・稀有", col: "#5ab0ff" } : { tag: "遺物", col: "#ffd25a" };
+  return null;
+}
 function drawItem(it) {
   if ((it.kind === "relic" && !DATA.relics[it.id]) || (it.kind === "weapon" && !DATA.weapons[it.id])) { it.gone = true; return; }   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
   if (it.kind === "lore") { drawLoreItem(it); return; }
@@ -90,6 +97,9 @@ function drawItem(it) {
   const isp = { coin: ["items/coin", 20, 0], crystal: ["items/crystal", 22, bob], heartsmall: ["items/heart_small", 22, bob], heart: ["items/heart_big", 32, bob], chest: ["items/chest_closed", 46, bob], portal: ["items/portal", it.r * 2.4, 0], weapon: ["weapons/" + it.id, 0, bob], relic: ["relics/" + it.id, 32, bob] }[it.kind];
   const is = isp && spr(isp[0]);
   if (is) {
+    const RA = itemRarity(it);   // 12-06 日本創作者回饋：物品種類和稀有度一眼看不出 → 地上加稀有度顏色光圈＋上方小標籤
+    if (RA) { const t = performance.now() / 500; cx.fillStyle = RA.col + "2e"; cx.beginPath(); cx.ellipse(it.x, it.y + 14, 22, 9, 0, 0, TAU); cx.fill(); cx.strokeStyle = RA.col; cx.lineWidth = 2; cx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 3); cx.beginPath(); cx.ellipse(it.x, it.y + 14, 22, 9, 0, t, t + TAU * 0.8); cx.stroke(); cx.globalAlpha = 1;
+      cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; const w = cx.measureText(RA.tag).width + 8, ty = it.y - 30 + isp[2]; cx.fillStyle = "rgba(8,8,16,0.78)"; cx.fillRect(Math.round(it.x - w / 2), ty - 10, Math.round(w), 14); cx.fillStyle = RA.col; cx.fillRect(Math.round(it.x - w / 2), ty + 3, Math.round(w), 1); cx.fillText(RA.tag, it.x, ty + 1); }
     if (it.kind === "relic") { cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); }
     if (it.kind === "weapon") { cx.shadowColor = DATA.weapons[it.id].color; cx.shadowBlur = 12; }
     blit(is, it.x, it.y + isp[2], animF(8, it.x), isp[1] || is.w * 2);
@@ -243,4 +253,4 @@ function drawPlayerBody() {
   cx.restore();
   if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 5, 0, TAU); cx.stroke(); }
 }
-export { drawEnemy, drawItem, drawPlayer, drawStoryFx };
+export { drawEnemy, drawItem, itemRarity, drawPlayer, drawStoryFx };
