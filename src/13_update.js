@@ -229,7 +229,8 @@ function updateWorld(dt) {
     if (it.kind === "warn") { it.t -= dt; if (it.t <= 0) { it.gone = true; if (it.lava) for (const p of alivePL()) if (!p.lavaImmune && p.rollT <= 0 && Math.hypot(p.x - it.x, p.y - it.y) < it.r + p.r) p.burnT = Math.max(p.burnT ?? 0, 2.5); if (it.lava) { const tx = Math.floor(it.x / T), ty = Math.floor(it.y / T); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addTemp(tx + dx, ty + dy, "lava", 0, 2.5); } explode(it.x, it.y, it.r, 0, it.lava ? "lava" : true); } continue; }
     G.P = nearestPL(it) ?? G.ME; if (G.P.down) continue;
     const d = dist(G.P, it);
-    if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.pull) && (!locked() || it.pull)) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
+    // 12-06 主人（日本實況主建議）：清完房間金幣一律自動吸過來；金幣磁鐵改成戰鬥中也會吸
+    if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.kind === "coin" || it.pull) && (!locked() || it.pull || (G.P.magnet && it.kind === "coin"))) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
     if (it.kind === "altar" && !it.used && d >= G.P.r + it.r) it.hold = 0;   // 12-02 離開祭壇就重來
     if (it.kind === "trialgo" && !it.gone) { if (d < G.P.r + it.r) { it.hold = (it.hold ?? 0) + dt; if (it.hold >= DATA.trial.hold) trialAccept(it); } else it.hold = Math.max(0, (it.hold ?? 0) - dt * 2); continue; }   // 12-05 試煉法陣
     if (d < G.P.r + it.r) {

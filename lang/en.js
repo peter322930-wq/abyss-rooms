@@ -1181,3 +1181,8 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 6 秒；把附近的怪物吸進去，很大範圍內怪物的子彈也會被吸進去吞掉，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞": "Fires a black hole shot. On hitting an enemy or wall (or reaching max range), it opens a black hole for 6 seconds. Nearby monsters get pulled in, and enemy bullets in a large area are also sucked in and swallowed. Monsters trapped inside spin around and can't attack (Bosses are unaffected). Only one black hole at a time.",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "戰鬥中也會自動吸金幣（平常清完房間才吸），金幣掉落 +30%（多個是相加）": "Also pulls in gold during combat (normally only after clearing a room). Gold drops +30% (stacks additively)",
+});
