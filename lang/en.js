@@ -1186,3 +1186,20 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "戰鬥中也會自動吸金幣（平常清完房間才吸），金幣掉落 +30%（多個是相加）": "Also pulls in gold during combat (normally only after clearing a room). Gold drops +30% (stacks additively)",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）8 條
+Object.assign(window.ABYSS_EN, {
+  "想好了再走回傳送門，按「互動」": "When you're ready, walk back to the portal and press \"Interact\"",
+  "想好了再走回傳送門，按 E": "When you're ready, walk back to the portal and press E",
+  "✕ 先不要，去別的房間逛逛": "✕ Not yet, go check other rooms",
+  "⚡ 一鍵升級：{0}": "⚡ Quick Upgrade: {0}",
+  "⚠ 升到第 {0} 級時停了：{1}": "⚠ Stopped at level {0}: {1}",
+  "<b>⚡ 一鍵升級</b><span>一次升 {0} 級（💎{1}，每次挑最便宜的）</span>": "<b>⚡ Quick Upgrade</b><span>Upgrade {0} levels at once (💎{1}, cheapest first each time)</span>",
+  "⚡ 升級中…": "⚡ Upgrading…",
+  "✕ 先不要，去別的房間逛逛（X）": "✕ Not yet, go check other rooms (X)",
+});
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "{0}（升 {1} 級）": "{0} (Lv {1})",
+});

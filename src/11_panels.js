@@ -46,7 +46,7 @@ function openChoice() {
   const r = G.R.rng, ids = []; for (let i = 0; i < 3; i++) { const k = G.R.relicDeck.draw(r, relicExclude(ids)); if (k) ids.push(k); }
   const sr = stageRelic(); if (sr && !hasRelic(sr) && Math.random() < 0.6) ids[0] = sr;
   // 11-30 防呆：萬一一張天賦都抽不到，改給金幣＋結晶，不開空的選擇畫面（沒按鈕可按會整個卡住）
-  if (!ids.length) { const c = 20 + 5 * G.R.depth, k = Math.round(3 * G.R.mult); G.P.coins += c; G.R.crystals += k; G.texts.push({ x: G.P.x, y: G.P.y - 36, t: `寶箱裡沒有新天賦，改拿 +${c}💰 +${k}💎`, c: "#ffd25a", life: 1.8 }); SFX.pick(); return; }
+  if (!ids.length) { const c = 20 + 5 * G.R.depth, k = Math.round(3 * G.R.mult); for (const q of G.PL) q.coins += c; G.R.crystals += k; G.texts.push({ x: G.P.x, y: G.P.y - 36, t: `寶箱裡沒有新天賦，改拿 +${c}💰 +${k}💎`, c: "#ffd25a", life: 1.8 }); SFX.pick(); return; }
   if (NET.role === "host" && G.P !== G.ME && G.P.link) {   // a guest opened the chest: they choose, everyone waits
     NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids, sn: NET.snapN }); return;   // 12-03 其他人不用停下來等（上方小字提示）
   }
@@ -81,6 +81,15 @@ function floorDone() {
   for (const m of opts) { const b = document.createElement("button"); b.className = "card risk"; b.innerHTML = `<div class="ic">⇩</div><b>深入：${m.name}</b><span>${m.desc}</span><span style="color:#ff9a9a">倒下只剩 ${Math.floor(bank * 0.3)} 結晶</span>`; b.onclick = () => { applyMod(m); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(b); }
   setState("extract");
 }
+// 12-06 主人：傳送門的選擇畫面可以先關掉（電腦按 X 或點按鈕、手機點按鈕），去別的房間逛完再走回傳送門按互動重新選。
+//   選項是用種子固定的，關掉再開還是同樣兩個深入修飾，不能靠開關刷選項
+function closeExtract() {
+  if (G.state !== "extract") return;
+  setState("play");
+  if (G.P) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: isTouch ? "想好了再走回傳送門，按「互動」" : "想好了再走回傳送門，按 E", c: "#b8a8ff", life: 2.5 });
+}
+onClick("extractX", closeExtract); if ($("extractX") && isTouch) $("extractX").textContent = "✕ 先不要，去別的房間逛逛";
+addEventListener("keydown", (e) => { if (G.state === "extract" && (e.code === "KeyX" || e.key === "x" || e.key === "X")) { e.preventDefault(); closeExtract(); } });
 function applyMod(m) { G.R.mods.push(m.name); G.R.mult *= m.crystals; if (m.hp) G.R.hpMul *= m.hp; if (m.count) G.R.countBonus += m.count; if (m.elite) G.R.eliteBonus += m.elite; if (m.bullet) G.R.bulletMul *= m.bullet; }
 function die() { endRun(false, false); }
 // 12-03 主人：死亡畫面變成「下一局的理由」（結晶怎麼算、離下一個目標還差多少、圖鑑進度、第 1 層死的話預告撤離抉擇）
@@ -251,6 +260,28 @@ function renderDiff() {
   { const S = todayState(), el = $("todayState"); if (el) el.textContent = `🌑 今日深淵：${S.name}（${S.desc}）・每天台灣時間 00:00 換`; }   // 12-03
   const v = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; $("diffInfo").textContent = (v.ultra ? `⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×${v.crystals}，結算帶回一半（無盡模式不帶回）、不上排行榜、不算成就｜` : "") + `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? `｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? `｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 會用血透支（每 ${DATA.mana.blood.mpPerHp} MP 扣 1 血），血只剩 1 就用身體撞怪（撞中回 MP、翻滾撞 ×2）；連續 ${DATA.mana.pity} 隻沒掉藍必掉，打太久房裡會長出藍晶，第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
 }
+const UPG = { busy: false };
+function upgPlan() {   // 照現在的結晶，從最便宜的升級一級一級往上買，算出要買哪些
+  const L = {}, ids = []; let c = Math.floor(meta.crystals);
+  for (let n = 0; n < 200; n++) {
+    let best = null; for (const u of DATA.meta) { const l = L[u.id] ?? lv(u.id); if (l >= u.max || (u.id === "mana" && !manaOn())) continue;   /* 藍量模式沒開就不升藍量專用的 */ const cost = u.cost[l]; if (cost <= c && (!best || cost < best.cost)) best = { u, cost, l }; }
+    if (!best) break; c -= best.cost; L[best.u.id] = best.l + 1; ids.push(best.u.id);
+  }
+  return { ids, spent: Math.floor(meta.crystals) - c };
+}
+async function upgAll(P) {
+  const cnt = {}; for (const id of P.ids) cnt[id] = (cnt[id] || 0) + 1;
+  const sum = Object.entries(cnt).map(([id, n]) => `${DATA.meta.find((u) => u.id === id)?.name ?? id}（升 ${n} 級）`).join("、");
+  if (!ACC.on) {
+    for (const id of P.ids) { const u = DATA.meta.find((q) => q.id === id), l = lv(id); if (!u || l >= u.max || meta.crystals < u.cost[l]) break; meta.crystals -= u.cost[l]; meta.up[id] = l + 1; }
+    saveNow(); ACC.msg = `⚡ 一鍵升級：${sum}　`; renderLobby(); SFX.pick(); return;
+  }
+  if (!ACC.ok) { ACC.msg = "⚠ 連不到進度伺服器，現在不能購買。　"; renderLobby(); return; }
+  UPG.busy = true; renderLobby(); let done = 0;
+  try { for (const id of P.ids) { await api("buy", { kind: "up", id }); done++; } ACC.msg = `⚡ 一鍵升級：${sum}　`; }
+  catch (e) { ACC.msg = `⚠ 升到第 ${done} 級時停了：${/** @type {any} */ (e).message}　`; }
+  UPG.busy = false; if (G.state === "lobby") renderLobby(); else hubRefresh(); SFX.pick();
+}
 function renderLobby() {
   renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
@@ -262,6 +293,14 @@ function renderLobby() {
   { const cb = $("crysBadge"); if (cb) { $("cbCry").textContent = `💎 ${Math.floor(meta.crystals)}`; let r = 0; try { r = rubies(); } catch { } $("cbRuby").textContent = r ? `🔴 ${r}` : ""; } }   // 12-04 大廳左上角結晶數
   $("lobbyStats").textContent = (ACC.msg || "") + G.saveWarn + `結晶 ${meta.crystals}　最深 ${meta.best} 層　通關 ${meta.wins}／${meta.runs} 局　∞ 無盡最深 ${meta.bestEndless ?? 0} 層`; ACC.msg = "";
   const box = $("metaShop"); box.innerHTML = "";
+  { // 12-06 主人：一鍵升級（結晶夠的話一次升到買不起為止，每次挑最便宜的那一級，平均升）
+    const P = upgPlan(); if (P.ids.length >= 2 && !UPG.busy) {
+      const b = document.createElement("button"); b.className = "meta allUp"; b.style.cssText = "flex-basis:100%;border-color:#ffd25a";
+      b.innerHTML = `<b>⚡ 一鍵升級</b><span>一次升 ${P.ids.length} 級（💎${P.spent}，每次挑最便宜的）</span>`;
+      b.onclick = () => { const Q = upgPlan(); if (Q.ids.length < 1) return; if (!buyOk("upall", b, `💎${Q.spent}`)) return; upgAll(Q); };
+      box.appendChild(b);
+    } else if (UPG.busy) { const s = document.createElement("div"); s.className = "hint"; s.style.flexBasis = "100%"; s.textContent = "⚡ 升級中…"; box.appendChild(s); }
+  }
   for (const u of DATA.meta) {
     const l = lv(u.id), maxed = l >= u.max, cost = u.cost[l], b = document.createElement("button");
     b.className = "meta" + (maxed ? " maxed" : ""); b.innerHTML = `<b>${u.name}</b><span>${maxed ? "已滿" : `Lv ${l}/${u.max}　💎${cost}`}</span>`;
