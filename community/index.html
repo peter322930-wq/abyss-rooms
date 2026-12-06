@@ -44,6 +44,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
 .post.hl { border-color: var(--gold); }
 .ph { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .ph canvas { width: 36px; height: 36px; image-rendering: pixelated; background: #0e1410; border: 2px solid var(--gold); }
+.post.news { border-color: #ffd25a; } .nbadge { background: #ffd25a; color: #1a1408; font-size: 13px; padding: 3px 12px; letter-spacing: 1px; }
 .ph .nm { font-size: 16px; color: #fff; cursor: pointer; } .ph .nm.dev::after { content: " ✦ 開發者"; color: var(--gold); font-size: 12px; }
 .ph small { color: #8a9078; font-size: 12px; margin-left: auto; }
 .post img { width: 100%; height: auto; display: block; background: #0b0c10; }
@@ -118,7 +119,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn gold" id="findAdd">＋ 加好友</button><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
   </details>
 </main>
-<script src="../i18n.js?v=c1205s"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1205s"><\/script><script src="zhs.js?v=c1205s"><\/script><script src="../lang/zhs_page.js?v=c1205s"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1204e"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1205j"><\/script><script src="ja.js?v=c1205j"><\/script>');if(window.ABYSS_LANG==="ko")document.write('<script src="../lang/ko.js?v=c1206k"><\/script><script src="ko.js?v=c1206k"><\/script>');</script><script src="../data.js?v=c1204e"></script><script src="en.js?v=c1204e"></script>
+<script src="../i18n.js?v=c1206n"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1206n"><\/script><script src="zhs.js?v=c1206n"><\/script><script src="../lang/zhs_page.js?v=c1206n"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1206n"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1206n"><\/script><script src="ja.js?v=c1206n"><\/script>');if(window.ABYSS_LANG==="ko")document.write('<script src="../lang/ko.js?v=c1206n"><\/script><script src="ko.js?v=c1206n"><\/script>');</script><script src="../data.js?v=c1206n"></script><script src="en.js?v=c1206n"></script>
 <script>
 "use strict";
 (function () {
@@ -246,15 +247,17 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     if (p.av) { const im = document.createElement("img"); im.className = "pav"; im.src = p.av; im.alt = ""; head.append(im); } else { const av = document.createElement("canvas"); drawAv(av, p.skin); head.append(av); }
     const nm = document.createElement("span"); nm.className = "nm" + (p.owner ? " dev" : ""); nm.textContent = p.name; nm.onclick = () => { S.by = p.name; setTabs(); loadFeed(true); scrollTo({ top: 0, behavior: "smooth" }); }; head.append(nm);
     const tm = document.createElement("small"); tm.textContent = ago(p.at); head.append(tm); el.append(head);
-    const im = document.createElement("img"); im.loading = "lazy"; im.alt = T("戰績卡"); im.src = p.img; el.append(im);
+    const news = !!(p.stats && p.stats.news);   // 12-06 開發者公告（主人帳號從伺服器發，圖＋說明，不綁戰績）
+    if (news) { el.classList.add("news"); const b = document.createElement("div"); b.className = "nbadge"; b.textContent = T("📢 開發者公告"); el.insertBefore(b, head); }
+    const im = document.createElement("img"); im.loading = "lazy"; im.alt = news ? T("開發者公告") : T("戰績卡"); im.src = p.img; el.append(im);
     if (p.text) { const t = document.createElement("div"); t.className = "pt"; t.textContent = p.text; el.append(t); }
-    const s = document.createElement("div"); s.className = "ps"; s.textContent = statLine(p.stats); el.append(s);
+    if (!news) { const s = document.createElement("div"); s.className = "ps"; s.textContent = statLine(p.stats); el.append(s); }
     const act = document.createElement("div"); act.className = "pa";
     const like = document.createElement("button"); like.className = "btn like" + (p.liked ? " on" : ""); const upd = () => { like.textContent = (p.liked ? "♥ " : "♡ ") + p.likes; like.classList.toggle("on", p.liked); }; upd();
     like.onclick = async () => { if (!acct) { alert(T("先進遊戲玩一局，帳號建立後就能按讚")); return; } try { const j = await api("comm/like", { id: p.id }); p.liked = j.liked; p.likes = j.likes; upd(); } catch (e) { alert(e.message); } };
     const share = document.createElement("button"); share.className = "btn"; share.textContent = T("🔗 分享");
     share.onclick = async () => { const url = location.origin + (p.share || (location.pathname + "?p=" + p.id));
-      try { if (navigator.share) { await navigator.share({ title: T("深淵房間戰績"), text: T("{0} 的深淵房間戰績", p.name), url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      try { if (navigator.share) { await navigator.share(news ? { title: T("深淵房間 開發者公告"), url } : { title: T("深淵房間戰績"), text: T("{0} 的深淵房間戰績", p.name), url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
       try { await navigator.clipboard.writeText(url); share.textContent = T("✔ 已複製連結"); } catch (e) { prompt(T("複製這個連結："), url); } };
     act.append(like, share);
     if (S.boss) {   // 12-04 管理員：直接在貼文上處理

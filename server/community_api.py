@@ -8,6 +8,8 @@
   python3 community_api.py hide <編號>      隱藏
   python3 community_api.py unhide <編號>    取消隱藏、檢舉歸零
   python3 community_api.py del <編號>       刪掉（連圖）
+  python3 community_api.py news <名字> <圖.png> <文字.txt>      開發者公告（只限管理員帳號）
+  python3 community_api.py newsedit <編號> <文字.txt> [新圖.png]  改開發者公告
 """
 import base64, hashlib, json, os, re, secrets, sqlite3, struct, sys, time, zlib
 
@@ -19,6 +21,7 @@ NOTIFY = os.environ.get("ABYSS_COMM_NOTIFY", "1") == "1"
 SITE = os.environ.get("ABYSS_COMM_SITE", "https://abyss.wujiegames.com")
 COMM_PAGE = os.environ.get("ABYSS_COMM_PAGE", "/community/")   # 12-04 正式開放：abyss.wujiegames.com/community/
 POSTS_PER_DAY, TEXT_MAX, HIDE_AT = 10, 100, 3
+NEWS_MAX = 400   # 12-06 開發者公告的文字上限（只有主人帳號、從 VPS 指令發）
 AV_SIZE, BG_SIZE = (256, 256), (900, 300)   # 12-04 第三階段：頭像 256×256、名片背景 900×300（瀏覽器先裁好）
 MEDIA_PER_DAY = 10
 IMG_MAX_BYTES, IMG_MAX_W, IMG_MAX_H = 800_000, 1280, 1280
@@ -110,7 +113,9 @@ def _og_page(pid, name, text, stats):
     """分享網址用的小網頁：給 X／LINE／Threads 抓預覽圖（og:image），人點進來就跳到社區那一篇"""
     import html
     esc = lambda s: html.escape(str(s or ""), quote=True)
-    title = "%s 的深淵房間戰績" % name
+    news = isinstance(stats, dict) and stats.get("news")   # 12-06 開發者公告
+    title = "深淵房間 開發者公告" if news else "%s 的深淵房間戰績" % name
+    text = (text or "").split("\n")[0][:80] if news else text
     desc = (text + "｜" if text else "") + "免下載、手機打開就能玩的像素射擊肉鴿"
     img = SITE + IMG_URL + pid + ".png"
     go = COMM_PAGE + "?p=" + pid
@@ -589,5 +594,47 @@ if __name__ == "__main__":
     elif cmd == "del" and ID_RE.match(arg):
         _delete(arg)
         print("deleted")
+    elif cmd in ("news", "newsedit") and len(sys.argv) >= 4:
+        # 12-06 開發者公告：主人授權 Claude 用主人的遊戲帳號發（圖＋說明，不綁戰績），只能在 VPS 上跑，不需要帳號代碼
+        #   python3 community_api.py news <玩家名稱> <圖.png> <文字檔.txt>
+        #   python3 community_api.py newsedit <編號> <文字檔.txt> [新圖.png]
+        def _ntext(fn):
+            s = open(fn, encoding="utf-8-sig").read().replace("\r", "")
+            s = re.sub(r"[<>\x00-\x09\x0b-\x1f]", "", s).strip()
+            return re.sub(r"\n{3,}", "\n\n", s)[:NEWS_MAX]
+        def _nimg(fn):
+            raw = open(fn, "rb").read()
+            sz = png_size(raw) if len(raw) <= IMG_MAX_BYTES else None
+            if not sz or not (200 <= sz[0] <= IMG_MAX_W and 120 <= sz[1] <= IMG_MAX_H):
+                sys.exit("圖片要是乾淨的 PNG、200～1280 寬、120～1280 高、800KB 以內")
+            return raw
+        if cmd == "news":
+            accs = json.load(open(os.environ.get("ABYSS_DATA", "/root/webmap/abyss_accounts.json"), encoding="utf-8-sig"))
+            import unicodedata
+            nk = lambda s: unicodedata.normalize("NFKC", str(s)).casefold()
+            k = next((k for k, v in accs["acct"].items() if v.get("name") and nk(v["name"]) == nk(sys.argv[2])), None)
+            if not k or k not in accs.get("owners", []):
+                sys.exit("找不到這個名字，或不是管理員帳號")
+            raw, text = _nimg(sys.argv[3]), _ntext(sys.argv[4]) if len(sys.argv) > 4 else ""
+            pid = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
+            os.makedirs(IMG_DIR, exist_ok=True)
+            open(os.path.join(IMG_DIR, pid + ".png"), "wb").write(raw)
+            st = {"news": 1}
+            db().execute("INSERT INTO posts(id, acct, run, at, text, stats) VALUES(?,?,?,?,?,?)", (pid, k, "news:" + pid, int(time.time()), text, json.dumps(st)))
+            db().commit()
+            _og_page(pid, accs["acct"][k]["name"], text, st)
+            print("posted", pid, SITE + COMM_PAGE + "?p=" + pid)
+        elif ID_RE.match(sys.argv[2]):
+            pid = sys.argv[2]
+            r = db().execute("SELECT stats FROM posts WHERE id=?", (pid,)).fetchone()
+            if not r or not json.loads(r[0] or "{}").get("news"):
+                sys.exit("找不到這篇開發者公告")
+            text = _ntext(sys.argv[3])
+            db().execute("UPDATE posts SET text=? WHERE id=?", (text, pid))
+            db().commit()
+            if len(sys.argv) > 4:
+                open(os.path.join(IMG_DIR, pid + ".png"), "wb").write(_nimg(sys.argv[4]))
+            _og_page(pid, "", text, {"news": 1})
+            print("edited", pid)
     else:
         print(__doc__)

@@ -51,5 +51,5 @@ window.COMM_EN = {
   "今天換圖太多次了，明天再試": "Too many image changes today; try tomorrow", "找不到這篇": "Post not found", "找不到這篇（可能被刪掉了）": "Post not found (maybe deleted)",
   "找不到這位玩家": "Player not found", "這個名字已經有人用了，請換一個": "That name is taken; try another", "這個名字保留給官方，請換一個": "That name is reserved; try another",
   "名字只能用 1～12 個中文、英文、數字或底線，也不能有不雅字": "Names: 1–12 letters, CJK, numbers or _, no bad words", "太頻繁了，請稍後再試": "Too many requests; try again later",
-  "找不到這個帳號，先進遊戲玩一局": "Account not found; play one run first", "＋ 加好友": "＋ Add friend", "✔ 成為好友了": "✔ Friends now", "✔ 已經是好友": "✔ Already friends", "✔ 已送出好友邀請": "✔ Request sent", "先取一個玩家名稱才能加好友": "Pick a player name before adding friends", "不能加自己": "That's you", "沒辦法加這位玩家": "Can't add this player", "只有管理員能用": "Moderators only"
+  "找不到這個帳號，先進遊戲玩一局": "Account not found; play one run first", "＋ 加好友": "＋ Add friend", "✔ 成為好友了": "✔ Friends now", "✔ 已經是好友": "✔ Already friends", "✔ 已送出好友邀請": "✔ Request sent", "先取一個玩家名稱才能加好友": "Pick a player name before adding friends", "不能加自己": "That's you", "沒辦法加這位玩家": "Can't add this player", "只有管理員能用": "Moderators only", "📢 開發者公告": "📢 Dev update", "開發者公告": "Dev update", "深淵房間 開發者公告": "Abyss Rooms dev update"
 };

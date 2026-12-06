@@ -631,6 +631,7 @@ function roomArrive(c) {
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
   if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
   if (first && c.type === "start" && G.R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
+  if (first && c.type === "start" && (G.R.floor === 2 || G.R.floor === 3) && !c.camp2 && NET.role !== "guest") { c.camp2 = true; camp2Setup(c); }   // 12-06 〈下一份宣告〉羅雯／小克
   if (c.cleared) loreRoomCleared(c);
   if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = i === 0 && G.R.newbie && DATA.weapons.sword ? "sword" : G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng);   /* 12-06 第一次玩：必定光劍 */ got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
 }
@@ -1654,16 +1655,24 @@ function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && G.
 // in a room that suits them: a cleared room's corner (fireflies), a crate, next to a treasure chest, under the shop counter, after a
 // curse room, where a boss fell. Walking over one keeps it for good in meta.lore (server-side on the website), death or not; a
 // missed one can come back in a later run. 小禾, his cat and one neighbour sit at the camp (start room of depth 1).
-const LORE = window.ABYSS_LORE, ACH = window.ABYSS_ACH ?? [];
+const LORE = window.ABYSS_LORE, LORE2 = window.ABYSS_LORE2, ACH = window.ABYSS_ACH ?? [];
 const LORE_PENDING = "abyss_lore_pending";
 const loreHave = () => new Set((Array.isArray(meta.lore) ? meta.lore : []).filter((i) => Number.isInteger(i) && i >= 0 && i < (LORE?.N ?? 0)));
+// 12-06 second story 〈下一份宣告〉: ids 100..110 in the same meta.lore list (the ending 111 is never stored, it unlocks at 11)
+const lore2Have = () => new Set((Array.isArray(meta.lore) ? meta.lore : []).filter((i) => Number.isInteger(i) && LORE2 && i >= 100 && i < 100 + LORE2.N));
+const loreFrag = (id) => (id >= 100 ? LORE2?.FRAGS.find((f) => f.id === id) : LORE?.FRAGS[id]);
+function lore2Pick(have, planned) { const fl = G.R?.floor; return (LORE2?.FRAGS ?? []).filter((f) => f.area === fl && !have.has(f.id) && !planned.has(f.id) && f.gate <= have.size); }
 G.loreToast = null; G.npcSay = null; const npcLast = {};
 function lorePlanFloor() {
   if (!LORE || NET.role === "guest" || !G.R) return;
   G.R.lore = G.R.lore || { plan: [] };
-  if (G.R.lore.plan.length >= (G.R.endless ? 3 : 2) || Math.random() > (G.R.endless ? 0.5 : 0.6)) return;
-  const have = loreHave(), planned = new Set(G.R.lore.plan);
-  const ok = LORE.FRAGS.filter((f) => !have.has(f.id) && !planned.has(f.id) && f.gate <= have.size && f.minDepth <= G.R.depth);
+  const planned = new Set(G.R.lore.plan), p2 = G.R.lore.plan.filter((i) => i >= 100).length;
+  let ok = [];
+  { const have2 = lore2Have(), ok2 = p2 < (G.R.endless ? 3 : 2) ? lore2Pick(have2, planned) : []; if (ok2.length && Math.random() < 0.7) ok = ok2; }   // 12-06 floors 2-3: 〈下一份宣告〉 first
+  if (!ok.length) {
+    if (G.R.lore.plan.length - p2 >= (G.R.endless ? 3 : 2) || Math.random() > (G.R.endless ? 0.5 : 0.6)) return;
+    const have = loreHave(); ok = LORE.FRAGS.filter((f) => !have.has(f.id) && !planned.has(f.id) && f.gate <= have.size && f.minDepth <= G.R.depth);
+  }
   if (!ok.length) return;
   const f = ok[Math.floor(Math.random() * Math.random() * ok.length)];   // earlier pieces are likelier, so the story mostly comes in order
   const rooms = [...G.floorMap.values()], pick = (a) => (a.length ? a[Math.floor(Math.random() * a.length)] : null);
@@ -1706,16 +1715,16 @@ function loreRoomCleared(c) {   // called when a room is cleared (and when enter
   }
 }
 function loreGain(id, bc) {
-  const f = LORE?.FRAGS[id]; if (!f) return;
+  const f = loreFrag(id); if (!f) return;
   if (bc && NET.role === "host") netBroadcast({ t: "lore", id });
-  const have = loreHave(), fresh = !have.has(id);
+  const two = id >= 100, B = two ? LORE2 : LORE, haveB = two ? lore2Have() : loreHave(), fresh = !haveB.has(id);
   if (fresh) {
-    have.add(id); meta.lore = [...have].sort((a, b) => a - b);
+    haveB.add(id); meta.lore = [...new Set([...(Array.isArray(meta.lore) ? meta.lore : []), id])].sort((a, b) => a - b);
     if (ACC.on) loreSync(id); else saveNow();
   }
-  G.loreToast = { t: _L`📜 ${fresh ? _L("撿到") : _L("又看到了")}〈${f.t}〉`, sub: fresh ? _L`收進「冒險者手記」（${meta.lore.length} / ${LORE.N}）　大廳或暫停選單可以閱讀` : _L("這張已經在冒險者手記裡了"), until: performance.now() + 5200 };
+  G.loreToast = { t: _L`📜 ${fresh ? _L("撿到") : _L("又看到了")}〈${f.t}〉`, sub: fresh ? _L`收進「冒險者手記」〈${two ? LORE2.title : _L("螢火與骰子")}〉（${haveB.size} / ${B.N}）　大廳或暫停選單可以閱讀` : _L("這張已經在冒險者手記裡了"), until: performance.now() + 5200 };
   SFX.pick();
-  if (fresh && meta.lore.length === LORE.N) setTimeout(() => banner(_L("🏮 冒險者手記的最後一頁，多了一張〈一張很鹹的紙〉")), 2200);
+  if (fresh && haveB.size === B.N) setTimeout(() => banner(two ? _L("🏮 冒險者手記〈下一份宣告〉的最後一頁，多了一張〈小克的回信〉") : _L("🏮 冒險者手記的最後一頁，多了一張〈一張很鹹的紙〉")), 2200);
   achCheck();
 }
 function lorePendingGet() { try { const a = JSON.parse(localStorage.getItem(LORE_PENDING) || "[]"); return Array.isArray(a) ? a.filter((i) => Number.isInteger(i)) : []; } catch { return []; } }
@@ -1731,6 +1740,23 @@ function campSetup(c) {
   const [xx, xy] = spot(T * 3.5, T * 5.5), [gx, gy] = spot(VW - T * 3.5, T * 5.5);   // below the HUD and the minimap
   c.items.push({ kind: "npc", id: "xh", x: xx, y: xy, r: 16 }, { kind: "npc", id: "cat", x: xx + 46, y: xy + 22, r: 12 },
     { kind: "npc", id: "g" + (G.R.seed % LORE.GOSSIP.length), x: gx, y: gy, r: 16 });
+}
+// 12-06 〈下一份宣告〉: 羅雯 (floor 2) / 小克 (floor 3) in the start room of every depth there; the first talk each run drops a fragment
+function camp2Setup(c) {
+  const id = G.R.floor === 2 ? "rw" : G.R.floor === 3 ? "ke" : ""; if (!id || !LORE2) return;
+  const [x, y] = freeAt(c, T * 4.5, T * 5.5) ? [T * 4.5, T * 5.5] : loreFreeSpot(c);
+  c.items.push({ kind: "npc", id, x, y, r: 16 });
+}
+function npc2Gift(it) {   // host / solo only; at most once per run per NPC; the server still caps fragments per run
+  if (!LORE2 || NET.role === "guest" || !G.R || !G.room) return;
+  G.R.lore = G.R.lore || { plan: [] }; G.R.lore.gift = G.R.lore.gift || {};
+  if (G.R.lore.gift[it.id]) return;
+  const have = lore2Have(), planned = new Set(G.R.lore.plan), on = new Set(G.room.items.filter((q) => q.kind === "lore").map((q) => q.id));
+  const ok = (LORE2.FRAGS).filter((f) => !have.has(f.id) && !planned.has(f.id) && !on.has(f.id) && f.gate <= have.size && f.area === G.R.floor);
+  if (!ok.length) return;
+  G.R.lore.gift[it.id] = 1;
+  const f = ok[0]; G.R.lore.plan.push(f.id);
+  setTimeout(() => { if (G.room && G.R) G.room.items.push({ kind: "lore", id: f.id, x: it.x + 40, y: it.y + 26, r: 14 }); }, 1600);
 }
 // 12-01 主人：NPC 會看你的職業、這一局的狀況、成就和進度說話（加進原本的台詞池，隨機抽到）
 function npcCtx(full) {
@@ -1751,6 +1777,7 @@ function npcCtx(full) {
   return out;
 }
 function npcLines(id) {
+  if ((id === "rw" || id === "ke") && LORE2) { const n2 = lore2Have().size, tiers = id === "rw" ? LORE2.ROWEN : LORE2.KE; let tier = tiers[0]; for (const t of tiers) if (n2 >= t.min) tier = t; return { who: id === "rw" ? _L("鐘錶匠 羅雯") : _L("黃銅智械 小克"), lines: [...tier.lines, ...npcCtx(false)] }; }
   const n = loreHave().size;
   if (id === "xh") { let tier = LORE.XIAOHE[0]; for (const t of LORE.XIAOHE) if (n >= t.min) tier = t; return { who: _L("鎖匠學徒 小禾"), lines: [...tier.lines, ...npcCtx(false)] }; }   // 小禾的主線台詞照舊，只多職業／受傷兩句
   if (id === "cat") return { who: _L("麻糬"), lines: [_L("麻糬瞇起眼睛，沒有理你。"), _L("麻糬把頭轉開，看著那盞螢火蟲燈。"), _L("麻糬打了個呵欠。"), ...(n >= LORE.N ? [_L("麻糬讓你摸了一下。小禾看起來有點驚訝。")] : [])] };
@@ -1763,6 +1790,7 @@ function npcTalk(it) {
   if (G.R) { G.R.st = G.R.st || {}; if (it.id === "xh") G.R.st.talkXh = (G.R.st.talkXh || 0) + 1; else if (it.id[0] === "g") G.R.st.gmask = (G.R.st.gmask || 0) | (1 << +it.id.slice(1)); }
   // 12-01 藍量模式：每層每位 NPC 第一次對話，MP 上限 +10 並補 10
   if (G.R?.mana && G.P && NET.role !== "guest") { const Q = G.P, k = it.id + ":" + G.R.depth + ":" + Q.id; G.R.npcMp = G.R.npcMp || {}; if (!G.R.npcMp[k]) { G.R.npcMp[k] = 1; Q.maxMp += DATA.mana.npc; Q.mp = Math.min(Q.maxMp, (Q.mp ?? 0) + DATA.mana.npc); if (Q === G.ME) { G.R.npcTalks = (G.R.npcTalks ?? 0) + 1; if (G.R.npcTalks === 3) stAdd("manaNpc3"); } G.texts.push({ x: Q.x, y: Q.y - 40, t: _L`💧 MP 上限 +${DATA.mana.npc}`, c: "#7ab8ff", life: 1.6 }); } }   // 12-05 修：連線時房客找 NPC 聊天，加的是房客自己（以前加到房主身上）；每個人各算一次
+  if (it.id === "rw" || it.id === "ke") npc2Gift(it);
   beep(520, 0.05, "triangle", 0.03); achCheck();
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
@@ -1774,7 +1802,7 @@ function statsNow(withRun = true) {   // kept totals (+ the run going on) and th
   if (withRun && G.R?.st) for (const [k, v] of Object.entries(G.R.st)) s[k] = k === "gmask" ? (s.gmask || 0) | v : (s[k] || 0) + v;
   if (withRun && G.R && !G.R.st?.time) s.time = (s.time || 0) + (G.R.t || 0);
   let gm = s.gmask || 0, g = 0; while (gm) { g += gm & 1; gm >>>= 1; }
-  return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size,
+  return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size, lore2: lore2Have().size,
     chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g, ...codexCounts() };
 }
 function achDone(s = statsNow()) { return ACH.filter((a) => (s[a.stat] || 0) >= a.n); }
@@ -2122,7 +2150,7 @@ function renderLobby() {
   renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = _L`▶ 繼續上一局（${s.R.endless ? _L("∞ 無盡 ") : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? _L("普通")}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
   { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { a.append(ACC.ok ? _L`☁ 進度存在伺服器　帳號碼 ${acctFmt(ACC.acct)}（換裝置時輸入，別給別人看）　` : ACC.err || _L("☁ 連線到進度伺服器中…　")); const b = document.createElement("button"); b.textContent = _L("換裝置／輸入帳號碼"); b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
-  if ($("bJournal")) $("bJournal").textContent = _L`📖 冒險者手記（${loreHave().size} / ${LORE?.N ?? 12}）`;
+  if ($("bJournal")) $("bJournal").textContent = _L`📖 冒險者手記（${loreHave().size + lore2Have().size} / ${(LORE?.N ?? 12) + (LORE2?.N ?? 0)}）`;
   if ($("bCodex")) { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } $("bCodex").textContent = _L`📚 收藏圖鑑（${n} / ${all}）` + (meta.carry && meta.arts?.[meta.carry] ? _L`　✦ 帶著${DATA.weapons[meta.carry].name}` : ""); }   // 12-02
   if ($("bBoard")) $("bBoard").style.display = ACC.on ? "" : "none";   // 12-02 排行榜要伺服器
   if ($("bAch")) $("bAch").textContent = _L`🏆 成就（${achDone().length} / ${ACH.length}）　🔴 紅寶石 ${achDone().length}`;
@@ -2145,28 +2173,40 @@ G.panelFrom = "lobby";
 function openPanel(id) { G.panelFrom = G.state === "pause" ? "pause" : "lobby"; if (id === "journal") renderJournal(); else if (id === "board") { BOARD.data = null; renderBoard(); } else if (id === "codex") { CX.sel = null; renderCodex(); } else renderAch(); setState(id); }
 function panelBack() { if (G.panelFrom === "pause" && G.R) setState("pause"); else { renderLobby(); setState("lobby"); } }
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let jBook = 0;   // 12-06 手記分兩本：0〈螢火與骰子〉、1〈下一份宣告〉
 function renderJournal(readId) {
-  const have = loreHave(), box = $("jList"), rd = $("jRead"); if (!box || !LORE) return;
-  $("jInfo").textContent = have.size ? _L`〈螢火與骰子〉已找到 ${have.size} / ${LORE.N}　點一張重新閱讀` : _L("冒險途中，偶爾會撿到一些不屬於你的紙條。撿到的會留在這裡，死掉也不會弄丟。");
+  if (readId !== undefined && readId >= 100) jBook = 1; else if (readId !== undefined) jBook = 0;
+  const two = jBook === 1 && !!LORE2, B = two ? LORE2 : LORE, have = two ? lore2Have() : loreHave(), box = $("jList"), rd = $("jRead"); if (!box || !B) return;
+  const last = B.CHAPTERS.length - 1, title = two ? LORE2.title : _L("螢火與骰子");
+  $("jInfo").textContent = have.size ? _L`〈${title}〉已找到 ${have.size} / ${B.N}　點一張重新閱讀` : two ? _L("這本手記的紙條只會出現在冰晶礦坑和熔岩神殿。那兩關的入口房間，也許有人知道些什麼。") : _L("冒險途中，偶爾會撿到一些不屬於你的紙條。撿到的會留在這裡，死掉也不會弄丟。");
   box.innerHTML = "";
-  LORE.CHAPTERS.forEach((chName, ch) => {
-    const list = ch < 4 ? LORE.FRAGS.filter((f) => f.ch === ch) : [LORE.ENDING];
+  if (LORE2) {
+    const tabs = document.createElement("div"); tabs.className = "jtabs"; tabs.style.cssText = "display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap";
+    [[_L("螢火與骰子"), 0, loreHave().size, LORE.N], [LORE2.title, 1, lore2Have().size, LORE2.N]].forEach(([nm, k, n, N]) => {
+      const b = document.createElement("button"); b.textContent = _L`〈${nm}〉 ${n} / ${N}`; b.style.cssText = "font:13px Cubic11,sans-serif;padding:4px 12px;background:#161a20;cursor:pointer;border:2px solid " + (k === jBook ? "#ffd25a;color:#ffd25a" : "#4a5060;color:#c8c0a8");
+      b.onclick = () => { jBook = k; renderJournal(); }; tabs.appendChild(b);
+    });
+    box.appendChild(tabs);
+  }
+  B.CHAPTERS.forEach((chName, ch) => {
+    const list = ch < last ? B.FRAGS.filter((f) => f.ch === ch) : [B.ENDING];
     const h = document.createElement("div"); h.className = "jch"; h.textContent = chName; box.appendChild(h);
     for (const f of list) {
-      const got = ch < 4 ? have.has(f.id) : have.size >= LORE.N, b = document.createElement("button");
+      const got = ch < last ? have.has(f.id) : have.size >= B.N, b = document.createElement("button");
       b.className = "jcard" + (got ? " got" : "") + (readId === f.id ? " on" : "");
-      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png" alt="">` : ""}<b>${esc(f.t)}</b>` : _L`<b>？？？</b><span>${ch === 4 ? _L`集齊 ${LORE.N} 張後解鎖` : f.gate > have.size ? _L("還不是時候") : esc(LORE.HINT[f.where] ?? "")}</span>`;
+      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png" alt="">` : ""}<b></b>` : _L`<b>？？？</b><span></span>`;
+      if (got) /** @type {any} */ (b.querySelector("b")).textContent = f.t;
+      else /** @type {any} */ (b.querySelector("span")).textContent = ch === last ? _L`集齊 ${B.N} 張後解鎖` : f.gate > have.size ? _L("還不是時候") : (B.HINT[f.where] ?? "");
       if (got) b.onclick = () => renderJournal(f.id);
       box.appendChild(b);
     }
   });
-  const f = readId === LORE.ENDING.id ? LORE.ENDING : LORE.FRAGS[readId];
-  if (f && (readId === LORE.ENDING.id ? have.size >= LORE.N : have.has(f.id))) {
-    rd.style.display = ""; rd.innerHTML = `<b>${esc(f.t)}</b><small>${esc(LORE.CHAPTERS[f.ch])}・${esc(f.place)}</small><p>${esc(f.b)}</p>`;
+  const f = readId === B.ENDING.id ? B.ENDING : B.FRAGS.find((q) => q.id === readId);
+  if (f && (readId === B.ENDING.id ? have.size >= B.N : have.has(f.id))) {
+    rd.style.display = ""; rd.innerHTML = `<b>${esc(f.t)}</b><small>${esc(B.CHAPTERS[f.ch])}・${esc(f.place)}</small><p>${esc(f.b)}</p>`;
     rd.scrollIntoView?.({ block: "nearest" });
   } else rd.style.display = "none";
-}
-function renderAch() {
+}function renderAch() {
   const s = statsNow(), box = $("achList"); if (!box) return;
   const done = achDone(s); $("achInfo").textContent = _L`已達成 ${done.length} / ${ACH.length}　🔴 紅寶石 ${done.length} 顆（每個成就 1 顆，用途之後公布）`;
   box.innerHTML = ""; let g = "";
@@ -3540,10 +3580,16 @@ function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x,
 function drawNpc(it) {
   const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
   { // 11-29 pixel art (story/*.png): people 24x24 drawn x2, feet at +18; the lamp and the camp fire light the cellar around them
-    const gi = +String(it.id).slice(1) || 0, sp = it.id === "xh" ? spr("story/xiaohe") : it.id === "cat" ? spr("story/cat") : spr("story/villager_" + gi);
+    const gi = +String(it.id).slice(1) || 0, sp = it.id === "xh" ? spr("story/xiaohe") : it.id === "cat" ? spr("story/cat") : it.id === "rw" ? spr("story/rowen") : it.id === "ke" ? spr("story/ke") : spr("story/villager_" + gi);
     if (sp) {
       const flick = 0.85 + 0.15 * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 7.1);
       if (it.id === "xh") { const ls = spr("story/lamp"); glowAt(x - 26, y - 6, 70, "200,255,140", 0.22 * flick); if (ls) blit(ls, x - 26, y - 4, animF(4, 1), 24); }
+      else if (it.id === "rw") {   // 12-06 羅雯：攤在桌上的巨大設計圖（藍底白線），桌邊一盞小燈
+        glowAt(x - 50, y + 2, 80, "180,220,255", 0.16 * flick); cx.fillStyle = "#3a2618"; cx.fillRect(x - 86, y + 4, 60, 22); cx.fillStyle = "#24160e"; cx.fillRect(x - 82, y + 26, 6, 10); cx.fillRect(x - 36, y + 26, 6, 10);
+        cx.fillStyle = "#2a5aa0"; cx.fillRect(x - 84, y - 8, 56, 16); cx.fillStyle = "#cfe4ff"; for (let i = 0; i < 6; i++) cx.fillRect(x - 80 + i * 9, y - 5 + (i % 2) * 4, 6, 1); cx.fillRect(x - 70, y - 6, 1, 12); cx.fillRect(x - 46, y - 6, 1, 12);
+        cx.beginPath(); cx.strokeStyle = "#cfe4ff"; cx.lineWidth = 1; cx.arc(x - 56, y, 4, 0, TAU); cx.stroke();
+      }
+      else if (it.id === "ke") { const fs = spr("story/campfire"); glowAt(x - 44, y + 4, 100, "255,150,60", 0.24 * flick); cx.fillStyle = "#3a2a20"; cx.fillRect(x - 64, y - 12, 40, 38); cx.fillStyle = "#5a4030"; cx.fillRect(x - 66, y - 16, 44, 6); if (fs) blit(fs, x - 44, y + 8, animF(8, 3), 36); }   // 12-06 小克：坐在熔爐邊
       else if (it.id !== "cat") { const fs = spr("story/campfire"), bs = spr("story/bench"); glowAt(x - 44, y + 4, 90, "255,170,80", 0.2 * flick); if (bs) blit(bs, x - 44, y + 34, 0, 48); if (fs) blit(fs, x - 44, y + 6, animF(8, gi), 40); }
       cx.fillStyle = "rgba(0,0,0,0.32)"; cx.beginPath(); cx.ellipse(x, y + (it.id === "cat" ? 9 : 18), it.id === "cat" ? 13 : 12, 4, 0, 0, TAU); cx.fill();
       blit(sp, x, y, animF(it.id === "cat" ? 3 : 2, x * 0.01), it.id === "cat" ? 34 : 48, it.id[0] === "g");
@@ -5349,7 +5395,7 @@ function hubCss() {
 @keyframes hubIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .hubCard{width:min(680px,94vw);max-height:88vh;overflow:auto;background:linear-gradient(#221a30,#151220);border:3px solid #c9a45a;box-shadow:0 0 0 3px #000,0 10px 40px rgba(0,0,0,.6);color:#e8e0d0;padding:14px 16px;font-family:Cubic11,sans-serif}
 .hubHead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.hubHead h3{margin:0;flex:1;font-size:20px;letter-spacing:1px}.hubHead .hc{color:#7ae8ff}.hubHead button{background:none;border:1px solid #6a5a80;color:#ddd;font-size:18px;cursor:pointer;padding:2px 10px}
-.hubSay{background:rgba(0,0,0,.3);border-left:3px solid #c9a45a;padding:6px 10px;margin:0 0 10px;color:#d8ccb0;font-size:14px}
+.hubSay{white-space:pre-line;background:rgba(0,0,0,.3);border-left:3px solid #c9a45a;padding:6px 10px;margin:0 0 10px;color:#d8ccb0;font-size:14px}
 .hubGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .artC{background:#1c1626;border:2px solid #4a3a5a;padding:8px;text-align:center;cursor:pointer;position:relative}.artC canvas{image-rendering:pixelated;display:block;margin:0 auto 4px;filter:drop-shadow(0 0 6px rgba(255,80,80,.5))}
 .artC.own{border-color:#7affc8}.artC.carry{box-shadow:0 0 12px #ff5a5a;border-color:#ff5a5a}.artC.sel{outline:2px solid #ffe08a}.artC b{color:#ff8a8a;display:block;font-size:14px}.artC small{color:#9aa0bc}
@@ -5387,6 +5433,12 @@ function hubOnState(s) {   // 11_panels setState 會叫：大廳廣場開著就�
 // 把原本大廳裡的區塊（難度列、升級列）暫時搬進視窗，關掉再搬回去（購買／切換的程式完全沿用）
 function borrow(id, into) { const el = $(id); if (!el || !el.parentNode) return; HUB.back.push([el, el.parentNode, el.nextSibling]); into.appendChild(el); }
 function hubClose() { if (!HUB.modal) return; for (const [el, p, nx] of HUB.back.reverse()) p.insertBefore(el, nx); HUB.back = []; HUB.modal.remove(); HUB.modal = null; HUB.buyArm = ""; }
+// 12-06 〈下一份宣告〉彩蛋：撿到那本手記的紙條後，四個 NPC 的招呼下面多一句（越多張說越多）
+function hubEgg(id) {
+  const L = LORE2?.HUB?.[id]; if (!L) return ""; const n = lore2Have().size; let pool = null;
+  for (const [min, lines] of L) if (n >= min) pool = lines;
+  return pool ? _L("\n「") + pool[Math.floor(Math.random() * pool.length)] + _L("」") : "";
+}
 function modal(title, say) {
   hubClose(); const m = document.createElement("div"); m.className = "hubModal";
   m.innerHTML = `<div class="hubCard"><div class="hubHead"><h3></h3><span class="hc"></span><button>✕</button></div>${say ? `<div class="hubSay"></div>` : ""}<div class="hubBody"></div></div>`;
@@ -5398,10 +5450,10 @@ function modal(title, say) {
 function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); }
 function hubOpen(id) {
   SFX.pick?.();
-  if (id === "diff") { const b = modal(_L("⚔ 選擇難度"), _L("歐恩：「越深的黑暗，越亮的結晶。選好就往傳送門走吧。」")); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
-  else if (id === "up") { const b = modal(_L("💎 永久升級"), _L("巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」")); renderLobby(); borrow("metaShop", b); }
-  else if (id === "art") { modal(_L("✦ 神器商店"), _L("莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」")); HUB.modal.dataset.k = "art"; artBody(); }
-  else if (id === "char") { modal(_L("🎭 選擇職業"), _L("薇拉：「左右滑看看，每個職業都有自己的絕活。」")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
+  if (id === "diff") { const b = modal(_L("⚔ 選擇難度"), _L("歐恩：「越深的黑暗，越亮的結晶。選好就往傳送門走吧。」") + hubEgg("diff")); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
+  else if (id === "up") { const b = modal(_L("💎 永久升級"), _L("巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」") + hubEgg("up")); renderLobby(); borrow("metaShop", b); }
+  else if (id === "art") { modal(_L("✦ 神器商店"), _L("莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」") + hubEgg("art")); HUB.modal.dataset.k = "art"; artBody(); }
+  else if (id === "char") { modal(_L("🎭 選擇職業"), _L("薇拉：「左右滑看看，每個職業都有自己的絕活。」") + hubEgg("char")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
   else if (id === "start") startBody();
   else if (id === "more") { hubClose(); HUB.menu = true; renderLobby(); setState("lobby"); }
 }

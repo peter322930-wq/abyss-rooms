@@ -19,7 +19,7 @@ for (const f of ['data.js', 'lore.js', 'achieve.js', 'skins.js']) {
   vm.runInContext(src, sandbox, { filename: f })
 }
 const walk = (o, f, seen = new Set()) => { if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); for (const v of Object.values(o)) { if (typeof v === 'string') add(v, f); else walk(v, f, seen) } }
-walk(sandbox.__DATA, 'data.js'); walk(sandbox.ABYSS_LORE, 'lore.js'); walk(sandbox.ABYSS_ACH, 'achieve.js'); walk(sandbox.ABYSS_SKINS, 'skins.js')
+walk(sandbox.__DATA, 'data.js'); walk(sandbox.ABYSS_LORE, 'lore.js'); walk(sandbox.ABYSS_LORE2, 'lore.js'); walk(sandbox.ABYSS_ACH, 'achieve.js'); walk(sandbox.ABYSS_SKINS, 'skins.js')
 // 3) index.html 寫死的文字（標籤之間的整段文字＋title／placeholder），translate="no" 的元素跳過
 {
   let h = fs.readFileSync(path.join(R, 'index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*translate="no"[^>]*>[^<]*/g, '')

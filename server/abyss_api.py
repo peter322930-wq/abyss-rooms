@@ -134,6 +134,18 @@ def _board_view(b, acct=None):
     out.update(_daily_view(acct))   # 12-03 每日挑戰
     return out
 LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
+SURVEY_FILE = os.environ.get("ABYSS_SURVEY", "/root/webmap/abyss_survey.jsonl")   # 12-05 新手問卷（每個帳號送一次 100 結晶）
+SURVEY_GIFT = 100
+REF_FILE = os.environ.get("ABYSS_REF", "/root/webmap/abyss_ref.jsonl")   # 12-05 分享連結：朋友用連結第一次玩送 REF_GIFT
+REF_GIFT = 50
+
+
+def _refcode(acct):
+    import hashlib
+    return hashlib.sha256(("ref" + acct).encode()).hexdigest()[:8].upper()
+SV_Q1 = ("fun", "ok", "meh", "bored")
+SV_Q2 = ("feel", "lost", "hard", "easy", "touch", "art", "audio", "variety", "slow", "lag")
+SV_Q3 = ("yes", "maybe", "no")
 
 
 def _tier(base, growth, n):   # same as data.js tier(): Math.round(base * growth ** i)
@@ -145,6 +157,9 @@ def _tier(base, growth, n):   # same as data.js tier(): Math.round(base * growth
 UPGRADES = {"hp": _tier(10, 1.1, 60), "dmg": _tier(15, 1.1, 60), "relic": _tier(40, 1.25, 20), "revive": _tier(80, 1.25, 1), "coins": _tier(12, 1.12, 40), "mana": _tier(20, 1.15, 10)}   # 12-01 mana＝藍量模式初始 MP
 OLD_COSTS = {"revive": _tier(80, 1.25, 20)}   # what the removed levels cost, for the refund
 LORE_N = 12
+LORE2 = range(100, 111)   # 12-06 second story 〈下一份宣告〉 fragments 100..110
+def lore_ok(x):
+    return isinstance(x, int) and (0 <= x < LORE_N or x in LORE2)
 # 11-29 outfits (keep in sync with rogue_web/skins.js): id -> (price, "c" crystals | "r" rubies)
 SKINS = {"explorer": (0, "c"), "ranger": (40, "c"), "frost": (60, "c"), "ember": (60, "c"), "ninja": (80, "c"), "engineer": (80, "c"), "astral": (100, "c"),
          "lantern": (3, "r"), "prism": (5, "r"), "abyss": (8, "r")}
@@ -159,7 +174,7 @@ def _ach_defs():
         return []
 def rubies_of(m):
     st = dict(m.get("stats") or {})
-    st.update(runs=m.get("runs", 0), wins=m.get("wins", 0), best=m.get("best", 0), bestEndless=m.get("bestEndless", 0), lore=len(m.get("lore") or []),
+    st.update(runs=m.get("runs", 0), wins=m.get("wins", 0), best=m.get("best", 0), bestEndless=m.get("bestEndless", 0), lore=sum(1 for x in (m.get("lore") or []) if isinstance(x, int) and 0 <= x < LORE_N), lore2=sum(1 for x in (m.get("lore") or []) if x in LORE2),
               chars=sum(1 for k, v in (m.get("chars") or {}).items() if v and CHARS.get(k)), upTotal=sum(int(v) for v in (m.get("up") or {}).values()),
               gossip=bin(int(st.get("gmask", 0))).count("1"))
     st.update({"codex" + k.upper(): len((m.get("codex") or {}).get(k) or []) for k in CODEX_N})   # 12-02 收藏圖鑑成就
@@ -179,7 +194,7 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "doomExtract": lambda t, d: 1, "doomWins": lambda t, d: 1, "doomMana": lambda t, d: 1, "doomDeep10": lambda t, d: 1, "doomGhost": lambda t, d: d // 3 + 1,
             "sweeps": lambda t, d: t * 4 + 20}   # 12-02 sweeps＝神器•掃帚擊飛次數
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 12-04 新增牧師
-ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000}   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
+ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000, "gravcannon": 1000}   # 12-05 加引力干涉炮   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
 DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
 DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
@@ -262,7 +277,13 @@ def _public(a):
     m.setdefault("stats", {})
     m.setdefault("skins", {}); m.setdefault("skin", "explorer"); m.setdefault("rubySpent", 0); m.setdefault("diffs", {})
     m.setdefault("arts", {}); m.setdefault("carry", ""); m.setdefault("codex", {})   # 12-02 神器、收藏圖鑑
-    return {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex")}
+    out = {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex")}
+    out["survey"] = 1 if a.get("survey") else 0   # 12-05 填過新手問卷
+    return out
+
+
+RUN_MAX = 10 ** 9          # 12-05 每局帶回結晶上限（client data.js crystalCap.run 同步）
+HOLD_MAX = 9 * 10 ** 15    # 12-05 帳號持有上限 9000 兆（JS 能精確表示的整數到 9007 兆）
 
 
 def run_cap(depth, diff, endless):
@@ -359,7 +380,7 @@ def handle(h, path):
                 if mig.get("diff") in DIFF_MUL:
                     m["diff"] = mig["diff"]
                 lo = mig.get("lore") if isinstance(mig.get("lore"), list) else []
-                m["lore"] = sorted({x for x in lo if isinstance(x, int) and 0 <= x < LORE_N})
+                m["lore"] = sorted({x for x in lo if lore_ok(x)})
                 _log("migrate", ip, acct, json.dumps(mig, ensure_ascii=False)[:500])
             DB["acct"][acct] = a
             _save()
@@ -385,6 +406,33 @@ def handle(h, path):
             return h.json_out(200, {"ok": True, "name": v["name"], "since": v.get("made", 0), "runs": pm.get("runs", 0), "wins": pm.get("wins", 0),
                                     "best": pm.get("best", 0), "bestEndless": pm.get("bestEndless", 0), "char": pm.get("char", "rookie"), "skin": pm.get("skin", "explorer"),
                                     "codex": sum(len(x) for x in (pm.get("codex") or {}).values() if isinstance(x, list)), "owner": k in DB.get("owners", []), **_comm_media(k, v)})
+
+        if op == "survey_anon":   # 12-05 itch 版／離線版的新手問卷：沒有帳號、不發結晶（結晶記在玩家自己的瀏覽器），只收答案
+            if _limited(ip, "survey_anon", 4, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            import hashlib
+            vid = str(d.get("vid") or "")[:16]
+            q1 = d.get("q1") if d.get("q1") in SV_Q1 else ""
+            q2 = []
+            for x in (d.get("q2") if isinstance(d.get("q2"), list) else []):
+                if x in SV_Q2 and x not in q2:
+                    q2.append(x)
+            q3 = d.get("q3") if d.get("q3") in SV_Q3 else ""
+            text = "".join(ch for ch in str(d.get("text") or "")[:200] if ch >= " " or ch == "\n").strip()
+            if not (q1 or q2[:3] or q3 or text):
+                return h.json_out(400, {"error": "至少回答一題"})
+            cx = d.get("ctx") if isinstance(d.get("ctx"), dict) else {}
+            ctx = {"depth": _int(cx.get("depth"), 0, 999), "floor": _int(cx.get("floor"), 0, 9), "diff": (_ids([cx.get("diff")], 1) or [""])[0],
+                   "endless": bool(cx.get("endless")), "win": bool(cx.get("win")), "ch": (_ids([cx.get("ch")], 1) or [""])[0], "t": _int(cx.get("t"), 0, 10 ** 6),
+                   "lang": (_ids([cx.get("lang")], 1) or [""])[0]}
+            rec = {"t": int(time.time()), "u": hashlib.sha256(("sv" + vid + ip).encode()).hexdigest()[:10], "src": "itch" if d.get("src") == "itch" else "local",
+                   "q1": q1, "q2": q2[:3], "q3": q3, "text": text, "ctx": ctx}
+            try:
+                with open(SURVEY_FILE, "a", encoding="utf-8") as fo:
+                    fo.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
+            return h.json_out(200, {"ok": True})
 
         acct = _norm_acct(d.get("acct"))
         a = DB["acct"].get(acct)
@@ -451,6 +499,63 @@ def handle(h, path):
             _log("buy", ip, acct, kind, k, m["crystals"])
             return h.json_out(200, {"ok": True, "meta": _public(a)})
 
+        if op == "survey":   # 12-05 新手問卷：答案只當紀錄；不管答什麼都送 SURVEY_GIFT（每個帳號一次）
+            if _limited(ip, "survey", 6, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if a.get("survey"):
+                return h.json_out(409, {"error": "已經填過問卷了", "meta": _public(a), "ref": _refcode(acct)})
+            q1 = d.get("q1") if d.get("q1") in SV_Q1 else ""
+            q2 = []
+            for x in (d.get("q2") if isinstance(d.get("q2"), list) else []):
+                if x in SV_Q2 and x not in q2:
+                    q2.append(x)
+            q2 = q2[:3]
+            q3 = d.get("q3") if d.get("q3") in SV_Q3 else ""
+            text = "".join(ch for ch in str(d.get("text") or "")[:200] if ch >= " " or ch == "\n").strip()
+            if not (q1 or q2 or q3 or text):
+                return h.json_out(400, {"error": "至少回答一題"})
+            cx = d.get("ctx") if isinstance(d.get("ctx"), dict) else {}
+            ctx = {"depth": _int(cx.get("depth"), 0, 999), "floor": _int(cx.get("floor"), 0, 9), "diff": (_ids([cx.get("diff")], 1) or [""])[0],
+                   "endless": bool(cx.get("endless")), "mana": bool(cx.get("mana")), "win": bool(cx.get("win")), "ex": bool(cx.get("ex")),
+                   "ch": (_ids([cx.get("ch")], 1) or [""])[0], "t": _int(cx.get("t"), 0, 10 ** 6), "net": (_ids([cx.get("net")], 1) or [""])[0],
+                   "lang": (_ids([cx.get("lang")], 1) or [""])[0], "runs": m.get("runs", 0)}
+            import hashlib
+            rec = {"t": now, "u": hashlib.sha256(("sv" + acct).encode()).hexdigest()[:10], "q1": q1, "q2": q2, "q3": q3, "text": text, "ctx": ctx}
+            try:
+                with open(SURVEY_FILE, "a", encoding="utf-8") as fo:
+                    fo.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
+            a["survey"] = now
+            m["crystals"] = min(HOLD_MAX, m["crystals"] + SURVEY_GIFT)
+            _save()
+            _log("survey", ip, acct, m["crystals"])
+            return h.json_out(200, {"ok": True, "gift": SURVEY_GIFT, "meta": _public(a), "ref": _refcode(acct)})
+
+        if op == "refgift":   # 12-05 朋友用分享連結第一次玩：新帳號（建立 24 小時內、局數 ≤ 3）送一次 REF_GIFT，不能用自己的連結
+            if _limited(ip, "refgift", 10, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            ref = str(d.get("ref") or "").upper()
+            if not _re.fullmatch(r"[0-9A-F]{8}", ref):
+                return h.json_out(400, {"error": "連結不對"})
+            if a.get("refgift"):
+                return h.json_out(409, {"error": "已經領過了"})
+            if now - int(a.get("made", 0)) > 86400 or m.get("runs", 0) > 3:
+                return h.json_out(400, {"error": "只有第一次來玩的新玩家可以領"})
+            if ref == _refcode(acct):
+                return h.json_out(400, {"error": "不能用自己的連結"})
+            a["refgift"] = now; a["refby"] = ref
+            m["crystals"] = min(HOLD_MAX, m["crystals"] + REF_GIFT)
+            _save()
+            try:
+                import hashlib
+                with open(REF_FILE, "a", encoding="utf-8") as fo:
+                    fo.write(json.dumps({"t": now, "ref": ref, "u": hashlib.sha256(("sv" + acct).encode()).hexdigest()[:10]}) + "\n")
+            except Exception:
+                pass
+            _log("refgift", ip, acct, ref)
+            return h.json_out(200, {"ok": True, "gift": REF_GIFT, "meta": _public(a)})
+
         if op == "set":
             if d.get("char") in CHARS and (CHARS[d["char"]] == 0 or m["chars"].get(d["char"])):
                 m["char"] = d["char"]
@@ -489,13 +594,13 @@ def handle(h, path):
             took = now - r["t"]
             depth = _int(d.get("depth"), 1, 999)
             depth_ok = min(depth, took // MIN_FLOOR_S + 1)
-            got = _int(d.get("got"), 0, 10 ** 9)
+            got = _int(d.get("got"), 0, RUN_MAX)   # 12-05 主人：每局最多帶回 10 億（排行榜才有得比）
             cap = int(run_cap(depth_ok, r["diff"], r["endless"]) * (1.5 if r.get("mana") else 1))   # 12-01 藍量模式結晶 ×1.5
             capped = got > cap or depth_ok < depth
             got = min(got, cap)
             if r["diff"] == "ultra":   # 12-03 主人再改：究極簡單局內照常拿結晶，結算一律不帶回
                 got = 0
-            m["crystals"] += got
+            m["crystals"] = min(HOLD_MAX, m["crystals"] + got)   # 12-05 主人：帳號最多持有 9000 兆
             a["earned"] = a.get("earned", 0) + got
             st, ms = d.get("st") if isinstance(d.get("st"), dict) else {}, m.setdefault("stats", {})
             ultra = r["diff"] == "ultra"   # 12-03 究極簡單：不累積成就統計、不更新最佳紀錄、不上排行榜（圖鑑照收）
@@ -608,13 +713,13 @@ def handle(h, path):
 
         if op == "lore":
             i = d.get("id")
-            if not isinstance(i, int) or not 0 <= i < LORE_N:
+            if not lore_ok(i):
                 return h.json_out(400, {"error": "不認得的紙條"})
             lo = m.setdefault("lore", [])
             if i not in lo:
                 r = a.setdefault("runs", {}).get(str(d.get("run", "")))
                 if r:
-                    if now - r["t"] < 15 or r.get("lore", 0) >= 4:
+                    if now - r["t"] < 15 or r.get("lore", 0) >= 8:   # 12-06 兩個故事＋羅雯／小克各送一張，一局最多 8
                         return h.json_out(400, {"error": "這一局撿到的紙條太多或太快了", "meta": _public(a)})
                     r["lore"] = r.get("lore", 0) + 1
                 elif _limited(acct, "lore_free", 2, 86400):

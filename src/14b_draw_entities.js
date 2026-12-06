@@ -8,10 +8,16 @@ function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x,
 function drawNpc(it) {
   const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
   { // 11-29 pixel art (story/*.png): people 24x24 drawn x2, feet at +18; the lamp and the camp fire light the cellar around them
-    const gi = +String(it.id).slice(1) || 0, sp = it.id === "xh" ? spr("story/xiaohe") : it.id === "cat" ? spr("story/cat") : spr("story/villager_" + gi);
+    const gi = +String(it.id).slice(1) || 0, sp = it.id === "xh" ? spr("story/xiaohe") : it.id === "cat" ? spr("story/cat") : it.id === "rw" ? spr("story/rowen") : it.id === "ke" ? spr("story/ke") : spr("story/villager_" + gi);
     if (sp) {
       const flick = 0.85 + 0.15 * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 7.1);
       if (it.id === "xh") { const ls = spr("story/lamp"); glowAt(x - 26, y - 6, 70, "200,255,140", 0.22 * flick); if (ls) blit(ls, x - 26, y - 4, animF(4, 1), 24); }
+      else if (it.id === "rw") {   // 12-06 羅雯：攤在桌上的巨大設計圖（藍底白線），桌邊一盞小燈
+        glowAt(x - 50, y + 2, 80, "180,220,255", 0.16 * flick); cx.fillStyle = "#3a2618"; cx.fillRect(x - 86, y + 4, 60, 22); cx.fillStyle = "#24160e"; cx.fillRect(x - 82, y + 26, 6, 10); cx.fillRect(x - 36, y + 26, 6, 10);
+        cx.fillStyle = "#2a5aa0"; cx.fillRect(x - 84, y - 8, 56, 16); cx.fillStyle = "#cfe4ff"; for (let i = 0; i < 6; i++) cx.fillRect(x - 80 + i * 9, y - 5 + (i % 2) * 4, 6, 1); cx.fillRect(x - 70, y - 6, 1, 12); cx.fillRect(x - 46, y - 6, 1, 12);
+        cx.beginPath(); cx.strokeStyle = "#cfe4ff"; cx.lineWidth = 1; cx.arc(x - 56, y, 4, 0, TAU); cx.stroke();
+      }
+      else if (it.id === "ke") { const fs = spr("story/campfire"); glowAt(x - 44, y + 4, 100, "255,150,60", 0.24 * flick); cx.fillStyle = "#3a2a20"; cx.fillRect(x - 64, y - 12, 40, 38); cx.fillStyle = "#5a4030"; cx.fillRect(x - 66, y - 16, 44, 6); if (fs) blit(fs, x - 44, y + 8, animF(8, 3), 36); }   // 12-06 小克：坐在熔爐邊
       else if (it.id !== "cat") { const fs = spr("story/campfire"), bs = spr("story/bench"); glowAt(x - 44, y + 4, 90, "255,170,80", 0.2 * flick); if (bs) blit(bs, x - 44, y + 34, 0, 48); if (fs) blit(fs, x - 44, y + 6, animF(8, gi), 40); }
       cx.fillStyle = "rgba(0,0,0,0.32)"; cx.beginPath(); cx.ellipse(x, y + (it.id === "cat" ? 9 : 18), it.id === "cat" ? 13 : 12, 4, 0, 0, TAU); cx.fill();
       blit(sp, x, y, animF(it.id === "cat" ? 3 : 2, x * 0.01), it.id === "cat" ? 34 : 48, it.id[0] === "g");

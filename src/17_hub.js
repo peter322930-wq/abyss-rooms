@@ -3,6 +3,7 @@ import { ACC, accDo, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
 import { ownedChar } from './08_player.js';
+import { LORE2, lore2Have } from './09_story.js';
 import { ownedSkin, rubies } from './10_skins.js';
 import { cxDesc, cxIcon, cxName, renderDiff, renderLobby, setState } from './11_panels.js';
 // 12-06 主人：大廳改成可以走動的「大廳廣場」——找 NPC 選難度、職業（左右滑動）、神器商店、永久升級，走進傳送門出發。
@@ -155,7 +156,7 @@ function hubCss() {
 @keyframes hubIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .hubCard{width:min(680px,94vw);max-height:88vh;overflow:auto;background:linear-gradient(#221a30,#151220);border:3px solid #c9a45a;box-shadow:0 0 0 3px #000,0 10px 40px rgba(0,0,0,.6);color:#e8e0d0;padding:14px 16px;font-family:Cubic11,sans-serif}
 .hubHead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.hubHead h3{margin:0;flex:1;font-size:20px;letter-spacing:1px}.hubHead .hc{color:#7ae8ff}.hubHead button{background:none;border:1px solid #6a5a80;color:#ddd;font-size:18px;cursor:pointer;padding:2px 10px}
-.hubSay{background:rgba(0,0,0,.3);border-left:3px solid #c9a45a;padding:6px 10px;margin:0 0 10px;color:#d8ccb0;font-size:14px}
+.hubSay{white-space:pre-line;background:rgba(0,0,0,.3);border-left:3px solid #c9a45a;padding:6px 10px;margin:0 0 10px;color:#d8ccb0;font-size:14px}
 .hubGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .artC{background:#1c1626;border:2px solid #4a3a5a;padding:8px;text-align:center;cursor:pointer;position:relative}.artC canvas{image-rendering:pixelated;display:block;margin:0 auto 4px;filter:drop-shadow(0 0 6px rgba(255,80,80,.5))}
 .artC.own{border-color:#7affc8}.artC.carry{box-shadow:0 0 12px #ff5a5a;border-color:#ff5a5a}.artC.sel{outline:2px solid #ffe08a}.artC b{color:#ff8a8a;display:block;font-size:14px}.artC small{color:#9aa0bc}
@@ -193,6 +194,12 @@ function hubOnState(s) {   // 11_panels setState 會叫：大廳廣場開著就�
 // 把原本大廳裡的區塊（難度列、升級列）暫時搬進視窗，關掉再搬回去（購買／切換的程式完全沿用）
 function borrow(id, into) { const el = $(id); if (!el || !el.parentNode) return; HUB.back.push([el, el.parentNode, el.nextSibling]); into.appendChild(el); }
 function hubClose() { if (!HUB.modal) return; for (const [el, p, nx] of HUB.back.reverse()) p.insertBefore(el, nx); HUB.back = []; HUB.modal.remove(); HUB.modal = null; HUB.buyArm = ""; }
+// 12-06 〈下一份宣告〉彩蛋：撿到那本手記的紙條後，四個 NPC 的招呼下面多一句（越多張說越多）
+function hubEgg(id) {
+  const L = LORE2?.HUB?.[id]; if (!L) return ""; const n = lore2Have().size; let pool = null;
+  for (const [min, lines] of L) if (n >= min) pool = lines;
+  return pool ? "\n「" + pool[Math.floor(Math.random() * pool.length)] + "」" : "";
+}
 function modal(title, say) {
   hubClose(); const m = document.createElement("div"); m.className = "hubModal";
   m.innerHTML = `<div class="hubCard"><div class="hubHead"><h3></h3><span class="hc"></span><button>✕</button></div>${say ? `<div class="hubSay"></div>` : ""}<div class="hubBody"></div></div>`;
@@ -204,10 +211,10 @@ function modal(title, say) {
 function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); }
 function hubOpen(id) {
   SFX.pick?.();
-  if (id === "diff") { const b = modal("⚔ 選擇難度", "歐恩：「越深的黑暗，越亮的結晶。選好就往傳送門走吧。」"); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
-  else if (id === "up") { const b = modal("💎 永久升級", "巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」"); renderLobby(); borrow("metaShop", b); }
-  else if (id === "art") { modal("✦ 神器商店", "莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」"); HUB.modal.dataset.k = "art"; artBody(); }
-  else if (id === "char") { modal("🎭 選擇職業", "薇拉：「左右滑看看，每個職業都有自己的絕活。」"); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
+  if (id === "diff") { const b = modal("⚔ 選擇難度", "歐恩：「越深的黑暗，越亮的結晶。選好就往傳送門走吧。」" + hubEgg("diff")); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
+  else if (id === "up") { const b = modal("💎 永久升級", "巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」" + hubEgg("up")); renderLobby(); borrow("metaShop", b); }
+  else if (id === "art") { modal("✦ 神器商店", "莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」" + hubEgg("art")); HUB.modal.dataset.k = "art"; artBody(); }
+  else if (id === "char") { modal("🎭 選擇職業", "薇拉：「左右滑看看，每個職業都有自己的絕活。」" + hubEgg("char")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
   else if (id === "start") startBody();
   else if (id === "more") { hubClose(); HUB.menu = true; renderLobby(); setState("lobby"); }
 }

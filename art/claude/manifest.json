@@ -1358,5 +1358,75 @@
   "w": 30,
   "h": 14,
   "frames": 1
+ },
+ "story/rowen.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/ke.png": {
+  "w": 24,
+  "h": 24,
+  "frames": 2
+ },
+ "story/frag_100.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_101.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_102.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_103.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_104.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_105.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_106.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_107.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_108.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_109.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_110.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "story/frag_111.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
  }
 }

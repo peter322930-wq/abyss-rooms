@@ -4,7 +4,7 @@ import { DF, banner, scale, threat } from './04_run.js';
 import { weapon } from './06b_weapons.js';
 import { burst } from './06c_damage.js';
 import { placePet } from './08_player.js';
-import { LORE, campSetup, lorePlace, loreRoomCleared } from './09_story.js';
+import { LORE, camp2Setup, campSetup, lorePlace, loreRoomCleared } from './09_story.js';
 import { NET } from './12_net.js';
 // ---------------------------------------------------------------- rooms
 const DOOR = { n: { x: VW / 2, y: 10 }, s: { x: VW / 2, y: VH - 10 }, w: { x: 10, y: VH / 2 }, e: { x: VW - 10, y: VH / 2 } };
@@ -65,6 +65,7 @@ function roomArrive(c) {
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
   if (first && c.type === "shop") { stockShop(c); if (c.lore?.where === "shop") lorePlace(c, VW / 2 - 140, VH / 2 + 84); }
   if (first && c.type === "start" && G.R.depth === 1 && LORE && !c.camp && NET.role !== "guest") { c.camp = true; campSetup(c); }
+  if (first && c.type === "start" && (G.R.floor === 2 || G.R.floor === 3) && !c.camp2 && NET.role !== "guest") { c.camp2 = true; camp2Setup(c); }   // 12-06 〈下一份宣告〉羅雯／小克
   if (c.cleared) loreRoomCleared(c);
   if (first && c.type === "start" && G.R.depth === 1 && !c.hinted) { c.hinted = true; const got = []; for (let i = 0; i < Math.max(1, G.PL.length); i++) { const id = i === 0 && G.R.newbie && DATA.weapons.sword ? "sword" : G.R.weaponDeck.draw(G.R.rng, got) ?? G.R.weaponDeck.draw(G.R.rng);   /* 12-06 第一次玩：必定光劍 */ got.push(id); c.items.push({ kind: "weapon", id, x: VW / 2 + 90 - i * 60, y: VH / 2 - 40, r: 16 }); } }   /* 12-04 主人：連線時幾個人就放幾把（不重複） */
 }

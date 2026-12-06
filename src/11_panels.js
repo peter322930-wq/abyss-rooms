@@ -5,7 +5,7 @@ import { keys, mouse } from './03_input.js';
 import { DF, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, saveRun, setManaOn, startRun, todayState } from './04_run.js';
 import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
 import { giveRelic, renderChars } from './08_player.js';
-import { ACH, LORE, achCheck, achDone, achQueue, codexHave, codexMerge, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
+import { ACH, LORE, LORE2, achCheck, achDone, achQueue, codexHave, codexMerge, lore2Have, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
 import { rubies } from './10_skins.js';
 import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd, shareInvite } from './12_net.js';
 import { IS_ITCH, anaClick, apiPost } from './14d_analytics.js';
@@ -253,7 +253,7 @@ function renderLobby() {
   renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = `▶ 繼續上一局（${s.R.endless ? "∞ 無盡 " : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? "普通"}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
   { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { a.append(ACC.ok ? `☁ 進度存在伺服器　帳號碼 ${acctFmt(ACC.acct)}（換裝置時輸入，別給別人看）　` : ACC.err || "☁ 連線到進度伺服器中…　"); const b = document.createElement("button"); b.textContent = "換裝置／輸入帳號碼"; b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
-  if ($("bJournal")) $("bJournal").textContent = `📖 冒險者手記（${loreHave().size} / ${LORE?.N ?? 12}）`;
+  if ($("bJournal")) $("bJournal").textContent = `📖 冒險者手記（${loreHave().size + lore2Have().size} / ${(LORE?.N ?? 12) + (LORE2?.N ?? 0)}）`;
   if ($("bCodex")) { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } $("bCodex").textContent = `📚 收藏圖鑑（${n} / ${all}）` + (meta.carry && meta.arts?.[meta.carry] ? `　✦ 帶著${DATA.weapons[meta.carry].name}` : ""); }   // 12-02
   if ($("bBoard")) $("bBoard").style.display = ACC.on ? "" : "none";   // 12-02 排行榜要伺服器
   if ($("bAch")) $("bAch").textContent = `🏆 成就（${achDone().length} / ${ACH.length}）　🔴 紅寶石 ${achDone().length}`;
@@ -276,28 +276,40 @@ G.panelFrom = "lobby";
 function openPanel(id) { G.panelFrom = G.state === "pause" ? "pause" : "lobby"; if (id === "journal") renderJournal(); else if (id === "board") { BOARD.data = null; renderBoard(); } else if (id === "codex") { CX.sel = null; renderCodex(); } else renderAch(); setState(id); }
 function panelBack() { if (G.panelFrom === "pause" && G.R) setState("pause"); else { renderLobby(); setState("lobby"); } }
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let jBook = 0;   // 12-06 手記分兩本：0〈螢火與骰子〉、1〈下一份宣告〉
 function renderJournal(readId) {
-  const have = loreHave(), box = $("jList"), rd = $("jRead"); if (!box || !LORE) return;
-  $("jInfo").textContent = have.size ? `〈螢火與骰子〉已找到 ${have.size} / ${LORE.N}　點一張重新閱讀` : "冒險途中，偶爾會撿到一些不屬於你的紙條。撿到的會留在這裡，死掉也不會弄丟。";
+  if (readId !== undefined && readId >= 100) jBook = 1; else if (readId !== undefined) jBook = 0;
+  const two = jBook === 1 && !!LORE2, B = two ? LORE2 : LORE, have = two ? lore2Have() : loreHave(), box = $("jList"), rd = $("jRead"); if (!box || !B) return;
+  const last = B.CHAPTERS.length - 1, title = two ? LORE2.title : "螢火與骰子";
+  $("jInfo").textContent = have.size ? `〈${title}〉已找到 ${have.size} / ${B.N}　點一張重新閱讀` : two ? "這本手記的紙條只會出現在冰晶礦坑和熔岩神殿。那兩關的入口房間，也許有人知道些什麼。" : "冒險途中，偶爾會撿到一些不屬於你的紙條。撿到的會留在這裡，死掉也不會弄丟。";
   box.innerHTML = "";
-  LORE.CHAPTERS.forEach((chName, ch) => {
-    const list = ch < 4 ? LORE.FRAGS.filter((f) => f.ch === ch) : [LORE.ENDING];
+  if (LORE2) {
+    const tabs = document.createElement("div"); tabs.className = "jtabs"; tabs.style.cssText = "display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap";
+    [["螢火與骰子", 0, loreHave().size, LORE.N], [LORE2.title, 1, lore2Have().size, LORE2.N]].forEach(([nm, k, n, N]) => {
+      const b = document.createElement("button"); b.textContent = `〈${nm}〉 ${n} / ${N}`; b.style.cssText = "font:13px Cubic11,sans-serif;padding:4px 12px;background:#161a20;cursor:pointer;border:2px solid " + (k === jBook ? "#ffd25a;color:#ffd25a" : "#4a5060;color:#c8c0a8");
+      b.onclick = () => { jBook = k; renderJournal(); }; tabs.appendChild(b);
+    });
+    box.appendChild(tabs);
+  }
+  B.CHAPTERS.forEach((chName, ch) => {
+    const list = ch < last ? B.FRAGS.filter((f) => f.ch === ch) : [B.ENDING];
     const h = document.createElement("div"); h.className = "jch"; h.textContent = chName; box.appendChild(h);
     for (const f of list) {
-      const got = ch < 4 ? have.has(f.id) : have.size >= LORE.N, b = document.createElement("button");
+      const got = ch < last ? have.has(f.id) : have.size >= B.N, b = document.createElement("button");
       b.className = "jcard" + (got ? " got" : "") + (readId === f.id ? " on" : "");
-      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png" alt="">` : ""}<b>${esc(f.t)}</b>` : `<b>？？？</b><span>${ch === 4 ? `集齊 ${LORE.N} 張後解鎖` : f.gate > have.size ? "還不是時候" : esc(LORE.HINT[f.where] ?? "")}</span>`;
+      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png" alt="">` : ""}<b></b>` : `<b>？？？</b><span></span>`;
+      if (got) /** @type {any} */ (b.querySelector("b")).textContent = f.t;
+      else /** @type {any} */ (b.querySelector("span")).textContent = ch === last ? `集齊 ${B.N} 張後解鎖` : f.gate > have.size ? "還不是時候" : (B.HINT[f.where] ?? "");
       if (got) b.onclick = () => renderJournal(f.id);
       box.appendChild(b);
     }
   });
-  const f = readId === LORE.ENDING.id ? LORE.ENDING : LORE.FRAGS[readId];
-  if (f && (readId === LORE.ENDING.id ? have.size >= LORE.N : have.has(f.id))) {
-    rd.style.display = ""; rd.innerHTML = `<b>${esc(f.t)}</b><small>${esc(LORE.CHAPTERS[f.ch])}・${esc(f.place)}</small><p>${esc(f.b)}</p>`;
+  const f = readId === B.ENDING.id ? B.ENDING : B.FRAGS.find((q) => q.id === readId);
+  if (f && (readId === B.ENDING.id ? have.size >= B.N : have.has(f.id))) {
+    rd.style.display = ""; rd.innerHTML = `<b>${esc(f.t)}</b><small>${esc(B.CHAPTERS[f.ch])}・${esc(f.place)}</small><p>${esc(f.b)}</p>`;
     rd.scrollIntoView?.({ block: "nearest" });
   } else rd.style.display = "none";
-}
-function renderAch() {
+}function renderAch() {
   const s = statsNow(), box = $("achList"); if (!box) return;
   const done = achDone(s); $("achInfo").textContent = `已達成 ${done.length} / ${ACH.length}　🔴 紅寶石 ${done.length} 顆（每個成就 1 顆，用途之後公布）`;
   box.innerHTML = ""; let g = "";

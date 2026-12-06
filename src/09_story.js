@@ -10,16 +10,24 @@ import { NET, netBroadcast } from './12_net.js';
 // in a room that suits them: a cleared room's corner (fireflies), a crate, next to a treasure chest, under the shop counter, after a
 // curse room, where a boss fell. Walking over one keeps it for good in meta.lore (server-side on the website), death or not; a
 // missed one can come back in a later run. 小禾, his cat and one neighbour sit at the camp (start room of depth 1).
-const LORE = window.ABYSS_LORE, ACH = window.ABYSS_ACH ?? [];
+const LORE = window.ABYSS_LORE, LORE2 = window.ABYSS_LORE2, ACH = window.ABYSS_ACH ?? [];
 const LORE_PENDING = "abyss_lore_pending";
 const loreHave = () => new Set((Array.isArray(meta.lore) ? meta.lore : []).filter((i) => Number.isInteger(i) && i >= 0 && i < (LORE?.N ?? 0)));
+// 12-06 second story 〈下一份宣告〉: ids 100..110 in the same meta.lore list (the ending 111 is never stored, it unlocks at 11)
+const lore2Have = () => new Set((Array.isArray(meta.lore) ? meta.lore : []).filter((i) => Number.isInteger(i) && LORE2 && i >= 100 && i < 100 + LORE2.N));
+const loreFrag = (id) => (id >= 100 ? LORE2?.FRAGS.find((f) => f.id === id) : LORE?.FRAGS[id]);
+function lore2Pick(have, planned) { const fl = G.R?.floor; return (LORE2?.FRAGS ?? []).filter((f) => f.area === fl && !have.has(f.id) && !planned.has(f.id) && f.gate <= have.size); }
 G.loreToast = null; G.npcSay = null; const npcLast = {};
 function lorePlanFloor() {
   if (!LORE || NET.role === "guest" || !G.R) return;
   G.R.lore = G.R.lore || { plan: [] };
-  if (G.R.lore.plan.length >= (G.R.endless ? 3 : 2) || Math.random() > (G.R.endless ? 0.5 : 0.6)) return;
-  const have = loreHave(), planned = new Set(G.R.lore.plan);
-  const ok = LORE.FRAGS.filter((f) => !have.has(f.id) && !planned.has(f.id) && f.gate <= have.size && f.minDepth <= G.R.depth);
+  const planned = new Set(G.R.lore.plan), p2 = G.R.lore.plan.filter((i) => i >= 100).length;
+  let ok = [];
+  { const have2 = lore2Have(), ok2 = p2 < (G.R.endless ? 3 : 2) ? lore2Pick(have2, planned) : []; if (ok2.length && Math.random() < 0.7) ok = ok2; }   // 12-06 floors 2-3: 〈下一份宣告〉 first
+  if (!ok.length) {
+    if (G.R.lore.plan.length - p2 >= (G.R.endless ? 3 : 2) || Math.random() > (G.R.endless ? 0.5 : 0.6)) return;
+    const have = loreHave(); ok = LORE.FRAGS.filter((f) => !have.has(f.id) && !planned.has(f.id) && f.gate <= have.size && f.minDepth <= G.R.depth);
+  }
   if (!ok.length) return;
   const f = ok[Math.floor(Math.random() * Math.random() * ok.length)];   // earlier pieces are likelier, so the story mostly comes in order
   const rooms = [...G.floorMap.values()], pick = (a) => (a.length ? a[Math.floor(Math.random() * a.length)] : null);
@@ -62,16 +70,16 @@ function loreRoomCleared(c) {   // called when a room is cleared (and when enter
   }
 }
 function loreGain(id, bc) {
-  const f = LORE?.FRAGS[id]; if (!f) return;
+  const f = loreFrag(id); if (!f) return;
   if (bc && NET.role === "host") netBroadcast({ t: "lore", id });
-  const have = loreHave(), fresh = !have.has(id);
+  const two = id >= 100, B = two ? LORE2 : LORE, haveB = two ? lore2Have() : loreHave(), fresh = !haveB.has(id);
   if (fresh) {
-    have.add(id); meta.lore = [...have].sort((a, b) => a - b);
+    haveB.add(id); meta.lore = [...new Set([...(Array.isArray(meta.lore) ? meta.lore : []), id])].sort((a, b) => a - b);
     if (ACC.on) loreSync(id); else saveNow();
   }
-  G.loreToast = { t: `📜 ${fresh ? "撿到" : "又看到了"}〈${f.t}〉`, sub: fresh ? `收進「冒險者手記」（${meta.lore.length} / ${LORE.N}）　大廳或暫停選單可以閱讀` : "這張已經在冒險者手記裡了", until: performance.now() + 5200 };
+  G.loreToast = { t: `📜 ${fresh ? "撿到" : "又看到了"}〈${f.t}〉`, sub: fresh ? `收進「冒險者手記」〈${two ? LORE2.title : "螢火與骰子"}〉（${haveB.size} / ${B.N}）　大廳或暫停選單可以閱讀` : "這張已經在冒險者手記裡了", until: performance.now() + 5200 };
   SFX.pick();
-  if (fresh && meta.lore.length === LORE.N) setTimeout(() => banner("🏮 冒險者手記的最後一頁，多了一張〈一張很鹹的紙〉"), 2200);
+  if (fresh && haveB.size === B.N) setTimeout(() => banner(two ? "🏮 冒險者手記〈下一份宣告〉的最後一頁，多了一張〈小克的回信〉" : "🏮 冒險者手記的最後一頁，多了一張〈一張很鹹的紙〉"), 2200);
   achCheck();
 }
 function lorePendingGet() { try { const a = JSON.parse(localStorage.getItem(LORE_PENDING) || "[]"); return Array.isArray(a) ? a.filter((i) => Number.isInteger(i)) : []; } catch { return []; } }
@@ -87,6 +95,23 @@ function campSetup(c) {
   const [xx, xy] = spot(T * 3.5, T * 5.5), [gx, gy] = spot(VW - T * 3.5, T * 5.5);   // below the HUD and the minimap
   c.items.push({ kind: "npc", id: "xh", x: xx, y: xy, r: 16 }, { kind: "npc", id: "cat", x: xx + 46, y: xy + 22, r: 12 },
     { kind: "npc", id: "g" + (G.R.seed % LORE.GOSSIP.length), x: gx, y: gy, r: 16 });
+}
+// 12-06 〈下一份宣告〉: 羅雯 (floor 2) / 小克 (floor 3) in the start room of every depth there; the first talk each run drops a fragment
+function camp2Setup(c) {
+  const id = G.R.floor === 2 ? "rw" : G.R.floor === 3 ? "ke" : ""; if (!id || !LORE2) return;
+  const [x, y] = freeAt(c, T * 4.5, T * 5.5) ? [T * 4.5, T * 5.5] : loreFreeSpot(c);
+  c.items.push({ kind: "npc", id, x, y, r: 16 });
+}
+function npc2Gift(it) {   // host / solo only; at most once per run per NPC; the server still caps fragments per run
+  if (!LORE2 || NET.role === "guest" || !G.R || !G.room) return;
+  G.R.lore = G.R.lore || { plan: [] }; G.R.lore.gift = G.R.lore.gift || {};
+  if (G.R.lore.gift[it.id]) return;
+  const have = lore2Have(), planned = new Set(G.R.lore.plan), on = new Set(G.room.items.filter((q) => q.kind === "lore").map((q) => q.id));
+  const ok = (LORE2.FRAGS).filter((f) => !have.has(f.id) && !planned.has(f.id) && !on.has(f.id) && f.gate <= have.size && f.area === G.R.floor);
+  if (!ok.length) return;
+  G.R.lore.gift[it.id] = 1;
+  const f = ok[0]; G.R.lore.plan.push(f.id);
+  setTimeout(() => { if (G.room && G.R) G.room.items.push({ kind: "lore", id: f.id, x: it.x + 40, y: it.y + 26, r: 14 }); }, 1600);
 }
 // 12-01 主人：NPC 會看你的職業、這一局的狀況、成就和進度說話（加進原本的台詞池，隨機抽到）
 function npcCtx(full) {
@@ -107,6 +132,7 @@ function npcCtx(full) {
   return out;
 }
 function npcLines(id) {
+  if ((id === "rw" || id === "ke") && LORE2) { const n2 = lore2Have().size, tiers = id === "rw" ? LORE2.ROWEN : LORE2.KE; let tier = tiers[0]; for (const t of tiers) if (n2 >= t.min) tier = t; return { who: id === "rw" ? "鐘錶匠 羅雯" : "黃銅智械 小克", lines: [...tier.lines, ...npcCtx(false)] }; }
   const n = loreHave().size;
   if (id === "xh") { let tier = LORE.XIAOHE[0]; for (const t of LORE.XIAOHE) if (n >= t.min) tier = t; return { who: "鎖匠學徒 小禾", lines: [...tier.lines, ...npcCtx(false)] }; }   // 小禾的主線台詞照舊，只多職業／受傷兩句
   if (id === "cat") return { who: "麻糬", lines: ["麻糬瞇起眼睛，沒有理你。", "麻糬把頭轉開，看著那盞螢火蟲燈。", "麻糬打了個呵欠。", ...(n >= LORE.N ? ["麻糬讓你摸了一下。小禾看起來有點驚訝。"] : [])] };
@@ -119,6 +145,7 @@ function npcTalk(it) {
   if (G.R) { G.R.st = G.R.st || {}; if (it.id === "xh") G.R.st.talkXh = (G.R.st.talkXh || 0) + 1; else if (it.id[0] === "g") G.R.st.gmask = (G.R.st.gmask || 0) | (1 << +it.id.slice(1)); }
   // 12-01 藍量模式：每層每位 NPC 第一次對話，MP 上限 +10 並補 10
   if (G.R?.mana && G.P && NET.role !== "guest") { const Q = G.P, k = it.id + ":" + G.R.depth + ":" + Q.id; G.R.npcMp = G.R.npcMp || {}; if (!G.R.npcMp[k]) { G.R.npcMp[k] = 1; Q.maxMp += DATA.mana.npc; Q.mp = Math.min(Q.maxMp, (Q.mp ?? 0) + DATA.mana.npc); if (Q === G.ME) { G.R.npcTalks = (G.R.npcTalks ?? 0) + 1; if (G.R.npcTalks === 3) stAdd("manaNpc3"); } G.texts.push({ x: Q.x, y: Q.y - 40, t: `💧 MP 上限 +${DATA.mana.npc}`, c: "#7ab8ff", life: 1.6 }); } }   // 12-05 修：連線時房客找 NPC 聊天，加的是房客自己（以前加到房主身上）；每個人各算一次
+  if (it.id === "rw" || it.id === "ke") npc2Gift(it);
   beep(520, 0.05, "triangle", 0.03); achCheck();
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
@@ -130,7 +157,7 @@ function statsNow(withRun = true) {   // kept totals (+ the run going on) and th
   if (withRun && G.R?.st) for (const [k, v] of Object.entries(G.R.st)) s[k] = k === "gmask" ? (s.gmask || 0) | v : (s[k] || 0) + v;
   if (withRun && G.R && !G.R.st?.time) s.time = (s.time || 0) + (G.R.t || 0);
   let gm = s.gmask || 0, g = 0; while (gm) { g += gm & 1; gm >>>= 1; }
-  return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size,
+  return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size, lore2: lore2Have().size,
     chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g, ...codexCounts() };
 }
 function achDone(s = statsNow()) { return ACH.filter((a) => (s[a.stat] || 0) >= a.n); }
@@ -174,4 +201,4 @@ function codexMerge() {   // 結算：這局的新收藏併進永久紀錄（離
   if (!G.R?.cx) return; meta.codex = meta.codex || {};
   for (const k of CODEX_KINDS) meta.codex[k] = [...new Set([...(meta.codex[k] || []), ...(G.R.cx[k] || [])])];
 }
-export { ACH, LORE, ST_KEYS, achCheck, achDone, achQueue, campSetup, codexHave, codexMerge, codexTick, loreFlush, loreGain, loreHave, lorePlace, lorePlanFloor, loreRoomCleared, npcLines, npcTalk, runStats, stAdd, statsMerge, statsNow };
+export { ACH, LORE, LORE2, ST_KEYS, achCheck, achDone, achQueue, camp2Setup, campSetup, lore2Have, codexHave, codexMerge, codexTick, loreFlush, loreGain, loreHave, lorePlace, lorePlanFloor, loreRoomCleared, npcLines, npcTalk, runStats, stAdd, statsMerge, statsNow };

@@ -1,5 +1,7 @@
 # 深淵房間 專有名詞中英對照（階段 0，等主人確認）
 
+- 〈下一份宣告〉（Next Declaration，12-06）：羅雯 Rowen（鐘錶匠 the Clockmaker）／小克 Kay（黃銅智械 the Brass Automaton，自稱「本小姐」→ "yours truly"）／智械 thinking machine／人手工匠會 the Guild of Human Hands／傳播工作小組 the Outreach Working Group／歐朋工坊 the Open Workshop／驗紋石 the Checkstone／驗紋所 the Check House／驗紋師索德 Sord the Checker／引力之謎 the Gravity Riddle／刻紋 engraving lines／齒輪算盤 gear abacus／深淵出土 "Dug from the Abyss"
+
 原則：照意思翻；人名用拼音或好唸的名字；短、好記、適合放在手機小畫面。
 
 ## 遊戲名稱與貨幣
