@@ -5202,13 +5202,13 @@ function bkButton() {
 // 12-06 主人：大廳改成可以走動的「大廳廣場」——找 NPC 選難度、職業（左右滑動）、神器商店、永久升級，走進傳送門出發。
 // 先只在測試網址開（/intro/rogue_hub/ 或網址加 ?hub=1），正式版照舊是按鈕大廳。所有買賣都走原本的程式（帳號伺服器照樣檢查）。
 const HUB = { on: false, menu: false, x: VW / 2, y: 410, face: 1, moving: false, modal: /** @type {any} */ (null), near: /** @type {any} */ (null), tgt: /** @type {any} */ (null), inPortal: false, bg: /** @type {any} */ (null), parts: /** @type {any[]} */ ([]), ci: 0, buyArm: "", ui: /** @type {any} */ (null), back: /** @type {any[]} */ ([]) };
-try { HUB.on = location.pathname.includes("/rogue_hub") || new URLSearchParams(location.search).has("hub"); } catch { }
+HUB.on = true; try { if (new URLSearchParams(location.search).has("nohub")) HUB.on = false; } catch { }   // 12-06 主人：大廳廣場上正式版（網址加 ?nohub 可以看舊的按鈕大廳）
 const PORTAL = { x: VW / 2, y: 118 };
 const NPCS = [
   { id: "diff", x: 160, y: 182, spr: 1, name: _L("守門人 歐恩"), role: _L("⚔ 難度"), col: "#ff9a6a", r: 18 },
   { id: "char", x: 170, y: 352, spr: 5, name: _L("教官 薇拉"), role: _L("🎭 職業"), col: "#7ad0ff", r: 18 },
   { id: "art", x: 640, y: 176, spr: 2, name: _L("古董商 莫格"), role: _L("✦ 神器"), col: "#ff6a6a", r: 18 },
-  { id: "up", x: 632, y: 356, spr: 4, name: _L("鍛造師 巴頓"), role: _L("⚒ 永久升級"), col: "#ffd25a", r: 18 },
+  { id: "up", x: 632, y: 356, spr: 4, name: _L("鍛造師 巴頓"), role: _L("💎 永久升級"), col: "#ffd25a", r: 18 },
   { id: "more", x: 290, y: 104, name: _L("布告欄"), role: _L("📜 更多"), col: "#e8dcb0", r: 20, board: true },
 ];
 const SOLID = [{ x: 400, y: 318, r: 30 }, { x: 108, y: 176, r: 16 }, { x: 95, y: 352, r: 14 }, { x: 245, y: 352, r: 14 }, { x: 698, y: 372, r: 18 }, { x: 452, y: 330, r: 12 }];
@@ -5284,7 +5284,7 @@ function glow(x, y, r, rgb, a) { const g = cx.createRadialGradient(x, y, 2, x, y
 function sign(x, y, t1, t2, col) {
   cx.font = "12px Cubic11, sans-serif"; const w = Math.max(cx.measureText(t1).width, cx.measureText(t2).width) + 16;
   cx.fillStyle = "rgba(20,14,10,0.82)"; cx.fillRect(Math.round(x - w / 2), y - 30, Math.round(w), 30); cx.strokeStyle = col; cx.lineWidth = 1; cx.strokeRect(Math.round(x - w / 2) + 0.5, y - 29.5, Math.round(w) - 1, 29);
-  cx.textAlign = "center"; cx.fillStyle = col; cx.fillText(t1, x, y - 17); cx.fillStyle = "#d8d0c0"; cx.font = "10px Cubic11, sans-serif"; cx.fillText(t2, x, y - 5);
+  cx.textAlign = "center"; cx.fillStyle = col; fillTextIc(t1, x, y - 17, 12); cx.fillStyle = "#d8d0c0"; cx.font = "10px Cubic11, sans-serif"; cx.fillText(t2, x, y - 5);
 }
 function hubDraw() {
   const t = performance.now() / 1000;
@@ -5297,11 +5297,11 @@ function hubDraw() {
   { const p = PORTAL; cx.save(); cx.translate(p.x, p.y);
     for (let i = 5; i >= 0; i--) { const k = i / 5, a = t * (1.4 - k * 0.6) + i; cx.strokeStyle = i % 2 ? `rgba(122,232,255,${0.35 + 0.4 * (1 - k)})` : `rgba(192,138,255,${0.4 + 0.4 * (1 - k)})`; cx.lineWidth = 4; cx.beginPath(); cx.ellipse(0, 0, 14 + k * 34, 20 + k * 40, 0, a, a + TAU * 0.75); cx.stroke(); }
     cx.fillStyle = "rgba(20,8,40,0.85)"; cx.beginPath(); cx.ellipse(0, 0, 12, 18, 0, 0, TAU); cx.fill(); cx.restore();
-    cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#e8d8ff"; cx.fillText(_L("🌀 深淵入口"), p.x, p.y - 64); }
+    cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#e8d8ff"; fillTextIc(_L("🌀 深淵入口"), p.x, p.y - 64, 13); }
   // 難度石碑上的字
   { const d = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = d.color; cx.fillStyle = "rgba(10,8,16,0.85)"; const w = cx.measureText(d.name).width + 10; cx.fillRect(108 - w / 2, 192, w, 15); cx.fillStyle = d.color; cx.fillText(d.name, 108, 203); cx.fillRect(100, 162, 16, 3); cx.fillRect(104, 170, 8, 3); glow(108, 168, 26, "255,160,100", 0.12 + 0.05 * Math.sin(t * 2)); }
   // 職業台座：輪流顯示職業圖示
-  { const ks = Object.keys(DATA.chars); [95, 245].forEach((px, i) => { const c = DATA.chars[ks[(Math.floor(t / 2) + i * 2) % ks.length]]; glow(px, 334, 24, "120,200,255", 0.16); cx.font = "20px sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.color; cx.fillText(c.icon, px, 340 + Math.sin(t * 2 + i) * 3); }); }
+  { const ks = Object.keys(DATA.chars); [95, 245].forEach((px, i) => { const c = DATA.chars[ks[(Math.floor(t / 2) + i * 2) % ks.length]]; glow(px, 334, 24, "120,200,255", 0.16); icDraw(c.icon, px - 12, 322 + Math.sin(t * 2 + i) * 3, 24); }); }
   // 神器櫃台上的展示品
   { const ids = Object.keys(DATA.artifacts).slice(0, 3); ids.forEach((id, i) => { const s = spr("weapons/" + id), x = 606 + i * 36, y = 190 + Math.sin(t * 2 + i) * 2; glow(x, y, 22, "255,80,80", 0.18); if (s) { const sc = Math.min(28 / s.w, 18 / s.h); cx.drawImage(s.img, 0, 0, s.w, s.h, x - s.w * sc / 2, y - s.h * sc / 2, s.w * sc, s.h * sc); } }); }
   // 鍛造爐光
@@ -5319,8 +5319,8 @@ function hubDraw() {
     cx.globalCompositeOperation = "lighter"; glow(PORTAL.x, PORTAL.y, 110, "140,90,255", 0.18 + 0.05 * Math.sin(t * 2)); glow(400, 312, 90, "255,140,60", 0.12); cx.globalCompositeOperation = "source-over"; }
   // 互動提示
   if (!HUB.modal) {
-    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.y - 34) - 36, isTouch ? _L("點「互動」") : _L("E 互動"));
-    else if (HUB.inPortal) bubble(PORTAL.x, PORTAL.y - 84, isTouch ? _L("點「互動」出發") : _L("E 出發"));
+    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.y - 34) - 36, isTouch ? _L("按右下角按鈕") : _L("E 互動"));
+    else if (HUB.inPortal) bubble(PORTAL.x, PORTAL.y - 84, isTouch ? _L("按右下角按鈕出發") : _L("E 出發"));
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(isTouch ? _L("左半邊拖曳移動・點 NPC 直接走過去") : _L("WASD 移動・E 互動・也可以直接點 NPC"), VW / 2, VH - 10);
   }
 }
@@ -5344,7 +5344,7 @@ function hubCss() {
   s.textContent = `#hubUI{position:fixed;inset:0;pointer-events:none;z-index:5;font-family:Cubic11,sans-serif}
 #hubUI .hb{pointer-events:auto;position:absolute;background:rgba(20,16,30,.88);color:#f0e6c8;border:2px solid #c9a45a;padding:6px 12px;font:14px Cubic11,sans-serif;cursor:pointer;box-shadow:0 2px 0 #000}
 #hubCry{position:absolute;left:10px;top:10px;background:rgba(10,10,20,.75);color:#7ae8ff;padding:5px 10px;border:1px solid #33385a;font-size:15px}
-#hubMenu{right:10px;top:10px}#hubUse{right:24px;bottom:24px;font-size:18px!important;padding:14px 20px!important;border-radius:50%;background:#3a2a10!important}
+#hubMenu{right:10px;top:10px}#hubUse{right:max(24px,env(safe-area-inset-right));bottom:24px;width:84px;height:84px;padding:0!important;border:0!important;display:flex;align-items:center;justify-content:center;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);background-image:linear-gradient(rgba(60,44,10,.35),rgba(30,20,6,.6)),url("art/claude/tiles/s1_wall_top.png")!important;background-size:auto,36px 36px;background-color:rgba(255,210,90,.3)!important;image-rendering:pixelated;box-shadow:inset 0 3px 0 rgba(255,255,255,.22),inset 0 -4px 0 rgba(0,0,0,.35)!important}#hubUse img{width:58%;image-rendering:pixelated;pointer-events:none}#hubUse:active{transform:scale(.94)}
 .hubModal{position:fixed;inset:0;background:rgba(4,3,10,.62);display:flex;align-items:center;justify-content:center;z-index:30;animation:hubIn .16s ease-out}
 @keyframes hubIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .hubCard{width:min(680px,94vw);max-height:88vh;overflow:auto;background:linear-gradient(#221a30,#151220);border:3px solid #c9a45a;box-shadow:0 0 0 3px #000,0 10px 40px rgba(0,0,0,.6);color:#e8e0d0;padding:14px 16px;font-family:Cubic11,sans-serif}
@@ -5365,7 +5365,7 @@ function hubCss() {
 function hubUiInit() {
   if (HUB.ui || !HUB.on) return; hubCss();
   const u = document.createElement("div"); u.id = "hubUI"; u.style.display = "none";
-  u.innerHTML = _L`<div id="hubCry"></div><button class="hb" id="hubMenu">☰ 更多</button><button class="hb" id="hubUse">互動</button>`;
+  u.innerHTML = `<div id="hubCry"></div><button class="hb" id="hubMenu"></button><button class="hb" id="hubUse"><img src="art/claude/ui/btn_swap.png" alt=""></button>`; /** @type {any} */ (u.querySelector("#hubMenu")).textContent = _L("☰ 更多"); /** @type {any} */ (u.querySelector("#hubUse")).setAttribute("aria-label", _L("互動"));
   document.body.appendChild(u); HUB.ui = u;
   /** @type {any} */ (u.querySelector("#hubMenu")).onclick = () => hubOpen("more");
   /** @type {any} */ (u.querySelector("#hubUse")).onclick = () => hubUse();
@@ -5399,7 +5399,7 @@ function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelecto
 function hubOpen(id) {
   SFX.pick?.();
   if (id === "diff") { const b = modal(_L("⚔ 選擇難度"), _L("歐恩：「越深的黑暗，越亮的結晶。選好就往傳送門走吧。」")); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
-  else if (id === "up") { const b = modal(_L("⚒ 永久升級"), _L("巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」")); renderLobby(); borrow("metaShop", b); }
+  else if (id === "up") { const b = modal(_L("💎 永久升級"), _L("巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」")); renderLobby(); borrow("metaShop", b); }
   else if (id === "art") { modal(_L("✦ 神器商店"), _L("莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」")); HUB.modal.dataset.k = "art"; artBody(); }
   else if (id === "char") { modal(_L("🎭 選擇職業"), _L("薇拉：「左右滑看看，每個職業都有自己的絕活。」")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
   else if (id === "start") startBody();
@@ -5439,7 +5439,7 @@ function charBody() {
   L.onclick = () => { HUB.ci--; HUB.buyArm = ""; charBody(); }; R.onclick = () => { HUB.ci++; HUB.buyArm = ""; charBody(); };
   const card = document.createElement("div"); card.className = "chCard"; card.style.borderColor = c.color;
   const cv2 = document.createElement("canvas"); cv2.width = cv2.height = 140; { const g = /** @type {CanvasRenderingContext2D} */ (cv2.getContext("2d")); g.imageSmoothingEnabled = false; const gr = g.createRadialGradient(70, 80, 6, 70, 80, 70); gr.addColorStop(0, c.color + "66"); gr.addColorStop(1, c.color + "00"); g.fillStyle = gr; g.fillRect(0, 0, 140, 140);
-    const ps = spr("player/player_idle"); if (ps) { const fw = ps.w, fh = ps.h, sc = 100 / Math.max(fw, fh); g.drawImage(ps.img, 0, 0, fw, fh, 70 - fw * sc / 2, 128 - fh * sc, fw * sc, fh * sc); } g.font = "34px sans-serif"; g.textAlign = "center"; g.fillText(c.icon, 112, 40); }
+    const ps = spr("player/player_idle"); if (ps) { const fw = ps.w, fh = ps.h, sc = 100 / Math.max(fw, fh); g.drawImage(ps.img, 0, 0, fw, fh, 70 - fw * sc / 2, 128 - fh * sc, fw * sc, fh * sc); } setCx(g); try { icDraw(c.icon, 94, 8, 38); } finally { setCx(null); } }
   const h = document.createElement("h4"); h.style.color = c.color; h.textContent = `${c.icon} ${c.name}`; const p = document.createElement("p"); p.textContent = c.desc;
   const st = document.createElement("div"); st.style.cssText = "font-size:15px;margin:4px 0"; st.textContent = cur ? _L("✔ 使用中") : own ? _L("已擁有") : `💎 ${c.price}`; st.style.color = cur ? "#7affc8" : own ? "#c8c8d8" : "#7ae8ff";
   const btn = document.createElement("button"); btn.className = "hubBtn big"; const msg = document.createElement("div"); msg.style.cssText = "font-size:12px;color:#ffb0b0;margin-top:4px";

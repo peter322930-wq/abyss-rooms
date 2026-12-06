@@ -1028,3 +1028,14 @@ Object.assign(window.ABYSS_EN, {
   "武器・普通": "Weapon · Common",
   "遺物・稀有": "Relic · Rare",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "按右下角按鈕": "Tap the button in the bottom right",
+  "按右下角按鈕出發": "Tap the button in the bottom right to set out",
+});
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "☰ 更多": "☰ More",
+});
