@@ -9,25 +9,28 @@
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process')
 const R = path.join(__dirname, '..')
 const LANG = process.argv[2]
-if (!['en', 'ja'].includes(LANG)) { console.log('用法：node tools/auto_translate.js en|ja [--mods] [--dry] [--limit N]'); process.exit(1) }
+if (!['en', 'ja', 'ko'].includes(LANG)) { console.log('用法：node tools/auto_translate.js en|ja|ko [--mods] [--dry] [--limit N]'); process.exit(1) }   // 12-06 加韓文 ko
 const DRY = process.argv.includes('--dry'), MODS = process.argv.includes('--mods')
 const LIMIT = (() => { const i = process.argv.indexOf('--limit'); return i > 0 ? +process.argv[i + 1] : Infinity })()
 const KEY = fs.readFileSync('C:/MC_Bedrock_Server/deepseek_key.txt', 'utf8').trim()
 
 // 1) 還沒翻的字串（跟 test_all 用同一套抽取規則）
 const tmp = path.join(os.tmpdir(), 'abyss_missing_' + LANG + '.json')
-execFileSync(process.execPath, [path.join(__dirname, 'i18n_check.js'), ...(LANG === 'ja' ? ['--ja'] : []), ...(MODS ? ['--mods'] : []), '--json-out', tmp], { stdio: 'ignore' })
+execFileSync(process.execPath, [path.join(__dirname, 'i18n_check.js'), ...(LANG === 'ja' ? ['--ja'] : LANG === 'ko' ? ['--ko'] : []), ...(MODS ? ['--mods'] : []), '--json-out', tmp], { stdio: 'ignore' })
 const missing = JSON.parse(fs.readFileSync(tmp, 'utf8'))
 let todo = Object.keys(missing).slice(0, LIMIT)
 console.log(`${LANG}：還沒翻 ${Object.keys(missing).length} 條，這次翻 ${todo.length} 條`)
 if (!todo.length) process.exit(0)
 
 // 2) 名詞表＋風格
-const gloss = fs.readFileSync(path.join(R, LANG === 'ja' ? 'lang/GLOSSARY_JA.md' : 'lang/GLOSSARY.md'), 'utf8').slice(0, 6000)
+const gloss = fs.readFileSync(path.join(R, LANG === 'ja' ? 'lang/GLOSSARY_JA.md' : LANG === 'ko' ? 'lang/GLOSSARY_KO.md' : 'lang/GLOSSARY.md'), 'utf8').slice(0, 6000)
 const SYS = LANG === 'en'
   ? `You translate UI text of "Abyss Rooms", a small pixel-art roguelite shooter web game, from Traditional Chinese (Taiwan) to natural, concise game English.
 Rules: keep every placeholder exactly ({0}, {1}, {name}...), keep HTML tags exactly, keep the same number of line breaks (\\n), keep emoji and symbols (💎 ☠ ⬡ ▶ etc.). Short, casual, clear; no marketing words. Use the glossary terms exactly.
 Glossary (Chinese | English):\n${gloss}`
+  : LANG === 'ko' ? `당신은 픽셀 아트 로그라이트 슈팅 웹게임 「심연의 방（Abyss Rooms）」의 UI 텍스트를 번체 중국어（대만）에서 자연스럽고 간결한 한국어로 번역합니다.
+규칙: 플레이스홀더（{0}, {1}, {name} 등）는 그대로 유지. HTML 태그도 그대로. 줄바꿈（\\n） 개수를 같게. 이모지와 기호（💎 ☠ ⬡ ▶ 등）는 유지. 게임 UI답게 짧게, 버튼은 명사형, 설명문은 해요체. 한자나 중국어를 남기지 말 것. 용어집의 번역어를 반드시 사용.
+용어집：\n${gloss}`
   : `あなたはピクセルアートのローグライトシューター「深淵の部屋（Abyss Rooms）」のUIテキストを、繁体字中国語（台湾）から自然で簡潔な日本語に翻訳します。
 ルール：プレースホルダー（{0}, {1}, {name} など）はそのまま残す。HTMLタグもそのまま。改行（\\n）の数を同じにする。絵文字・記号（💎 ☠ ⬡ ▶ など）は残す。ゲームのUIらしく短く、です・ます調は説明文だけ、ボタンは体言止め。中国語を残さない。用語集の訳語を必ず使う。
 用語集：\n${gloss}`
@@ -41,6 +44,8 @@ function bad(k, v) {
   if (sig(k, /<\/?[a-z][^>]*>/gi) !== sig(v, /<\/?[a-z][^>]*>/gi)) return 'HTML 標籤對不上'
   if ((k.match(/\n/g) || []).length !== (v.match(/\n/g) || []).length) return '換行數對不上'
   if (LANG === 'en' && IDEO.test(v)) return '英文裡有中文'
+  if (LANG === 'ko' && IDEO.test(v)) return '韓文裡有漢字'
+  if (LANG === 'ko' && IDEO.test(k) && !/[\uac00-\ud7a3]/u.test(v) && k.replace(/[^\u3400-\u9fff]/gu, '').length > 1) return '沒翻成韓文'
   if (LANG === 'ja' && v === k && k.replace(/[^㐀-鿿]/g, '').length > 5) return '沒翻（跟原文一樣）'   // 短的漢字詞日文常常一樣（第二形態！），不算
   if (LANG === 'ja' && /[們這說從會個應對裡]/.test(v) && !KANA.test(v)) return '像中文不像日文'
   return ''
@@ -79,11 +84,13 @@ async function call(batch) {
   if (DRY) { for (const [k, v] of Object.entries(done).slice(0, 15)) console.log('  ', JSON.stringify(k).slice(0, 50), '→', JSON.stringify(v).slice(0, 70)); return }
   if (!Object.keys(done).length) return
   const stamp = new Date().toISOString().slice(0, 10)
-  if (LANG === 'en') {
-    let s = `\n// ${stamp} tools/auto_translate.js 自動翻譯（DeepSeek）${Object.keys(done).length} 條\nObject.assign(window.ABYSS_EN, {\n`
+  if (LANG === 'en' || LANG === 'ko') {
+    const G = LANG === 'en' ? 'ABYSS_EN' : 'ABYSS_KO', F = LANG === 'en' ? 'lang/en.js' : 'lang/ko.js'
+    if (LANG === 'ko' && !fs.existsSync(path.join(R, F))) fs.writeFileSync(path.join(R, F), '// 12-06 深淵房間韓文翻譯（key＝程式裡的中文原文，value＝韓文）。tools/auto_translate.js ko 自動翻譯、一段段接在後面（後面蓋前面）。名詞表見 lang/GLOSSARY_KO.md。\nwindow.ABYSS_KO = window.ABYSS_KO || {};\n')
+    let s = `\n// ${stamp} tools/auto_translate.js 自動翻譯（DeepSeek）${Object.keys(done).length} 條\nObject.assign(window.${G}, {\n`
     for (const [k, v] of Object.entries(done)) s += '  ' + JSON.stringify(k) + ': ' + JSON.stringify(v) + ',\n'
-    fs.appendFileSync(path.join(R, 'lang/en.js'), s + '});\n')
-    console.log('已接在 lang/en.js 後面')
+    fs.appendFileSync(path.join(R, F), s + '});\n')
+    console.log('已接在 ' + F + ' 後面')
   } else {
     const W = path.join(R, 'lang_work', 'ja'), kp = path.join(W, 'keys.json'), keys = JSON.parse(fs.readFileSync(kp, 'utf8'))
     const idx = new Map(keys.map((k, i) => [k, i])); const lines = []

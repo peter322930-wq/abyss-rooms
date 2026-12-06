@@ -28,10 +28,10 @@ walk(sandbox.__DATA, 'data.js'); walk(sandbox.ABYSS_LORE, 'lore.js'); walk(sandb
 }
 // 比對翻譯檔
 // 12-05 --ja：改檢查日文（lang/ja.js）；積木模組（16_mods／16b_mod_blockly）的字串先不翻，不算沒翻
-const JA = process.argv.includes('--ja')
-if (JA && !process.argv.includes('--mods')) for (const [k, fs2] of [...keys]) if ([...fs2].every(f => /^16b?_mod/.test(f))) keys.delete(k)   // 12-05 --mods：積木模組也算
-const ens = { window: {} }; ens.window = ens; vm.createContext(ens); vm.runInContext(fs.readFileSync(path.join(R, JA ? 'lang/ja.js' : 'lang/en.js'), 'utf8'), ens)
-const EN = (JA ? ens.ABYSS_JA : ens.ABYSS_EN) || {}
+const JA = process.argv.includes('--ja'), KO = process.argv.includes('--ko')   // 12-06 --ko：檢查韓文（lang/ko.js）
+if ((JA || KO) && !process.argv.includes('--mods')) for (const [k, fs2] of [...keys]) if ([...fs2].every(f => /^16b?_mod/.test(f))) keys.delete(k)   // 12-05 --mods：積木模組也算
+const ens = { window: {} }; ens.window = ens; vm.createContext(ens); vm.runInContext(fs.readFileSync(path.join(R, JA ? 'lang/ja.js' : KO ? 'lang/ko.js' : 'lang/en.js'), 'utf8'), ens)
+const EN = (JA ? ens.ABYSS_JA : KO ? ens.ABYSS_KO : ens.ABYSS_EN) || {}
 const miss = [...keys.keys()].filter(k => EN[k] == null), extra = Object.keys(EN).filter(k => !keys.has(k))
 const byFile = {}; for (const k of miss) for (const f of keys.get(k)) byFile[f] = (byFile[f] || 0) + 1
 console.log(`要翻譯 ${keys.size} 條，已翻 ${keys.size - miss.length} 條，還沒翻 ${miss.length} 條` + (extra.length ? `（翻譯檔裡有 ${extra.length} 條已經用不到）` : ''))
@@ -65,7 +65,7 @@ try {
 const stem = w => w.toLowerCase().replace(/(es|s)$/, '')
 const glossWarn = []
 for (const [k, v] of Object.entries(EN)) {
-  if (JA || !keys.has(k)) continue
+  if (JA || KO || !keys.has(k)) continue
   for (const [zh, en] of gloss) if (k.includes(zh) && !String(v).toLowerCase().includes(stem(en))) glossWarn.push([k, v, zh, en])
 }
 if (glossWarn.length) {

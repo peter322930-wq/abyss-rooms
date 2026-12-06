@@ -301,7 +301,7 @@ function renderAch() {
   const s = statsNow(), box = $("achList"); if (!box) return;
   const done = achDone(s); $("achInfo").textContent = `已達成 ${done.length} / ${ACH.length}　🔴 紅寶石 ${done.length} 顆（每個成就 1 顆，用途之後公布）`;
   box.innerHTML = ""; let g = "";
-  const fmt = (v) => LANG === "en" ? (v >= 1e9 ? (v / 1e9).toFixed(1) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? (v / 1e3).toFixed(1) + "K" : Math.floor(v).toLocaleString("en")).replace(".0", "") : (v >= 1e8 ?(v / 1e8).toFixed(1) + " 億" : v >= 1e4 ? (v / 1e4).toFixed(1) + " 萬" : v >= 1000 ? Math.floor(v).toLocaleString() : String(Math.floor(v))).replace(".0 ", " ");
+  const fmt = (v) => LANG === "en" ? (v >= 1e9 ? (v / 1e9).toFixed(1) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? (v / 1e3).toFixed(1) + "K" : Math.floor(v).toLocaleString("en")).replace(".0", "") : (v >= 1e8 ?(v / 1e8).toFixed(1) + (LANG === "ko" ? "억" : " 億") : v >= 1e4 ? (v / 1e4).toFixed(1) + (LANG === "ko" ? "만" : " 萬") : v >= 1000 ? Math.floor(v).toLocaleString() : String(Math.floor(v))).replace(".0 ", " ");
   for (const a of ACH) {
     if (a.g !== g) { g = a.g; const h = document.createElement("div"); h.className = "jch"; h.textContent = g; box.appendChild(h); }
     const v = Math.min(s[a.stat] || 0, a.n), ok = v >= a.n, d = document.createElement("div");

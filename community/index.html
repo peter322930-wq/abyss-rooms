@@ -8,6 +8,7 @@
 /* 12-04 深淵房間玩家社區（封閉測試）：名字（全服唯一）、名片、戰績牆（發文一定要有戰績卡、可附 100 字、讚、檢舉、刪自己的、分享網址）；不做回覆 */
 @font-face { font-family: Cubic11; src: url("../vendor/Cubic_11_sub.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: Cubic11Full; src: url("../vendor/Cubic_11.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-24FF, U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF; }
+@font-face { font-family: Cubic11; src: url("../vendor/Galmuri11.woff2") format("woff2"); font-display: swap; unicode-range: U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7AF, U+D7B0-D7FF; }   /* 12-06 韓文 Galmuri11（OFL） */
 :root { --paper: #f0ead0; --gold: #ffd25a; --moss: #8ab06a; --line: #3a4a3e; --bg: #0b0c14; }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
 html { background: #0b0c10; }
@@ -117,13 +118,13 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn gold" id="findAdd">＋ 加好友</button><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
   </details>
 </main>
-<script src="../i18n.js?v=c1205s"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1205s"><\/script><script src="zhs.js?v=c1205s"><\/script><script src="../lang/zhs_page.js?v=c1205s"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1204e"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1205j"><\/script><script src="ja.js?v=c1205j"><\/script>');</script><script src="../data.js?v=c1204e"></script><script src="en.js?v=c1204e"></script>
+<script src="../i18n.js?v=c1205s"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1205s"><\/script><script src="zhs.js?v=c1205s"><\/script><script src="../lang/zhs_page.js?v=c1205s"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1204e"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1205j"><\/script><script src="ja.js?v=c1205j"><\/script>');if(window.ABYSS_LANG==="ko")document.write('<script src="../lang/ko.js?v=c1206k"><\/script><script src="ko.js?v=c1206k"><\/script>');</script><script src="../data.js?v=c1204e"></script><script src="en.js?v=c1204e"></script>
 <script>
 "use strict";
 (function () {
   const $ = (id) => document.getElementById(id);
   // 12-04 中英切換：跟遊戲同一個設定（i18n.js）；固定文字直接換，組出來的句子用 T("…{0}…", 值)
-  const EN = window.ABYSS_LANG === "en" ? Object.assign({}, window.ABYSS_EN || {}, window.COMM_EN || {}) : window.ABYSS_LANG === "ja" ? Object.assign({}, window.ABYSS_JA || {}, window.COMM_JA || {}) : window.ABYSS_LANG === "zhs" ? Object.assign({}, window.ABYSS_ZHS || {}, window.COMM_ZHS || {}) : null;   /* 12-05 簡體：lang/zhs.js＋community/zhs.js */   // 12-05 日文：lang/ja.js＋community/ja.js
+  const EN = window.ABYSS_LANG === "en" ? Object.assign({}, window.ABYSS_EN || {}, window.COMM_EN || {}) : window.ABYSS_LANG === "ja" ? Object.assign({}, window.ABYSS_JA || {}, window.COMM_JA || {}) : window.ABYSS_LANG === "ko" ? Object.assign({}, window.ABYSS_KO || {}, window.COMM_KO || {}) : window.ABYSS_LANG === "zhs" ? Object.assign({}, window.ABYSS_ZHS || {}, window.COMM_ZHS || {}) : null;   /* 12-06 韓文 */   /* 12-05 簡體：lang/zhs.js＋community/zhs.js */   // 12-05 日文：lang/ja.js＋community/ja.js
   const T = (s, ...a) => { let x = EN && EN[s] != null ? EN[s] : s; a.forEach((v, i) => { x = x.split("{" + i + "}").join(v); }); return x; };
   if (EN) {
     document.documentElement.lang = window.ABYSS_LANG; document.title = T(document.title);
@@ -183,7 +184,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     g.textAlign = "center"; g.fillStyle = "#c8f0a0"; g.font = "30px Cubic11, sans-serif"; g.fillText(charName(r.ch), 250, 590);
     // 右邊：文字
     const X = 500; g.textAlign = "left";
-    g.fillStyle = "#c8a8ff"; g.font = "26px Cubic11, sans-serif"; g.fillText(window.ABYSS_LANG === "en" ? "ABYSS ROOMS" : window.ABYSS_LANG === "ja" ? "深淵の部屋  ABYSS ROOMS" : window.ABYSS_LANG === "zhs" ? "深渊房间  ABYSS ROOMS" : "深淵房間  ABYSS ROOMS", X, 78);
+    g.fillStyle = "#c8a8ff"; g.font = "26px Cubic11, sans-serif"; g.fillText(window.ABYSS_LANG === "en" ? "ABYSS ROOMS" : window.ABYSS_LANG === "ja" ? "深淵の部屋  ABYSS ROOMS" : window.ABYSS_LANG === "ko" ? "심연의 방  ABYSS ROOMS" : window.ABYSS_LANG === "zhs" ? "深渊房间  ABYSS ROOMS" : "深淵房間  ABYSS ROOMS", X, 78);
     g.fillStyle = "#ffffff"; g.font = "54px Cubic11, sans-serif"; g.fillText(name, X, 148);
     const R = result(r); g.fillStyle = R.c; g.font = "64px Cubic11, sans-serif"; g.fillText(R.t, X, 236);
     g.fillStyle = "#a8b0a0"; g.font = "26px Cubic11, sans-serif"; g.fillText(R.s, X, 276);

@@ -6,9 +6,9 @@ const G = {};
 // 12-01 中英切換：build.js 會把程式裡每個中文字串自動包成 _L("…")／_L`…`。中文模式原樣回傳；英文模式查 lang/en.js（找不到就顯示中文並記進 I18N_MISS）。
 // 語言在 i18n.js 決定（網址 ?lang= ＞ 玩家選過的 ＞ 瀏覽器語言），切換語言會重新整理頁面。
 // 12-05 加日文：LANG＝"ja" 時 I18N_EN 指向 lang/ja.js（名字沿用 I18N_EN，意思是「自己語言的對照表」）
-const LANG = window.ABYSS_LANG === "en" ? "en" : window.ABYSS_LANG === "ja" ? "ja" : window.ABYSS_LANG === "zhs" ? "zhs" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : LANG === "ja" ? (window.ABYSS_JA || {}) : LANG === "zhs" ? (/** @type {any} */ (window).ABYSS_ZHS || {}) : null, I18N_MISS = new Set();   // 12-05 zhs＝簡體中文（lang/zhs.js，OpenCC 從繁中自動轉）
-const I18N_VAL = LANG === "ja" || LANG === "zhs" ? new Set(Object.values(I18N_EN)) : null;   // 已經翻成日文的字（日文裡也有漢字，trNode 不要再查一次）
-const I18N_KANA = /[぀-ヿ]/;
+const LANG = window.ABYSS_LANG === "en" ? "en" : window.ABYSS_LANG === "ja" ? "ja" : window.ABYSS_LANG === "ko" ? "ko" : window.ABYSS_LANG === "zhs" ? "zhs" : "zh", I18N_EN = LANG === "en" ? (window.ABYSS_EN || {}) : LANG === "ja" ? (window.ABYSS_JA || {}) : LANG === "ko" ? (/** @type {any} */ (window).ABYSS_KO || {}) : LANG === "zhs" ? (/** @type {any} */ (window).ABYSS_ZHS || {}) : null, I18N_MISS = new Set();   // 12-05 zhs＝簡體中文（lang/zhs.js，OpenCC 從繁中自動轉）
+const I18N_VAL = LANG === "ja" || LANG === "ko" || LANG === "zhs" ? new Set(Object.values(I18N_EN)) : null;   // 已經翻成日文的字（日文裡也有漢字，trNode 不要再查一次）
+const I18N_KANA = /[぀-ヿ]/, I18N_HANGUL = /[가-힣]/;   // 12-06 加韓文
 function _L(s, ...v) {
   if (Array.isArray(s) && /** @type {any} */ (s).raw) {
     const join = () => s.reduce((a, p, i) => a + p + (i < v.length ? v[i] : ""), "");
@@ -27,23 +27,23 @@ const I18N_ANY = new Map(); let I18N_PAT = null;
 //   不是日文玩家的人第一次碰到日文才載 lang/ja.js（ABYSS_LOADJA，在 index.html）；純漢字的日文會被當中文，查不到就原樣顯示。
 function i18nAny(s) {
   if (typeof s !== "string" || !s) return s;
-  const W = /** @type {any} */ (window), kana = I18N_KANA.test(s), src = kana ? "ja" : I18N_CJK.test(s) ? "zh" : "en";
+  const W = /** @type {any} */ (window), kana = I18N_KANA.test(s), hg = !kana && I18N_HANGUL.test(s), src = kana ? "ja" : hg ? "ko" : I18N_CJK.test(s) ? "zh" : "en";
   if (src === LANG) return s;   // 已經是自己的語言
-  if (kana && !W.ABYSS_JA) { W.ABYSS_LOADJA?.(); return s; }
+  if (kana && !W.ABYSS_JA) { W.ABYSS_LOADJA?.(); return s; } if (hg && !W.ABYSS_KO) { W.ABYSS_LOADKO?.(); return s; }
   if (I18N_ANY.has(s)) return I18N_ANY.get(s);
-  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {}, zhs: W.ABYSS_ZHS || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length + Object.keys(D.zhs).length * 7;
+  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {}, ko: W.ABYSS_KO || {}, zhs: W.ABYSS_ZHS || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length + Object.keys(D.zhs).length * 7 + Object.keys(D.ko).length * 13;
   if (I18N_PAT && I18N_PAT.n !== n) { I18N_PAT = null; I18N_ANY.clear(); }   // 12-04 字典是背景晚載的：字典變了就重建
   if (!I18N_PAT) {   // 第一次用到才建：每種來源語言一份 [regex, placeholder 順序, 中文原文 key]
-    I18N_PAT = { n, rev: { en: new Map(), ja: new Map(), zhs: new Map() }, pat: { zh: [], en: [], ja: [] } };
+    I18N_PAT = { n, rev: { en: new Map(), ja: new Map(), ko: new Map(), zhs: new Map() }, pat: { zh: [], en: [], ja: [], ko: [] } };
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), zhSeen = new Set();
     const mk = (from, k) => { const order = []; const re = new RegExp("^" + esc(from).replace(/\\\{(\d+)\\\}/g, (m, i) => { order.push(+i); return "([\\s\\S]*?)"; }) + "$"); return [re, order, k]; };
-    for (const L of ["en", "ja"]) for (const [k, v] of Object.entries(D[L])) {
+    for (const L of ["en", "ja", "ko"]) for (const [k, v] of Object.entries(D[L])) {
       I18N_PAT.rev[L].set(v, k);
       if (/\{\d+\}/.test(k)) { I18N_PAT.pat[L].push(mk(v, k)); if (!zhSeen.has(k)) { zhSeen.add(k); I18N_PAT.pat.zh.push(mk(k, k)); } }
     }
     for (const [k, v] of Object.entries(D.zhs)) { I18N_PAT.rev.zhs.set(v, k); if (/\{\d+\}/.test(k)) I18N_PAT.pat.zh.push(mk(v, k)); }   // 12-05 簡體房主的字 → 繁中原文
   }
-  const dst = (k) => LANG === "zh" ? k : (LANG === "en" ? D.en : LANG === "ja" ? D.ja : D.zhs)[k];
+  const dst = (k) => LANG === "zh" ? k : (LANG === "en" ? D.en : LANG === "ja" ? D.ja : LANG === "ko" ? D.ko : D.zhs)[k];
   const zh = src === "zh" ? (I18N_PAT.rev.zhs.get(s) ?? s) : I18N_PAT.rev[src].get(s) ?? I18N_PAT.rev[src].get(s.trim());
   let out = zh == null ? null : LANG === "zh" ? zh : i18nGet(zh);
   if (out == null) for (const [re, order, k] of I18N_PAT.pat[src]) { const t = dst(k); if (t == null) continue; const m = re.exec(s); if (!m) continue; const vals = []; order.forEach((x, i) => { vals[x] = i18nAny(m[i + 1]); }); out = t.replace(/\{(\d+)\}/g, (x, i) => vals[+i] ?? x); break; }
@@ -1311,7 +1311,7 @@ function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) { co
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 40 + Math.random() * 180; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, c, s: 2 + Math.random() * 3 }); } }
 
 // 12-03 究極簡單：傷害數字很大時縮寫（中文 1.2萬／3.4億／5.6兆，英文 1.2K／3.4M／5.6B）
-function bigNum(v) { v = Math.round(v); if (!isFinite(v)) return "∞"; const en = LANG === "en", N = en ? [1e12, 1e9, 1e6, 1e3] : [1e12, 1e8, 1e4], S = en ? ["T", "B", "M", "K"] : [_L("兆"), _L("億"), _L("萬")]; for (let i = 0; i < N.length; i++) { const n = N[i]; if (v >= (en ? n * 10 : n)) return (v / n).toFixed(v >= n * 100 ? 0 : 1).replace(".0", "") + S[i]; } return String(v); }
+function bigNum(v) { v = Math.round(v); if (!isFinite(v)) return "∞"; const en = LANG === "en", N = en ? [1e12, 1e9, 1e6, 1e3] : [1e12, 1e8, 1e4], S = en ? ["T", "B", "M", "K"] : LANG === "ko" ? ["조", "억", "만"] : [_L("兆"), _L("億"), _L("萬")];   /* 12-06 韓文單位 */ for (let i = 0; i < N.length; i++) { const n = N[i]; if (v >= (en ? n * 10 : n)) return (v / n).toFixed(v >= n * 100 ? 0 : 1).replace(".0", "") + S[i]; } return String(v); }
 // 12-05 主人：藍量模式限定「幽幽詛咒」——被幽幽之王（子彈或本體）打到，接下來 4 秒上下左右顛倒；再被打到重新計時
 function ghostCurse(p, e) {
   if (!G.R?.mana || !e?.ghost || !e.boss || !p || p.down) return;
@@ -2170,7 +2170,7 @@ function renderAch() {
   const s = statsNow(), box = $("achList"); if (!box) return;
   const done = achDone(s); $("achInfo").textContent = _L`已達成 ${done.length} / ${ACH.length}　🔴 紅寶石 ${done.length} 顆（每個成就 1 顆，用途之後公布）`;
   box.innerHTML = ""; let g = "";
-  const fmt = (v) => LANG === "en" ? (v >= 1e9 ? (v / 1e9).toFixed(1) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? (v / 1e3).toFixed(1) + "K" : Math.floor(v).toLocaleString("en")).replace(".0", "") : (v >= 1e8 ?(v / 1e8).toFixed(1) + _L(" 億") : v >= 1e4 ? (v / 1e4).toFixed(1) + _L(" 萬") : v >= 1000 ? Math.floor(v).toLocaleString() : String(Math.floor(v))).replace(".0 ", " ");
+  const fmt = (v) => LANG === "en" ? (v >= 1e9 ? (v / 1e9).toFixed(1) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? (v / 1e3).toFixed(1) + "K" : Math.floor(v).toLocaleString("en")).replace(".0", "") : (v >= 1e8 ?(v / 1e8).toFixed(1) + (LANG === "ko" ? "억" : _L(" 億")) : v >= 1e4 ? (v / 1e4).toFixed(1) + (LANG === "ko" ? "만" : _L(" 萬")) : v >= 1000 ? Math.floor(v).toLocaleString() : String(Math.floor(v))).replace(".0 ", " ");
   for (const a of ACH) {
     if (a.g !== g) { g = a.g; const h = document.createElement("div"); h.className = "jch"; h.textContent = g; box.appendChild(h); }
     const v = Math.min(s[a.stat] || 0, a.n), ok = v >= a.n, d = document.createElement("div");

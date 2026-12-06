@@ -17,4 +17,6 @@
   - 11-29 多人連線用它做房間代碼配對和 WebRTC 點對點連線；檔案原封不動放在 `vendor/peerjs.min.js`，授權全文 `vendor/PEERJS_LICENSE.txt`。配對用的是 PeerJS 官方免費公開伺服器（0.peerjs.com），遊戲資料走玩家之間的直連。
 - **俐方體11號 Cubic 11**（SIL Open Font License 1.1，ACh-K；基於 M+ BITMAP FONTS／JF Dot M+H 12）— https://github.com/ACh-K/Cubic-11
 - 11-30 介面改成像素風用的中文點陣字型；檔案原封不動放在 `vendor/Cubic_11.woff2`，授權全文 `vendor/CUBIC11_OFL.txt`。
+- **Galmuri11**（SIL Open Font License 1.1，Lee Minseo／quiple）— https://github.com/quiple/galmuri
+- 12-06 韓文介面用的點陣字型；檔案原封不動放在 `vendor/Galmuri11.woff2`，授權全文 `vendor/Galmuri_OFL.txt`。
 - 11-29 支線故事〈螢火與骰子〉（冒險者手記、營地的小禾與鄰居）：原創故事；和無界伺服器 Minecraft 福爾圖娜居民的版本是同一個故事。
