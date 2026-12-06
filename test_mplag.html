@@ -1,0 +1,74 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>co-op lag test</title></head>
+<body>
+<!-- 12-04 連線卡頓優化測試（要用 http 開，不能 file://）：兩個 iframe 走本機回環，每則訊息晚 ?lag= 毫秒（預設 150）到。
+     照真實時間一格一格跑（每 33ms 一格），檢查：房客按方向鍵「馬上」動（本機預測）、放開後跟房主位置一致、
+     別人的角色／怪物畫面不跳、快照大小。 -->
+<pre id="out">running</pre>
+<iframe id="h" width="400" height="240"></iframe>
+<iframe id="g" width="400" height="240"></iframe>
+<script>
+const LAG = +(new URLSearchParams(location.search).get("lag") || 150);
+const SHUF = new URLSearchParams(location.search).get("shuf") === "1";   // 12-05 &shuf=1：訊息不照順序到
+for (const id of ["h", "g"]) document.getElementById(id).src = "index.html?nettest=1&netlag=" + LAG + (SHUF ? "&netshuf=1" : "");
+const out = { lag: LAG, steps: [], errors: [] };
+const H = () => document.getElementById("h").contentWindow, Gw = () => document.getElementById("g").contentWindow;
+const A = (w) => w.__abyss;
+const ok = (name, cond, extra) => { out.steps.push((cond ? "PASS " : "FAIL ") + name + (extra !== undefined ? " " + JSON.stringify(extra) : "")); if (!cond) out.fail = (out.fail || 0) + 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let onFrame = null;
+const frames = async (n) => { for (let i = 0; i < n; i++) { A(H()).tick(1 / 30); A(Gw()).tick(1 / 30); onFrame?.(); await sleep(33); } };
+const until = async (fn, n = 300) => { for (let i = 0; i < n; i++) { if (fn()) return true; await frames(1); } return false; };
+const key = (w, code, down) => w.dispatchEvent(new w.KeyboardEvent(down ? "keydown" : "keyup", { code, key: code }));
+async function run() {
+  for (const w of [H(), Gw()]) w.addEventListener("error", (e) => out.errors.push((w === H() ? "host: " : "guest: ") + e.message));
+  const h = A(H()), g = A(Gw());
+  h.mpHost();
+  ok("host got a room code", await until(() => h.NET.code));
+  Gw().document.getElementById("mpCode").value = h.NET.code; g.mpJoin();
+  ok("guest joined", await until(() => h.NET.guests.length === 1 && (g.NET.roster || []).length === 2));
+  h.mpStartRun(false);
+  ok("guest in game", await until(() => g.state === "play" && g.PL.length === 2 && g.ME));
+  for (const p of h.PL) p.inv = 9999;
+  // 量快照大小
+  const sizes = []; const L = h.NET.guests[0].link, send0 = L.send; L.send = (o) => { if (o.t === "s" || o.t === "z") sizes.push(JSON.stringify(o).length); return send0(o); };
+  await frames(20);
+  // 1) 本機預測：按下 D 之後 3 格（0.1 秒）內自己的角色就要動
+  const x0 = g.ME.x; key(Gw(), "KeyD", true); await frames(3);
+  ok("guest moves at once (prediction)", g.ME.x > x0 + 10, { x0: Math.round(x0), x3: Math.round(g.ME.x) });
+  await frames(25); key(Gw(), "KeyD", false); await frames(25);
+  ok("after release guest == host position", Math.abs(g.ME.x - h.PL[1].x) < 6 && Math.abs(g.ME.y - h.PL[1].y) < 6, { g: [Math.round(g.ME.x), Math.round(g.ME.y)], h: [Math.round(h.PL[1].x), Math.round(h.PL[1].y)] });
+  // 走 S 再走 A，確認方向改變也一致
+  key(Gw(), "KeyS", true); await frames(12); key(Gw(), "KeyS", false); key(Gw(), "KeyA", true); await frames(12); key(Gw(), "KeyA", false); await frames(25);
+  ok("zigzag ends where the host says", Math.hypot(g.ME.x - h.PL[1].x, g.ME.y - h.PL[1].y) < 6, { g: [Math.round(g.ME.x), Math.round(g.ME.y)], h: [Math.round(h.PL[1].x), Math.round(h.PL[1].y)] });
+  // 2) 補畫面：房主 P1 走動時，房客畫面上的 P1 每格移動量要平順（不會一格大跳、一格不動）
+  const steps = [], hsteps = []; let last = null, hlast = null; const p1 = () => g.PL.find((p) => p.id === h.PL[0].id);
+  onFrame = () => { hsteps.push(hlast === null ? 0 : Math.abs(h.PL[0].x - hlast)); hlast = h.PL[0].x; const p = p1(); if (p) { if (last !== null) steps.push(Math.abs(p.x - last)); last = p.x; } };
+  h.PL[0].x = 120; h.PL[0].y = 300; await frames(15); key(H(), "KeyD", true); await frames(10); steps.length = 0; hsteps.length = 0; await frames(30); key(H(), "KeyD", false); onFrame = null;
+  const mean = steps.reduce((a, b) => a + b, 0) / steps.length, maxS = Math.max(...steps), still = steps.filter((s) => s < 0.3).length;
+  ok("other player moves smoothly", maxS < mean * 1.8 + 1 && still <= 2, { mean: +mean.toFixed(1), max: +maxS.toFixed(1), still, hostStill: hsteps.filter((s) => s < 0.3).length, hmean: +(hsteps.reduce((a, b) => a + b, 0) / hsteps.length).toFixed(1), delay: +g.NET.delay.toFixed(3), seq: steps.map((s) => Math.round(s)).join(",") });
+  // 3) 怪物畫面平順
+  h.spawn("slime", 700, 300); h.spawn("slime", 300, 300); await frames(30);
+  ok("guest sees same enemies with types", g.enemies.length === h.enemies.length && g.enemies.every((e) => e.d && e.type), { g: g.enemies.length, h: h.enemies.length });
+  // 4) 大量子彈時的快照大小
+  key(Gw(), "KeyJ", true); key(H(), "KeyJ", true);
+  for (let i = 0; i < 500; i++) h.bullets.push({ x: 100 + i, y: 200, vx: 300, vy: 0, r: 4, dmg: 0, own: "p", pp: h.PL[0], life: 3, color: "#ffd34d", hit: new Set(), pierce: 99, bounce: 0 });
+  sizes.length = 0; await frames(6); key(Gw(), "KeyJ", false); key(H(), "KeyJ", false);
+  const big = Math.max(...sizes);
+  ok("snapshot with 500+ bullets stays small (<20KB)", big < 20000, { bytes: big, guestBullets: g.bullets.length });
+  await frames(10);
+  sizes.length = 0; await frames(15);
+  out.normalSnapBytes = Math.round(sizes.reduce((a, b) => a + b, 0) / Math.max(1, sizes.length));
+  // 5) 12-05 彈幕：450 顆敵人子彈（快照超過 16KB，以前會被 PeerJS 整份丟掉）→ 房客要收得到、房主要降頻
+  for (let i = 0; i < 450; i++) h.bullets.push({ x: 60 + (i % 30) * 25, y: 60 + Math.floor(i / 30) * 25, vx: -151 + (i % 7) * 43, vy: 117 - (i % 5) * 61, r: 4.5, dmg: 1, own: "e", life: 30, color: i % 2 ? "#ff5a5a" : "#c86bff" });
+  for (let i = 0; i < 30; i++) h.spawn("slime", 150 + (i % 10) * 60, 120 + Math.floor(i / 10) * 80);
+  sizes.length = 0; await frames(12);
+  const ge = g.bullets.filter((b) => b.own === "e").length, he = h.bullets.filter((b) => b.own === "e").length;
+  ok("guest receives big bullet-hell snapshots (chunked)", ge >= 250 && ge >= he * 0.8, { guestEnemyBullets: ge, hostEnemyBullets: he, maxSnap: Math.max(...sizes), hostIv: h.NET.iv, guestDelay: +g.NET.delay.toFixed(3), lastSn: g.NET.lastSn, hostSn: h.NET.snapN });
+  ok("host lowers snapshot rate when big", Math.max(...sizes) < 13000 || h.NET.iv > 0.06, { iv: h.NET.iv, maxSnap: Math.max(...sizes) });
+  h.bullets.length = 0; await frames(10);
+  out.errorsCount = out.errors.length;
+}
+setTimeout(() => run().catch((e) => out.errors.push("test: " + e.message + " " + (e.stack || "").split("\n")[1])).finally(() => { out.done = true; document.getElementById("out").textContent = JSON.stringify(out, null, 1); }), 1500);
+</script>
+</body></html>

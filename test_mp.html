@@ -8,7 +8,7 @@
 <iframe id="h" width="400" height="240"></iframe>
 <iframe id="g" width="400" height="240"></iframe>
 <script>
-const REAL = location.search.includes("real=1"), NQ = REAL ? "index.html" : "index.html?nettest=1";
+const REAL = location.search.includes("real=1"), NQ = (REAL ? "index.html?x=1" : "index.html?nettest=1") + (location.search.includes("netz=0") ? "&netz=0" : "");
 for (const id of ["h", "g"]) document.getElementById(id).src = NQ;
 const out = { steps: [], errors: [], transport: REAL ? "PeerJS/WebRTC" : "loopback" };
 const H = () => document.getElementById("h").contentWindow, G = () => document.getElementById("g").contentWindow;
@@ -40,13 +40,13 @@ async function run() {
   ok("guest fire makes host bullets owned by P2", h.bullets.some((b) => b.pp === h.PL[1]), h.bullets.length);
   key(G(), "KeyJ", false);
   // snapshot content: enemies mirrored
-  h.spawn("slime", 600, 200); await tickBoth(10);
+  h.spawn("slime", 600, 200); await tickBoth(10); await until(() => g.enemies.length === h.enemies.length, 60);   // 12-06 快照壓縮是非同步的，多等幾格
   ok("guest sees the same enemy count", g.enemies.length === h.enemies.length && h.enemies.length > 0, { g: g.enemies.length, h: h.enemies.length });
   // guest opens a chest -> guest picks the relic, host waits
   h.pickups.push({ kind: "chest", x: h.PL[1].x, y: h.PL[1].y, r: 22 }); await tickBoth(3);
   g.doAct("use");
   ok("guest gets the relic choice", await until(() => g.state === "choice"), g.state);
-  ok("host waits while guest chooses", h.state === "netwait", h.state);
+  ok("host keeps playing while guest chooses (12-03)", h.state === "play", h.state);
   const before = h.PL[1].relics.length, p1r = h.PL[0].relics.length;
   G().document.querySelector("#choiceCards button").click();
   ok("relic went to P2, game resumes", await until(() => h.state === "play" && h.PL[1].relics.length === before + 1 && g.state === "play"), { hs: h.state, gs: g.state, r: h.PL[1].relics });
@@ -64,11 +64,11 @@ async function run() {
   for (const e of h.enemies) h.hurt(e, 99999);
   ok("room clear revives P2", await until(() => P2.down === false && P2.hp > 0), { hp: P2.hp });
   // end of run reaches the guest with crystals
-  h.R.crystals = 20; const c0 = JSON.parse(G().localStorage.getItem("abyss_rooms_v1") || "{}").crystals || 0;
+  const km = h.R.keepMul ?? 1; h.R.crystals = 20; const c0 = JSON.parse(G().localStorage.getItem("abyss_rooms_v1") || "{}").crystals || 0;
   h.endRun(false, true);
   ok("guest gets the end screen", await until(() => g.state === "over"), g.state);
   const c1 = JSON.parse(G().localStorage.getItem("abyss_rooms_v1") || "{}").crystals || 0;
-  ok("guest banked the crystals", c1 - c0 === 20, { c0, c1 });
+  ok("guest banked the crystals", c1 - c0 === Math.floor(20 * km), { c0, c1, km });   // 12-06 究極簡單帶回 5 成
   // second run in the same room, then the guest leaves mid-run
   G().document.getElementById("bAgain").click(); H().document.getElementById("bAgain").click();
   h.mpStartRun(true);

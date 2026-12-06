@@ -28,12 +28,12 @@ async function run() {
   h.mpStartRun(false);
   ok("guest in game", await until(() => g.state === "play" && g.PL.length === 2 && g.ME));
   for (const p of h.PL) p.inv = 9999;
-  const sizes = []; const L = h.NET.guests[0].link, send0 = L.send; const sentAt = new Map(); L.send = (o) => { if (o.ht !== undefined) sentAt.set(o.ht, performance.now()); const n = send0(o); if (o.t === "s" || o.sn !== undefined) sizes.push(+n || 0); return n; };
+  const sizes = []; const L = h.NET.guests[0].link, send0 = L.send; const sentAt = new Map(); L.send = (o) => { const n = send0(o); if (o.t === "s" || o.t === "z") sizes.push(+n || 0); return n; };
   // 彈幕＋很多怪：快照變大（跟終焉無盡深層差不多）
   const fill = () => { const eb = h.bullets.filter((b) => b.own === "e").length; for (let i = eb; i < 350; i++) h.bullets.push({ x: 60 + (i % 30) * 25, y: 60 + Math.floor(i / 30) * 25, vx: -151 + (i % 7) * 43, vy: 117 - (i % 5) * 61, r: 4.5, dmg: 1, own: "e", life: 30, color: i % 2 ? "#ff5a5a" : "#c86bff" }); };
   for (let i = 0; i < 30; i++) h.spawn("slime", 150 + (i % 10) * 60, 120 + Math.floor(i / 10) * 80);
   const ages = [], real = []; const t0 = performance.now();
-  let lastHt = 0, gotN = 0; onFrame = () => { fill(); if (g.NET.curHt) { ages.push(h.NET.hclk * 1000 - g.NET.curHt * 1000); if (g.NET.curHt !== lastHt) { lastHt = g.NET.curHt; gotN++; } const st = sentAt.get(Math.round(g.NET.curHt * 1000)); if (st) real.push(performance.now() - st); } };
+  let lastHt = 0, gotN = 0; onFrame = () => { sentAt.set(Math.round(h.NET.hclk * 1000), performance.now()); fill(); if (g.NET.curHt) { ages.push(h.NET.hclk * 1000 - g.NET.curHt * 1000); if (g.NET.curHt !== lastHt) { lastHt = g.NET.curHt; gotN++; } const st = sentAt.get(Math.round(g.NET.curHt * 1000)); if (st) real.push(performance.now() - st); } };
   await frames(60); ages.length = 0; real.length = 0; gotN = 0; const tr0 = performance.now(); const sn0 = h.NET.snapN;
   await frames(180);   // 6 秒
   onFrame = null;
