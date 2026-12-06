@@ -4,6 +4,7 @@ import { DOOR, altarOn, locked } from './05_rooms.js';
 import { weapon } from './06b_weapons.js';
 import { NET, netMiss } from './12_net.js';
 import { camApply } from './14a_draw_world.js';
+import { glow } from './17_hub.js';
 // 11-30 像素風 HUD：深色缺角底板、1 像素黑色字影（跟大廳介面同一套風格）
 function pixPanel(x, y, w, h) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h)

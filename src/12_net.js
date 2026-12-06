@@ -1,5 +1,4 @@
-import { itemRarity } from './14b_draw_entities.js';
-import { $, G, VH, VW, clamp, dist, i18nAny, icHtml, isTouch } from './00_setup.js';
+import { $, G, T, VH, VW, clamp, dist, i18nAny, icHtml, isTouch } from './00_setup.js';
 import { ACC, accRunEnd, accRunStart, meta, saveNow, saveSoon } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { PCOL, banner, here, startRun, withP } from './04_run.js';
@@ -12,6 +11,7 @@ import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
 import { nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
 import { bulletHitPlayer, itemLabel, readLocalInput } from './13_update.js';
+import { itemRarity } from './14b_draw_entities.js';
 import { BC } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
 // The host's browser runs the whole game; guests only send input (move / aim / fire / actions) and draw the snapshots the host
@@ -401,7 +401,7 @@ function guestMove(me, inp, dt) {
   if (!NET.predOn) {   // 翻滾、倒地、冰凍、被纏住：跟著房主的位置走
     const k = 1 - Math.exp(-dt * 18); me.x += (me.tx - me.x) * k; me.y += (me.ty - me.y) * k; NET.hist = []; me.cx = me.cy = 0; return;
   }
-  const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && fk === "frost" ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
+  const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
   move(me, inp.pmx * me.speed * slowF * dt, inp.pmy * me.speed * slowF * dt, "player");
   me.x = clamp(me.x, -2, VW + 2); me.y = clamp(me.y, -2, VH + 2);
   if (me.cx || me.cy) { const k = 1 - Math.exp(-dt * 12), ax = me.cx * k, ay = me.cy * k; me.x += ax; me.y += ay; me.cx -= ax; me.cy -= ay; for (const s of NET.hist) { s[1] += ax; s[2] += ay; } }

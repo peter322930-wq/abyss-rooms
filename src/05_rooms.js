@@ -173,10 +173,17 @@ function ventPhase(tx, ty) { return (G.R.t + ((tx + ty) % 2) * 2.5) % 5; }
 function floorKind(x, y) {
   const tx = Math.floor(x / T), ty = Math.floor(y / T), v = G.room.grid[ty]?.[tx];
   for (const t of G.temps) if (t.tx === tx && t.ty === ty) { if (t.warn > 0) return "warn"; return t.kind; }
+  // 12-07 二王的整場效果（一筆資料代表整個房間，連線才不用每格都傳）：glaze＝全場結冰（isl 是沒結冰的幾塊）、tomb＝冰封（只剩房間中央的橢圓，外面是會凍傷的 rime）
+  for (const t of G.temps) if (t.tx < 0 && v !== 1 && v !== 2 && v !== 3 && v !== 6) {
+    if (t.kind === "glaze" && !glazeFree(t, tx, ty)) return t.warn > 0 ? "warn" : "frost";
+    if (t.kind === "tomb" && !tombFree(t, tx, ty)) return t.warn > 0 ? "warn" : "rime";
+  }
   if (v === 4) return "frost";
   if (v === 5) { const ph = ventPhase(tx, ty); return ph >= 3.8 ? "lava" : ph >= 3.3 ? "warn" : "vent"; }
   return "";
 }
+function glazeFree(t, tx, ty) { for (const q of t.isl) if (Math.hypot(q[0] - tx, q[1] - ty) <= t.ir) return true; return false; }
+function tombFree(t, tx, ty) { const dx = (tx + 0.5 - RW / 2) / t.kx, dy = (ty + 0.5 - RH / 2) / t.ky; return dx * dx + dy * dy <= 1; }
 function addTemp(tx, ty, kind, warn, life) { if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2) return; const v = G.room.grid[ty][tx]; if (v === 1 || v === 2 || v === 3 || v === 6) return; if (G.temps.some((t) => t.tx === tx && t.ty === ty)) return; G.temps.push({ tx, ty, kind, warn, life }); }
 function stageRelic() { return Object.keys(DATA.relics).find((k) => DATA.relics[k].stage === G.R.floor) ?? null; }
 function hasRelic(id) { return G.P.relics.includes(id); }
@@ -246,4 +253,4 @@ function trialAccept(it) {   // 站滿法陣：開始困難波
   c.tw = 3; c.cleared = false; spawnWave(c, DATA.trial.hardWave);
   burst(it.x, it.y, "#ff5a3a", 40); G.shake = Math.max(G.shake, 8); SFX.door(); banner("⚔ 試煉開始！門已鎖上，打倒所有菁英");
 }
-export { DOOR, REROLL, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, gatherTo, goRoom, hasRelic, inRoom, locked, rmOf, roomsSplit, soloMove, relicBan, relicExclude, rerollCost, rerollShop, spawnBoss, spawnWave, stageRelic, trialAccept, trialCleared, trialPlan };
+export { DOOR, REROLL, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, gatherTo, glazeFree, goRoom, hasRelic, inRoom, locked, relicBan, relicExclude, rerollCost, rerollShop, rmOf, roomsSplit, soloMove, spawnBoss, spawnWave, stageRelic, tombFree, trialAccept, trialCleared, trialPlan };

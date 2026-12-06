@@ -72,6 +72,25 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
 <main>
   <div class="beta" id="betaBar">發戰績、按讚、換頭像和名片。發文前請看一下 <a href="rules.html" style="color:#c8a8ff">社區規範</a>。</div>
 
+  <details class="box" id="meBox">
+    <summary>我的名片與玩家名稱</summary>
+    <div id="noAcct" class="hint" hidden>還沒有遊戲帳號：先 <a href="../" style="color:var(--gold)">進遊戲</a> 玩一局，帳號會自動建立，再回來這裡。</div>
+    <div id="meCard" hidden>
+      <div class="ncard" id="meN"></div>
+      <small class="hint" id="meSince"></small>
+      <div class="up"><button class="btn" id="upAv">🖼 換頭像</button><button class="btn" id="upBg">🎴 換名片背景</button><button class="btn" id="rmAv">頭像改回造型</button><button class="btn" id="rmBg">拿掉背景</button></div>
+      <div class="msg" id="upMsg"></div>
+      <div class="rule">上傳的圖會直接公開。請不要放色情、血腥、歧視、別人的作品或任何個資；被 3 個人檢舉會先隱藏，由管理員處理。頭像會裁成正方形、背景裁成 3:1。</div>
+      <div class="up"><button class="btn" id="wipeMe" style="border-color:#8a3a3a;color:#ff9a9a">🗑 刪除我在社區的所有資料</button></div>
+      <input type="file" id="fileAv" accept="image/*" hidden><input type="file" id="fileBg" accept="image/*" hidden>
+    </div>
+    <div id="nameBox" hidden style="margin-top:12px">
+      <div class="row"><input id="nameIn" maxlength="12" placeholder="玩家名稱 1～12 個字" autocomplete="off" spellcheck="false"><button class="btn gold" id="nameSave">儲存名稱</button></div>
+      <div class="msg" id="nameMsg"></div>
+      <div class="hint">・名稱全服唯一，排行榜和玩家社區用同一個<br>・可以用中文、英文、數字、底線，最多 12 個字<br>・第一次取名之後，7 天能改一次；用過的名字永久保留給你，別人永遠不能取</div>
+    </div>
+  </details>
+
   <section class="box" id="compose" hidden>
     <h2>📣 發一篇戰績</h2>
     <div class="hint">選一局（只能發最近 20 局、每局一次）：</div>
@@ -93,24 +112,6 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
   <div id="feed" style="display:flex;flex-direction:column;gap:14px"></div>
   <button class="btn" id="more" hidden>載入更多</button>
 
-  <details class="box" id="meBox">
-    <summary>我的名片與玩家名稱</summary>
-    <div id="noAcct" class="hint" hidden>還沒有遊戲帳號：先 <a href="../" style="color:var(--gold)">進遊戲</a> 玩一局，帳號會自動建立，再回來這裡。</div>
-    <div id="meCard" hidden>
-      <div class="ncard" id="meN"></div>
-      <small class="hint" id="meSince"></small>
-      <div class="up"><button class="btn" id="upAv">🖼 換頭像</button><button class="btn" id="upBg">🎴 換名片背景</button><button class="btn" id="rmAv">頭像改回造型</button><button class="btn" id="rmBg">拿掉背景</button></div>
-      <div class="msg" id="upMsg"></div>
-      <div class="rule">上傳的圖會直接公開。請不要放色情、血腥、歧視、別人的作品或任何個資；被 3 個人檢舉會先隱藏，由管理員處理。頭像會裁成正方形、背景裁成 3:1。</div>
-      <div class="up"><button class="btn" id="wipeMe" style="border-color:#8a3a3a;color:#ff9a9a">🗑 刪除我在社區的所有資料</button></div>
-      <input type="file" id="fileAv" accept="image/*" hidden><input type="file" id="fileBg" accept="image/*" hidden>
-    </div>
-    <div id="nameBox" hidden style="margin-top:12px">
-      <div class="row"><input id="nameIn" maxlength="12" placeholder="玩家名稱 1～12 個字" autocomplete="off" spellcheck="false"><button class="btn gold" id="nameSave">儲存名稱</button></div>
-      <div class="msg" id="nameMsg"></div>
-      <div class="hint">・名稱全服唯一，排行榜和玩家社區用同一個<br>・可以用中文、英文、數字、底線，最多 12 個字<br>・第一次取名之後，7 天能改一次；用過的名字永久保留給你，別人永遠不能取</div>
-    </div>
-  </details>
 
   <details class="box">
     <summary>找玩家</summary>
@@ -119,7 +120,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn gold" id="findAdd">＋ 加好友</button><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
   </details>
 </main>
-<script src="../i18n.js?v=c1206n"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1206n"><\/script><script src="zhs.js?v=c1206n"><\/script><script src="../lang/zhs_page.js?v=c1206n"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1206n"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1206n"><\/script><script src="ja.js?v=c1206n"><\/script>');if(window.ABYSS_LANG==="ko")document.write('<script src="../lang/ko.js?v=c1206n"><\/script><script src="ko.js?v=c1206n"><\/script>');</script><script src="../data.js?v=c1206n"></script><script src="en.js?v=c1206n"></script>
+<script src="../i18n.js?v=c1206p"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1206p"><\/script><script src="zhs.js?v=c1206p"><\/script><script src="../lang/zhs_page.js?v=c1206p"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1206p"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1206p"><\/script><script src="ja.js?v=c1206p"><\/script>');if(window.ABYSS_LANG==="ko")document.write('<script src="../lang/ko.js?v=c1206p"><\/script><script src="ko.js?v=c1206p"><\/script>');</script><script src="../data.js?v=c1206p"></script><script src="en.js?v=c1206p"></script>
 <script>
 "use strict";
 (function () {
@@ -210,7 +211,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     catch (e) { alert(e.message); return; }
     $("compose").hidden = false; $("postMsg").textContent = "";
     const box = $("runList"); box.innerHTML = "";
-    if (!S.me.name) { $("postMsg").className = "msg err"; $("postMsg").textContent = T("先在下面「我的名片與玩家名稱」取一個名字才能發文。"); $("meBox").open = true; }
+    if (!S.me.name) { $("postMsg").className = "msg err"; $("postMsg").textContent = T("先在最上面「我的名片與玩家名稱」取一個名字才能發文。"); $("meBox").open = true; $("meBox").scrollIntoView({ behavior: "smooth" }); }
     if (!S.runs.length) { box.innerHTML = '<span class="hint">' + T("最近沒有還沒發過的局。先去玩一局吧！") + '</span>'; $("cardPrev").hidden = true; $("postGo").disabled = true; return; }
     $("cardPrev").hidden = false; $("postGo").disabled = false;
     for (const r of S.runs) { const b = document.createElement("button"); b.className = "btn"; b.textContent = runLabel(r); b.onclick = () => pick(r, b); box.append(b); }

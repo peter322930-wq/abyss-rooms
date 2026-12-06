@@ -1,9 +1,10 @@
-import { $, ART, ART_SETS, CTRL, G, LANG, LAY_IDS, applyLayout, icHtml, isTouch, layKey, saveCtrl, spr } from './00_setup.js';
+import { $, ART, ART_SETS, CTRL, G, LANG, LAY_IDS, applyLayout, cx, icHtml, isTouch, layKey, saveCtrl, spr } from './00_setup.js';
 import { ACC, COMM_ON, accDo, accRunEnd, accSwitch, acctFmt, api, lv, meta, saveNow } from './01_save.js';
 import { MUS, SFX, musicToggle, setMusicVol } from './02_audio.js';
 import { keys, mouse } from './03_input.js';
 import { DF, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, saveRun, setManaOn, startRun, todayState } from './04_run.js';
 import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
+import { move } from './06a_collision.js';
 import { giveRelic, renderChars } from './08_player.js';
 import { ACH, LORE, LORE2, achCheck, achDone, achQueue, codexHave, codexMerge, lore2Have, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
 import { rubies } from './10_skins.js';
@@ -11,6 +12,7 @@ import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset
 import { IS_ITCH, anaClick, apiPost } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
 import { diffAsk, hubOnState, hubOpen, hubRefresh } from './17_hub.js';
+import { last } from './15_main.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
@@ -728,4 +730,4 @@ onClick("bFrBack", () => { renderLobby(); setState("lobby"); });
 onClick("bFrAdd", () => { const n = /** @type {HTMLInputElement} */ ($("frName")).value.trim(); if (!n) { frMsg("請輸入朋友的玩家名稱"); return; } frDo("comm/fadd", n); });
 setTimeout(() => { frPing(); FR.timer = setInterval(frPing, 30000); }, 4000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) frPing(); });
-export { cxDesc, cxIcon, cxIds, cxName, renderDiff, artLabel, buyOk,die, diffUnlocked, endRun, surveyOffer, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderJournal, renderLobby, setState, toastTick, togglePause };
+export { artLabel, buyOk, cxDesc, cxIcon, cxName, die, diffUnlocked, endRun, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderDiff, renderJournal, renderLobby, setState, surveyOffer, toastTick, togglePause };

@@ -201,4 +201,4 @@ function codexMerge() {   // 結算：這局的新收藏併進永久紀錄（離
   if (!G.R?.cx) return; meta.codex = meta.codex || {};
   for (const k of CODEX_KINDS) meta.codex[k] = [...new Set([...(meta.codex[k] || []), ...(G.R.cx[k] || [])])];
 }
-export { ACH, LORE, LORE2, ST_KEYS, achCheck, achDone, achQueue, camp2Setup, campSetup, lore2Have, codexHave, codexMerge, codexTick, loreFlush, loreGain, loreHave, lorePlace, lorePlanFloor, loreRoomCleared, npcLines, npcTalk, runStats, stAdd, statsMerge, statsNow };
+export { ACH, LORE, LORE2, ST_KEYS, achCheck, achDone, achQueue, camp2Setup, campSetup, codexHave, codexMerge, codexTick, lore2Have, loreFlush, loreGain, loreHave, lorePlace, lorePlanFloor, loreRoomCleared, npcLines, npcTalk, runStats, stAdd, statsMerge, statsNow };

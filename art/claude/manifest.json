@@ -299,6 +299,11 @@
   "h": 32,
   "frames": 4
  },
+ "enemies/mosscore.png": {
+  "w": 32,
+  "h": 32,
+  "frames": 4
+ },
  "enemies/bomber.png": {
   "w": 26,
   "h": 26,

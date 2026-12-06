@@ -7,7 +7,7 @@ window.COMM_EN = {
   "見習生": "Rookie", "藍量模式": "Mana mode", "每日挑戰": "Daily", "{0} 人連線": "{0}-player co-op",
   "帶回結晶": "Crystals", "擊殺": "Kills", "時間": "Time", "難度": "Difficulty", "武器": "Weapons",
   "先進遊戲玩一局，帳號會自動建立": "Play one run first; your account is created automatically",
-  "先在下面「我的名片與玩家名稱」取一個名字才能發文。": "Pick a player name below (My card & name) before posting.",
+  "先在最上面「我的名片與玩家名稱」取一個名字才能發文。": "Pick a player name at the top (My card & name) before posting.",
   "最近沒有還沒發過的局。先去玩一局吧！": "No unposted runs yet. Go play one!",
   "（還沒取名）": "(no name yet)", "發布中…": "Posting…", "✔ 發布了！": "✔ Posted!",
   "只看「{0}」的貼文": "Only posts by \"{0}\"", "📷 玩家截圖・": "📷 Screenshot · ",

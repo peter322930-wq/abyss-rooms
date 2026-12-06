@@ -259,4 +259,4 @@ function drawPlayerBody() {
   cx.restore();
   if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 5, 0, TAU); cx.stroke(); }
 }
-export { drawEnemy, drawItem, itemRarity, drawPlayer, drawStoryFx };
+export { drawEnemy, drawItem, drawPlayer, drawStoryFx, itemRarity };

@@ -1203,3 +1203,17 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "{0}（升 {1} 級）": "{0} (Lv {1})",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）10 條
+Object.assign(window.ABYSS_EN, {
+  "⚠⚠ {0} 最終階段！小心藤蔓拉扯": "⚠⚠ {0} final phase! Watch the vine pull",
+  "⚠⚠ {0} 最終階段！小心整個房間結冰": "⚠⚠ {0} final phase! Watch the whole room freeze",
+  "🌱 苔核在幫它回血，先打掉！": "🌱 The moss core is healing it, take it out first!",
+  "🌿 藤蔓拉扯！往外跑，別被拖過去": "🌿 Vine pull! Run outward, don't get dragged in",
+  "❄ 地板要結冰了！站到沒結冰的地方": "❄ The floor is freezing! Stand where it's not frozen",
+  "🧊 冰封！快回到房間中央": "🧊 Frozen! Get back to the center of the room",
+  "凍傷！": "Frostbite!",
+  "苔核": "Moss Core",
+  "震地衝擊波、孢子雲、藤蔓鞭、種苔核回血": "Ground shockwave, spore cloud, vine whip, moss cores heal it",
+  "冰錐扇射、全場結冰、冰牆、反彈冰球": "Ice cone spread, room-wide freeze, ice walls, bouncing ice balls",
+});

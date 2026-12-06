@@ -1,7 +1,7 @@
 import { CTRL, G, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { here } from './04_run.js';
-import { hits, los, move, solidAt } from './06a_collision.js';
+import { hits, iceAt, los, move, solidAt } from './06a_collision.js';
 import { breakCrate, burst, damageEnemy } from './06c_damage.js';
 import { stAdd } from './09_story.js';
 import { modFire } from './16_mods.js';
@@ -245,6 +245,7 @@ function fireLaser(w, a) {
       if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
       if (solidAt(tx, ty, "bullet")) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
+        if (!inWall) { const iw = iceAt(tx, ty); if (iw) { iw.hp -= w.dmg * G.P.dmgMul; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 雷射也打得碎二王的冰牆
         const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
         if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
         stop = "wall"; break;
@@ -322,4 +323,4 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
     }
   }
 }
-export { bholeTick, drawBholes, drawPortals, jumpH, makeBhole, jumpTick, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, portalTick, shoot, tickDrones, tickOrbs, weapon };
+export { bholeTick, drawBholes, drawPortals, jumpH, jumpTick, makeBhole, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, portalTick, shoot, tickDrones, tickOrbs, weapon };

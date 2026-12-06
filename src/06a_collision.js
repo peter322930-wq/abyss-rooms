@@ -3,9 +3,12 @@ import { locked } from './05_rooms.js';
 // ---------------------------------------------------------------- collision
 function tileAt(x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return 1; return G.room.grid[ty][tx]; }
 function isDoorTile(tx, ty) { return (ty === 0 || ty === RH - 1) && (tx === 9 || tx === 10) || (tx === 0 || tx === RW - 1) && (ty === 5 || ty === 6); }
+// 12-07 二王的冰牆：放在 G.temps 裡（kind "icewall"，預警結束才變實心），連線會跟著暫時地板一起同步給房客
+function iceAt(tx, ty) { const ts = G.temps; if (!ts) return null; for (let i = 0; i < ts.length; i++) { const t = ts[i]; if (t.kind === "icewall" && t.tx === tx && t.ty === ty && t.warn <= 0) return t; } return null; }
 function solidAt(tx, ty, mode) {
   if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return mode !== "player";   // the player may step into the doorway edge
   const v = G.room.grid[ty][tx];
+  if (G.temps && G.temps.length && iceAt(tx, ty)) return true;
   if (v === 0 && isDoorTile(tx, ty) && (mode !== "player" || locked())) return true;
   if (v === 6) return true;   // 12-04 Boss 房掩體：誰都過不去
   if (mode === "ghost") return v === 1;
@@ -58,4 +61,4 @@ function move(o, dx, dy, mode) {
 }function los(a, b) { const n = Math.ceil(dist(a, b) / 16); for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; const v = tileAt(x, y); if (v === 1 || v === 2 || v === 6) return false; } return true; }
 
 // ---------------------------------------------------------------- combat
-export { hits, isDoorTile, los, move, solidAt };
+export { hits, iceAt, isDoorTile, los, move, solidAt, unstick };

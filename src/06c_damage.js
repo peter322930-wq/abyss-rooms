@@ -1,4 +1,4 @@
-import { CTRL, G, LANG, RH, RW, T, TAU, isTouch } from './00_setup.js';
+import { CTRL, G, LANG, RH, RW, T, TAU, cx, isTouch } from './00_setup.js';
 import { SFX } from './02_audio.js';
 import { DF, alivePL, banner, coach, scale, threat, withP } from './04_run.js';
 import { addEnemy } from './05_rooms.js';
@@ -92,7 +92,7 @@ function returnWeapon(why) {
   G.texts.push({ x: p.x, y: p.y - 40, t: `${why} ${DATA.weapons[s.id].name}！`, c: "#ffd25a", life: 1.6 });
 }
 function killEnemy(e) {
-  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); if (CTRL.feel) { G.shake = Math.max(G.shake, e.boss ? 14 : e.elite ? DATA.feel.kill.eliteShake : DATA.feel.kill.shake); G.hitstop = Math.max(G.hitstop, DATA.feel.kill.stop); burst(e.x, e.y, "#ffffff", DATA.feel.kill.spark); } else G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); burst(e.x, e.y, "@poof", e.boss ? 2 : 1); if (CTRL.feel) { G.shake = Math.max(G.shake, e.boss ? 14 : e.elite ? DATA.feel.kill.eliteShake : DATA.feel.kill.shake); G.hitstop = Math.max(G.hitstop, DATA.feel.kill.stop); burst(e.x, e.y, "#ffffff", DATA.feel.kill.spark); } else G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
   const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
@@ -116,7 +116,8 @@ function killEnemy(e) {
   if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (G.R.diff === "doom") stAdd("doomGhost"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon("👑 幽幽之王倒下，拿回了"); } bossDown(); }
 }
 function explode(x, y, rad, dmgE, hurtsPlayer) {
-  burst(x, y, "#ffb04a", 30); G.shake = Math.max(G.shake, 10); SFX.boom();
+  burst(x, y, "#ffb04a", 30); burst(x, y, "@boom", rad > 110 ? 2 : 1); G.shake = Math.max(G.shake, 10); SFX.boom();
+  for (const t of G.temps) if (t.kind === "icewall" && t.warn <= 0 && Math.hypot(t.tx * T + 20 - x, t.ty * T + 20 - y) < rad + 20) { t.life = 0; burst(t.tx * T + 20, t.ty * T + 20, "#bfefff", 10); }   // 12-07 爆炸直接炸碎二王的冰牆
   if (dmgE > 0) for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - x, e.y - y) < rad + e.r) damageEnemy(e, dmgE, false, true);
   if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2, hurtsPlayer === "lava" ? "env" : "mob"));
   // crates in the blast break
@@ -131,7 +132,22 @@ function breakCrate(tx, ty) {
   else if (r < 0.35 + 0.07 * DF().heal * (G.R.healMul ?? 1)) G.pickups.push({ kind: "heartsmall", x: tx * T + 20, y: ty * T + 20, r: 9 });
   else if (r < 0.45) G.pickups.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng, G.P.weapons) ?? DATA.start.fallbackDrop, x: tx * T + 20, y: ty * T + 20, r: 16 });
 }
-function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) { const f = /** @type {any} */ ([Math.round(x), Math.round(y), c, n]); f.rm = G.room; NET.fx.push(f); }   /* 12-05 分頭探索：記下是哪一間的特效 */
+// 12-07 pixelfx 測試版（patch-gg/pixelfx，MIT；烘成 art/claude/pfx/*.png，署名在 CREDITS.md）：打死怪物／暴擊／爆炸／撿東西的像素特效。
+// 用 burst(x, y, "@種類", 倍率) 觸發（連線時跟著 NET.fx 同步給房客）。只有測試網址（路徑含 rogue_pfx）或 ?pfx=1 才開，?pfx=0 可關掉對照；正式版不受影響。
+const PFX = { on: (() => { try { const q = new URLSearchParams(location.search).get("pfx"); return q === "0" ? false : q === "1" || /rogue_pfx/.test(location.pathname); } catch (e) { return false; } })(),
+  list: /** @type {any[]} */ ([]), room: /** @type {any} */ (null), critT: 0, img: /** @type {any} */ ({}),
+  def: /** @type {any} */ ({ poof: { w: 112, h: 92, n: 20, cols: 5, ax: 56, ay: 63, fps: 22 }, crit: { w: 216, h: 136, n: 11, cols: 4, ax: 84, ay: 80, fps: 15 }, boom: { w: 224, h: 200, n: 13, cols: 5, ax: 112, ay: 100, fps: 15 }, pick: { w: 112, h: 108, n: 16, cols: 4, ax: 56, ay: 54, fps: 15 } }) };
+if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=1`; PFX.img[k] = im; }
+// 這個特效現在要不要放：沒開、沒這種、省電畫質不放暴擊、暴擊每 0.12 秒最多一個（連射暴擊不要蓋滿畫面）
+function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.lowFx || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
+function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.lowFx ? 6 : 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }
+// 畫在粒子同一層（14a_draw_world）；用實際時間播，房客不跑 update 也會動
+function pfxDraw() { if (!PFX.list.length) return; if (G.room !== PFX.room) { PFX.list.length = 0; return; } const now = performance.now(); let dead = false;
+  for (const f of PFX.list) { const d = PFX.def[f.k], i = Math.floor((now - f.t0) / 1000 * d.fps); if (i >= d.n) { f.dead = dead = true; continue; } const im = PFX.img[f.k]; if (!im || !im.complete || !im.naturalWidth) continue;
+    cx.drawImage(im, (i % d.cols) * d.w, Math.floor(i / d.cols) * d.h, d.w, d.h, Math.round(f.x - d.ax * f.s), Math.round(f.y - d.ay * f.s), d.w * f.s, d.h * f.s); }
+  if (dead) PFX.list = PFX.list.filter((f) => !f.dead); }
+function burst(x, y, c, n) { const pk = c[0] === "@" ? c.slice(1) : ""; if (pk && !pfxOk(pk)) return; if (NET.role === "host" && NET.fx.length < 60) { const f = /** @type {any} */ ([Math.round(x), Math.round(y), c, n]); f.rm = G.room; NET.fx.push(f); }   /* 12-05 分頭探索：記下是哪一間的特效 */
+  if (pk) { pfxSpawn(pk, x, y, n); return; }
   if (G.lowFx) n = Math.ceil(n / 2); n = Math.min(n, (G.lowFx ? 160 : 420) - G.parts.length);   // 11-30 省電畫質：粒子減半＋總數上限
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 40 + Math.random() * 180; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, c, s: 2 + Math.random() * 3 }); } }
 
@@ -143,4 +159,4 @@ function ghostCurse(p, e) {
   const fresh = !(p.confT > 0); p.confT = DATA.mana.ghostCurse.dur;
   if (fresh) { burst(p.x, p.y, "#b070ff", 16); G.texts.push({ x: p.x, y: p.y - 46, t: "👻 幽幽詛咒！方向顛倒", c: "#d8a8ff", life: 1.4 }); }
 }
-export { breakCrate, burst, damageEnemy, enemyShot, explode, ghostCurse, hurtPlayer };
+export { breakCrate, burst, damageEnemy, enemyShot, explode, ghostCurse, hurtPlayer, pfxDraw };

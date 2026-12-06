@@ -20,7 +20,7 @@ ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 BAD = ("幹你", "幹妳", "幹他", "幹拎", "幹林", "操你", "操妳", "操他", "肏", "屄", "屌", "雞巴", "鸡巴", "雞掰", "機掰", "靠北", "靠杯", "他媽", "你媽", "媽的", "婊", "賤人", "智障", "腦殘", "白癡", "白痴", "低能", "去死", "強姦", "性交", "陰莖", "陰道", "色情", "支那", "黑鬼",
        "fuck", "shit", "bitch", "cunt", "nigg", "fag", "rape", "porn", "dick", "pussy", "whore", "slut", "retard", "kys")   # 12-04 加強
 CONTACT_RE = re.compile(r"(https?:|www\.|\.(com|net|org|tw|cn|io|gg|me|xyz)\b|discord\.gg|line\s*id|加line|加賴|t\.me|@\w{3,}|\d[\d\s-]{6,}\d)", re.I)   # 12-04 網址、聯絡方式、電話
-EVENTS = {"start", "every", "hpBelow", "hurt", "kill", "fire", "bhit"}   # 12-04 fire＝每開 N 槍、bhit＝子彈打中敵人（只能用在玩家規則）
+EVENTS = {"start", "every", "hpBelow", "hurt", "kill", "fire", "bhit", "hitP"}   # 12-04 fire＝每開 N 槍、bhit＝子彈打中敵人（只能用在玩家規則）
 W_LOOK = {"pistol", "shotgun", "smg", "rail", "rocket", "flamer", "gatling", "sniper", "bouncer", "frost", "orb", "thunder", "laser", "shuriken", "trident"}
 W_FX = {"none", "ice", "fire", "blast", "homing"}
 W_COL = {"#ffd25a", "#ff5a5a", "#ff9a3a", "#7aff9a", "#6ae0ff", "#c89aff", "#ffffff"}
@@ -33,6 +33,7 @@ NAME_BAD = BAD + ("\u5e79\u6797", "\u64cd\u59b3", "\u64cd\u4ed6", "admin", "\u5b
 AV_PRE = {"player", "abyss", "astral", "ember", "engineer", "frost", "inkmiko", "lanternmaid", "lantern", "ninja", "prism", "ranger"}
 LIM = {"rules": 12, "conds": 3, "acts": 4, "branches": 4, "bytes": 12000, "mods_per_code": 30}
 PLAYER_ONLY = {"kill", "fire", "bhit"}
+BOSS_ONLY = {"hitP"}   # 12-05 hit player (boss rules only)
 # 12-04 學 GDevelop／Blockly：積木清單直接讀遊戲產生的 mod_spec.json（node tools/mod_spec.js 從 src/16_mods.js 產生，跟遊戲同一份），
 # 遊戲加新積木只要重產這個檔、跟 mod_api.py 放同一個資料夾，不用再改這裡。讀不到才用上面寫死的備用清單（不夾參數）。
 SPEC_FILE = os.environ.get("ABYSS_MOD_SPEC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "mod_spec.json"))
@@ -40,7 +41,7 @@ _SPEC = {"mt": None, "ev": None, "cond": None, "act": None}
 
 
 def _spec():
-    global EVENTS, CONDS, ACTS, PLAYER_ONLY
+    global EVENTS, CONDS, ACTS, PLAYER_ONLY, BOSS_ONLY
     try:
         mt = os.path.getmtime(SPEC_FILE)
     except OSError:
@@ -52,6 +53,7 @@ def _spec():
             _SPEC.update(mt=mt, ev=b["events"], cond=b["conditions"], act=b["actions"])
             EVENTS, CONDS, ACTS = set(b["events"]), set(b["conditions"]), set(b["actions"])
             PLAYER_ONLY = {k for k, v in b["events"].items() if v.get("onlyFor") == "player"}
+            BOSS_ONLY = {k for k, v in b["events"].items() if v.get("onlyFor") == "boss"}
             for k in ("rules", "conds", "acts", "branches"):
                 if isinstance(s.get("limits", {}).get(k), int):
                     LIM[k] = s["limits"][k]
@@ -191,6 +193,8 @@ def validate(m):
         if sum(1 for a in do if a["a"] in ("if", "repeat")) > LIM["branches"]:
             return None
         if on.get("e") in PLAYER_ONLY and r["who"] != "player":
+            return None
+        if on.get("e") in BOSS_ONLY and r["who"] != "boss":
             return None
         out["rules"].append({"who": r["who"], "on": _clean_block(on, sp["ev"], "e") if sp else clean0(on), "if": [clean_c(c) for c in conds], "do": do})
     w = clean_weapon(m.get("weapon"))

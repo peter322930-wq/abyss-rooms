@@ -93,6 +93,7 @@ chk("spec loaded", mod_api._spec() is not None and "bhit" in mod_api.EVENTS and 
 V = mod_api.validate(dict(M, rules=[{"who": "boss", "on": {"e": "every", "sec": 0, "evil": 1}, "if": [{"c": "chance", "pct": 500}], "do": [{"a": "bullets", "n": 999, "aim": "xx", "kind": "fire", "speed": 200, "dmg": 1, "zz": "<x>"}, {"a": "bullets", "n": {"v": "cA", "k": 1, "b": 2}}]}]))
 r0 = V["rules"][0]
 chk("spec clamps numbers", r0["on"]["sec"] == 1 and r0["if"][0]["pct"] == 100 and r0["do"][0]["n"] == 24)
+chk("hitP boss only", mod_api.validate(dict(M, rules=[{"who": "player", "on": {"e": "hitP"}, "if": [], "do": [{"a": "say", "msg": "x"}]}])) is None and mod_api.validate(dict(M, rules=[{"who": "boss", "on": {"e": "hitP"}, "if": [], "do": [{"a": "heal", "who": "self", "amt": {"v": "dmg", "k": 2, "b": 1}}]}])) is not None)   # 12-05
 chk("spec fixes choices, drops unknown keys", r0["do"][0]["aim"] == "ring" and "zz" not in r0["do"][0] and "evil" not in r0["on"])
 chk("spec keeps expressions", r0["do"][1]["n"] == {"v": "cA", "k": 1, "b": 2} and r0["do"][1]["kind"] == "fire")
 print("ALL PASS" if ok else "SOME FAILED")

@@ -167,4 +167,4 @@ function floorTitle(n, top, name) {
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
 function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0"); } catch { } }
 
-export { floorTitle, DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };
+export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };

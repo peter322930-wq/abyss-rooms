@@ -1,8 +1,9 @@
 import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
 import { here, withP } from './04_run.js';
-import { floorKind, locked } from './05_rooms.js';
+import { floorKind, glazeFree, locked, tombFree } from './05_rooms.js';
 import { isDoorTile } from './06a_collision.js';
 import { drawBholes, drawPortals, orbPos } from './06b_weapons.js';
+import { pfxDraw } from './06c_damage.js';
 import { drawPet } from './08_player.js';
 import { drawPart } from './10_skins.js';
 import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entities.js';
@@ -34,7 +35,8 @@ function draw() {
   const key = roomKey(pixFloor); if (BGC.key !== key) bakeRoom(F, st, pixFloor, key);
   cx.drawImage(BGC.cv, 0, 0, VW, VH);
   for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
-  for (const t of G.temps) { const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
+  for (const t of G.temps) if (t.tx < 0) drawRoomIce(t);   // 12-07 二王：全場結冰／冰封（整間一筆）
+  for (const t of G.temps) { if (t.tx < 0) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
@@ -59,7 +61,13 @@ function draw() {
       cx.fillStyle = `rgba(255,40,60,${0.22 * pulse})`; cx.beginPath(); cx.arc(b.x, b.y, rr + 4, 0, TAU); cx.fill(); cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU); cx.stroke();
       const bs = b.slow ? bpF || bpE : bpE; if (bs) { blit(bs, b.x, b.y, animF(10), b.r * 2.6); continue; } cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); } }
   cx.shadowBlur = 0;
-  for (const l of G.lines) if (l.w) {   // 11-29 laser beam: glow + core
+  for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
+    if (l.tg) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
+    else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
+      const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; cx.fillStyle = "#143214"; for (let d = 18, k = 0; d < L; d += 26, k++) { const s = k % 2 ? 1 : -1, bx = l.x0 + dx / L * d + nx * s * (l.w / 2 + 3), by = l.y0 + dy / L * d + ny * s * (l.w / 2 + 3); cx.fillRect(Math.round(bx) - 2, Math.round(by) - 2, 5, 5); }   /* 刺 */
+      cx.globalAlpha = 1; cx.lineCap = "butt"; }
+  }
+  for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
     const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
     cx.globalAlpha = al * 0.35; cx.lineWidth = l.w * 2; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke();
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
@@ -82,9 +90,9 @@ function draw() {
     for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { const g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rr * 1.8); g.addColorStop(0, "rgba(255,230,90,0.35)"); g.addColorStop(1, "rgba(255,230,90,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(o.x, o.y, rr * 1.8, 0, TAU); cx.fill(); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = 16; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
-  for (const l of G.lines) if (!l.w) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
+  for (const l of G.lines) if (!l.w && !l.tg) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
   for (const p of G.parts) { cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
-  cx.globalAlpha = 1;
+  cx.globalAlpha = 1; pfxDraw();   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
   cx.globalAlpha = 1;
@@ -355,6 +363,33 @@ function crateMark(px, py) {
   cx.strokeStyle = "#ffc25a"; cx.lineWidth = 2; cx.strokeRect(px + a, py + a, b, b);
   cx.strokeStyle = "rgba(255,226,160,0.85)"; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(px + a + 3, py + a + 3); cx.lineTo(px + a + b - 3, py + a + b - 3); cx.moveTo(px + a + b - 3, py + a + 3); cx.lineTo(px + a + 3, py + a + b - 3); cx.stroke();
   cx.fillStyle = "#fff2c8"; for (const [dx, dy] of [[0, 0], [b, 0], [0, b], [b, b]]) cx.fillRect(px + a + dx - 2, py + a + dy - 2, 4, 4);
+}
+// 12-07 二王的冰：整間結冰（glaze 留幾塊沒結冰的島、tomb 只留房間中央）和可以打碎的冰牆
+function iceTileSpr() { const tk = "tiles/s2_ice"; let ts = spr(tk), tf = animF(5); if (!ts && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } return ts ? [ts, tf % ts.frames] : null; }
+function drawRoomIce(t) {
+  const tomb = t.kind === "tomb", warn = t.warn > 0, pu = 0.5 + 0.5 * Math.sin(performance.now() / 70), is = warn ? null : iceTileSpr(), g = G.room.grid;
+  cx.globalAlpha = warn ? 1 : Math.min(1, t.life * 2.5);
+  for (let y = 1; y < RH - 1; y++) for (let x = 1; x < RW - 1; x++) { const v = g[y][x]; if (v === 1 || v === 2 || v === 3 || v === 6 || (tomb ? tombFree(t, x, y) : glazeFree(t, x, y))) continue; const px = x * T, py = y * T;
+    if (warn) { cx.fillStyle = tomb ? `rgba(120,170,255,${0.10 + 0.14 * pu})` : `rgba(180,230,255,${0.08 + 0.12 * pu})`; cx.fillRect(px + 2, py + 2, T - 4, T - 4); cx.strokeStyle = `rgba(200,240,255,${0.35 + 0.4 * pu})`; cx.lineWidth = 1; cx.strokeRect(px + 4.5, py + 4.5, T - 9, T - 9); continue; }
+    if (is) cx.drawImage(is[0].img, is[1] * is[0].w, 0, is[0].w, is[0].h, px, py, T, T); else { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); }
+    if (tomb) { cx.fillStyle = "rgba(30,70,190,0.34)"; cx.fillRect(px, py, T, T); } }
+  cx.globalAlpha = 1;
+  if (tomb) { cx.strokeStyle = warn ? `rgba(140,255,160,${0.5 + 0.5 * pu})` : "rgba(140,255,160,0.55)"; cx.lineWidth = 2; cx.setLineDash([8, 6]); cx.beginPath(); cx.ellipse(VW / 2, VH / 2, t.kx * T, t.ky * T, 0, 0, TAU); cx.stroke(); cx.setLineDash([]); }
+  else if (warn) { cx.strokeStyle = `rgba(140,255,160,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.setLineDash([8, 6]); for (const q of t.isl) { cx.beginPath(); cx.arc(q[0] * T + 20, q[1] * T + 20, t.ir * T - 4, 0, TAU); cx.stroke(); } cx.setLineDash([]); }
+}
+function drawIceWall(t) {
+  const px = t.tx * T, py = t.ty * T;
+  if (t.warn > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(190,240,255,${0.12 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(220,250,255,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
+  if (t.life < 1.2 && Math.floor(t.life * 8) % 2 === 0) cx.globalAlpha = 0.55;   // 快融化了：閃
+  cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 3, py + T - 4, T - 6, 6);
+  cx.fillStyle = "#16324e"; cx.fillRect(px + 1, py + 1, T - 2, T - 2);
+  cx.fillStyle = "#7cc4e8"; cx.fillRect(px + 3, py + 3, T - 6, T - 6);
+  cx.fillStyle = "#dff6ff"; cx.fillRect(px + 3, py + 3, T - 6, 8); cx.fillRect(px + 3, py + 3, 4, T - 14);
+  cx.fillStyle = "#a8e0f8"; cx.fillRect(px + 9, py + 13, T - 16, 6);
+  cx.fillStyle = "#3f86b8"; cx.fillRect(px + 3, py + T - 11, T - 6, 8); cx.fillRect(px + T - 8, py + 11, 5, T - 22);
+  cx.fillStyle = "#ffffff"; cx.fillRect(px + 7, py + 6, 6, 2); cx.fillRect(px + 7, py + 8, 2, 4); cx.fillRect(px + 22, py + 16, 4, 2);
+  if (t.hp0 && t.hp < t.hp0 * 0.6) { cx.fillStyle = "#16324e"; cx.fillRect(px + 12, py + 6, 2, 8); cx.fillRect(px + 14, py + 14, 2, 6); cx.fillRect(px + 16, py + 20, 6, 2); cx.fillRect(px + 22, py + 22, 2, 8); if (t.hp < t.hp0 * 0.3) { cx.fillRect(px + 24, py + 6, 2, 10); cx.fillRect(px + 8, py + 24, 8, 2); cx.fillRect(px + 26, py + 16, 6, 2); } }
+  cx.globalAlpha = 1;
 }
 function drawLavaTile(px, py, k) {
   if (k === "lava") { const g = cx.createRadialGradient(px + 20, py + 20, 2, px + 20, py + 20, 26); g.addColorStop(0, "#ffe08a"); g.addColorStop(0.5, "#ff7a2a"); g.addColorStop(1, "#a02a10"); cx.fillStyle = g; cx.fillRect(px + 1, py + 1, T - 2, T - 2); return; }

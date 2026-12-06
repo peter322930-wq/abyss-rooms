@@ -4,15 +4,15 @@ import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
 import { DF, alivePL, banner, coach, here, nearestPL, saveRun, withP } from './04_run.js';
 import { addEnemy, addTemp, blessOn, floorKind, gatherTo, goRoom, hasRelic, inRoom, locked, relicExclude, rerollCost, rmOf, roomsSplit, soloMove, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
-import { hits, move, solidAt } from './06a_collision.js';
+import { hits, iceAt, move, solidAt, unstick } from './06a_collision.js';
 import { bholeTick, jumpTick, makeBhole, makePortal, nearestEnemy, portalTick, shoot, tickDrones, tickOrbs } from './06b_weapons.js';
 import { breakCrate, burst, damageEnemy, explode, ghostCurse, hurtPlayer } from './06c_damage.js';
-import { itemRarity } from './14b_draw_entities.js';
 import { updateEnemy } from './07_enemies.js';
 import { nearItem, petHit, petHurt, petTick, simOn } from './08_player.js';
 import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
 import { NET } from './12_net.js';
+import { itemRarity } from './14b_draw_entities.js';
 import { anaErr } from './14d_analytics.js';
 import { modFire, modTick } from './16_mods.js';
 // 12-04 連線：房客的「有沒有被敵人子彈／身體打到」改由房客自己的手機判定（看到閃過就算閃過，不會被空氣彈打中），房主這邊跳過；
@@ -53,7 +53,7 @@ function update(dt) {
   if (roomsSplit() && G.enemies.some((e) => !e.dead)) gatherTo(G.room);   // 房主這間開打了，別間的人拉回來
 }
 function roomFx(dt) {
-  for (const t of G.temps) { if (t.warn > 0) t.warn -= dt; else t.life -= dt; }
+  for (const t of G.temps) { if (t.warn > 0) { t.warn -= dt; if (t.warn <= 0 && t.kind === "icewall") { burst(t.tx * T + 20, t.ty * T + 20, "#eafcff", 5); for (const e of G.enemies) if (!e.dead && hits(e.x, e.y, e.r, e.d.ghost ? "ghost" : "walk")) unstick(e, e.d.ghost ? "ghost" : "walk"); } }   /* 12-07 冰牆升起來的那一刻，站在上面的怪推到旁邊，不會卡在冰裡 */ else t.life -= dt; }
   G.temps = G.temps.filter((t) => t.warn > 0 || t.life > 0);
   for (const l of G.lines) l.life -= dt; G.lines = G.lines.filter((l) => l.life > 0);
 }
@@ -91,13 +91,14 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     } }
   else {
     P.rollHit = null;
-    const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && fk === "frost" ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
+    const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
     if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
   }
   P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.confT = (P.confT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
   if (P.pet) petTick(P, dt);
   { const fk = floorKind(P.x, P.y);
-    if (fk === "frost" && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
+    if (fk === "rime" && !P.frostImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: "凍傷！", c: "#9adfff", life: 0.7 }); hurtPlayer(1, "env"); }   // 12-07 二王大招冰封：站在結冰的外圈會一直受傷
+    if ((fk === "frost" || fk === "rime") && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
     if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: "灼燒！", c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env"); } }
   if (P.down) return;
   // aim: mouse on desktop, auto-aim on touch (or keyboard-only); guests send their own aim
@@ -185,6 +186,7 @@ function updateWorld(dt) {
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
     if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
       if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
+      if (b.own === "p") { const iw = iceAt(tx, ty); if (iw) { iw.hp -= b.dmg; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 玩家子彈打得碎二王的冰牆
       if (b.bounce > 0) { b.bounce--; if (solidAt(Math.floor(nx / T), Math.floor(b.y / T), "bullet")) b.vx *= -1; else b.vy *= -1; continue; }
       b.life = 0; if (b.own === "e") sprout(b); if (b.blast) explode(b.x, b.y, b.blast, b.dmg * 0.8, false); else burst(b.x, b.y, b.color, 4); continue;
     }
@@ -199,7 +201,7 @@ function updateWorld(dt) {
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
           damageEnemy(e, b.dmg, b.crit, true, b);
           if (G.R.modRun && !b.modB && (b.pp ?? G.ME) === G.ME) modFire("bhit", { who: "player", e, dmg: b.dmg });   /* 12-04 積木模組「我的子彈打中敵人時」（模組自己射的子彈不算，避免連鎖） */
-          const hsOk = performance.now() - (G.hsLast || 0) > 150; if (hsOk) G.hsLast = performance.now();   /* 12-05 F050 大陸玩家：移速忽快忽慢＝連射時每一發命中都進慢動作，整個遊戲（含玩家）一直被拖慢 → 玩家不吃停頓（15_main slowK），停頓最多每 0.15 秒一次 */ if (!CTRL.feel) { if (hsOk) G.hitstop = Math.max(G.hitstop, 0.015); } else { const F = DATA.feel.hit; if (hsOk || b.crit) G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); e.pop = F.pop;
+          const hsOk = performance.now() - (G.hsLast || 0) > 150; if (hsOk) G.hsLast = performance.now();   /* 12-05 F050 大陸玩家：移速忽快忽慢＝連射時每一發命中都進慢動作，整個遊戲（含玩家）一直被拖慢 → 玩家不吃停頓（15_main slowK），停頓最多每 0.15 秒一次 */ if (!CTRL.feel) { if (hsOk) G.hitstop = Math.max(G.hitstop, 0.015); } else { const F = DATA.feel.hit; if (hsOk || b.crit) G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); if (b.crit) burst(b.x, b.y, "@crit", 1); e.pop = F.pop;
             { const now = performance.now(); if (now - (G.hitSndT ?? 0) > 45) { G.hitSndT = now; beep(b.crit ? 900 : 520, 0.035, "square", 0.03, -300); } }   /* 12-03 打擊感：爆擊多停一下＋小擊退（每隻怪 0.15 秒最多推一次，免得連射把怪推到動不了） */
             if (!e.dead && (e.knT ?? 0) <= G.R.t) { e.knT = G.R.t + 0.15; const sp = Math.hypot(b.vx, b.vy) || 1, k = e.boss ? F.bossKnock : e.elite ? F.eliteKnock : F.knock; if (k > 0) move(e, b.vx / sp * k, b.vy / sp * k, e.d?.ghost ? "ghost" : "walk"); } }
           if (b.chain > 0) { let from = e, dmg = b.dmg * 0.7; const done = new Set([e]); for (let c = 0; c < b.chain; c++) { let nxt = null, bd = 170; for (const q of G.enemies) { if (q.dead || q.spawn > 0 || done.has(q)) continue; const d = dist(from, q); if (d < bd) { bd = d; nxt = q; } } if (!nxt) break; done.add(nxt); G.lines.push({ x0: from.x, y0: from.y, x1: nxt.x, y1: nxt.y, life: 0.18, c: b.color }); damageEnemy(nxt, dmg, false, true, b); from = nxt; dmg *= 0.8; } }

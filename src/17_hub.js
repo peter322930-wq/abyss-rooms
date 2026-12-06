@@ -1,4 +1,4 @@
-import { $, G, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, icHtml, isTouch, setCx, spr } from './00_setup.js';
+import { $, G, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, setCx, spr } from './00_setup.js';
 import { ACC, accDo, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
@@ -273,4 +273,4 @@ function charBody() {
 }
 addEventListener("keydown", (e) => { if (!HUB.modal || HUB.modal.dataset.k !== "char") return; if (e.key === "ArrowLeft") { HUB.ci--; HUB.buyArm = ""; charBody(); } if (e.key === "ArrowRight") { HUB.ci++; HUB.buyArm = ""; charBody(); } });
 
-export { HUB, diffAsk, hubActive, hubDraw, hubOnState, hubOpen, hubRefresh, hubTick };
+export { diffAsk, glow, hubActive, hubDraw, hubOnState, hubOpen, hubRefresh, hubTick };

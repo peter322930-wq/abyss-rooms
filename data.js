@@ -86,6 +86,7 @@ const DATA = {
     vine:      { name: "纏藤怪", hp: 24, speed: 80, r: 14, color: "#3f9a3a", ai: "vine", touch: 0, coins: 2 },
     // 11-30 延遲圓形炸彈：lob＝每 every 秒朝玩家腳下丟一顆，delay 秒後在半徑 r 內爆炸、扣 dmg、灼燒 burn 秒（翻滾可滅火）
     grenadier: { name: "火藥地精", hp: 14, speed: 62, r: 12, color: "#c8a05a", ai: "kite", touch: 1, coins: 2, aiCfg: { near: 200, far: 330 }, shot: { rate: 0.25, speed: 160, count: 1 }, lob: { every: 3.2, delay: 1.3, r: 58, dmg: 1, burn: 3, range: 460 } },
+    mosscore:  { name: "苔核", hp: 14, speed: 0, r: 13, color: "#9adf5a", ai: "core", touch: 0, coins: 0 },   // 12-07 一王種出來的：不會攻擊，活著就幫王回血，10 秒自己枯掉
     icebat:    { name: "冰晶蝙蝠", hp: 7, speed: 150, r: 10, color: "#9adfff", ai: "swoop", touch: 1, coins: 1, ghost: true },
     frostgolem:{ name: "霜岩魔", hp: 42, speed: 42, r: 20, color: "#7ab0d4", ai: "chase", touch: 2, coins: 3, shot: { rate: 0.45, speed: 190, count: 5, spread: 0.8, slow: 1, freeze: 0.7 } },   // 11-30 freeze＝打中冰凍幾秒（不能移動、不能翻滾）
     icemage:   { name: "霜術士", hp: 14, speed: 70, r: 13, color: "#cfe8ff", ai: "blink", touch: 1, coins: 2, shot: { rate: 0.7, speed: 220, count: 1, size: 9, slow: 1, freeze: 1.1 } },
@@ -103,6 +104,7 @@ const DATA = {
   },
   // 11-30 資料驅動：每種 AI 的預設參數（距離單位＝像素，時間＝秒）。chase／turret 沒有參數。
   ai: {
+    core:   {},                                                               // 12-07 苔核：不動不攻擊，活著就幫王回血（數值在 boss1.cores）
     wisp:   { wobble: 0.9, wobbleHz: 3 },                                   // 蛇行幅度（弧度）、頻率
     kite:   { near: 170, far: 260, strafe: 0.6, aim: 0.45, jitter: 0.5 },  // 太近就退、太遠就靠近、側移比例、瞄準時間、射擊間隔亂數
     charge: { range: 320, approach: 0.6, wind: 0.6, dash: 0.55, dashSpeed: 420, stun: 0.7, rest: 1.2, recover: 1 },
@@ -135,14 +137,23 @@ const DATA = {
     giant:   { name: "巨大", weight: 6, minFloor: 1, incompatible: ["swift"], mods: { hp: 2.2, r: 1.5, speed: 0.8 } },
   },
   bosses: {
-    1: { name: "苔石巨像", hp: 280, r: 36, color: "#7ab87a", summon: ["slime", "slime", "sporecap"], patterns: ["slam", "spore", "charge", "summon"], desc: "震地衝擊波、孢子雲、召喚史萊姆" },
-    2: { name: "冰霜女王", hp: 400, r: 30, color: "#bfefff", freeze: 0.9, summon: ["icebat", "icebat", "icemage"], patterns: ["shards", "frostfield", "blink", "spiral"], desc: "冰錐扇射、凍結地板、瞬移冰環" },
+    // 12-07 主人：一、二關的王不要跟三關一樣有全場轟炸，招式要有差異 → 一王＝藤蔓與孢子（藤蔓鞭、種苔核回血、大招拉扯），二王＝冰牆切場地（全場結冰、冰牆、反彈冰球、大招冰封）；
+    // ult＝血量剩三成以下多出來的大招（沒寫就是 nuke 全場轟炸）；衝撞、螺旋、召喚小怪留給三王
+    1: { name: "苔石巨像", hp: 280, r: 36, color: "#7ab87a", summon: ["slime", "slime", "sporecap"], patterns: ["slam", "spore", "vine", "cores"], ult: "pull", desc: "震地衝擊波、孢子雲、藤蔓鞭、種苔核回血" },
+    2: { name: "冰霜女王", hp: 400, r: 30, color: "#bfefff", freeze: 0.9, summon: ["icebat", "icebat", "icemage"], patterns: ["shards", "glaze", "icewall", "bounce", "blink"], ult: "icetomb", desc: "冰錐扇射、全場結冰、冰牆、反彈冰球" },
     // 11-30 幽幽之王（原本的游魂）：第三關打完花 5 結晶挑戰；rotate＝輪流用 1～3 號王的招式（patterns 只是列出來給圖鑑看）
-    4: { name: "幽幽之王", hp: 900, r: 34, color: "#b8a8ff", rotate: true, summon: ["firewisp", "icebat", "sprout"], patterns: ["slam", "spore", "charge", "summon", "shards", "frostfield", "blink", "spiral", "rain", "lavafloor"], desc: "輪流模仿三個王的招式、吸收你的天賦、會奪走武器" },
+    4: { name: "幽幽之王", hp: 900, r: 34, color: "#b8a8ff", rotate: true, summon: ["firewisp", "icebat", "sprout"], patterns: ["slam", "spore", "vine", "cores", "shards", "glaze", "icewall", "bounce", "blink", "rain", "lavafloor"], desc: "輪流模仿三個王的招式、吸收你的天賦、會奪走武器" },
     3: { name: "熔岩魔神", hp: 560, r: 38, color: "#ff5a2a", summon: ["firewisp", "magmaslime", "firewisp"], patterns: ["rain", "lavafloor", "spiral", "charge", "summon"], desc: "隕石雨、熔岩地裂、火焰螺旋" },
   },
   // 11-30 Boss 共用：每招持續秒數、招與招之間的休息、血量到幾成換階段、各階段招式加速倍數、換階段時的彈幕數
-  bossPatterns: { ring: 1.2, spiral: 2.4, charge: 1.8, rain: 1.6, summon: 1, slam: 1.6, spore: 1.2, shards: 1.4, frostfield: 1.4, blink: 1.0, lavafloor: 1.6, nuke: 2.6, beam: 1.6 },
+  bossPatterns: { ring: 1.2, spiral: 2.4, charge: 1.8, rain: 1.6, summon: 1, slam: 1.6, spore: 1.2, shards: 1.4, frostfield: 1.4, blink: 1.0, lavafloor: 1.6, nuke: 2.6, beam: 1.6, vine: 2.1, cores: 1.2, pull: 3.6, glaze: 1.2, icewall: 1.4, bounce: 1.5, icetomb: 6.4 },
+  // 12-07 一王 苔石巨像：藤蔓鞭（len 長度、w 半寬、warn 鎖定後多久抽下去、yank 抽中往王身上拖幾像素；每階段多抽一下）、
+  // 苔核（n 顆、每顆每秒回王最大血量的 heal 倍、活 life 秒就枯掉）、大招拉扯（pow 每秒把人拖幾像素〔玩家跑速 190〕、每 ring 秒放一圈 ringN 顆慢孢子）
+  boss1: { vine: { len: 430, w: 15, warn: 0.5, yank: 70 }, cores: { n: 3, heal: 0.004, life: 10 }, pull: { pow: 105, ring: 0.9, ringN: 10, ringSpeed: 75 } },
+  // 12-07 二王 冰霜女王：冰牆（len 格、每格 hp〔玩家子彈才打得碎，爆炸直接碎〕、立 life 秒自己融、warn 預警秒數、max 全場最多幾格）、
+  // 全場結冰（warn 秒後結冰 life 秒，留 islands 塊半徑 islandR 格的沒結冰區）、反彈冰球（每階段 n 顆、反彈 bounces 次）、
+  // 大招冰封（warn 秒後只剩房間中央 kx×ky 格的橢圓沒結冰，外面站著會凍傷，持續 life 秒）
+  boss2: { wall: { len: 6, hp: 14, life: 9, warn: 0.8, max: 18 }, glaze: { warn: 0.9, life: 3.5, islands: 3, islandR: 1.6 }, bounce: { n: [2, 3, 4], speed: 190, r: 12, bounces: 3, life: 6 }, tomb: { warn: 1.3, life: 4.4, kx: 4.2, ky: 3 } },
   bossRules: { rest: 1.4, phaseAt: [0.66, 0.33], rage: [1, 1.25, 1.5], phaseInv: 1.2, phaseRing: 24, summonCap: 7 },
   // 11-30 幽幽之王：cost＝挑戰花的本局結晶；steal／retake＝奪武器／奪回機率；天賦照玩家當下的層數全部吸收（主人 11-30 定，不設上限）；
   // rotateEvery＝幾招換模仿下一個王；reward＝打倒後額外結晶（乘本局倍率）；bulletCap＝場上子彈超過這個數就不再放（防卡）

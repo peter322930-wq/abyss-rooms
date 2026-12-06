@@ -762,10 +762,17 @@ function ventPhase(tx, ty) { return (G.R.t + ((tx + ty) % 2) * 2.5) % 5; }
 function floorKind(x, y) {
   const tx = Math.floor(x / T), ty = Math.floor(y / T), v = G.room.grid[ty]?.[tx];
   for (const t of G.temps) if (t.tx === tx && t.ty === ty) { if (t.warn > 0) return "warn"; return t.kind; }
+  // 12-07 二王的整場效果（一筆資料代表整個房間，連線才不用每格都傳）：glaze＝全場結冰（isl 是沒結冰的幾塊）、tomb＝冰封（只剩房間中央的橢圓，外面是會凍傷的 rime）
+  for (const t of G.temps) if (t.tx < 0 && v !== 1 && v !== 2 && v !== 3 && v !== 6) {
+    if (t.kind === "glaze" && !glazeFree(t, tx, ty)) return t.warn > 0 ? "warn" : "frost";
+    if (t.kind === "tomb" && !tombFree(t, tx, ty)) return t.warn > 0 ? "warn" : "rime";
+  }
   if (v === 4) return "frost";
   if (v === 5) { const ph = ventPhase(tx, ty); return ph >= 3.8 ? "lava" : ph >= 3.3 ? "warn" : "vent"; }
   return "";
 }
+function glazeFree(t, tx, ty) { for (const q of t.isl) if (Math.hypot(q[0] - tx, q[1] - ty) <= t.ir) return true; return false; }
+function tombFree(t, tx, ty) { const dx = (tx + 0.5 - RW / 2) / t.kx, dy = (ty + 0.5 - RH / 2) / t.ky; return dx * dx + dy * dy <= 1; }
 function addTemp(tx, ty, kind, warn, life) { if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2) return; const v = G.room.grid[ty][tx]; if (v === 1 || v === 2 || v === 3 || v === 6) return; if (G.temps.some((t) => t.tx === tx && t.ty === ty)) return; G.temps.push({ tx, ty, kind, warn, life }); }
 function stageRelic() { return Object.keys(DATA.relics).find((k) => DATA.relics[k].stage === G.R.floor) ?? null; }
 function hasRelic(id) { return G.P.relics.includes(id); }
@@ -838,9 +845,12 @@ function trialAccept(it) {   // 站滿法陣：開始困難波
 // ---------------------------------------------------------------- collision
 function tileAt(x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return 1; return G.room.grid[ty][tx]; }
 function isDoorTile(tx, ty) { return (ty === 0 || ty === RH - 1) && (tx === 9 || tx === 10) || (tx === 0 || tx === RW - 1) && (ty === 5 || ty === 6); }
+// 12-07 二王的冰牆：放在 G.temps 裡（kind "icewall"，預警結束才變實心），連線會跟著暫時地板一起同步給房客
+function iceAt(tx, ty) { const ts = G.temps; if (!ts) return null; for (let i = 0; i < ts.length; i++) { const t = ts[i]; if (t.kind === "icewall" && t.tx === tx && t.ty === ty && t.warn <= 0) return t; } return null; }
 function solidAt(tx, ty, mode) {
   if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return mode !== "player";   // the player may step into the doorway edge
   const v = G.room.grid[ty][tx];
+  if (G.temps && G.temps.length && iceAt(tx, ty)) return true;
   if (v === 0 && isDoorTile(tx, ty) && (mode !== "player" || locked())) return true;
   if (v === 6) return true;   // 12-04 Boss 房掩體：誰都過不去
   if (mode === "ghost") return v === 1;
@@ -1133,6 +1143,7 @@ function fireLaser(w, a) {
       if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
       if (solidAt(tx, ty, "bullet")) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
+        if (!inWall) { const iw = iceAt(tx, ty); if (iw) { iw.hp -= w.dmg * G.P.dmgMul; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 雷射也打得碎二王的冰牆
         const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
         if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
         stop = "wall"; break;
@@ -1293,7 +1304,7 @@ function returnWeapon(why) {
   G.texts.push({ x: p.x, y: p.y - 40, t: _L`${why} ${DATA.weapons[s.id].name}！`, c: "#ffd25a", life: 1.6 });
 }
 function killEnemy(e) {
-  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); if (CTRL.feel) { G.shake = Math.max(G.shake, e.boss ? 14 : e.elite ? DATA.feel.kill.eliteShake : DATA.feel.kill.shake); G.hitstop = Math.max(G.hitstop, DATA.feel.kill.stop); burst(e.x, e.y, "#ffffff", DATA.feel.kill.spark); } else G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16); burst(e.x, e.y, "@poof", e.boss ? 2 : 1); if (CTRL.feel) { G.shake = Math.max(G.shake, e.boss ? 14 : e.elite ? DATA.feel.kill.eliteShake : DATA.feel.kill.shake); G.hitstop = Math.max(G.hitstop, DATA.feel.kill.stop); burst(e.x, e.y, "#ffffff", DATA.feel.kill.spark); } else G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
   const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
@@ -1317,7 +1328,8 @@ function killEnemy(e) {
   if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (G.R.diff === "doom") stAdd("doomGhost"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon(_L("👑 幽幽之王倒下，拿回了")); } bossDown(); }
 }
 function explode(x, y, rad, dmgE, hurtsPlayer) {
-  burst(x, y, "#ffb04a", 30); G.shake = Math.max(G.shake, 10); SFX.boom();
+  burst(x, y, "#ffb04a", 30); burst(x, y, "@boom", rad > 110 ? 2 : 1); G.shake = Math.max(G.shake, 10); SFX.boom();
+  for (const t of G.temps) if (t.kind === "icewall" && t.warn <= 0 && Math.hypot(t.tx * T + 20 - x, t.ty * T + 20 - y) < rad + 20) { t.life = 0; burst(t.tx * T + 20, t.ty * T + 20, "#bfefff", 10); }   // 12-07 爆炸直接炸碎二王的冰牆
   if (dmgE > 0) for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - x, e.y - y) < rad + e.r) damageEnemy(e, dmgE, false, true);
   if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2, hurtsPlayer === "lava" ? "env" : "mob"));
   // crates in the blast break
@@ -1332,7 +1344,22 @@ function breakCrate(tx, ty) {
   else if (r < 0.35 + 0.07 * DF().heal * (G.R.healMul ?? 1)) G.pickups.push({ kind: "heartsmall", x: tx * T + 20, y: ty * T + 20, r: 9 });
   else if (r < 0.45) G.pickups.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng, G.P.weapons) ?? DATA.start.fallbackDrop, x: tx * T + 20, y: ty * T + 20, r: 16 });
 }
-function burst(x, y, c, n) { if (NET.role === "host" && NET.fx.length < 60) { const f = /** @type {any} */ ([Math.round(x), Math.round(y), c, n]); f.rm = G.room; NET.fx.push(f); }   /* 12-05 分頭探索：記下是哪一間的特效 */
+// 12-07 pixelfx 測試版（patch-gg/pixelfx，MIT；烘成 art/claude/pfx/*.png，署名在 CREDITS.md）：打死怪物／暴擊／爆炸／撿東西的像素特效。
+// 用 burst(x, y, "@種類", 倍率) 觸發（連線時跟著 NET.fx 同步給房客）。只有測試網址（路徑含 rogue_pfx）或 ?pfx=1 才開，?pfx=0 可關掉對照；正式版不受影響。
+const PFX = { on: (() => { try { const q = new URLSearchParams(location.search).get("pfx"); return q === "0" ? false : q === "1" || /rogue_pfx/.test(location.pathname); } catch (e) { return false; } })(),
+  list: /** @type {any[]} */ ([]), room: /** @type {any} */ (null), critT: 0, img: /** @type {any} */ ({}),
+  def: /** @type {any} */ ({ poof: { w: 112, h: 92, n: 20, cols: 5, ax: 56, ay: 63, fps: 22 }, crit: { w: 216, h: 136, n: 11, cols: 4, ax: 84, ay: 80, fps: 15 }, boom: { w: 224, h: 200, n: 13, cols: 5, ax: 112, ay: 100, fps: 15 }, pick: { w: 112, h: 108, n: 16, cols: 4, ax: 56, ay: 54, fps: 15 } }) };
+if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=1`; PFX.img[k] = im; }
+// 這個特效現在要不要放：沒開、沒這種、省電畫質不放暴擊、暴擊每 0.12 秒最多一個（連射暴擊不要蓋滿畫面）
+function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.lowFx || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
+function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.lowFx ? 6 : 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }
+// 畫在粒子同一層（14a_draw_world）；用實際時間播，房客不跑 update 也會動
+function pfxDraw() { if (!PFX.list.length) return; if (G.room !== PFX.room) { PFX.list.length = 0; return; } const now = performance.now(); let dead = false;
+  for (const f of PFX.list) { const d = PFX.def[f.k], i = Math.floor((now - f.t0) / 1000 * d.fps); if (i >= d.n) { f.dead = dead = true; continue; } const im = PFX.img[f.k]; if (!im || !im.complete || !im.naturalWidth) continue;
+    cx.drawImage(im, (i % d.cols) * d.w, Math.floor(i / d.cols) * d.h, d.w, d.h, Math.round(f.x - d.ax * f.s), Math.round(f.y - d.ay * f.s), d.w * f.s, d.h * f.s); }
+  if (dead) PFX.list = PFX.list.filter((f) => !f.dead); }
+function burst(x, y, c, n) { const pk = c[0] === "@" ? c.slice(1) : ""; if (pk && !pfxOk(pk)) return; if (NET.role === "host" && NET.fx.length < 60) { const f = /** @type {any} */ ([Math.round(x), Math.round(y), c, n]); f.rm = G.room; NET.fx.push(f); }   /* 12-05 分頭探索：記下是哪一間的特效 */
+  if (pk) { pfxSpawn(pk, x, y, n); return; }
   if (G.lowFx) n = Math.ceil(n / 2); n = Math.min(n, (G.lowFx ? 160 : 420) - G.parts.length);   // 11-30 省電畫質：粒子減半＋總數上限
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 40 + Math.random() * 180; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, c, s: 2 + Math.random() * 3 }); } }
 
@@ -1437,6 +1464,12 @@ function updateEnemy(e, dt) {
       }
       break;
     }
+    case "core": {   // 12-07 一王的苔核：不會動、不會打人，活著就每半秒幫王回一點血（綠線連到王）；時間到或王不在就枯掉
+      const C = DATA.boss1.cores, b = G.enemies.find((q) => q.boss && !q.dead); e.coreT = (e.coreT ?? C.life) - dt;
+      if (!b || e.coreT <= 0) { e.dead = true; burst(e.x, e.y, "#9adf5a", 12); break; }
+      e.tickT = (e.tickT ?? 0.5) - dt; if (e.tickT <= 0) { e.tickT = 0.5; if (b.hp < b.maxHp) { b.hp = Math.min(b.maxHp, b.hp + b.maxHp * C.heal * 0.5); G.texts.push({ x: b.x + (Math.random() - 0.5) * 30, y: b.y - b.r - 8, t: "+", c: "#9adf5a", life: 0.5 }); } G.lines.push({ x0: Math.round(e.x), y0: Math.round(e.y), x1: Math.round(b.x), y1: Math.round(b.y), life: 0.3, c: "#9adf5a" }); }
+      break;
+    }
     case "bomber": {
       if (e.st === "fuse") { e.stT -= dt; if (e.stT <= 0) { e.dead = true; explode(e.x, e.y, e.d.blast, A.dmg, true); } }
       else { move(e, Math.cos(toP) * sp, Math.sin(toP) * sp, mode); if (dP < A.trigger) { e.st = "fuse"; e.stT = A.fuse; } }
@@ -1460,15 +1493,16 @@ function bossPhase(e) {
   for (let i = 0; i < BR.phaseRing; i++) enemyShot(e, i / BR.phaseRing * TAU, 150, 1, 8, e.d.color);
   const pool = DATA.floors[G.R.floor].pool;
   for (let i = 0; i < ph; i++) { const a = i / ph * TAU, x = e.x + Math.cos(a) * 90, y = e.y + Math.sin(a) * 90; if (!hits(x, y, 16, "walk")) { const g = addEnemy(pool[(i * 3) % pool.length], x, y, Math.random, { forceElite: true }); g.spawn = 0.6; } }
-  if (ph === 3 && !e.patterns.includes("nuke")) e.patterns = [...e.patterns.flatMap((p) => [p]), "nuke"];
-  banner(ph === 2 ? _L`⚠ ${e.name} 進入第二階段！` : _L`⚠⚠ ${e.name} 最終階段！小心全場轟炸`);
+  { const ult = e.ghost ? "nuke" : DATA.bosses[G.R.floor]?.ult ?? "nuke"; if (ph === 3 && !e.patterns.includes(ult)) e.patterns = [...e.patterns, ult]; }   // 12-07 每隻王自己的大招（一王拉扯、二王冰封、三王和幽幽之王才是全場轟炸）
+  const ult3 = e.patterns.includes("pull") ? _L`⚠⚠ ${e.name} 最終階段！小心藤蔓拉扯` : e.patterns.includes("icetomb") ? _L`⚠⚠ ${e.name} 最終階段！小心整個房間結冰` : _L`⚠⚠ ${e.name} 最終階段！小心全場轟炸`;
+  banner(ph === 2 ? _L`⚠ ${e.name} 進入第二階段！` : ult3);
 }
 function updateBoss(e, dt, toP) {
   bossPhase(e); e.inv = (e.inv ?? 0) - dt;
   e.stT -= dt; e.ang += dt;
   const BR = DATA.bossRules, rage = BR.rage[Math.min(BR.rage.length, e.phase ?? 1) - 1] * (e.rateMul ?? 1) * (DF().rate ?? 1);   // 12-01 終焉：Boss 出招也快 2 倍
   if (e.ghost) ghostTick(e, dt);
-  if (e.st === "move") { const a = toP + Math.sin(e.t) * 0.8, bs = e.speed * (DF().spd ?? 1); move(e, Math.cos(a) * bs * dt, Math.sin(a) * bs * dt, "walk"); if (e.stT <= 0) { e.st = nextPattern(e); e.stT = DATA.bossPatterns[e.st]; e.k = 0; e.aimA = toP; } return; }
+  if (e.st === "move") { const a = toP + Math.sin(e.t) * 0.8, bs = e.speed * (DF().spd ?? 1); move(e, Math.cos(a) * bs * dt, Math.sin(a) * bs * dt, "walk"); if (e.stT <= 0) { e.st = nextPattern(e); e.stT = DATA.bossPatterns[e.st]; e.k = 0; e.vt = 0; e.aimA = toP; } return; }
   switch (e.st) {
     case "ring": if (e.k < 3 && e.stT < 1.2 - e.k * 0.4) { const n = Math.round(14 * rage); for (let i = 0; i < n; i++) enemyShot(e, i / n * TAU + e.k * 0.2, 170, 1, 7, e.d.color); e.k++; } break;
     case "spiral": e.k += dt; while (e.k > 0.07 / rage) { e.k -= 0.07 / rage; enemyShot(e, e.ang * 4, 190, 1, 6, e.d.color); enemyShot(e, e.ang * 4 + Math.PI, 190, 1, 6, e.d.color); } break;
@@ -1477,6 +1511,34 @@ function updateBoss(e, dt, toP) {
     // 苔石巨像: ground slam = two slow, wide rings; spores = big lingering clouds
     case "slam": if (e.k < 2 && e.stT < 1.4 - e.k * 0.6) { G.shake = 12; const n = Math.round(22 * rage); for (let i = 0; i < n; i++) enemyShot(e, i / n * TAU + e.k * 0.15, 120, 1, 9, "#9ad48a"); burst(e.x, e.y, "#7a5a32", 30); e.k++; } break;
     case "spore": if (e.k === 0) { e.k = 1; for (let i = 0; i < 7; i++) enemyShot(e, Math.atan2(G.P.y - e.y, G.P.x - e.x) + (i - 3) * 0.32, 70 + Math.random() * 40, 1, 13, "#c87ad4", { life: 6, seed: "sprout", seedP: 0.3 }); } break;
+    // 12-07 一王新招（主人選「藤蔓與孢子」）：藤蔓鞭＝先跟著瞄、鎖定後地上出綠色預警線、warn 秒後整條抽下去，抽中會被往王身上拖；每階段多抽一下（k 的最低位＝已鎖定）
+    case "vine": { const V = DATA.boss1.vine, n = Math.min(3, e.phase ?? 1), per = (DATA.bossPatterns.vine - 0.15) / n, i = e.k >> 1; e.vt += dt;
+      if (i < n) { if (!(e.k & 1)) { e.aimA = toP; if (e.vt >= per - V.warn) { e.k |= 1; vineWarn(e, V); } } else if (e.vt >= per) { e.vt = 0; e.k = (i + 1) * 2; vineStrike(e, V); } } break; }
+    // 種苔核：場上長出幾顆苔核（不會攻擊），活著就一直幫王回血，逼玩家選打王還是先清核；已經有的就補到滿
+    case "cores": if (e.k === 0) { e.k = 1; const C = DATA.boss1.cores, isCore = (q) => !q.dead && q.type === "mosscore"; let alive = G.enemies.filter(isCore).length, made = 0;
+      for (let t = 0; t < 60 && alive < C.n; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20;
+        if (Math.hypot(x - e.x, y - e.y) < 120 || hits(x, y, 14, "walk") || G.enemies.some((q) => isCore(q) && Math.hypot(q.x - x, q.y - y) < 150) || alivePL().some((p) => Math.hypot(p.x - x, p.y - y) < 80)) continue;
+        const c = addEnemy("mosscore", x, y, Math.random, { noElite: true }); c.spawn = 0.5; c.coreT = C.life; alive++; made++; }
+      if (made) G.texts.push({ x: e.x, y: e.y - e.r - 24, t: _L("🌱 苔核在幫它回血，先打掉！"), c: "#9adf5a", life: 1.8 }); } break;
+    // 大招「拉扯」（取代全場轟炸）：王站定把所有人往身上拖（翻滾中不會被拖），同時一圈一圈放慢孢子
+    case "pull": { const U = DATA.boss1.pull; if (e.k === 0) { e.k = 1; e.pt = 0; banner(_L("🌿 藤蔓拉扯！往外跑，別被拖過去")); G.shake = Math.max(G.shake, 8); }
+      for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * U.pow * dt, Math.sin(a) * U.pow * dt, "player"); }
+      e.pt -= dt; if (e.pt <= 0) { e.pt = 0.12; for (const p of alivePL()) G.lines.push({ x0: e.x, y0: e.y, x1: p.x, y1: p.y, life: 0.14, c: "#4fae3a" }); }
+      e.vt += dt; if (e.vt >= U.ring / rage) { e.vt = 0; const off = Math.random() * TAU; for (let i = 0; i < U.ringN; i++) enemyShot(e, off + i / U.ringN * TAU, U.ringSpeed, 1, 9, "#c87ad4", { life: 5 }); }
+      break; }
+    // 12-07 二王新招（主人選「冰牆切場地」）：全場結冰＝warn 秒後整個地板結冰（走路變慢），只留幾塊沒結冰的地方
+    case "glaze": if (e.k === 0) { e.k = 1; const Z = DATA.boss2.glaze, isl = []; for (let t = 0; t < 60 && isl.length < Z.islands; t++) { const x = 2 + Math.floor(Math.random() * (RW - 4)), y = 2 + Math.floor(Math.random() * (RH - 4)); if (G.room.grid[y][x] === 0 && isl.every((q) => Math.hypot(q[0] - x, q[1] - y) > 4.5)) isl.push([x, y]); }
+      G.temps = G.temps.filter((t) => t.kind !== "glaze"); G.temps.push({ tx: -1, ty: -1, kind: "glaze", warn: Z.warn, life: Z.life, isl, ir: Z.islandR }); banner(_L("❄ 地板要結冰了！站到沒結冰的地方")); } break;
+    // 冰牆：在玩家和王之間升起一排可以打碎的冰牆（第二階段起再加一排垂直的，把人夾在角落）
+    case "icewall": if (e.k === 0) { e.k = 1; const ps = alivePL(), n = (e.phase ?? 1) >= 2 ? 2 : 1; for (let j = 0; j < n && ps.length; j++) iceWallLine(e, ps[Math.floor(Math.random() * ps.length)], j); } break;
+    // 反彈冰球：大顆、慢、會在牆和冰牆之間反彈好幾次
+    case "bounce": { const B = DATA.boss2.bounce, n = B.n[Math.min(B.n.length, e.phase ?? 1) - 1]; if (e.k < n && e.stT < 1.3 - e.k * (1.1 / n)) { enemyShot(e, toP + (e.k % 2 ? 1 : -1) * (0.18 + 0.14 * Math.floor(e.k / 2)), B.speed, 1, B.r, "#bfefff", { slow: 1, bounce: B.bounces, life: B.life }); e.k++; } break; }
+    // 大招「冰封」（取代全場轟炸）：冰從四邊凍進來，只剩房間中央一塊；外面站著會凍傷。期間女王瞬移到外圈朝人射冰錐
+    case "icetomb": { const U = DATA.boss2.tomb; if (e.k === 0) { e.k = 1; G.temps = G.temps.filter((t) => t.kind !== "tomb" && t.kind !== "glaze"); G.temps.push({ tx: -1, ty: -1, kind: "tomb", warn: U.warn, life: U.life, kx: U.kx, ky: U.ky }); banner(_L("🧊 冰封！快回到房間中央")); G.shake = Math.max(G.shake, 8); }
+      else if (e.k <= 3 && e.stT < DATA.bossPatterns.icetomb - U.warn - 0.5 - (e.k - 1) * 1.5) { e.k++;
+        for (let t = 0; t < 40; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (!tombFree(U, Math.floor(x / T), Math.floor(y / T)) && !hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#bfefff", 20); e.x = x; e.y = y; burst(x, y, "#bfefff", 20); break; } }
+        const p = alivePL().sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0]; if (p) { const a0 = Math.atan2(p.y - e.y, p.x - e.x); for (let i = -2; i <= 2; i++) enemyShot(e, a0 + i * 0.16, 230 * rage, 1, 6, "#bfefff", { slow: 1 }); } }
+      break; }
     // 冰霜女王: aimed ice fans (slow), freezes the floor around you, blinks and drops an ice ring
     case "shards": if (e.k < 3 && e.stT < 1.4 - e.k * 0.4) { const a0 = Math.atan2(G.P.y - e.y, G.P.x - e.x); for (let i = -3; i <= 3; i++) enemyShot(e, a0 + i * 0.14, 260 * rage, 1, 6, "#bfefff", { slow: 1, freeze: i === 0 ? e.d.freeze : 0 }); e.k++; } break;
     case "frostfield": if (e.k === 0) { e.k = 1; const tx = Math.floor(G.P.x / T), ty = Math.floor(G.P.y / T); for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) <= 3) addTemp(tx + dx, ty + dy, "frost", 0.7, 5); } break;
@@ -1491,6 +1553,30 @@ function updateBoss(e, dt, toP) {
     case "summon": if (e.k === 0) { e.k = 1; const th = e.theme ?? G.R.floor, pool = DATA.bosses[th]?.summon ?? DATA.floors[G.R.floor].pool; for (let i = 0; i < 2 + th && G.enemies.filter((q) => !q.dead).length < BR.summonCap; i++) addEnemy(pool[i % pool.length], e.x + Math.cos(i * 2) * 70, e.y + Math.sin(i * 2) * 70, Math.random, { noElite: true }); } break;
   }
   if (e.stT <= 0) { e.st = "move"; e.stT = BR.rest / rage; }
+}
+// 12-07 一王藤蔓鞭：從王身上往瞄準方向抽一條，碰到牆／木箱／掩體就停（可以躲在掩體後面）。預警線放在 G.lines（tg＝寬度），連線房客也看得到
+function vineReach(e, V) { const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); let L = e.r; while (L < V.len && !solidAt(Math.floor((e.x + cA * (L + 8)) / T), Math.floor((e.y + sA * (L + 8)) / T), "bullet")) L += 8; return L; }
+function vineWarn(e, V) { const L = vineReach(e, V); G.lines.push({ x0: Math.round(e.x), y0: Math.round(e.y), x1: Math.round(e.x + Math.cos(e.aimA) * L), y1: Math.round(e.y + Math.sin(e.aimA) * L), life: V.warn, c: "#7adf5a", tg: V.w * 2 }); beep(240, 0.08, "triangle", 0.03, 120); }
+function vineStrike(e, V) {
+  const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA), L = vineReach(e, V);
+  G.lines.push({ x0: Math.round(e.x), y0: Math.round(e.y), x1: Math.round(e.x + cA * L), y1: Math.round(e.y + sA * L), life: 0.35, c: "#3f9a3a", w: V.w, v: 1 }); G.shake = Math.max(G.shake, 7); beep(150, 0.12, "sawtooth", 0.05, -70);
+  for (let d = e.r; d < L; d += 36) burst(e.x + cA * d, e.y + sA * d, "#6ad45a", 3);
+  for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA; if (t < 0 || t > L + p.r || Math.abs(px * sA - py * cA) > V.w + p.r) continue;
+    const landed = p.inv <= 0 && p.rollT <= 0 && !(p.jumpT > 0); withP(p, () => hurtPlayer(1));
+    if (landed && !p.down) { const dd = Math.hypot(px, py) || 1; let d = Math.min(V.yank, Math.max(0, dd - e.r - p.r - 8)); while (d > 0) { const s = Math.min(10, d); if (move(p, -px / dd * s, -py / dd * s, "player")) break; d -= s; } burst(p.x, p.y, "#3f9a3a", 10); } }   // 抽中會被往王身上拖一段（分小步走，不會穿牆）
+}
+// 12-07 二王冰牆：第 0 排擋在玩家和王中間（跟王→玩家的方向垂直），第 1 排放在玩家側邊；不蓋在人和怪身上，總數有上限
+function iceWallLine(e, p, j) {
+  const W = DATA.boss2.wall, dx = e.x - p.x, dy = e.y - p.y, ptx = Math.floor(p.x / T), pty = Math.floor(p.y / T), horizGap = Math.abs(dx) > Math.abs(dy), side = Math.random() < 0.5 ? 1 : -1;
+  let cxT = ptx, cyT = pty, vert;
+  if (j === 0) { vert = horizGap; if (horizGap) cxT += Math.sign(dx || 1) * 2; else cyT += Math.sign(dy || 1) * 2; }
+  else { vert = !horizGap; if (horizGap) cyT += (pty + side * 2 < 1 || pty + side * 2 > RH - 2 ? -side : side) * 2; else cxT += (ptx + side * 2 < 1 || ptx + side * 2 > RW - 2 ? -side : side) * 2; }
+  let cnt = G.temps.filter((t) => t.kind === "icewall").length; const half = Math.floor(W.len / 2);
+  for (let i = -half; i < W.len - half && cnt < W.max; i++) { const tx = vert ? cxT : cxT + i, ty = vert ? cyT + i : cyT; if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2) continue;
+    const v = G.room.grid[ty][tx], x = tx * T + 20, y = ty * T + 20; if (v !== 0 && v !== 4) continue;
+    if (alivePL().some((q) => Math.abs(q.x - x) < 24 + q.r && Math.abs(q.y - y) < 24 + q.r) || G.enemies.some((q) => !q.dead && Math.abs(q.x - x) < 20 + q.r && Math.abs(q.y - y) < 20 + q.r)) continue;
+    G.temps = G.temps.filter((t) => !(t.tx === tx && t.ty === ty)); G.temps.push({ tx, ty, kind: "icewall", warn: W.warn, life: W.life, hp: W.hp, hp0: W.hp }); cnt++; }
+  beep(900, 0.1, "triangle", 0.03, 400);
 }
 // 11-30 幽幽之王：每 rotateEvery 招換模仿下一個王（換顏色、喊一聲）；第三階段每 6 招插一次全場轟炸
 function nextPattern(e) {
@@ -1563,9 +1649,9 @@ function interact() {
       if (it.price) { G.pickups.splice(G.pickups.indexOf(it), 1); G.pickups.push({ kind: "weapon", id: old, x: clamp(G.P.x, 40, VW - 40), y: clamp(G.P.y + 34, 40, VH - 40), r: 16 }); }
       else { it.id = old; it.price = 0; }
     }
-    G.texts.push({ x: G.P.x, y: G.P.y - 24, t: _L("取得 ") + weapon().name, c: weapon().color, life: 1.2 }); SFX.pick();
+    G.texts.push({ x: G.P.x, y: G.P.y - 24, t: _L("取得 ") + weapon().name, c: weapon().color, life: 1.2 }); burst(G.P.x, G.P.y, "@pick", 1); SFX.pick();
   } else if (it.kind === "relic") { giveRelic(it.id); G.pickups.splice(G.pickups.indexOf(it), 1); }
-  else if (it.kind === "heart") { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 2); G.pickups.splice(G.pickups.indexOf(it), 1); SFX.pick(); }
+  else if (it.kind === "heart") { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 2); G.pickups.splice(G.pickups.indexOf(it), 1); burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); }
   else if (it.kind === "mppot") { G.P.mp = Math.min(G.P.maxMp, (G.P.mp ?? 0) + DATA.mana.potion.amount); G.pickups.splice(G.pickups.indexOf(it), 1); G.room.potBought = (G.room.potBought ?? 0) + 1; stAdd("manaPotions"); G.texts.push({ x: G.P.x, y: G.P.y - 26, t: `+${DATA.mana.potion.amount} MP`, c: "#7ab8ff", life: 1 }); SFX.pick(); }   // 12-01
   else if (it.kind === "chest") { G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
   else if (it.kind === "portal") { floorDone(); }
@@ -1673,7 +1759,7 @@ function renderChars() {
   }
   $("charInfo").textContent = _L`${DATA.chars[cur].icon} ${DATA.chars[cur].name}：${DATA.chars[cur].desc}`;
 }
-function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && G.PL.length > 1 ? G.PL : [G.P])) { q.relics.push(id); DATA.relics[id].apply(q); } /* 11-29 co-op: relics are shared by the whole team */ if (!silent) { stAdd("relics"); banner(_L`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); SFX.pick(); } }
+function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && G.PL.length > 1 ? G.PL : [G.P])) { q.relics.push(id); DATA.relics[id].apply(q); } /* 11-29 co-op: relics are shared by the whole team */ if (!silent) { stAdd("relics"); banner(_L`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); if (G.P) burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); } }
 
 // ---------------------------------------------------------------- 11-29 side story 〈螢火與骰子〉 (lore.js)
 // Fragments turn up now and then during normal runs (at most 1 per floor, 2 per run / 3 in endless, planned when a floor is made)
@@ -3038,7 +3124,7 @@ function guestMove(me, inp, dt) {
   if (!NET.predOn) {   // 翻滾、倒地、冰凍、被纏住：跟著房主的位置走
     const k = 1 - Math.exp(-dt * 18); me.x += (me.tx - me.x) * k; me.y += (me.ty - me.y) * k; NET.hist = []; me.cx = me.cy = 0; return;
   }
-  const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && fk === "frost" ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
+  const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
   move(me, inp.pmx * me.speed * slowF * dt, inp.pmy * me.speed * slowF * dt, "player");
   me.x = clamp(me.x, -2, VW + 2); me.y = clamp(me.y, -2, VH + 2);
   if (me.cx || me.cy) { const k = 1 - Math.exp(-dt * 12), ax = me.cx * k, ay = me.cy * k; me.x += ax; me.y += ay; me.cx -= ax; me.cy -= ay; for (const s of NET.hist) { s[1] += ax; s[2] += ay; } }
@@ -3146,7 +3232,7 @@ function update(dt) {
   if (roomsSplit() && G.enemies.some((e) => !e.dead)) gatherTo(G.room);   // 房主這間開打了，別間的人拉回來
 }
 function roomFx(dt) {
-  for (const t of G.temps) { if (t.warn > 0) t.warn -= dt; else t.life -= dt; }
+  for (const t of G.temps) { if (t.warn > 0) { t.warn -= dt; if (t.warn <= 0 && t.kind === "icewall") { burst(t.tx * T + 20, t.ty * T + 20, "#eafcff", 5); for (const e of G.enemies) if (!e.dead && hits(e.x, e.y, e.r, e.d.ghost ? "ghost" : "walk")) unstick(e, e.d.ghost ? "ghost" : "walk"); } }   /* 12-07 冰牆升起來的那一刻，站在上面的怪推到旁邊，不會卡在冰裡 */ else t.life -= dt; }
   G.temps = G.temps.filter((t) => t.warn > 0 || t.life > 0);
   for (const l of G.lines) l.life -= dt; G.lines = G.lines.filter((l) => l.life > 0);
 }
@@ -3184,13 +3270,14 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     } }
   else {
     P.rollHit = null;
-    const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && fk === "frost" ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
+    const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
     if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
   }
   P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.confT = (P.confT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
   if (P.pet) petTick(P, dt);
   { const fk = floorKind(P.x, P.y);
-    if (fk === "frost" && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
+    if (fk === "rime" && !P.frostImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: _L("凍傷！"), c: "#9adfff", life: 0.7 }); hurtPlayer(1, "env"); }   // 12-07 二王大招冰封：站在結冰的外圈會一直受傷
+    if ((fk === "frost" || fk === "rime") && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
     if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: _L("灼燒！"), c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env"); } }
   if (P.down) return;
   // aim: mouse on desktop, auto-aim on touch (or keyboard-only); guests send their own aim
@@ -3278,6 +3365,7 @@ function updateWorld(dt) {
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
     if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
       if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
+      if (b.own === "p") { const iw = iceAt(tx, ty); if (iw) { iw.hp -= b.dmg; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 玩家子彈打得碎二王的冰牆
       if (b.bounce > 0) { b.bounce--; if (solidAt(Math.floor(nx / T), Math.floor(b.y / T), "bullet")) b.vx *= -1; else b.vy *= -1; continue; }
       b.life = 0; if (b.own === "e") sprout(b); if (b.blast) explode(b.x, b.y, b.blast, b.dmg * 0.8, false); else burst(b.x, b.y, b.color, 4); continue;
     }
@@ -3292,7 +3380,7 @@ function updateWorld(dt) {
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
           damageEnemy(e, b.dmg, b.crit, true, b);
           if (G.R.modRun && !b.modB && (b.pp ?? G.ME) === G.ME) modFire("bhit", { who: "player", e, dmg: b.dmg });   /* 12-04 積木模組「我的子彈打中敵人時」（模組自己射的子彈不算，避免連鎖） */
-          const hsOk = performance.now() - (G.hsLast || 0) > 150; if (hsOk) G.hsLast = performance.now();   /* 12-05 F050 大陸玩家：移速忽快忽慢＝連射時每一發命中都進慢動作，整個遊戲（含玩家）一直被拖慢 → 玩家不吃停頓（15_main slowK），停頓最多每 0.15 秒一次 */ if (!CTRL.feel) { if (hsOk) G.hitstop = Math.max(G.hitstop, 0.015); } else { const F = DATA.feel.hit; if (hsOk || b.crit) G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); e.pop = F.pop;
+          const hsOk = performance.now() - (G.hsLast || 0) > 150; if (hsOk) G.hsLast = performance.now();   /* 12-05 F050 大陸玩家：移速忽快忽慢＝連射時每一發命中都進慢動作，整個遊戲（含玩家）一直被拖慢 → 玩家不吃停頓（15_main slowK），停頓最多每 0.15 秒一次 */ if (!CTRL.feel) { if (hsOk) G.hitstop = Math.max(G.hitstop, 0.015); } else { const F = DATA.feel.hit; if (hsOk || b.crit) G.hitstop = Math.max(G.hitstop, b.crit ? F.critStop : F.stop); G.shake = Math.max(G.shake, F.shake * (b.crit ? 2 : 1)); burst(b.x, b.y, b.crit ? "#ffd25a" : "#fffbe0", b.crit ? F.spark * 2 : F.spark); if (b.crit) burst(b.x, b.y, "@crit", 1); e.pop = F.pop;
             { const now = performance.now(); if (now - (G.hitSndT ?? 0) > 45) { G.hitSndT = now; beep(b.crit ? 900 : 520, 0.035, "square", 0.03, -300); } }   /* 12-03 打擊感：爆擊多停一下＋小擊退（每隻怪 0.15 秒最多推一次，免得連射把怪推到動不了） */
             if (!e.dead && (e.knT ?? 0) <= G.R.t) { e.knT = G.R.t + 0.15; const sp = Math.hypot(b.vx, b.vy) || 1, k = e.boss ? F.bossKnock : e.elite ? F.eliteKnock : F.knock; if (k > 0) move(e, b.vx / sp * k, b.vy / sp * k, e.d?.ghost ? "ghost" : "walk"); } }
           if (b.chain > 0) { let from = e, dmg = b.dmg * 0.7; const done = new Set([e]); for (let c = 0; c < b.chain; c++) { let nxt = null, bd = 170; for (const q of G.enemies) { if (q.dead || q.spawn > 0 || done.has(q)) continue; const d = dist(from, q); if (d < bd) { bd = d; nxt = q; } } if (!nxt) break; done.add(nxt); G.lines.push({ x0: from.x, y0: from.y, x1: nxt.x, y1: nxt.y, life: 0.18, c: b.color }); damageEnemy(nxt, dmg, false, true, b); from = nxt; dmg *= 0.8; } }
@@ -3394,7 +3482,8 @@ function draw() {
   const key = roomKey(pixFloor); if (BGC.key !== key) bakeRoom(F, st, pixFloor, key);
   cx.drawImage(BGC.cv, 0, 0, VW, VH);
   for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
-  for (const t of G.temps) { const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
+  for (const t of G.temps) if (t.tx < 0) drawRoomIce(t);   // 12-07 二王：全場結冰／冰封（整間一筆）
+  for (const t of G.temps) { if (t.tx < 0) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
@@ -3419,7 +3508,13 @@ function draw() {
       cx.fillStyle = `rgba(255,40,60,${0.22 * pulse})`; cx.beginPath(); cx.arc(b.x, b.y, rr + 4, 0, TAU); cx.fill(); cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU); cx.stroke();
       const bs = b.slow ? bpF || bpE : bpE; if (bs) { blit(bs, b.x, b.y, animF(10), b.r * 2.6); continue; } cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); } }
   cx.shadowBlur = 0;
-  for (const l of G.lines) if (l.w) {   // 11-29 laser beam: glow + core
+  for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
+    if (l.tg) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
+    else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
+      const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; cx.fillStyle = "#143214"; for (let d = 18, k = 0; d < L; d += 26, k++) { const s = k % 2 ? 1 : -1, bx = l.x0 + dx / L * d + nx * s * (l.w / 2 + 3), by = l.y0 + dy / L * d + ny * s * (l.w / 2 + 3); cx.fillRect(Math.round(bx) - 2, Math.round(by) - 2, 5, 5); }   /* 刺 */
+      cx.globalAlpha = 1; cx.lineCap = "butt"; }
+  }
+  for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
     const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
     cx.globalAlpha = al * 0.35; cx.lineWidth = l.w * 2; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke();
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
@@ -3442,9 +3537,9 @@ function draw() {
     for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { const g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rr * 1.8); g.addColorStop(0, "rgba(255,230,90,0.35)"); g.addColorStop(1, "rgba(255,230,90,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(o.x, o.y, rr * 1.8, 0, TAU); cx.fill(); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = 16; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
-  for (const l of G.lines) if (!l.w) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
+  for (const l of G.lines) if (!l.w && !l.tg) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
   for (const p of G.parts) { cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
-  cx.globalAlpha = 1;
+  cx.globalAlpha = 1; pfxDraw();   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
   cx.globalAlpha = 1;
@@ -3715,6 +3810,33 @@ function crateMark(px, py) {
   cx.strokeStyle = "#ffc25a"; cx.lineWidth = 2; cx.strokeRect(px + a, py + a, b, b);
   cx.strokeStyle = "rgba(255,226,160,0.85)"; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(px + a + 3, py + a + 3); cx.lineTo(px + a + b - 3, py + a + b - 3); cx.moveTo(px + a + b - 3, py + a + 3); cx.lineTo(px + a + 3, py + a + b - 3); cx.stroke();
   cx.fillStyle = "#fff2c8"; for (const [dx, dy] of [[0, 0], [b, 0], [0, b], [b, b]]) cx.fillRect(px + a + dx - 2, py + a + dy - 2, 4, 4);
+}
+// 12-07 二王的冰：整間結冰（glaze 留幾塊沒結冰的島、tomb 只留房間中央）和可以打碎的冰牆
+function iceTileSpr() { const tk = "tiles/s2_ice"; let ts = spr(tk), tf = animF(5); if (!ts && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } return ts ? [ts, tf % ts.frames] : null; }
+function drawRoomIce(t) {
+  const tomb = t.kind === "tomb", warn = t.warn > 0, pu = 0.5 + 0.5 * Math.sin(performance.now() / 70), is = warn ? null : iceTileSpr(), g = G.room.grid;
+  cx.globalAlpha = warn ? 1 : Math.min(1, t.life * 2.5);
+  for (let y = 1; y < RH - 1; y++) for (let x = 1; x < RW - 1; x++) { const v = g[y][x]; if (v === 1 || v === 2 || v === 3 || v === 6 || (tomb ? tombFree(t, x, y) : glazeFree(t, x, y))) continue; const px = x * T, py = y * T;
+    if (warn) { cx.fillStyle = tomb ? `rgba(120,170,255,${0.10 + 0.14 * pu})` : `rgba(180,230,255,${0.08 + 0.12 * pu})`; cx.fillRect(px + 2, py + 2, T - 4, T - 4); cx.strokeStyle = `rgba(200,240,255,${0.35 + 0.4 * pu})`; cx.lineWidth = 1; cx.strokeRect(px + 4.5, py + 4.5, T - 9, T - 9); continue; }
+    if (is) cx.drawImage(is[0].img, is[1] * is[0].w, 0, is[0].w, is[0].h, px, py, T, T); else { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); }
+    if (tomb) { cx.fillStyle = "rgba(30,70,190,0.34)"; cx.fillRect(px, py, T, T); } }
+  cx.globalAlpha = 1;
+  if (tomb) { cx.strokeStyle = warn ? `rgba(140,255,160,${0.5 + 0.5 * pu})` : "rgba(140,255,160,0.55)"; cx.lineWidth = 2; cx.setLineDash([8, 6]); cx.beginPath(); cx.ellipse(VW / 2, VH / 2, t.kx * T, t.ky * T, 0, 0, TAU); cx.stroke(); cx.setLineDash([]); }
+  else if (warn) { cx.strokeStyle = `rgba(140,255,160,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.setLineDash([8, 6]); for (const q of t.isl) { cx.beginPath(); cx.arc(q[0] * T + 20, q[1] * T + 20, t.ir * T - 4, 0, TAU); cx.stroke(); } cx.setLineDash([]); }
+}
+function drawIceWall(t) {
+  const px = t.tx * T, py = t.ty * T;
+  if (t.warn > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(190,240,255,${0.12 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(220,250,255,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
+  if (t.life < 1.2 && Math.floor(t.life * 8) % 2 === 0) cx.globalAlpha = 0.55;   // 快融化了：閃
+  cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 3, py + T - 4, T - 6, 6);
+  cx.fillStyle = "#16324e"; cx.fillRect(px + 1, py + 1, T - 2, T - 2);
+  cx.fillStyle = "#7cc4e8"; cx.fillRect(px + 3, py + 3, T - 6, T - 6);
+  cx.fillStyle = "#dff6ff"; cx.fillRect(px + 3, py + 3, T - 6, 8); cx.fillRect(px + 3, py + 3, 4, T - 14);
+  cx.fillStyle = "#a8e0f8"; cx.fillRect(px + 9, py + 13, T - 16, 6);
+  cx.fillStyle = "#3f86b8"; cx.fillRect(px + 3, py + T - 11, T - 6, 8); cx.fillRect(px + T - 8, py + 11, 5, T - 22);
+  cx.fillStyle = "#ffffff"; cx.fillRect(px + 7, py + 6, 6, 2); cx.fillRect(px + 7, py + 8, 2, 4); cx.fillRect(px + 22, py + 16, 4, 2);
+  if (t.hp0 && t.hp < t.hp0 * 0.6) { cx.fillStyle = "#16324e"; cx.fillRect(px + 12, py + 6, 2, 8); cx.fillRect(px + 14, py + 14, 2, 6); cx.fillRect(px + 16, py + 20, 6, 2); cx.fillRect(px + 22, py + 22, 2, 8); if (t.hp < t.hp0 * 0.3) { cx.fillRect(px + 24, py + 6, 2, 10); cx.fillRect(px + 8, py + 24, 8, 2); cx.fillRect(px + 26, py + 16, 6, 2); } }
+  cx.globalAlpha = 1;
 }
 function drawLavaTile(px, py, k) {
   if (k === "lava") { const g = cx.createRadialGradient(px + 20, py + 20, 2, px + 20, py + 20, 26); g.addColorStop(0, "#ffe08a"); g.addColorStop(0.5, "#ff7a2a"); g.addColorStop(1, "#a02a10"); cx.fillStyle = g; cx.fillRect(px + 1, py + 1, T - 2, T - 2); return; }
@@ -4388,7 +4510,7 @@ function drawFloorTitle() {
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
-const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop|rogue_gfx/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
+const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop|rogue_gfx|rogue_pfx|rogue_boss/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
   lastR: null, lastDepth: 0, bossDepth: 0, bossT: 0, wpn: {}, skills: 0, skillCdPrev: 0, errs: 0, sentAt: 0, ended: false, beatT: 0 };
 {
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");

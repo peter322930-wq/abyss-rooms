@@ -25,7 +25,7 @@ const SCHEMA = {
   shot: { req: { rate: num(0.01, 20), speed: num(10, 2000) }, opt: { dmg: num(0, 20), count: num(1, 64), spread: num(0, 6.3), size: num(2, 40), ring: T.b, slow: num(0, 10), freeze: num(0, 5), seed: T.s, seedP: num(0, 1) } },
   lob: { req: { every: num(0.5, 60), delay: num(0.3, 5), r: num(10, 300), dmg: num(0, 10), range: num(50, 3000) }, opt: { burn: num(0, 15) } },
   elites: { req: { name: T.s, weight: num(0, 1000), minFloor: num(1, 3), incompatible: T.a, mods: T.o }, opt: {} },
-  bosses: { req: { name: T.s, hp: num(1, 1e6), r: num(8, 120), color: T.c, patterns: T.a, desc: T.s }, opt: { summon: T.a, freeze: num(0, 5), rotate: T.b } },
+  bosses: { req: { name: T.s, hp: num(1, 1e6), r: num(8, 120), color: T.c, patterns: T.a, desc: T.s }, opt: { summon: T.a, freeze: num(0, 5), rotate: T.b, ult: T.s } },   // 12-07 ult＝第三階段的大招（沒寫＝nuke）
   floors: { req: { name: T.s, floor: T.c, wall: T.c, accent: T.c, pool: T.a, rooms: T.a }, opt: { trap: T.s } },
 };
 const AI_NO_CFG = ["chase", "turret"];   // 這兩種 AI 沒有可調參數
@@ -79,6 +79,7 @@ for (const [id, f] of Object.entries(F)) {
 for (const [id, b] of Object.entries(B)) {
   for (const p of b.patterns) if (!has(DATA.bossPatterns ?? {}, p)) err(`bosses.${id}.patterns`, `招式「${p}」不存在（可用：${Object.keys(DATA.bossPatterns ?? {}).join("、")}）`);
   for (const k of b.summon ?? []) if (!has(E, k)) err(`bosses.${id}.summon`, `「${k}」不是敵人`);
+  if (b.ult && !has(DATA.bossPatterns ?? {}, b.ult)) err(`bosses.${id}.ult`, `大招「${b.ult}」不存在`);
   if (!has(F, id)) err(`bosses.${id}`, "沒有對應的樓層 floors." + id);
 }
 for (const id of Object.keys(F)) if (!has(B, id)) err(`floors.${id}`, "這一層沒有 Boss（bosses." + id + "）");
@@ -101,7 +102,7 @@ for (const [k, v] of Object.entries(DATA.bossPatterns ?? {})) if (!(v > 0 && v <
 for (const [kind, s] of Object.entries(DATA.support ?? {})) if (!(s.every > 0)) err(`support.${kind}.every`, "要大於 0（不然每一幀都放技能）");
 for (const [ai, c] of Object.entries(DATA.ai ?? {})) for (const [k, v] of Object.entries(c)) if (typeof v !== "number" || !Number.isFinite(v) || v < 0) err(`ai.${ai}.${k}`, `應該是 ≥0 的數字，現在是 ${JSON.stringify(v)}`);
 // 沒有任何樓層會生成、也不會被分裂／召喚／支援抽到的敵人 → 提醒（不算錯）
-const used = new Set([...Object.values(F).flatMap((f) => f.pool), ...Object.values(B).flatMap((b) => b.summon ?? []), ...Object.values(E).map((e) => e.splitInto).filter(Boolean), ...Object.keys(E).filter((k) => E[k].support), ...Object.values(E).map((e) => e.shot?.seed).filter(Boolean)]);
+const used = new Set([...Object.values(F).flatMap((f) => f.pool), ...Object.values(B).flatMap((b) => b.summon ?? []), ...Object.values(E).map((e) => e.splitInto).filter(Boolean), ...Object.keys(E).filter((k) => E[k].support), ...Object.values(E).map((e) => e.shot?.seed).filter(Boolean), ...(B[1]?.patterns?.includes("cores") ? ["mosscore"] : [])]);   // 12-07 苔核由一王的 cores 招式種出來
 for (const k of Object.keys(E)) if (!used.has(k)) warn(`enemies.${k}`, "目前不會出現在任何地方（沒放進怪物池／召喚／分裂）");
 
 for (const w of warns) console.log("⚠ " + w);

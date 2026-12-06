@@ -15,6 +15,8 @@
 
 - **PeerJS**（MIT License, Copyright (c) 2015 Michelle Bu and Eric Zhang）— https://github.com/peers/peerjs
   - 11-29 多人連線用它做房間代碼配對和 WebRTC 點對點連線；檔案原封不動放在 `vendor/peerjs.min.js`，授權全文 `vendor/PEERJS_LICENSE.txt`。配對用的是 PeerJS 官方免費公開伺服器（0.peerjs.com），遊戲資料走玩家之間的直連。
+- **pixelfx** by Patch（MIT License）— https://github.com/patch-gg/pixelfx ；其中部分特效改自 Hugo Duprez 的 Sprite Fusion VFX（MIT License, Copyright (c) 2026 Hugo Duprez）— https://www.spritefusion.com/pixel-art-vfx
+  - 12-07 測試版（網址含 rogue_pfx）：用它的工具把 4 個特效（poof、crit-hit、plasma-explosion 改火焰色、collect-burst 改金色）烘成圖放在 `art/claude/pfx/`，播放程式是自己寫的。正式版目前沒有啟用。
 - **俐方體11號 Cubic 11**（SIL Open Font License 1.1，ACh-K；基於 M+ BITMAP FONTS／JF Dot M+H 12）— https://github.com/ACh-K/Cubic-11
 - 11-30 介面改成像素風用的中文點陣字型；檔案原封不動放在 `vendor/Cubic_11.woff2`，授權全文 `vendor/CUBIC11_OFL.txt`。
 - **Galmuri11**（SIL Open Font License 1.1，Lee Minseo／quiple）— https://github.com/quiple/galmuri
