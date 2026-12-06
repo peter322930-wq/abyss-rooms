@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>co-op slow uplink test</title></head>
+<body>
+<!-- 12-06 房主上傳很慢（手機網路）時，房客看到的畫面會落後多久。要用 http 開。
+     ?bw=房主上傳 KB/s（預設 80）&lag=單程毫秒（預設 40）。量「房客手上最新快照比房主現在晚幾毫秒」（age）。 -->
+<pre id="out">running</pre>
+<iframe id="h" width="400" height="240"></iframe>
+<iframe id="g" width="400" height="240"></iframe>
+<script>
+const Q = new URLSearchParams(location.search), BW = +(Q.get("bw") || 80), LAG = +(Q.get("lag") || 40);
+document.getElementById("h").src = "index.html?nettest=1&netlag=" + LAG + "&netbw=" + BW;
+document.getElementById("g").src = "index.html?nettest=1&netlag=" + LAG;
+const out = { bw: BW, lag: LAG, steps: [], errors: [] };
+const H = () => document.getElementById("h").contentWindow, Gw = () => document.getElementById("g").contentWindow;
+const A = (w) => w.__abyss;
+const ok = (name, cond, extra) => { out.steps.push((cond ? "PASS " : "FAIL ") + name + (extra !== undefined ? " " + JSON.stringify(extra) : "")); if (!cond) out.fail = (out.fail || 0) + 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let onFrame = null;
+const frames = async (n) => { for (let i = 0; i < n; i++) { A(H()).tick(1 / 30); A(Gw()).tick(1 / 30); onFrame?.(); await sleep(33); } };
+const until = async (fn, n = 300) => { for (let i = 0; i < n; i++) { if (fn()) return true; await frames(1); } return false; };
+async function run() {
+  for (const w of [H(), Gw()]) w.addEventListener("error", (e) => out.errors.push((w === H() ? "host: " : "guest: ") + e.message));
+  const h = A(H()), g = A(Gw());
+  h.mpHost();
+  ok("host got a room code", await until(() => h.NET.code));
+  Gw().document.getElementById("mpCode").value = h.NET.code; g.mpJoin();
+  ok("guest joined", await until(() => h.NET.guests.length === 1 && (g.NET.roster || []).length === 2));
+  h.mpStartRun(false);
+  ok("guest in game", await until(() => g.state === "play" && g.PL.length === 2 && g.ME));
+  for (const p of h.PL) p.inv = 9999;
+  const sizes = []; const L = h.NET.guests[0].link, send0 = L.send; const sentAt = new Map(); L.send = (o) => { if (o.ht !== undefined) sentAt.set(o.ht, performance.now()); const n = send0(o); if (o.t === "s" || o.sn !== undefined) sizes.push(+n || 0); return n; };
+  // 彈幕＋很多怪：快照變大（跟終焉無盡深層差不多）
+  const fill = () => { const eb = h.bullets.filter((b) => b.own === "e").length; for (let i = eb; i < 350; i++) h.bullets.push({ x: 60 + (i % 30) * 25, y: 60 + Math.floor(i / 30) * 25, vx: -151 + (i % 7) * 43, vy: 117 - (i % 5) * 61, r: 4.5, dmg: 1, own: "e", life: 30, color: i % 2 ? "#ff5a5a" : "#c86bff" }); };
+  for (let i = 0; i < 30; i++) h.spawn("slime", 150 + (i % 10) * 60, 120 + Math.floor(i / 10) * 80);
+  const ages = [], real = []; const t0 = performance.now();
+  let lastHt = 0, gotN = 0; onFrame = () => { fill(); if (g.NET.curHt) { ages.push(h.NET.hclk * 1000 - g.NET.curHt * 1000); if (g.NET.curHt !== lastHt) { lastHt = g.NET.curHt; gotN++; } const st = sentAt.get(Math.round(g.NET.curHt * 1000)); if (st) real.push(performance.now() - st); } };
+  await frames(60); ages.length = 0; real.length = 0; gotN = 0; const tr0 = performance.now(); const sn0 = h.NET.snapN;
+  await frames(180);   // 6 秒
+  onFrame = null;
+  const s = ages.slice().sort((a, b) => a - b), p = (q) => Math.round(s[Math.min(s.length - 1, Math.floor(s.length * q))]);
+  out.age = { median: p(0.5), p90: p(0.9), max: Math.round(s[s.length - 1]) };
+  out.snapBytes = Math.round(sizes.reduce((a, b) => a + b, 0) / Math.max(1, sizes.length));
+  const secs = (performance.now() - tr0) / 1000; out.realSecs = +secs.toFixed(1); out.guestSnapsPerSec = +(gotN / secs).toFixed(1); const r2 = real.slice().sort((a, b) => a - b); out.realAge = { median: Math.round(r2[Math.floor(r2.length / 2)]), p90: Math.round(r2[Math.floor(r2.length * 0.9)]) };
+  out.hostIv = h.NET.iv; out.skipped = h.NET.guests[0].skipN || 0; out.rtt = Math.round(g.NET.rtt || 0);
+  ok("guest view not far behind on slow uplink (real p90 age < 500ms)", out.realAge.p90 < 500, out.realAge);
+  ok("guest still gets several snapshots/s", out.guestSnapsPerSec >= 3, out.guestSnapsPerSec);
+  out.errorsCount = out.errors.length;
+}
+setTimeout(() => run().catch((e) => out.errors.push("test: " + e.message + " " + (e.stack || "").split("\n")[1])).finally(() => { out.done = true; document.getElementById("out").textContent = JSON.stringify(out, null, 1); }), 1500);
+</script>
+</body></html>

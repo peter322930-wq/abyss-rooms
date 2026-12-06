@@ -12,6 +12,9 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
   const LAG = LOOP ? +(new URLSearchParams(location.search).get("netlag") || 0) : 0;
   let lastT = 0;   // 照順序到；12-05 加 &netshuf=1：不保證順序（模擬現在的不照順序通道）
   const SHUF = LOOP && new URLSearchParams(location.search).get("netshuf") === "1";
+  const BW = LOOP ? +(new URLSearchParams(location.search).get("netbw") || 0) * 1024 : 0;   // 12-06 位元組／秒，0＝不限
+  let bwQ = 0, bwT = performance.now();
+  const bwDrain = () => { const n = performance.now(); bwQ = Math.max(0, bwQ - (n - bwT) / 1000 * BW); bwT = n; };
   const later = (fn) => { if (!LAG) return fn(); let t = performance.now() + LAG * (0.8 + Math.random() * 0.4); if (!SHUF) { t = Math.max(t, lastT); lastT = t; } setTimeout(fn, t - performance.now()); };
   // 12-05 PeerJS 的 json 通道遇到 ≥16300 位元組的訊息會「直接丟掉」（只發一個沒人聽的 error）→ 彈幕多、換房帶地圖時快照整份不見，
   //   房客畫面卡住／跳。大訊息切成每段 5000 字的 {t:"pt"} 分段送，收到端拼回去（舊版客戶端不認得 pt，等於跟以前一樣被丟掉，不會壞）。
@@ -47,7 +50,11 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
     const bc = new BroadcastChannel("abyss-net-" + code), links = new Map();
     bc.onmessage = (ev) => {
       const m = ev.data; if (m.to !== "host") return;
-      if (m.kind === "hello") { const link = { id: m.from, asm: mkAsm(), send: (o) => packSend((x) => bc.postMessage({ to: m.from, from: "host", kind: "data", o: x }), o), close: () => { bc.postMessage({ to: m.from, from: "host", kind: "bye" }); links.delete(m.from); } }; links.set(m.from, link); bc.postMessage({ to: m.from, from: "host", kind: "welcome" }); cb.onConn(link); }
+      if (m.kind === "hello") {
+        // 12-06 測試用 &netbw=KB/s：模擬房主上傳很慢（手機網路）。所有房客共用同一條上傳＝一個排隊；busy() 回報還沒送出去的位元組
+        const post = (x) => bc.postMessage({ to: m.from, from: "host", kind: "data", o: x });
+        const bwSend = (x) => { if (!BW) return post(x); bwDrain(); bwQ += JSON.stringify(x).length; setTimeout(() => post(x), bwQ / BW * 1000); };
+        const link = { id: m.from, asm: mkAsm(), send: (o) => packSend(bwSend, o), busy: () => { if (!BW) return 0; bwDrain(); return bwQ; }, close: () => { bc.postMessage({ to: m.from, from: "host", kind: "bye" }); links.delete(m.from); } }; links.set(m.from, link); bc.postMessage({ to: m.from, from: "host", kind: "welcome" }); cb.onConn(link); }
       else if (m.kind === "data") { const l = links.get(m.from); if (l) later(() => l.asm(m.o, (o) => cb.onData(l, o))); }
       else if (m.kind === "bye") { const l = links.get(m.from); if (l) { links.delete(m.from); cb.onClose(l); } }
     };
