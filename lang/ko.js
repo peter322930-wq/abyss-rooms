@@ -1646,3 +1646,8 @@ Object.assign(window.ABYSS_KO, {
   "🎮 自訂按鍵位置": "🎮 커스텀 버튼 위치",
   "<div class=\"leBox\"><b>🎮 自訂按鍵</b><span class=\"leTip\">用手指把按鈕拖到順手的位置。橫拿、直拿各存一套；搖桿會在射擊鈕的另一邊。</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">恢復預設</button><button class=\"meta\" data-a=\"left\">左手預設</button><button class=\"meta\" data-a=\"done\">完成</button></div></div>": "<div class=\"leBox\"><b>🎮 커스텀 버튼</b><span class=\"leTip\">손가락으로 버튼을 끌어 편한 위치에 두세요. 가로·세로 각각 따로 저장되며, 조이스틱은 사격 버튼 반대편에 놓입니다.</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">기본값 복원</button><button class=\"meta\" data-a=\"left\">왼손 기본값</button><button class=\"meta\" data-a=\"done\">완료</button></div></div>",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_KO, {
+  "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 6 秒；把附近的怪物吸進去，很大範圍內怪物的子彈也會被吸進去吞掉，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞": "블랙홀탄을 발사해 적이나 벽에 맞거나 끝까지 날아가면 블랙홀이 열려 6초간 지속돼요. 주변 몬스터를 빨아들이고, 넓은 범위의 몬스터 탄환도 빨아들여 삼켜요. 몬스터는 안에 갇혀 맴돌며 공격하지 못해요(Boss는 영향 없음). 필드에는 블랙홀이 최대 하나만 존재해요",
+});

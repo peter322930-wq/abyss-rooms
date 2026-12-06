@@ -994,7 +994,8 @@ function bholeTick(dt) {
     for (const b of G.bullets) {   // 怪物的子彈：往黑洞彎過去，到中心就被吞掉
       if (b.own !== "e" || b.life <= 0) continue; const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy);
       if (d < B.eat) { b.life = 0; if (Math.random() < 0.4) G.parts.push({ x: h.x, y: h.y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, life: 0.25, c: "#d8b8ff", s: 2 }); continue; }
-      if (d < B.pull) { const sp = Math.hypot(b.vx, b.vy) || 1, pull = B.bulletPull * (1 - d / B.pull) * dt; b.vx += dx / d * pull; b.vy += dy / d * pull; const ns = Math.hypot(b.vx, b.vy); b.vx *= sp / ns; b.vy *= sp / ns; }
+      // 12-06 主人：吸子彈範圍大三倍（bulletR）、吸力更強：直接把子彈的方向往黑洞轉（越近轉越快），不會繞圈逃掉
+      if (d < B.bulletR) { const k = 0.35 + 0.65 * (1 - d / B.bulletR), va = Math.atan2(b.vy, b.vx), ta = Math.atan2(dy, dx), sp = Math.hypot(b.vx, b.vy) || 1; let da = ta - va; da = Math.atan2(Math.sin(da), Math.cos(da)); const turn = Math.sign(da) * Math.min(Math.abs(da), B.bulletTurn * k * dt), na = va + turn; b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; b.life = Math.max(b.life, d / sp + 0.2); }
     }
     if (Math.random() < 0.5) { const a = Math.random() * TAU, r = B.pull * (0.6 + Math.random() * 0.4); G.parts.push({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r, vx: -Math.cos(a) * r * 1.6, vy: -Math.sin(a) * r * 1.6, life: 0.55, c: Math.random() < 0.5 ? "#9a6aff" : "#3a1a6a", s: 2 }); }
     h.txtT -= dt; if (held && h.txtT <= 0) { h.txtT = 0.9; G.texts.push({ x: h.x, y: h.y - 40, t: _L("轉轉回收中！"), c: "#ff4a4a", life: 0.85 }); }
@@ -1006,6 +1007,7 @@ function drawBholes() {
     const grow = Math.min(1, h.t * 4), fade = Math.min(1, Math.max(0, h.life) * 2.5), R = 26 * grow * (0.4 + 0.6 * fade), spin = h.t * 5;
     cx.save(); cx.translate(h.x, h.y);
     const g = cx.createRadialGradient(0, 0, 0, 0, 0, B.pull * 0.55 * grow); g.addColorStop(0, "rgba(90,30,170,0.32)"); g.addColorStop(1, "rgba(90,30,170,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, B.pull * 0.55 * grow, 0, TAU); cx.fill();   // 外圈的引力暈
+    if (B.bulletR) { cx.globalAlpha = 0.22 * fade * grow; cx.strokeStyle = "#b080ff"; cx.lineWidth = 2; cx.setLineDash([6, 8]); cx.lineDashOffset = -h.t * 30; cx.beginPath(); cx.arc(0, 0, B.bulletR * grow, 0, TAU); cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1; }   // 12-06 吸子彈範圍的虛線圈
     for (let k = 0; k < 3; k++) {   // 吸積盤：三條旋轉的弧，像素風一格一格畫
       cx.strokeStyle = k === 0 ? "#c890ff" : k === 1 ? "#8a4aff" : "#ff7ad8"; cx.lineWidth = 3 - k * 0.6; cx.globalAlpha = 0.9 * fade;
       const rr = R * (1.25 + k * 0.32); cx.beginPath(); cx.ellipse(0, 0, rr, rr * 0.62, 0, spin * (1 + k * 0.35) + k * 2.1, spin * (1 + k * 0.35) + k * 2.1 + Math.PI * 1.1); cx.stroke();

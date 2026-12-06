@@ -990,6 +990,7 @@ window.ABYSS_JA = Object.assign(window.ABYSS_JA || {}, {
   "按鈕不透明度：{0}%（越低越透明）": "ボタンの不透明度：{0}%（低いほど透明）",
   "🎮 自訂按鍵位置": "🎮 カスタムボタン配置",
   "<div class=\"leBox\"><b>🎮 自訂按鍵</b><span class=\"leTip\">用手指把按鈕拖到順手的位置。橫拿、直拿各存一套；搖桿會在射擊鈕的另一邊。</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">恢復預設</button><button class=\"meta\" data-a=\"left\">左手預設</button><button class=\"meta\" data-a=\"done\">完成</button></div></div>": "<div class=\"leBox\"><b>🎮 カスタムボタン</b><span class=\"leTip\">指でボタンを押しやすい位置にドラッグ。横持ち・縦持ちで別々に保存され、スティックは射撃ボタンの反対側に置かれます。</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">初期設定に戻す</button><button class=\"meta\" data-a=\"left\">左手用初期設定</button><button class=\"meta\" data-a=\"done\">完了</button></div></div>",
+  "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 6 秒；把附近的怪物吸進去，很大範圍內怪物的子彈也會被吸進去吞掉，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞": "ブラックホール弾を放ち、敵か壁に当たる（または飛び切る）とブラックホールが出現、6秒間持続。近くのモンスターを吸い込み、広範囲のモンスターの弾も吸い込んで消す。モンスターは中で回り続けて攻撃不可（ボスは無効）。フィールド上にブラックホールは1つまで",
   "｜☠ 怪物移動速度 ×{0}、攻擊速度 ×{1}，部分怪物會瞬移，被怪打中會被隨機傳送": "｜☠ モンスターの移動速度 ×{0}、攻撃速度 ×{1}。一部のモンスターは瞬間移動し、被弾するとランダムな場所へワープさせられる",
   "終焉": "終焉",
   "終焉難度": "終焉難度",

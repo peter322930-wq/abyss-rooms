@@ -1176,3 +1176,8 @@ Object.assign(window.ABYSS_EN, {
   "🎮 自訂按鍵位置": "🎮 Custom Button Layout",
   "<div class=\"leBox\"><b>🎮 自訂按鍵</b><span class=\"leTip\">用手指把按鈕拖到順手的位置。橫拿、直拿各存一套；搖桿會在射擊鈕的另一邊。</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">恢復預設</button><button class=\"meta\" data-a=\"left\">左手預設</button><button class=\"meta\" data-a=\"done\">完成</button></div></div>": "<div class=\"leBox\"><b>🎮 Custom Buttons</b><span class=\"leTip\">Drag the buttons with your finger to wherever feels right. Landscape and portrait each save their own layout; the joystick goes on the opposite side from the fire button.</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">Reset to Default</button><button class=\"meta\" data-a=\"left\">Left-Hand Default</button><button class=\"meta\" data-a=\"done\">Done</button></div></div>",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 6 秒；把附近的怪物吸進去，很大範圍內怪物的子彈也會被吸進去吞掉，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞": "Fires a black hole shot. On hitting an enemy or wall (or reaching max range), it opens a black hole for 6 seconds. Nearby monsters get pulled in, and enemy bullets in a large area are also sucked in and swallowed. Monsters trapped inside spin around and can't attack (Bosses are unaffected). Only one black hole at a time.",
+});
