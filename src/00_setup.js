@@ -65,8 +65,22 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m" }, o); })();   // 12-03 shake：畫面震動 強／中／關
-function applyCtrl() { document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); }
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
+// 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
+const LAY_IDS = ["bFire", "bRoll", "bSwap", "bUse", "bSkill", "bPause"];
+function layKey() { return innerWidth >= innerHeight ? "l" : "p"; }
+function layNow() { const L = CTRL.lay && CTRL.lay[layKey()]; return L && Object.keys(L).length ? L : null; }
+function applyLayout() {
+  const L = layNow();
+  for (const id of LAY_IDS) {
+    const b = $(id); if (!b) continue; const p = L && L[id], s = b.style;
+    if (!p) { s.left = s.top = s.right = s.bottom = s.translate = ""; if (id === "bPause") s.transform = ""; continue; }
+    s.left = (p[0] * 100).toFixed(2) + "%"; s.top = (p[1] * 100).toFixed(2) + "%"; s.right = s.bottom = "auto"; s.translate = "-50% -50%"; if (id === "bPause") s.transform = "none";
+  }
+}
+/** 搖桿在哪一邊：有自訂配置就看射擊鈕在哪邊（射擊在左＝搖桿在右），沒有就看左手模式 */
+function stickOnRight() { const p = layNow()?.bFire; return p ? p[0] < 0.5 : !!CTRL.left; }
+function applyCtrl() { applyLayout(); document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); document.documentElement.style.setProperty("--ba", String(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)))); }
 // 12-03 主人：按鈕大小 100%～200% 自由拉；直式手機太窄時自動縮到放得下（不會跑出螢幕外）
 function ctlScale() { const s = Math.max(1, Math.min(2, Number(CTRL.size) || 1)); return Math.round(Math.min(s, Math.max(1, (innerWidth - 12) / 262)) * 100) / 100; }
 addEventListener("resize", () => applyCtrl());
@@ -171,4 +185,4 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
-export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, saveCtrl, setCx, spr, tinted, wSpr };
+export { $, ART, ART_SETS, CTRL, LAY_IDS, applyLayout, layKey, stickOnRight, G, I18N_MISS, LANG, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, saveCtrl, setCx, spr, tinted, wSpr };

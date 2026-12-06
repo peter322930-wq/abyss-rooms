@@ -66,8 +66,22 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m" }, o); })();   // 12-03 shake：畫面震動 強／中／關
-function applyCtrl() { document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); }
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
+// 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
+const LAY_IDS = ["bFire", "bRoll", "bSwap", "bUse", "bSkill", "bPause"];
+function layKey() { return innerWidth >= innerHeight ? "l" : "p"; }
+function layNow() { const L = CTRL.lay && CTRL.lay[layKey()]; return L && Object.keys(L).length ? L : null; }
+function applyLayout() {
+  const L = layNow();
+  for (const id of LAY_IDS) {
+    const b = $(id); if (!b) continue; const p = L && L[id], s = b.style;
+    if (!p) { s.left = s.top = s.right = s.bottom = s.translate = ""; if (id === "bPause") s.transform = ""; continue; }
+    s.left = (p[0] * 100).toFixed(2) + "%"; s.top = (p[1] * 100).toFixed(2) + "%"; s.right = s.bottom = "auto"; s.translate = "-50% -50%"; if (id === "bPause") s.transform = "none";
+  }
+}
+/** 搖桿在哪一邊：有自訂配置就看射擊鈕在哪邊（射擊在左＝搖桿在右），沒有就看左手模式 */
+function stickOnRight() { const p = layNow()?.bFire; return p ? p[0] < 0.5 : !!CTRL.left; }
+function applyCtrl() { applyLayout(); document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); document.documentElement.style.setProperty("--ba", String(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)))); }
 // 12-03 主人：按鈕大小 100%～200% 自由拉；直式手機太窄時自動縮到放得下（不會跑出螢幕外）
 function ctlScale() { const s = Math.max(1, Math.min(2, Number(CTRL.size) || 1)); return Math.round(Math.min(s, Math.max(1, (innerWidth - 12) / 262)) * 100) / 100; }
 addEventListener("resize", () => applyCtrl());
@@ -402,7 +416,7 @@ document.addEventListener("touchstart", (e) => {
   if (stick.id !== null && ![...e.touches].some((t) => t.identifier === stick.id)) { stick.id = null; stick.dx = stick.dy = 0; }   /* 搖桿的手指已經不在了（漏掉 touchend）＝重置 */
   for (const t of e.changedTouches) {
     if (t.target.closest?.(".btn") || t.target.closest?.(".panel") || /** @type {any} */ (t.target).closest?.(".hubModal,.hb")) continue;   // 12-06 大廳廣場的視窗／按鈕不起搖桿
-    if ((CTRL.left ? t.clientX >= innerWidth * 0.5 : t.clientX < innerWidth * 0.5) && stick.id === null) { stick.id = t.identifier; stick.ox = t.clientX; stick.oy = t.clientY; stick.dx = stick.dy = 0; stickEl.style.display = "block"; stickEl.style.left = t.clientX - 60 + "px"; stickEl.style.top = t.clientY - 60 + "px"; knobEl.style.transform = "translate(0px,0px)"; }
+    if ((stickOnRight() ? t.clientX >= innerWidth * 0.5 : t.clientX < innerWidth * 0.5) && stick.id === null) { stick.id = t.identifier; stick.ox = t.clientX; stick.oy = t.clientY; stick.dx = stick.dy = 0; stickEl.style.display = "block"; stickEl.style.left = t.clientX - 60 + "px"; stickEl.style.top = t.clientY - 60 + "px"; knobEl.style.transform = "translate(0px,0px)"; }
   }
 }, { passive: true });
 document.addEventListener("touchmove", (e) => {
@@ -2441,18 +2455,75 @@ const CTL_OPTS = [
   { lab: _L("對話文字"), key: "dlg", opts: [["m", _L("中")], ["l", _L("大")], ["s", _L("小")]] },   /* 12-05 主人：NPC 對話框字的大小 */
   { lab: _L("鏡頭"), key: "cam", opts: [["auto", _L("自動")], ["follow", _L("跟隨角色")], ["room", _L("整間房")]] },   /* 12-05 自動＝手機跟隨、電腦整間房 */
 ];
+/** 12-03／12-06 按鈕大小＋按鈕不透明度兩條滑桿（操作設定和自訂按鍵畫面共用） */
+function ctlSliders(row) {
+  { const w = document.createElement("label"); w.className = "ctlSize ctlBsz"; const s = document.createElement("input"); s.type = "range"; s.min = "100"; s.max = "200"; s.step = "5"; s.value = String(Math.round(Math.max(1, Math.min(2, Number(CTRL.size) || 1)) * 100)); const t = document.createElement("span");   /* 12-03 主人：按鈕大小 100%～200% 滑桿（暫停和主頁都能調） */
+    const show = () => { t.textContent = _L`按鈕大小：${s.value}%`; s.style.setProperty("--p", ((+s.value - 100)) + "%"); }; s.oninput = () => { CTRL.size = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlBsz input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
+  if (isTouch) { const w = document.createElement("label"); w.className = "ctlSize ctlAlpha"; const s = document.createElement("input"); s.type = "range"; s.min = "30"; s.max = "100"; s.step = "5"; s.value = String(Math.round(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)) * 100)); const t = document.createElement("span");   /* 12-06 玩家建議：手機按鈕半透明（按下去時會變清楚） */
+    const show = () => { t.textContent = _L`按鈕不透明度：${s.value}%（越低越透明）`; s.style.setProperty("--p", Math.round((+s.value - 30) / 70 * 100) + "%"); }; s.oninput = () => { CTRL.btnA = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlAlpha input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
+}
 function renderCtl() {
   for (const row of document.querySelectorAll(".ctlRow")) {
     row.textContent = "";
-    { const w = document.createElement("label"); w.className = "ctlSize"; const s = document.createElement("input"); s.type = "range"; s.min = "100"; s.max = "200"; s.step = "5"; s.value = String(Math.round(Math.max(1, Math.min(2, Number(CTRL.size) || 1)) * 100)); const t = document.createElement("span");   /* 12-03 主人：按鈕大小 100%～200% 滑桿（暫停和主頁都能調） */
-      const show = () => { t.textContent = _L`按鈕大小：${s.value}%`; s.style.setProperty("--p", ((+s.value - 100)) + "%"); }; s.oninput = () => { CTRL.size = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlSize input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
+    ctlSliders(row);
     for (const { lab, key, opts } of /** @type {{lab: string, key: string, opts: any[][]}[]} */ (CTL_OPTS)) {
       const i = Math.max(0, opts.findIndex((o) => o[0] === CTRL[key])), b = document.createElement("button");
       b.className = "meta"; b.textContent = _L`${lab}：${opts[i][1]}`;
-      b.onclick = () => { CTRL[key] = opts[(i + 1) % opts.length][0]; saveCtrl(); if (key === "vib" && CTRL.vib) try { navigator.vibrate?.(35); } catch { } if (key === "quality") dispatchEvent(new Event("resize")); renderCtl(); };
+      b.onclick = () => { CTRL[key] = opts[(i + 1) % opts.length][0]; if (key === "left") delete CTRL.lay; saveCtrl(); if (key === "vib" && CTRL.vib) try { navigator.vibrate?.(35); } catch { } if (key === "quality") dispatchEvent(new Event("resize")); renderCtl(); };
       row.appendChild(b);
     }
+    if (isTouch) { const b = document.createElement("button"); b.className = "meta"; b.textContent = _L("🎮 自訂按鍵位置"); b.onclick = () => openLayEdit(); row.appendChild(b); }   /* 12-06 主人：拖曳調整按鍵位置 */
   }
+}
+// 12-06 主人：手機玩家自由調整按鍵位置（拖曳）＋大小＋透明度。橫拿、直拿各存一套（CTRL.lay.l／.p），按鈕中心點存螢幕比例
+function openLayEdit() {
+  if ($("layEdit") || !isTouch) return;
+  const hud = $("hud-touch"), prevDisp = hud.style.display, k = layKey();
+  const ov = document.createElement("div"); ov.id = "layEdit";
+  ov.innerHTML = _L`<div class="leBox"><b>🎮 自訂按鍵</b><span class="leTip">用手指把按鈕拖到順手的位置。橫拿、直拿各存一套；搖桿會在射擊鈕的另一邊。</span><div class="leRow"></div><div class="leBtns"><button class="meta" data-a="reset">恢復預設</button><button class="meta" data-a="left">左手預設</button><button class="meta" data-a="done">完成</button></div></div>`;
+  document.body.appendChild(ov); document.body.classList.add("layedit"); hud.style.display = "block"; applyLayout();
+  ctlSliders(/** @type {HTMLElement} */ (ov.querySelector(".leRow")));
+  const btns = () => LAY_IDS.map((id) => $(id)).filter((b) => b && b.offsetWidth);
+  const snap = () => { const o = {}; for (const b of btns()) { const r = b.getBoundingClientRect(); o[b.id] = [(r.left + r.width / 2) / innerWidth, (r.top + r.height / 2) / innerHeight]; } return o; };
+  /** 只擋事件往下傳（按鈕原本的射擊／翻滾、搖桿都不會觸發）；滑桿和面板照常能按 */
+  const block = (e) => { if (!/** @type {any} */ (e.target).closest?.(".leBox")) e.stopPropagation(); };
+  for (const ev of ["touchstart", "touchend", "mousedown", "mouseup"]) addEventListener(ev, block, true);
+  let drag = null;
+  const place = (b, cx, cy) => {
+    const w = b.offsetWidth / 2 + 4, h = b.offsetHeight / 2 + 4;
+    cx = Math.max(w, Math.min(innerWidth - w, cx)); cy = Math.max(h, Math.min(innerHeight - h, cy));
+    CTRL.lay = CTRL.lay || {}; const L = CTRL.lay[k] = CTRL.lay[k] || snap(); L[b.id] = [cx / innerWidth, cy / innerHeight]; applyLayout();
+  };
+  const down = (e) => {
+    const b = /** @type {any} */ (e.target).closest?.("#hud-touch .btn"); if (!b || drag) return;
+    e.preventDefault(); e.stopPropagation(); if (!layNowK()) { CTRL.lay = CTRL.lay || {}; CTRL.lay[k] = snap(); applyLayout(); }
+    const r = b.getBoundingClientRect(); drag = { b, pid: e.pointerId, ox: e.clientX - (r.left + r.width / 2), oy: e.clientY - (r.top + r.height / 2) };
+    b.classList.add("leDrag"); try { b.setPointerCapture(e.pointerId); } catch { }
+  };
+  const move = (e) => { if (!drag || e.pointerId !== drag.pid) return; e.preventDefault(); place(drag.b, e.clientX - drag.ox, e.clientY - drag.oy); };
+  const up = (e) => {
+    if (!drag || e.pointerId !== drag.pid) return; const b = drag.b; b.classList.remove("leDrag"); drag = null;
+    // 放開時跟別顆疊在一起＝往外推開（最多推 12 次）
+    for (let n = 0; n < 12; n++) {
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; let hit = false;
+      for (const o of btns()) { if (o === b) continue; const q = o.getBoundingClientRect(), ox = q.left + q.width / 2, oy = q.top + q.height / 2, need = (r.width + q.width) / 2 * 0.92, d = Math.hypot(x - ox, y - oy);
+        if (d < need) { const a = d > 1 ? Math.atan2(y - oy, x - ox) : Math.random() * Math.PI * 2; place(b, ox + Math.cos(a) * (need + 2), oy + Math.sin(a) * (need + 2)); hit = true; break; } }
+      if (!hit) break;
+    }
+    saveCtrl();
+  };
+  const layNowK = () => CTRL.lay && CTRL.lay[k] && Object.keys(CTRL.lay[k]).length;
+  hud.addEventListener("pointerdown", down, true); addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  const close = () => {
+    hud.removeEventListener("pointerdown", down, true); removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    for (const ev of ["touchstart", "touchend", "mousedown", "mouseup"]) removeEventListener(ev, block, true);
+    ov.remove(); document.body.classList.remove("layedit"); hud.style.display = prevDisp; saveCtrl(); renderCtl();
+  };
+  ov.querySelector(".leBtns").addEventListener("click", (e) => {
+    const a = /** @type {any} */ (e.target).closest?.("button")?.dataset.a; if (!a) return;
+    if (a === "done") return close();
+    if (CTRL.lay) delete CTRL.lay[k]; CTRL.left = a === "left"; saveCtrl();
+  });
 }
 renderCtl();
 $("bMute").onclick = () => { G.muted = !G.muted; $("bMute").textContent = G.muted ? _L("🔇 音效關") : _L("🔊 音效開"); };

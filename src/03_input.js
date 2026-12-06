@@ -1,4 +1,4 @@
-import { $, CTRL, G, VH, VW, cv, isTouch } from './00_setup.js';
+import { $, CTRL, G, VH, VW, cv, isTouch, stickOnRight } from './00_setup.js';
 import { doAct } from './08_player.js';
 import { panelBack, renderLobby, setState, togglePause } from './11_panels.js';
 // ---------------------------------------------------------------- input
@@ -31,7 +31,7 @@ document.addEventListener("touchstart", (e) => {
   if (stick.id !== null && ![...e.touches].some((t) => t.identifier === stick.id)) { stick.id = null; stick.dx = stick.dy = 0; }   /* 搖桿的手指已經不在了（漏掉 touchend）＝重置 */
   for (const t of e.changedTouches) {
     if (t.target.closest?.(".btn") || t.target.closest?.(".panel") || /** @type {any} */ (t.target).closest?.(".hubModal,.hb")) continue;   // 12-06 大廳廣場的視窗／按鈕不起搖桿
-    if ((CTRL.left ? t.clientX >= innerWidth * 0.5 : t.clientX < innerWidth * 0.5) && stick.id === null) { stick.id = t.identifier; stick.ox = t.clientX; stick.oy = t.clientY; stick.dx = stick.dy = 0; stickEl.style.display = "block"; stickEl.style.left = t.clientX - 60 + "px"; stickEl.style.top = t.clientY - 60 + "px"; knobEl.style.transform = "translate(0px,0px)"; }
+    if ((stickOnRight() ? t.clientX >= innerWidth * 0.5 : t.clientX < innerWidth * 0.5) && stick.id === null) { stick.id = t.identifier; stick.ox = t.clientX; stick.oy = t.clientY; stick.dx = stick.dy = 0; stickEl.style.display = "block"; stickEl.style.left = t.clientX - 60 + "px"; stickEl.style.top = t.clientY - 60 + "px"; knobEl.style.transform = "translate(0px,0px)"; }
   }
 }, { passive: true });
 document.addEventListener("touchmove", (e) => {

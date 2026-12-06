@@ -1635,3 +1635,14 @@ Object.assign(window.ABYSS_KO, {
 Object.assign(window.ABYSS_KO, {
   "⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×{0}，結算帶回一半（無盡模式不帶回）、不上排行榜、不算成就｜": "⭐ 처음 플레이 추천! 유물 효과가 '복리 중첩'되고 상한이 완화되어 겹칠수록 폭발적이며, 판 내 결정 ×{0}, 정산 시 절반만 반환(무한 모드 미반환), 순위표 미등록, 업적 미포함｜",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_KO, {
+  "按鈕不透明度：{0}%（越低越透明）": "버튼 불투명도: {0}% (낮을수록 투명)",
+});
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_KO, {
+  "🎮 自訂按鍵位置": "🎮 커스텀 버튼 위치",
+  "<div class=\"leBox\"><b>🎮 自訂按鍵</b><span class=\"leTip\">用手指把按鈕拖到順手的位置。橫拿、直拿各存一套；搖桿會在射擊鈕的另一邊。</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">恢復預設</button><button class=\"meta\" data-a=\"left\">左手預設</button><button class=\"meta\" data-a=\"done\">完成</button></div></div>": "<div class=\"leBox\"><b>🎮 커스텀 버튼</b><span class=\"leTip\">손가락으로 버튼을 끌어 편한 위치에 두세요. 가로·세로 각각 따로 저장되며, 조이스틱은 사격 버튼 반대편에 놓입니다.</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">기본값 복원</button><button class=\"meta\" data-a=\"left\">왼손 기본값</button><button class=\"meta\" data-a=\"done\">완료</button></div></div>",
+});

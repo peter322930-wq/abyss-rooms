@@ -1165,3 +1165,14 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×{0}，結算帶回一半（無盡模式不帶回）、不上排行榜、不算成就｜": "⭐ Recommended for your first run! Relic effects stack and compound, and the caps are looser, so the more you stack the more it pops. Crystals in a run ×{0}, half carried back on results (not in Endless Mode), no leaderboard, no achievements｜",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "按鈕不透明度：{0}%（越低越透明）": "Button opacity: {0}% (lower = more transparent)",
+});
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "🎮 自訂按鍵位置": "🎮 Custom Button Layout",
+  "<div class=\"leBox\"><b>🎮 自訂按鍵</b><span class=\"leTip\">用手指把按鈕拖到順手的位置。橫拿、直拿各存一套；搖桿會在射擊鈕的另一邊。</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">恢復預設</button><button class=\"meta\" data-a=\"left\">左手預設</button><button class=\"meta\" data-a=\"done\">完成</button></div></div>": "<div class=\"leBox\"><b>🎮 Custom Buttons</b><span class=\"leTip\">Drag the buttons with your finger to wherever feels right. Landscape and portrait each save their own layout; the joystick goes on the opposite side from the fire button.</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">Reset to Default</button><button class=\"meta\" data-a=\"left\">Left-Hand Default</button><button class=\"meta\" data-a=\"done\">Done</button></div></div>",
+});
