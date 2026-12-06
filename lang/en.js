@@ -1137,3 +1137,13 @@ Object.assign(window.ABYSS_EN, {
   "「": "\"",
   "」": "\"",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）6 條
+Object.assign(window.ABYSS_EN, {
+  "∞ 第 {0} 層・第 {1} 輪": "∞ Floor {0} · Round {1}",
+  "👑 幽幽之王現身了": "👑 The King of Wisps appears",
+  "苔蘚底下，有東西在動": "Something moves under the moss",
+  "冷得連說話都會結霜": "So cold your words frost over",
+  "熔岩的聲音，像在呼吸": "The lava sounds like it's breathing",
+  "你手上的東西，在這裡不一定是你的": "What you hold isn't always yours here",
+});

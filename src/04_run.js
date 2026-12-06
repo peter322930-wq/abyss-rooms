@@ -1,4 +1,4 @@
-import { G, VH, VW, dist, isTouch } from './00_setup.js';
+import { G, VH, VW, dist, i18nAny, isTouch } from './00_setup.js';
 import { accRunStart, meta, readSigned, saveSoon, signSave } from './01_save.js';
 import { blessExpire, goRoom, relicBan, trialPlan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
@@ -135,12 +135,12 @@ function enterFloor(depth) {
   const start = [...G.floorMap.values()].find((c) => c.type === "start");
   goRoom(start, null);
   const tr = DATA.floors[n].trap;
-  if (tr) setTimeout(() => banner(tr === "frost" ? "❄ 冰霜地板會讓你大幅減速，繞開它！（寒霜之心可以免疫）" : "♨ 發光的地板會噴出岩漿，等它退了再走！（熔心護符可以免疫）"), 2700);
-  if (!G.R.endless && depth === 1) setTimeout(() => banner("💎 打倒這層的守護者後：帶著結晶撤離，還是賭一把繼續深入？"), 2700);   // 12-02 主打「貪心賭注」：第一局就讓玩家知道有這個抉擇
+  if (tr) setTimeout(() => banner(tr === "frost" ? "❄ 冰霜地板會讓你大幅減速，繞開它！（寒霜之心可以免疫）" : "♨ 發光的地板會噴出岩漿，等它退了再走！（熔心護符可以免疫）"), 3900);
+  if (!G.R.endless && depth === 1) setTimeout(() => banner("💎 打倒這層的守護者後：帶著結晶撤離，還是賭一把繼續深入？"), 3900);   // 12-02 主打「貪心賭注」：第一局就讓玩家知道有這個抉擇
   if (G.R.endless && depth === 10) setTimeout(() => banner("⚠ 從這層開始：每被怪物打中一次，扣 1 金幣和 1 結晶！"), 5400);
   // 12-04 玩家反應「打到 Boss 下一關怎麼重新開始了」：無盡模式打完第三關會回到苔石地窖開始新的一輪，看起來像重來 → 講清楚
-  if (G.R.endless && G.R.loop > 0 && n === 1) setTimeout(() => banner(`∞ 第 ${G.R.loop + 1} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強`), 2400);
-  banner(G.R.endless ? `∞ 第 ${depth} 層　${DATA.floors[n].name}（第 ${G.R.loop + 1} 輪）` : `第 ${n} 層　${DATA.floors[n].name}`);
+  if (G.R.endless && G.R.loop > 0 && n === 1) setTimeout(() => banner(`∞ 第 ${G.R.loop + 1} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強`), 3900);
+  floorTitle(n, G.R.endless ? `∞ 第 ${depth} 層・第 ${G.R.loop + 1} 輪` : `第 ${n} 層`, DATA.floors[n].name);   // 12-06 主人：大關名字改成置中的淡入淡出標題
 }
 // 11-30 幽幽之境：只有一間王房，進去就開打
 function enterGhost() {
@@ -149,13 +149,20 @@ function enterGhost() {
   c.grid = GEN.roomGrid(0, {}, null, c.seed, "boss");
   G.floorMap = new Map([[GEN.key(c.x, c.y), c]]);
   goRoom(c, null); for (const p of G.PL) p.y = VH - 80;
-  banner("👑 幽幽之境：幽幽之王現身了");
+  floorTitle(4, "👑 幽幽之王現身了", "幽幽之境");
 }
 // 12-01 依玩家強度成長：回傳 { n＝算進去的遺物數, hp, dmg 倍率 }
 function threat() { if (DF().ultra) return { n: 0, hp: 1, dmg: 1 };   /* 12-03 究極簡單不跟著變強 */ const A = DATA.adaptive, top = Math.max(0, ...(G.PL ?? []).map((p) => p.relics?.length ?? 0)), n = Math.max(0, top - A.free); return { n, hp: 1 + A.hp * n, dmg: 1 + A.dmg * n }; }
 function banner(t) { G.bannerTxt = t; G.bannerT = 2.6; }
+// 12-06 大關標題：畫面中間淡入（字一個一個浮上來、兩側金線拉開、副標題），停一下再淡出；畫在 14c drawFloorTitle。連線的房客照舊收到一行橫幅
+const FLOOR_SUB = { 1: "苔蘚底下，有東西在動", 2: "冷得連說話都會結霜", 3: "熔岩的聲音，像在呼吸", 4: "你手上的東西，在這裡不一定是你的" };
+const FLOOR_COL = { 1: "#a8e07a", 2: "#8ad8ff", 3: "#ff9a4a", 4: "#c8a0ff" };
+function floorTitle(n, top, name) {
+  G.ftl = { n, top, name: String(name), sub: i18nAny(FLOOR_SUB[n] ?? ""), col: FLOOR_COL[n] ?? "#ffd25a", t0: performance.now() };
+  if (NET.role === "host") { G.ftlBn = top + "　" + name; banner(G.ftlBn); }
+}
 // 12-01 藍量模式開關（大廳，記在這台瀏覽器）
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
 function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0"); } catch { } }
 
-export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };
+export { floorTitle, DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };

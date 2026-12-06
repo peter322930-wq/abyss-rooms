@@ -206,7 +206,7 @@ function drawHud() {
   // boss bar
   const boss = G.enemies.find((e) => e.boss);
   if (boss) { const by = isTouch ? 56 : 24, f = clamp(boss.hp / boss.maxHp, 0, 1); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(VW / 2 - 202, by - 2, 404, 20); cx.fillStyle = "rgba(0,0,0,0.65)"; cx.fillRect(VW / 2 - 200, by, 400, 16); cx.fillStyle = "rgba(255,240,220,0.75)"; cx.fillRect(VW / 2 - 198, by + 2, 396 * Math.max(f, SM.bt), 12); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, by + 2, 396 * f, 12); cx.strokeStyle = "rgba(255,255,255,0.5)"; cx.lineWidth = 1; for (const t of [0.66, 0.33]) { cx.beginPath(); cx.moveTo(VW / 2 - 198 + 396 * t, by + 1); cx.lineTo(VW / 2 - 198 + 396 * t, by + 15); cx.stroke(); } cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2 + 1, by - 4 + 1); cx.fillStyle = "#fff"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2, by - 4); }
-  if (G.bannerT > 0) { cx.globalAlpha = clamp(G.bannerT, 0, 1); { let fs = 22; cx.font = "22px Cubic11, sans-serif"; while (fs > 12 && cx.measureText(G.bannerTxt).width > VW - 24) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } }   /* 12-01 英文比較長：太寬就縮字，不會超出畫面 */ cx.textAlign = "center"; cx.fillStyle = "#000"; fillTextIc(G.bannerTxt, VW / 2 + 2, 150 + 2, 22); cx.fillStyle = "#fff"; fillTextIc(G.bannerTxt, VW / 2, 150, 22); cx.globalAlpha = 1; }
+  drawFloorTitle(); if (G.bannerT > 0 && !G.ftl) { cx.globalAlpha = clamp(G.bannerT, 0, 1); { let fs = 22; cx.font = "22px Cubic11, sans-serif"; while (fs > 12 && cx.measureText(G.bannerTxt).width > VW - 24) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } }   /* 12-01 英文比較長：太寬就縮字，不會超出畫面 */ cx.textAlign = "center"; cx.fillStyle = "#000"; fillTextIc(G.bannerTxt, VW / 2 + 2, 150 + 2, 22); cx.fillStyle = "#fff"; fillTextIc(G.bannerTxt, VW / 2, 150, 22); cx.globalAlpha = 1; }
   cx.shadowOffsetX = 1; cx.shadowOffsetY = 1
   if (locked() && G.room.type !== "boss") { cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ff8a8a"; cx.fillText(`門已鎖上：剩 ${G.enemies.length} 個敵人`, VW / 2, VH - 8); }
   cx.shadowColor = "transparent"; cx.shadowOffsetX = 0; cx.shadowOffsetY = 0
@@ -337,6 +337,45 @@ function drawNpcDialog() {
   cx.font = FS + "px Cubic11, sans-serif"; cx.fillStyle = "#f2f2f6"; let left = shown;
   rows.slice(0, 4).forEach((r, i) => { const part = [...r].slice(0, Math.max(0, left)).join(""); left -= [...r].length; if (part) cx.fillText(part, x + 18, y + 14 + FS + i * LH); });
   if (full && Math.floor(now / 400) % 2) { cx.fillStyle = "#c8f0a0"; cx.fillText("▼", x + w - 24, y + h - 10); }
+  cx.restore();
+}
+// 12-06 主人：每個大關一進去，畫面中間淡入大關名字（字一個一個浮上來、金線往兩邊拉開、副標題），停一下再一起往上淡出
+function drawFloorTitle() {
+  const F = G.ftl; if (!F) return;
+  const t = (performance.now() - F.t0) / 1000, D = 3.6; if (t > D) { G.ftl = null; return; }
+  const ez = (x) => { x = clamp(x, 0, 1); return 1 - (1 - x) * (1 - x) * (1 - x); };
+  const out = t > D - 0.9 ? clamp((D - t) / 0.9, 0, 1) : 1, rise = (1 - out) * 14, y = Math.round(VH * 0.36) - rise;
+  cx.save(); cx.textAlign = "center"; cx.textBaseline = "alphabetic";
+  { // 半透明的暗帶，讓字在任何地板上都看得清楚
+    const a = 0.6 * ez(t / 0.45) * out, g = cx.createLinearGradient(0, 0, VW, 0);
+    g.addColorStop(0, "rgba(6,6,12,0)"); g.addColorStop(0.25, `rgba(6,6,12,${a})`); g.addColorStop(0.75, `rgba(6,6,12,${a})`); g.addColorStop(1, "rgba(6,6,12,0)");
+    cx.fillStyle = g; cx.fillRect(0, y - 62, VW, 112);
+  }
+  // 上面的小字（第 N 層）
+  cx.globalAlpha = ez((t - 0.1) / 0.4) * out; cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#d8d0b8"; fillTextIc(F.top, VW / 2, y - 36 + (1 - ez((t - 0.1) / 0.4)) * 6, 13);
+  // 大字：一個字一個字往上浮、淡入，最後一起發光
+  const chars = [...F.name], big = chars.length > 6 ? 30 : 40; cx.font = big + "px Cubic11, sans-serif";
+  const gap = chars.length > 6 ? 2 : 10, ws = chars.map((c) => cx.measureText(c).width), total = ws.reduce((a, b) => a + b, 0) + gap * (chars.length - 1);
+  let x = VW / 2 - total / 2; const glow = 0.5 + 0.5 * Math.sin(t * 3);
+  chars.forEach((c, i) => {
+    const k = ez((t - 0.2 - i * (chars.length > 6 ? 0.04 : 0.13)) / 0.45), cxp = x + ws[i] / 2;
+    cx.globalAlpha = k * out; const yy = y + 10 + (1 - k) * 12;
+    cx.lineJoin = "round"; cx.lineWidth = 6; cx.strokeStyle = "rgba(4,4,10,0.9)"; cx.strokeText(c, cxp, yy);
+    cx.shadowColor = F.col; cx.shadowBlur = (4 + 6 * glow) * k; cx.fillStyle = F.col; cx.fillText(c, cxp, yy); cx.shadowBlur = 0;
+    cx.globalAlpha = k * out * 0.55; cx.fillStyle = "#ffffff"; cx.fillText(c, cxp, yy - 1); cx.globalAlpha = k * out; cx.fillStyle = F.col; cx.fillText(c, cxp, yy + 1);
+    x += ws[i] + gap;
+  });
+  { // 金線從中間往兩邊拉開，中間一顆菱形
+    const L = (total / 2 + 60) * ez((t - 0.35) / 0.7), ly = y + 24; cx.globalAlpha = 0.85 * out; cx.fillStyle = F.col;
+    cx.fillRect(VW / 2 - L, ly, L * 2, 2); cx.globalAlpha = 0.35 * out; cx.fillRect(VW / 2 - L * 0.8, ly + 4, L * 1.6, 1);
+    cx.globalAlpha = ez((t - 0.6) / 0.3) * out; cx.save(); cx.translate(VW / 2, ly + 1); cx.rotate(Math.PI / 4); cx.fillRect(-4, -4, 8, 8); cx.restore();
+  }
+  // 副標題
+  if (F.sub) { const k = ez((t - 0.9) / 0.5); cx.globalAlpha = k * out * 0.9; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#e8e0c8"; fillTextIc(F.sub, VW / 2, y + 46 + (1 - k) * 4, 14); }
+  { // 一點點跟大關有關的小粒子（苔蘚綠點、冰屑、火星、幽光）往上飄
+    cx.fillStyle = F.col;
+    for (let i = 0; i < 14; i++) { const s = (i * 97) % 100 / 100, px = VW / 2 + (s - 0.5) * (total + 160), life = (t * 0.5 + s) % 1, py = y + 30 - life * 70; cx.globalAlpha = Math.sin(life * Math.PI) * 0.7 * out * ez(t / 0.6); const sz = F.n === 2 ? 2 : 3; cx.fillRect(Math.round(px + Math.sin(t * 2 + i) * 6), Math.round(py), sz, sz); }
+  }
   cx.restore();
 }
 export { HL, drawBigMap, drawHud, hudFrameEnd, hudFrameStart };

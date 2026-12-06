@@ -257,7 +257,7 @@ function updateWorld(dt) {
   G.parts = G.parts.filter((p) => p.life > 0); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
   for (const t of G.texts) { t.life -= dt; t.y -= 30 * dt; } G.texts = G.texts.filter((t) => t.life > 0);
   if (G.sub) return;   // 12-05 在算別間：畫面抖動、提示字只跟房主自己那間
-  G.shake = Math.max(0, G.shake - 40 * dt); G.bannerT -= dt; G.fade = Math.max(0, G.fade - dt);
+  G.shake = Math.max(0, G.shake - 40 * dt); if (!G.ftl || G.bannerTxt === G.ftlBn) G.bannerT -= dt; /* 12-06 大關標題播放時，其他橫幅先等它播完 */ G.fade = Math.max(0, G.fade - dt);
   const hint = nearItem(); $("bUse").classList.toggle("on", !!hint);
   { const RA = hint && itemRarity(hint), ht = $("hintTxt"); ht.textContent = hint ? (RA ? `【${RA.tag}】` : "") + itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : ""; ht.style.borderColor = RA ? RA.col : ""; }   // 12-06 提示字前面標種類／稀有度
 }
