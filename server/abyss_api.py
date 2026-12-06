@@ -196,6 +196,7 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 12-04 新增牧師
 ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000, "gravcannon": 1000}   # 12-05 加引力干涉炮   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
+ULTRA_KEEP = 0.5   # 12-06 究極簡單一般模式結算帶回幾成（data.js difficulty.ultra.keep 同步）
 DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
 DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
 def diff_ok(m, k):
@@ -598,8 +599,10 @@ def handle(h, path):
             cap = int(run_cap(depth_ok, r["diff"], r["endless"]) * (1.5 if r.get("mana") else 1))   # 12-01 藍量模式結晶 ×1.5
             capped = got > cap or depth_ok < depth
             got = min(got, cap)
-            if r["diff"] == "ultra":   # 12-03 主人再改：究極簡單局內照常拿結晶，結算一律不帶回
+            if r["diff"] == "ultra" and r["endless"]:   # 12-03 究極簡單無盡：結算不帶回（12-06 主人：一般模式改成帶回 5 成，client 已經乘過 ULTRA_KEEP，cap 再擋一次）
                 got = 0
+            elif r["diff"] == "ultra":
+                got = min(got, int(cap * ULTRA_KEEP) + 1)
             m["crystals"] = min(HOLD_MAX, m["crystals"] + got)   # 12-05 主人：帳號最多持有 9000 兆
             a["earned"] = a.get("earned", 0) + got
             st, ms = d.get("st") if isinstance(d.get("st"), dict) else {}, m.setdefault("stats", {})

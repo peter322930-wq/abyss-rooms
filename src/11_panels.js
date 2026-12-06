@@ -10,7 +10,7 @@ import { rubies } from './10_skins.js';
 import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd, shareInvite } from './12_net.js';
 import { IS_ITCH, anaClick, apiPost } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
-import { hubOnState, hubRefresh } from './17_hub.js';
+import { diffAsk, hubOnState, hubOpen, hubRefresh } from './17_hub.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
@@ -62,20 +62,20 @@ function floorDone() {
     if (have < c) b.disabled = true; else b.onclick = () => { G.R.crystals -= c; stAdd("ghostTries"); setState("play"); enterGhost(); };
     return b; };
   if (!G.R.endless && ghostOk) {
-    const box = $("extractBody"); box.innerHTML = ""; const bank = Math.floor(G.R.crystals);
+    const box = $("extractBody"); box.innerHTML = ""; const bank = Math.floor(G.R.crystals * (G.R.keepMul ?? 1));   /* 12-06 究極簡單帶回 5 成：畫面寫的是「帶得走」的數量 */
     $("extractInfo").textContent = `三層都打完了！本局結晶 ${bank}。可以直接通關帶走全部結晶，或花 ${DATA.ghost.cost} 結晶挑戰隱藏的第四關（死了只留 30%）。`;
-    if (G.R.ultraFree) $("extractInfo").textContent += "（究極簡單：結晶只在這局用，結算不帶回）";
+    if (G.R.ultraFree) $("extractInfo").textContent += "（究極簡單無盡：結晶只在這局用，結算不帶回）"; else if (G.R.keepMul) $("extractInfo").textContent += "（究極簡單：結晶帶回一半）";
     const w = document.createElement("button"); w.className = "card safe"; w.innerHTML = `<div class="ic">🏆</div><b>通關</b><span>帶走 ${bank} 結晶</span>`; w.onclick = () => endRun(true); box.appendChild(w);
     box.appendChild(ghostBtn()); setState("extract"); return;
   }
   const box = $("extractBody"); box.innerHTML = "";
-  const bank = Math.floor(G.R.crystals);
+  const bank = Math.floor(G.R.crystals * (G.R.keepMul ?? 1));   // 12-06 究極簡單帶回 5 成
   const lose = bank - Math.floor(bank * 0.3);   // 12-02 貪心賭注：把「賭上多少」直接寫出來
   $("extractInfo").textContent = `本局結晶 ${bank}。撤離就全部帶走；繼續深入要選一個危險修飾，之後結晶倍率提高，但倒下會失去 ${lose} 結晶（只剩 30%）。`;
   const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = `<div class="ic">⇧</div><b>撤離</b><span>穩穩帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   if (G.R.endless) $("extractInfo").textContent = `無盡模式：已經到第 ${G.R.depth} 層。撤離就帶走 ${bank} 結晶；繼續往下，敵人會更強，你也會繼續成長。`;
   if (G.R.endless) { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = G.R.floor === 3 ? `<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層：回到苔石地窖開始第 ${G.R.loop + 2} 輪（地圖重來、怪物更強，天賦和結晶都保留）</span>` : `<div class="ic">∞</div><b>繼續往下</b><span>前往第 ${G.R.depth + 1} 層，不加額外修飾</span>`; /* 12-04 換輪要先講，不然玩家以為重新開始 */ c.onclick = () => { setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); }
-  if (G.R.ultraFree) $("extractInfo").textContent += "（究極簡單：結晶只在這局用，結算不帶回）";
+  if (G.R.ultraFree) $("extractInfo").textContent += "（究極簡單無盡：結晶只在這局用，結算不帶回）"; else if (G.R.keepMul) $("extractInfo").textContent += "（究極簡單：結晶帶回一半）";
   if (G.R.endless && ghostOk) $("extractBody").appendChild(ghostBtn());
   const opts = GEN.rng(G.R.seed + G.R.depth).shuffle([...DATA.modifiers]).slice(0, 2);
   for (const m of opts) { const b = document.createElement("button"); b.className = "card risk"; b.innerHTML = `<div class="ic">⇩</div><b>深入：${m.name}</b><span>${m.desc}</span><span style="color:#ff9a9a">倒下只剩 ${Math.floor(bank * 0.3)} 結晶</span>`; b.onclick = () => { applyMod(m); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(b); }
@@ -86,7 +86,9 @@ function die() { endRun(false, false); }
 // 12-03 主人：死亡畫面變成「下一局的理由」（結晶怎麼算、離下一個目標還差多少、圖鑑進度、第 1 層死的話預告撤離抉擇）
 function nextReasons(got, win, extracted) {
   const L = [], R = G.R, bank = Math.floor(R?.crystals ?? 0), have = Math.floor(meta.crystals ?? 0) + (ACC.on ? got : 0);   // 伺服器版：結算回來前先加上這局的
-  if (R?.ultraFree) L.push("⭐ 究極簡單的結晶只在局內用，換普通以上難度才帶得回來");
+  if (R?.ultraFree) L.push("⭐ 究極簡單無盡的結晶只在局內用，換普通以上難度才帶得回來");
+  else if (R?.keepMul && (win || extracted)) L.push(`⭐ 究極簡單：本局 ${Math.floor(R.crystals)} 顆 × 50% = 帶回 ${got} 顆（換普通難度可以全部帶回）`);
+  else if (R?.keepMul && bank > 0) L.push(`💎 本局 ${bank} 顆 × 50%（究極簡單）× 30%（倒下）= 帶回 ${got} 顆（撤離或通關可以帶回一半）`);
   else if (!win && !extracted && bank > 0) L.push(`💎 本局 ${bank} 顆 × 30% = 帶回 ${got} 顆（撤離或通關可以全部帶走）`);
   if (!win && !extracted && R && !R.endless && R.depth <= 1) L.push("⇧ 打倒這層的守護者後，可以選「帶著結晶撤離」或「賭一把繼續深入」");
   const art = Object.entries(DATA.artifacts).find(([id]) => !meta.arts?.[id]);
@@ -105,7 +107,7 @@ function endRun(win, extracted) {
   if (G.R?.modRun) return modEnd(!!win);   // 12-03 積木模組測試：自己的結算（不碰帳號、不給結晶、不算成就）
   if (G.R) G.R.extracted = !!extracted;
   if (!NET.role) clearRunSave();
-  const raw = G.R.ultraFree ? 0 : Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3)), got = Math.min(raw, DATA.crystalCap.run); G.R.got = got;   /* 12-05 每局最多帶回 10 億 */   // 12-03 究極簡單結算不帶回結晶   // 12-02 戰績卡用
+  const raw = G.R.ultraFree ? 0 : Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3) * (G.R.keepMul ?? 1)),   /* 12-06 究極簡單一般模式帶回 5 成 */ got = Math.min(raw, DATA.crystalCap.run); G.R.got = got;   /* 12-05 每局最多帶回 10 億 */   // 12-03 究極簡單結算不帶回結晶   // 12-02 戰績卡用
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
   codexMerge();   // 12-02 收藏圖鑑
   if (!ACC.on) { statsMerge(st); meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + got); if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
@@ -247,7 +249,7 @@ function renderDiff() {
   { const on = manaOn(), b = document.createElement("button"); b.className = "meta"; b.style.minWidth = "110px"; b.style.borderColor = on ? "#4a8aff" : "#33385a"; b.style.color = on ? "#9ac8ff" : "";   // 12-01 藍量模式開關
     b.innerHTML = `<b>💧 藍量模式：${on ? "開" : "關"}</b><span>結晶 ×${DATA.mana.crystals}</span>`; b.onclick = () => { setManaOn(!manaOn()); renderDiff(); }; box.appendChild(b); }
   { const S = todayState(), el = $("todayState"); if (el) el.textContent = `🌑 今日深淵：${S.name}（${S.desc}）・每天台灣時間 00:00 換`; }   // 12-03
-  const v = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; $("diffInfo").textContent = (v.ultra ? `⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×${v.crystals}（只能在局內用，結算不帶回）、不上排行榜、不算成就｜` : "") + `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? `｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? `｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 會用血透支（每 ${DATA.mana.blood.mpPerHp} MP 扣 1 血），血只剩 1 就用身體撞怪（撞中回 MP、翻滾撞 ×2）；連續 ${DATA.mana.pity} 隻沒掉藍必掉，打太久房裡會長出藍晶，第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
+  const v = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; $("diffInfo").textContent = (v.ultra ? `⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×${v.crystals}，結算帶回一半（無盡模式不帶回）、不上排行榜、不算成就｜` : "") + `怪物血量 ×${v.hp}、傷害 ×${v.dmg}、子彈速度 ×${v.bullet}、補血掉落 ×${v.heal}、詛咒房每層 ${v.curse} 間` + (v.spd ? `｜☠ 怪物移動速度 ×${v.spd}、攻擊速度 ×${v.rate}，部分怪物會瞬移，被怪打中會被隨機傳送` : "") + (manaOn() ? `｜💧 藍量模式：每次攻擊扣 MP（開局 ${DATA.mana.start}），沒 MP 會用血透支（每 ${DATA.mana.blood.mpPerHp} MP 扣 1 血），血只剩 1 就用身體撞怪（撞中回 MP、翻滾撞 ×2）；連續 ${DATA.mana.pity} 隻沒掉藍必掉，打太久房裡會長出藍晶，第二、三大關被怪打中有 ${Math.round(DATA.mana.drain.chance * 100)}% 機率扣 ${DATA.mana.drain.amount} MP，結晶 ×${DATA.mana.crystals}` : "");
 }
 function renderLobby() {
   renderDiff(); renderChars();
@@ -504,7 +506,7 @@ function shareCard() {
   }, "image/png");
 }
 if ($("bShare")) $("bShare").onclick = () => { shareCard(); };
-if ($("bRetry")) $("bRetry").onclick = () => { const endless = !!G.R?.endless; if (NET.role && NET.alive) { $("bAgain").click(); return; } renderLobby(); mpReset(); startRun(endless); };
+if ($("bRetry")) $("bRetry").onclick = () => { const endless = !!G.R?.endless; if (NET.role && NET.alive) { $("bAgain").click(); return; } if (diffAsk()) { renderLobby(); mpReset(); setState("lobby"); setTimeout(() => hubOpen("diff2"), 250); return; }   /* 12-06 第二局先讓玩家自己選難度 */ renderLobby(); mpReset(); startRun(endless); };
 for (const [id, w] of [["oFb", "feedback"], ["oSup", "support"]]) $(id)?.addEventListener("click", () => anaClick(w));
 $("bAgain").onclick = () => { renderLobby(); if (NET.role && NET.alive) { setState("mp"); mpRender(); mpMsg(NET.role === "host" ? "同一個房間，按開始再來一局（房間代碼不變）。" : "等房主開下一局…"); } else { mpReset(); setState("lobby"); } };
 function onClick(id, f) { if ($(id)) $(id).onclick = f; }

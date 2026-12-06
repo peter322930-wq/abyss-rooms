@@ -236,7 +236,7 @@ const DATA = {
   difficulty: {
     // 12-03 主人：究極簡單（Ultra Easy）。遺物複利疊加、上限放寬（超過畫面上限的轉成傷害）；不能開無盡、不上排行榜、不累積成就；
     // relics＝開局多送幾個遺物、roomRelic＝清完戰鬥房掉遺物的機率（伺服器 abyss_api.py DIFF_MUL.ultra 要同 crystals）
-    ultra:  { name: "究極簡單", hp: 0.6, dmg: 0.5, bullet: 0.8, heal: 2, elite: 0, support: 0.15, curse: 0, crystals: 0.5, color: "#ffe14a", ultra: true, relics: 3, roomRelic: 0.35 },
+    ultra:  { name: "究極簡單", hp: 0.6, dmg: 0.5, bullet: 0.8, heal: 2, elite: 0, support: 0.15, curse: 0, crystals: 0.5, color: "#ffe14a", ultra: true, relics: 3, roomRelic: 0.35, keep: 0.5 },   // 12-06 keep＝一般模式結算帶回幾成（無盡 0；伺服器 abyss_api.py ULTRA_KEEP 同步）
     // 12-06 主人用新帳號實測覺得普通偏難 → 小降：怪血 -15%、敵彈慢 10%、補血掉落 +25%、支援怪少一點；怪物傷害、結晶倍率不變
     normal: { name: "普通", hp: 0.85, dmg: 1, bullet: 0.9, heal: 1.25, elite: 0, support: 0.3, curse: 1, crystals: 1, color: "#7affc8" },
     hard:   { name: "困難", hp: 1.35, dmg: 1.25, bullet: 1.15, heal: 0.6, elite: 0.08, support: 0.55, curse: 1, crystals: 1.6, color: "#ffb84a" },

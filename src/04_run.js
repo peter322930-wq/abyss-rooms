@@ -55,6 +55,7 @@ function resumeRun() {
   try {
     G.R = Object.assign({}, s.R, makeDecks()); G.R.relicDeck.load(s.rd); G.R.weaponDeck.load(s.wd);
     G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1); DATA.setMode(G.R.diff);
+    if (DF().ultra && !G.R.endless && G.R.ultraFree && G.R.mult > 0) { delete G.R.ultraFree; G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 改版前存的究極簡單局：也改成帶回 5 成（模組局 mult＝0 不動）
     const p = Object.assign(newPlayer(meta.up, 0, ""), s.P);
     { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance, p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
     p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.fireT = 0.3;
@@ -92,7 +93,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
     ...makeDecks() };
   // 12-03 主人改：究極簡單也可以開無盡，但不給結晶（複利疊加＋無盡深度會讓結晶爆掉）
   DATA.setMode(G.R.diff);
-  if (DF().ultra) G.R.ultraFree = true;   // 12-03 主人再改：究極簡單局內照常拿結晶（刷新商店用），結算一律不帶回
+  if (DF().ultra) { if (G.R.endless) G.R.ultraFree = true; else G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 主人：究極簡單一般模式結算帶回 5 成（死掉照樣再 ×30%）；無盡還是不帶回（複利疊加＋無盡深度會讓結晶爆掉）
   if (!daily && !(meta.runs > 0)) G.R.newbie = 1;   // 12-06 主人：第一次玩的那局，起始房間必定放光劍，新手比較好打
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
@@ -103,7 +104,8 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (!modRun) { const S = todayState(); G.R.ds = S.id; G.R.mult *= S.crystals ?? 1; G.R.eliteBonus += S.elite ?? 0; G.R.hpMul *= S.hp ?? 1; G.R.healMul = S.heal ?? 1;   // 12-03 每日深淵狀態
     for (const p of G.PL) { p.dmgMul *= S.dmg ?? 1; p.speed *= S.speed ?? 1; p.coinMul *= S.coin ?? 1; }
     setTimeout(() => { if (G.R && G.state === "play") banner(`🌑 今日深淵：${S.name}（${S.desc}）`); }, 5200); }
-  if (G.R.ultraFree && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner("⭐ 究極簡單：結晶只能在這局裡用（刷新商店等），結算不會帶回"); }, 2600);
+  if (G.R.ultraFree && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner("⭐ 究極簡單無盡：結晶只能在這局裡用（刷新商店等），結算不會帶回"); }, 2600);
+  else if (G.R.keepMul && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner("⭐ 究極簡單：結算時結晶帶回一半（換普通難度可以全部帶回）"); }, 2600);
   { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
   if (!NET.role && !modRun) clearRunSave();   // a new solo run replaces the old save（模組測試不動玩家的存檔）
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物

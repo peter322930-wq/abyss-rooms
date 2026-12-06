@@ -209,9 +209,13 @@ function modal(title, say) {
   document.body.appendChild(m); HUB.modal = m; return /** @type {HTMLElement} */ (m.querySelector(".hubBody"));
 }
 function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); }
+// 12-06 主人：第一局自動用究極簡單；第二局開始前讓玩家自己選一次難度（只問一次；自己點過難度的人不問）
+function diffAsk() { let picked = false, asked = false; try { picked = localStorage.getItem("abyss_diff_picked") === "1"; asked = localStorage.getItem("abyss_diff_asked") === "1"; } catch { } return !picked && !asked && (meta.runs ?? 0) >= 1 && !G.R?.modRun; }
 function hubOpen(id) {
   SFX.pick?.();
-  if (id === "diff") { const b = modal("⚔ 選擇難度", "歐恩：「越深的黑暗，越亮的結晶。選好就往傳送門走吧。」" + hubEgg("diff")); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
+  if (id === "start" && diffAsk()) id = "diff2";
+  if (id === "diff2") { try { localStorage.setItem("abyss_diff_asked", "1"); } catch { } const b = modal("⚔ 這局要玩什麼難度？", "歐恩：「第一局是究極簡單，帶你熟悉一下。從這局開始你自己選——普通以上結晶可以全部帶回來。選好就往傳送門走吧。」"); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
+  else if (id === "diff") { const b = modal("⚔ 選擇難度", "歐恩：「越深的黑暗，越亮的結晶。選好就往傳送門走吧。」" + hubEgg("diff")); renderDiff(); borrow("diffRow", b); borrow("diffInfo", b); borrow("todayState", b); }
   else if (id === "up") { const b = modal("💎 永久升級", "巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」" + hubEgg("up")); renderLobby(); borrow("metaShop", b); }
   else if (id === "art") { modal("✦ 神器商店", "莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」" + hubEgg("art")); HUB.modal.dataset.k = "art"; artBody(); }
   else if (id === "char") { modal("🎭 選擇職業", "薇拉：「左右滑看看，每個職業都有自己的絕活。」" + hubEgg("char")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
@@ -269,4 +273,4 @@ function charBody() {
 }
 addEventListener("keydown", (e) => { if (!HUB.modal || HUB.modal.dataset.k !== "char") return; if (e.key === "ArrowLeft") { HUB.ci--; HUB.buyArm = ""; charBody(); } if (e.key === "ArrowRight") { HUB.ci++; HUB.buyArm = ""; charBody(); } });
 
-export { HUB, hubActive, hubDraw, hubOnState, hubRefresh, hubTick };
+export { HUB, diffAsk, hubActive, hubDraw, hubOnState, hubOpen, hubRefresh, hubTick };

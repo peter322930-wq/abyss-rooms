@@ -1147,3 +1147,21 @@ Object.assign(window.ABYSS_EN, {
   "熔岩的聲音，像在呼吸": "The lava sounds like it's breathing",
   "你手上的東西，在這裡不一定是你的": "What you hold isn't always yours here",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）9 條
+Object.assign(window.ABYSS_EN, {
+  "⭐ 究極簡單無盡：結晶只能在這局裡用（刷新商店等），結算不會帶回": "⭐ Ultra Easy Endless: Crystals can only be used this run (shop rerolls etc.), not carried back at settlement",
+  "⭐ 究極簡單：結算時結晶帶回一半（換普通難度可以全部帶回）": "⭐ Ultra Easy: at settlement you carry back half your Crystals (switch to Normal to carry back all)",
+  "（究極簡單無盡：結晶只在這局用，結算不帶回）": "(Ultra Easy Endless: Crystals are used only this run, not carried back at settlement)",
+  "（究極簡單：結晶帶回一半）": "(Ultra Easy: carry back half your Crystals)",
+  "⭐ 究極簡單無盡的結晶只在局內用，換普通以上難度才帶得回來": "⭐ Ultra Easy Endless Crystals are used only in-run; switch to Normal or above to carry them back",
+  "⭐ 究極簡單：本局 {0} 顆 × 50% = 帶回 {1} 顆（換普通難度可以全部帶回）": "⭐ Ultra Easy: {0} Crystals this run × 50% = {1} carried back (switch to Normal to carry back all)",
+  "💎 本局 {0} 顆 × 50%（究極簡單）× 30%（倒下）= 帶回 {1} 顆（撤離或通關可以帶回一半）": "💎 {0} Crystals this run × 50% (Ultra Easy) × 30% (downed) = {1} carried back (Extract or clear to carry back half)",
+  "⚔ 這局要玩什麼難度？": "⚔ What difficulty for this run?",
+  "歐恩：「第一局是究極簡單，帶你熟悉一下。從這局開始你自己選——普通以上結晶可以全部帶回來。選好就往傳送門走吧。」": "Owen: \"Your first run is Ultra Easy to get you familiar. From this run on, you choose — on Normal or above you carry back all your Crystals. Pick one and head to the portal.\"",
+});
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "⭐ 第一次玩推薦！遺物效果會「複利疊加」、上限放寬，越疊越爆；局內結晶 ×{0}，結算帶回一半（無盡模式不帶回）、不上排行榜、不算成就｜": "⭐ Recommended for your first run! Relic effects stack and compound, and the caps are looser, so the more you stack the more it pops. Crystals in a run ×{0}, half carried back on results (not in Endless Mode), no leaderboard, no achievements｜",
+});

@@ -64,11 +64,11 @@ c, j = call("start", acct=acct, endless=False, diff="hard"); rid2 = j["run"]
 c, j = call("lore", acct=acct, id=3, run=rid2)
 check("lore: too soon after run start refused", c == 400 and 3 not in j["meta"]["lore"], j)
 A.DB["acct"][acct]["runs"][rid2]["t"] -= 400
-for i in (3, 4, 5, 6):
+for i in (3, 4, 5, 6, 100, 101, 102, 103):   # 12-06 一局最多 8 張（兩個故事）
     c, j = call("lore", acct=acct, id=i, run=rid2)
-check("lore: 4 per run kept", j["meta"]["lore"] == [3, 4, 5, 6], j)
+check("lore: 8 per run kept", j["meta"]["lore"] == [3, 4, 5, 6, 100, 101, 102, 103], j)
 c, j = call("lore", acct=acct, id=7, run=rid2)
-check("lore: 5th in one run refused", c == 400 and 7 not in j["meta"]["lore"], j)
+check("lore: 9th in one run refused", c == 400 and 7 not in j["meta"]["lore"], j)
 c, j = call("lore", acct=acct, id=3, run=rid2)
 check("lore: already known is ok", c == 200 and j["meta"]["lore"].count(3) == 1, j)
 c, j = call("end", acct=acct, run=rid2, got=10, depth=3, floor=3, win=True, endless=False, st={"kills": 10 ** 9, "time": 380, "gmask": 5, "dmg": 1234})
@@ -78,7 +78,7 @@ check("stats: time, dmg, gmask, hard win", s["time"] == 380 and s["dmg"] == 1234
 c, j = call("lore", acct=acct, id=8)
 c, j = call("lore", acct=acct, id=9)
 c, j = call("lore", acct=acct, id=10)
-check("lore: without a run only 2 a day", j["meta"]["lore"] == [3, 4, 5, 6, 8, 9], j)
+check("lore: without a run only 2 a day", j["meta"]["lore"] == [3, 4, 5, 6, 8, 9, 100, 101, 102, 103], j)
 # 11-29 outfits
 c, j = call("buy", acct=acct, kind="skin", id="ranger")
 check("skin: bought with crystals", c == 200 and j["meta"]["skins"].get("ranger") and j["meta"]["skin"] == "ranger", j)
@@ -145,7 +145,7 @@ A.DB["acct"][ua]["runs"][urid]["t"] -= 600
 before_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.path.exists(os.environ["ABYSS_BOARD"]) else ""
 c, uj = call("end", acct=ua, run=urid, got=10 ** 9, depth=3, floor=3, win=True, st={"kills": 500, "time": 600, "gmask": 7, "winsHard": 9}, codex={"w": ["rail"]})
 ultra_cap = A.run_cap(3, "ultra", False)
-check("ultra normal: no crystals at settle (12-03)", uj["got"] == 0 and uj["meta"]["crystals"] == 0, (uj["got"], ultra_cap))
+check("ultra normal: keeps half, capped (12-06)", uj["got"] == int(ultra_cap * A.ULTRA_KEEP) + 1 and uj["meta"]["crystals"] == uj["got"], (uj["got"], ultra_cap))
 after_board = open(os.environ["ABYSS_BOARD"], encoding="utf-8").read() if os.path.exists(os.environ["ABYSS_BOARD"]) else ""
 check("ultra: no board rank or board update", uj["rank"] == 0 and after_board == before_board, uj["rank"])
 um = uj["meta"]
