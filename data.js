@@ -25,6 +25,8 @@ const DATA = {
     bouncer: { name: "彈彈球槍", color: "#ff7ad8", dmg: 3.6, rate: 3, speed: 430, spread: 0.12, count: 2, size: 6, range: 1350, bounceW: 4, price: 22 },
     frost:   { name: "寒冰法杖", color: "#9adfff", dmg: 4, rate: 2.6, speed: 500, spread: 0.05, count: 1, size: 7, range: 880, chill: 1.2, price: 24 },
     orb:     { name: "追跡星核", color: "#5affc8", dmg: 3.5, rate: 2.6, speed: 300, spread: 0.1, count: 1, size: 7, range: 980, homing: 3.2, price: 24 },
+    // 12-07 主人選的：六響左輪。six＝每 n 發的最後一發是大子彈（傷害 ×dmg、子彈 ×size、爆炸半徑 blast）；角色頭上有 6 個小點顯示現在第幾發
+    revolver: { name: "六響左輪", color: "#ffcf6a", dmg: 6, rate: 2.6, speed: 640, spread: 0.03, count: 1, size: 5, range: 760, six: { n: 6, dmg: 3, size: 1.8, blast: 60 }, price: 24 },
     // 11-29 owner: three new weapon types
     // laser: instant beam from the gun to the wall, hits every enemy on the line (width grows with the 聚能透鏡 relic)
     laser:    { name: "裂空激光", color: "#ff4ad8", dmg: 7, rate: 1.5, laser: true, width: 10, speed: 0, spread: 0, count: 1, size: 0, range: 1600, price: 28 },
@@ -36,10 +38,12 @@ const DATA = {
   jetpack: { name: "神器•反重力推進器", artifact: true, jump: 400, jumpH: 120, jumpDur: 0.7, color: "#5ad8ff", dmg: 0, rate: 0.75, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 0, desc: "按攻擊就往移動的方向高高跳起（沒在移動就往瞄準的方向），可以越過牆、障礙和怪物，跳在空中的時候不會被打到", note: "我跳出來了，我又跳進去了" },   // 12-04
     gravcannon: { name: "神器•引力干涉炮", artifact: true, bh: { life: 6, pull: 190, catch: 22, orbit: 14, force: 400, eat: 26, bulletR: 510, bulletTurn: 7 }, color: "#8a4aff", dmg: 0, rate: 0.35, speed: 420, spread: 0, count: 1, size: 8, range: 480, price: 0, desc: "射出黑洞彈，打到敵人或牆（或飛到盡頭）就開一個黑洞，持續 6 秒；把附近的怪物吸進去，很大範圍內怪物的子彈也會被吸進去吞掉，怪物會被困在裡面轉圈、不能攻擊（Boss 不受影響），場上最多一個黑洞", note: "轉轉回收中！" },   // 12-05 主人設計
   broom:    { name: "神器•掃帚", artifact: true, color: "#ff3a3a", dmg: 0, rate: 1.8, melee: 104, arc: 2.4, kb: 900, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 0, desc: "掃一下就把敵人擊飛到很遠的地方，但完全不會造成傷害", note: "可以把敵人肘飛喔！" },
+    // 12-07 主人選的神器：違建槍。子彈停下來的那一格蓋一面臨時的牆（wall：life 幾秒後塌、hp 被敵人子彈打幾下會碎、max 場上最多幾面、warn 蓋好前的預警秒數）
+    wallgun:  { name: "神器•違建槍", artifact: true, wall: { life: 8, hp: 10, max: 3, warn: 0.25 }, color: "#e88464", dmg: 0, rate: 1.4, speed: 520, spread: 0, count: 1, size: 7, range: 240, price: 0, desc: "子彈停下來的地方（飛到盡頭、打到敵人或牆）會蓋一面臨時的牆，擋住怪物和所有子彈（你自己的也會擋），8 秒後塌掉，場上最多 3 面（再蓋，最舊的那面會先塌）；對著自己蓋的牆再射一發會把它補強回全新", note: "沒有申請建照" },
     orbstaff: { name: "光球法杖", color: "#fff27a", dmg: 9, rate: 0.5, orbit: true, dur: 12, orbs: 2, orbR: 70, spin: 5, orbSize: 11, hitCd: 0.35, speed: 0, spread: 0, count: 1, size: 0, range: 0, price: 26 },
   },
   // 12-02 神器：price＝大廳買斷的結晶（伺服器 abyss_api.py ARTIFACTS 要同步），drop＝每清一間普通房掉落的機率
-  artifacts: { broom: { price: 1000, drop: 0.004 }, portalgun: { price: 1000, drop: 0.004 }, jetpack: { price: 1000, drop: 0.004 }, gravcannon: { price: 1000, drop: 0.004 } },   // 12-05 引力干涉炮   // 12-04 傳送槍、反重力推進器（伺服器 ARTIFACTS 同步）
+  artifacts: { broom: { price: 1000, drop: 0.004 }, portalgun: { price: 1000, drop: 0.004 }, jetpack: { price: 1000, drop: 0.004 }, gravcannon: { price: 1000, drop: 0.004 }, wallgun: { price: 1000, drop: 0.004 } },   // 12-07 違建槍   // 12-05 引力干涉炮   // 12-04 傳送槍、反重力推進器（伺服器 ARTIFACTS 同步）
   // passive relics (pick 1 of 3 in treasure rooms; shop sells them too)
   relics: {
     // 12-01：同一種遺物的加成改成加法疊加（疊 n 個＝1＋每個×n），用 stack() 換算成「這一個多乘多少」
@@ -75,6 +79,12 @@ const DATA = {
     // 12-07 主人設計的兩個遺物（數值在下面的 orbit／fork）。orbit 會整個改變打法，所以 noGift＝開局隨機送的遺物不會送它，只會出現在自己選／自己買的地方
     orbit:   { name: "環星儀", desc: "射出的子彈改成繞著你轉圈；光劍變成 360° 迴旋斬（照樣能斬子彈）、激光繞身掃一圈、手裡劍跟著你轉、光球多 1 顆。多個：轉更久、傷害 +10%（相加）", icon: "🪐", noGift: true, apply: (p) => { p.orbit = (p.orbit || 0) + 1; if (p.orbit > 1) p.dmgMul *= (1 + 0.1 * (p.orbit - 1)) / (1 + 0.1 * (p.orbit - 2)); } },
     fork:    { name: "裂變晶核", desc: "攻擊打中敵人時 5% 機率分裂成 2 發，自動飛向附近的敵人（多個是相加，最多 50%）", icon: "🔀", apply: (p) => { p.fork = Math.min(DATA.caps.chance, (p.fork || 0) + DATA.fork.per); } },
+    // 12-07 主人選的五個（數值在下面的 amp；傷害加成都在 06c_damage.js 的 hitAmp 一起算，所有武器都吃得到）
+    scope:     { name: "遠視鏡", desc: "敵人離你越遠，你對牠的傷害越高（最遠 +40%，多個是相加）", icon: "🔭", apply: (p) => { p.scope = (p.scope || 0) + 1; } },
+    knuckle:   { name: "貼臉拳套", desc: "敵人離你越近，你對牠的傷害越高（貼著打 +40%，多個是相加）", icon: "🥊", apply: (p) => { p.knuckle = (p.knuckle || 0) + 1; } },
+    overheal:  { name: "溢血護盾", desc: "滿血時吃到的補血會變成額外的護盾（最多多 2 格，用掉不會自己補回來；多個是相加）", icon: "💟", apply: (p) => { p.overheal = (p.overheal || 0) + 1; } },
+    piggy:     { name: "存錢筒", desc: "身上每有 20 金幣，傷害 +3%（最多 +30%，多個是相加）；錢花掉加成就變少", icon: "🐷", apply: (p) => { p.piggy = (p.piggy || 0) + 1; } },
+    laststand: { name: "背水一戰", desc: "血量剩 2 顆心以下（血量上限很高時是剩不到四分之一）時，傷害 +50%、射速 +20%（多個是相加）", icon: "💢", apply: (p) => { p.laststand = (p.laststand || 0) + 1; } },
   },
   enemies: {
     slime:   { name: "泥沼史萊姆", hp: 12, speed: 70, r: 14, color: "#6cd46c", ai: "chase", touch: 1, coins: 1, splitInto: "slimelet" },
@@ -191,6 +201,9 @@ const DATA = {
   orbit: { rK: 0.13, rMin: 56, rMax: 150, wMin: 3.2, wMax: 8.5, life: 1.2, lifePer: 0.3, spin: 0.32, beamLen: 190, shurR: 84 },
   // 12-07 遺物「裂變晶核」：per＝每個加多少機率、n＝分裂成幾發、dmg＝每發是原本那一下的幾倍、reach＝找附近敵人的距離；分裂出來的不會再分裂
   // homing＝飛向別的敵人時的轉彎速度；backHoming＝附近沒有別的敵人、要繞回來打同一隻時的轉彎速度（要夠大，不然會繞著怪轉圈打不到）
+  // 12-07 主人選的五個遺物的數值。scope／knuckle：用「敵人離玩家多遠」算（from 以內沒加成、full 以外加滿；near 以內加滿、far 以外沒加成）；
+  // piggy：每 per 金幣 +dmg、最多 +cap；laststand：血量 ≤ max(hp, 上限×pct) 時傷害 +dmg、射速 +rate；overheal：每個最多多 cap 格護盾
+  amp: { scope: { from: 150, full: 420, max: 0.4 }, knuckle: { near: 70, far: 230, max: 0.4 }, piggy: { per: 20, dmg: 0.03, cap: 0.3 }, laststand: { hp: 2, pct: 0.25, dmg: 0.5, rate: 0.2 }, overheal: { cap: 2 } },
   fork: { per: 0.05, n: 2, dmg: 1, reach: 300, speed: 400, life: 1.1, homing: 14, backHoming: 30, color: "#ff9a5a" },
   merchant: {
     bagMax: 3,

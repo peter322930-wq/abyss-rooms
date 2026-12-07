@@ -1,9 +1,11 @@
 import { G, T, TAU, VH, VW, animF, blit, cx, dist, icDraw, icSpr, spr, tinted, wSpr } from './00_setup.js';
 import { REROLL, rerollCost } from './05_rooms.js';
 import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
+import { lowHpP } from './06c_damage.js';
 import { npcLines } from './09_story.js';
 import { SKINS } from './10_skins.js';
 import { drawLoreItem, fireflies } from './14a_draw_world.js';
+import { last } from './15_main.js';
 function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
 function drawNpc(it) {
   const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
@@ -220,6 +222,12 @@ function drawPlayerStatus() {
     cx.fillStyle = "#fff7d0"; for (let i = 0; i < 3; i++) { const yy = P.y - 10 - ((k * 40 + i * 14) % 40), xx = P.x - 12 + i * 12; cx.fillRect(Math.round(xx - 1), Math.round(yy - 3), 2, 6); cx.fillRect(Math.round(xx - 3), Math.round(yy - 1), 6, 2); }
     cx.restore();
   }
+  { const w6 = DATA.weapons[P.weapons?.[P.wi]]?.six;   // 12-07 六響左輪：頭上一排小點＝這一輪打了幾發；只剩最後一發（大子彈）時整排閃橘色
+    if (w6) { const n = w6.n, k = P.sixN || 0, last = k === n - 1, bl = last && Math.floor(t * 8) % 2 === 0, x0 = Math.round(P.x - (n * 5 - 1) / 2), y0 = Math.round(P.y - 34);
+      for (let i = 0; i < n; i++) { cx.fillStyle = "#14101c"; cx.fillRect(x0 + i * 5 - 1, y0 - 1, 5, 5); cx.fillStyle = i === n - 1 ? (last ? (bl ? "#fff27a" : "#ff7a3a") : "#7a3a24") : i < k ? "#3a3448" : (last ? "#3a3448" : "#ffcf6a"); cx.fillRect(x0 + i * 5, y0, 3, 3); } } }
+  if (P.relics?.includes("laststand") && lowHpP(P)) {   // 12-07 背水一戰：殘血時腳下一圈紅光、身邊往上飄的紅色火星
+    const k = 0.5 + 0.5 * Math.sin(t * 9); cx.save(); cx.globalAlpha = 0.45 + 0.4 * k; cx.strokeStyle = "#ff4a4a"; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(P.x, P.y + 12, 17 + k * 3, 7 + k * 1.5, 0, 0, TAU); cx.stroke();
+    cx.fillStyle = "#ff7a5a"; for (let i = 0; i < 4; i++) { const ph = (t * 1.6 + i * 0.25) % 1; cx.globalAlpha = 1 - ph; cx.fillRect(Math.round(P.x - 13 + i * 9), Math.round(P.y + 8 - ph * 30), 2, 3); } cx.restore(); }
   if (P.frozenT > 0) { cx.fillStyle = "rgba(190,240,255,0.5)"; cx.fillRect(Math.round(P.x - 16), Math.round(P.y - 22), 32, 38); cx.strokeStyle = "#eafcff"; cx.lineWidth = 2; cx.strokeRect(Math.round(P.x - 16), Math.round(P.y - 22), 32, 38); cx.fillStyle = "#ffffff"; cx.fillRect(Math.round(P.x - 12), Math.round(P.y - 18), 6, 2); cx.fillRect(Math.round(P.x - 12), Math.round(P.y - 18), 2, 8); }
   if (P.burnT > 0) for (let i = 0; i < 3; i++) { const fx = P.x - 8 + i * 8, h = 8 + 4 * Math.sin(t * 12 + i * 2); cx.fillStyle = "rgba(255,120,40,0.85)"; cx.fillRect(Math.round(fx - 2), Math.round(P.y - 18 - h), 4, Math.round(h)); cx.fillStyle = "#ffd25a"; cx.fillRect(Math.round(fx - 1), Math.round(P.y - 18 - h * 0.5), 2, Math.round(h * 0.5)); }
   if (P.grabId) { cx.strokeStyle = "#3f9a3a"; cx.lineWidth = 3; for (let i = 0; i < 3; i++) { const y0 = P.y - 12 + i * 10, ph = t * 3 + i; cx.beginPath(); cx.ellipse(P.x, y0, 15, 5, Math.sin(ph) * 0.2, 0, TAU); cx.stroke(); } cx.fillStyle = "#7ad45a"; for (let i = 0; i < 4; i++) cx.fillRect(Math.round(P.x - 14 + i * 9), Math.round(P.y - 14 + (i % 2) * 14), 3, 3); }

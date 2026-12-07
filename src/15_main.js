@@ -123,6 +123,9 @@ function creDo(a, id) {
   if (a === "pfx") PFX.on = !PFX.on;
   if (a === "heal") for (const p of G.PL) { p.hp = p.maxHp; p.shield = p.maxShield ?? p.shield; if (p.maxMp) p.mp = p.maxMp; }
   if (a === "coin") G.P.coins += 1000;
+  if (a === "coin20") G.P.coins += 20;   /* 12-07 測存錢筒用 */
+  if (a === "coin0") G.P.coins = 0;
+  if (a === "low") G.P.hp = Math.min(G.P.hp, 2);   /* 12-07 測背水一戰用 */
   if (a === "r" && DATA.relics[id]) giveRelic(id);
   if (a === "f") { enterFloor(+id); CRE.box.style.display = "none"; return; }
   creRender();
@@ -134,7 +137,7 @@ function creRender() {
   h += sec("武器（點了直接換到手上）") + Object.entries(DATA.weapons).filter(([k]) => k !== "modgun").map(([k, w]) => b("w", k, w.name, k === cur)).join("");
   h += sec("開關") + b("god", "", "無敵", G.R?.god) + b("crit", "", "每一發都暴擊", G.R?.allCrit) + b("pfx", "", "新版特效", PFX.on);
   h += sec("生怪") + b("n", "", `一次生 ${CRE.n} 隻`, CRE.n > 1) + b("dummy", "", "打不死的木樁") + b("elite", "", "菁英怪") + b("boss", "", "這一關的王") + b("clear", "", "清光怪物") + "<br>" + Object.entries(DATA.enemies).map(([k, e]) => b("e", k, e.name)).join("");
-  h += sec("其他") + b("heal", "", "補滿血") + b("coin", "", "金幣 +1000") + b("f", 1, "跳到第一關") + b("f", 2, "跳到第二關") + b("f", 3, "跳到第三關");
+  h += sec("其他") + b("heal", "", "補滿血") + b("coin", "", "金幣 +1000") + b("coin20", "", "金幣 +20") + b("coin0", "", "金幣歸零") + b("low", "", "血量降到 2") + b("f", 1, "跳到第一關") + b("f", 2, "跳到第二關") + b("f", 3, "跳到第三關");
   h += sec("遺物（點了直接拿）") + Object.entries(DATA.relics).map(([k, r]) => b("r", k, `${r.icon} ${r.name}`)).join("");
   h += `<div style="margin:12px 3px 2px;color:#8a93b8;font-size:12px">用過創造模式的局不結算、不帶回結晶。</div>`;
   CRE.box.innerHTML = h;

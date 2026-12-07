@@ -117,7 +117,7 @@ function drawHud() {
   const HK = isTouch ? 1.3 : 1; cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
   { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;   // 先量遺物排幾行，底板才包得剛好
       for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
-    const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 34 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, G.P.maxShield > 14 ? 120 : 26 + G.P.maxShield * 18, G.R?.mana ? 215 : 0);
+    const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 34 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, Math.max(G.P.maxShield, G.P.shield || 0) > 14 ? 120 : 26 + Math.max(G.P.maxShield, G.P.shield || 0) * 18, G.R?.mana ? 215 : 0); if (G.P.relics.includes("piggy")) mx += 62;
     // 11-30 狀態（緩速／詛咒／冰凍／灼燒）和隊友血量都收進同一個底板裡
     cx.font = "12px Cubic11, sans-serif"; for (const [, s] of hudStatus()) mx = Math.max(mx, 18 + cx.measureText(s).width);
     if (G.PL.length > 1) mx = Math.max(mx, 210);   // 12-05 隊友血條列固定寬度
@@ -131,9 +131,10 @@ function drawHud() {
   if (G.P.maxHp > 14) compact(G.P.maxHp, G.P.hp, hF, hE, 18, "♥", "#ff4a6a");
   else if (hF && hE) for (let i = 0; i < G.P.maxHp; i++) blit(i < G.P.hp ? hF : hE, 18 + i * 18, 18, 0, 16);
   else for (let i = 0; i < G.P.maxHp; i++) { cx.fillStyle = i < G.P.hp ? "#ff4a6a" : "#442530"; cx.fillText("♥", 10 + i * 18, 24); }
-  if (G.P.maxShield > 14) compact(G.P.maxShield, G.P.shield, sF, sE, 38, "⬡", "#7ad0ff");
-  else if (sF && sE) for (let i = 0; i < G.P.maxShield; i++) blit(i < G.P.shield ? sF : sE, 18 + i * 18, 38, 0, 16);
-  else for (let i = 0; i < G.P.maxShield; i++) { cx.fillStyle = i < G.P.shield ? "#7ad0ff" : "#223040"; cx.fillText("⬡", 10 + i * 18, 44); }
+  const shN = Math.max(G.P.maxShield, G.P.shield || 0);   /* 12-07 溢血護盾：超過上限的護盾格也畫出來 */
+  if (shN > 14) compact(G.P.maxShield, G.P.shield, sF, sE, 38, "⬡", "#7ad0ff");
+  else if (sF && sE) for (let i = 0; i < shN; i++) blit(i < G.P.shield ? sF : sE, 18 + i * 18, 38, 0, 16);
+  else for (let i = 0; i < shN; i++) { cx.fillStyle = i < G.P.shield ? "#7ad0ff" : "#223040"; cx.fillText("⬡", 10 + i * 18, 44); }
   // 12-01 藍量模式：護盾下方的藍色 MP 條（快沒了會閃、歸零變灰）；下面的列往下挪 MPO()
   if (G.R?.mana) { const mp = Math.max(0, G.P.mp ?? 0), mx = Math.max(1, G.P.maxMp ?? 1), f = Math.min(1, SM.mp / mx), low = f < 0.2 && Math.floor(performance.now() / 250) % 2, bw = 130, by = 54;
     cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(16, by - 1, bw + 4, 10); cx.fillStyle = "#1c2440"; cx.fillRect(18, by + 1, bw, 6); cx.fillStyle = "rgba(220,235,255,0.7)"; cx.fillRect(18, by + 1, Math.round(bw * Math.min(1, SM.mpT / mx)), 6);
@@ -142,7 +143,7 @@ function drawHud() {
   cx.font = "14px Cubic11, sans-serif"; popTxt("💰", `${Math.round(SM.coins)}`, 10, 66 + MPO(), "#ffd25a", "#fff6c0", SM.pc); popTxt("💎", `${Math.floor(SM.cry)}`, 80, 66 + MPO(), "#7ae8ff", "#e0fbff", SM.pk);
   // 12-02 貪心賭注看得見：結晶旁邊顯示「倒下只剩多少」（死亡保留 30%）
   if (G.R && G.R.crystals >= 1 && !G.R.ultraFree) { const w0 = cx.measureText(`${Math.floor(SM.cry)}`).width; cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#c98080"; cx.fillText(`☠${Math.floor(G.R.crystals * 0.3 * (G.R.keepMul ?? 1))}`, 80 + 17 + w0 + 6, 66 + MPO()); cx.font = "14px Cubic11, sans-serif"; }
-  const w = weapon(); cx.fillStyle = w.color; let gw; { const ws = wSpr(G.P.weapons[G.P.wi]); if (ws) { const sc = Math.min(24 / ws.w, 14 / ws.h), dw = ws.w * sc, dh = ws.h * sc; cx.save(); cx.imageSmoothingEnabled = false; cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 10 + (24 - dw) / 2, 86 + MPO() - 12 + (14 - dh) / 2, dw, dh); cx.restore(); gw = 24; } else gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); }   /* 12-03 狀態列畫目前武器自己的圖 */ cx.fillText(`${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}`, 10 + gw + 4, 86 + MPO());
+  const w = weapon(); cx.fillStyle = w.color; let gw; { const ws = wSpr(G.P.weapons[G.P.wi]); if (ws) { const sc = Math.min(24 / ws.w, 14 / ws.h), dw = ws.w * sc, dh = ws.h * sc; cx.save(); cx.imageSmoothingEnabled = false; cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 10 + (24 - dw) / 2, 86 + MPO() - 12 + (14 - dh) / 2, dw, dh); cx.restore(); gw = 24; } else gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); }   /* 12-03 狀態列畫目前武器自己的圖 */ cx.fillText(`${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * G.P.relics.filter((k) => k === "piggy").length * 100)}%` : ""}`, 10 + gw + 4, 86 + MPO());   /* 12-07 存錢筒：武器名字後面顯示現在加了多少 */
   // 11-29 endless: relics stack (same relic many times) -> show "icon×n" and wrap inside 300 px instead of one endless line
   cx.fillStyle = "#aaa"; cx.font = "12px Cubic11, sans-serif";
   let ry = 104 + MPO(); { const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;

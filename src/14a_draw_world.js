@@ -36,7 +36,7 @@ function draw() {
   cx.drawImage(BGC.cv, 0, 0, VW, VH);
   for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
   for (const t of G.temps) if (t.tx < 0) drawRoomIce(t);   // 12-07 二王：全場結冰／冰封（整間一筆）
-  for (const t of G.temps) { if (t.tx < 0) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
+  for (const t of G.temps) { if (t.tx < 0) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } if (t.kind === "pwall") { drawPWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
@@ -376,6 +376,20 @@ function drawRoomIce(t) {
   cx.globalAlpha = 1;
   if (tomb) { cx.strokeStyle = warn ? `rgba(140,255,160,${0.5 + 0.5 * pu})` : "rgba(140,255,160,0.55)"; cx.lineWidth = 2; cx.setLineDash([8, 6]); cx.beginPath(); cx.ellipse(VW / 2, VH / 2, t.kx * T, t.ky * T, 0, 0, TAU); cx.stroke(); cx.setLineDash([]); }
   else if (warn) { cx.strokeStyle = `rgba(140,255,160,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.setLineDash([8, 6]); for (const q of t.isl) { cx.beginPath(); cx.arc(q[0] * T + 20, q[1] * T + 20, t.ir * T - 4, 0, TAU); cx.stroke(); } cx.setLineDash([]); }
+}
+// 12-07 神器•違建槍蓋的牆：紅磚＋上緣一條黃黑警示帶；快塌了會閃，被打掉的血量用裂縫表示
+function drawPWall(t) {
+  const px = t.tx * T, py = t.ty * T;
+  if (t.warn > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(232,132,100,${0.14 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(255,207,106,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
+  cx.save(); if (t.life < 1.2 && Math.floor(t.life * 8) % 2 === 0) cx.globalAlpha = 0.55;
+  cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 3, py + T - 4, T - 6, 6);
+  cx.fillStyle = "#2a1410"; cx.fillRect(px + 1, py + 1, T - 2, T - 2);
+  cx.fillStyle = "#be543c"; cx.fillRect(px + 3, py + 3, T - 6, T - 6);
+  cx.fillStyle = "#782e24"; for (let r = 0; r < 4; r++) { const y = py + 11 + r * 8; cx.fillRect(px + 3, y, T - 6, 1); for (let c = 0; c < 3; c++) cx.fillRect(px + 3 + ((r % 2) * 6 + c * 12 + 5) % (T - 6), y - 7, 1, 7); }
+  cx.fillStyle = "#e88464"; cx.fillRect(px + 3, py + 3, T - 6, 2);
+  for (let i = 0; i < 6; i++) { cx.fillStyle = i % 2 ? "#1e1a28" : "#ffcf40"; cx.fillRect(px + 3 + i * 6, py + 5, i === 5 ? T - 6 - 30 : 6, 4); }
+  const k = 1 - Math.max(0, t.hp) / (t.hp0 || 1); if (k > 0.3) { cx.fillStyle = "#2a1410"; cx.fillRect(px + 12, py + 12, 2, 10); cx.fillRect(px + 14, py + 20, 6, 2); } if (k > 0.65) { cx.fillStyle = "#2a1410"; cx.fillRect(px + 24, py + 16, 2, 12); cx.fillRect(px + 18, py + 26, 6, 2); }
+  cx.restore();
 }
 function drawIceWall(t) {
   const px = t.tx * T, py = t.ty * T;

@@ -1443,5 +1443,40 @@
   "w": 16,
   "h": 16,
   "frames": 1
+ },
+ "icons/scope.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/knuckle.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/overheal.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/piggy.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/laststand.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "weapons/revolver.png": {
+  "w": 22,
+  "h": 12,
+  "frames": 1
+ },
+ "weapons/wallgun.png": {
+  "w": 28,
+  "h": 14,
+  "frames": 1
  }
 }

@@ -58,6 +58,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (e.dead || e.spawn > 0) return;
   if (e.boss && e.inv > 0) return;
   if (src === true && dmg > 0 && G.P.fork > 0 && !b?.fork && Math.random() < G.P.fork) forkShot(e, dmg, b);   /* 12-07 遺物「裂變晶核」 */
+  let ampC = null; if (src === true && dmg > 0 && !b?.item) { const m = hitAmp(e); if (m.k !== 1) { dmg *= m.k; ampC = m.c; } }   /* 12-07 遺物：遠視鏡／貼臉拳套／存錢筒／背水一戰（炸彈道具不吃） */
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
   if (src && G.P.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +G.P.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; }   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
@@ -71,12 +72,33 @@ function damageEnemy(e, dmg, crit, src, b) {
     if (e.dodge && (e.dodgeCd ?? 0) <= 0 && Math.random() < e.dodge && e.hp > 0) { e.dodgeCd = 3; const a = Math.random() * TAU, x = e.x + Math.cos(a) * 110, y = e.y + Math.sin(a) * 110; if (x > 80 && y > 80 && x < G.room.grid[0].length * T - 80 && y < G.room.grid.length * T - 80) { burst(e.x, e.y, "#b8a8ff", 14); e.x = x; e.y = y; burst(x, y, "#b8a8ff", 14); } }
   }
   if (dmg <= 0 && shAbs > 0) G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: "🛡" + (Math.round(shAbs * 10) / 10), c: "#7ad0ff", life: 0.6 });   /* 12-04 打在護盾上：顯示藍色盾牌數字，不再顯示 0 */
-  else G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
+  else G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : ampC ?? "#fff", life: 0.6 });
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
 }
 // 12-07 遺物「裂變晶核」（主人設計）：玩家的攻擊打中敵人時有機率分裂成 DATA.fork.n 發，各自飛向附近別的敵人；
 // 附近沒有別的敵人就往外飛一小段再繞回來打同一隻（打王也有用）。分裂出來的（b.fork）不會再分裂，炸彈道具也不會觸發。
+// 12-07 主人選的遺物：打中敵人那一刻的傷害倍率（所有武器共用）。回傳 [倍率, 傷害數字的顏色]。
+// 遠視鏡／貼臉拳套看「敵人離玩家多遠」（扣掉敵人半徑）；存錢筒看身上金幣；背水一戰看是不是殘血。數值在 DATA.amp。
+function hitAmp(e) {
+  const P = G.P, A = DATA.amp; if (!P || !(P.scope || P.knuckle || P.piggy || P.laststand)) return { k: 1, c: null };
+  let m = 1, c = null; const c01 = (v) => Math.max(0, Math.min(1, v));
+  if (P.scope || P.knuckle) { const d = Math.max(0, Math.hypot(e.x - P.x, e.y - P.y) - (e.r ?? 12));
+    if (P.scope) { const k = c01((d - A.scope.from) / (A.scope.full - A.scope.from)); m += A.scope.max * P.scope * k; if (k > 0.5) c = "#9ad8ff"; }
+    if (P.knuckle) { const k = c01((A.knuckle.far - d) / (A.knuckle.far - A.knuckle.near)); m += A.knuckle.max * P.knuckle * k; if (k > 0.5) c = "#ffb07a"; } }
+  if (P.piggy) m *= 1 + piggyK(P);
+  if (P.laststand && lowHpP(P)) { m *= 1 + A.laststand.dmg * P.laststand; c = "#ff7a7a"; }
+  return { k: m, c };
+}
+function piggyK(P) { const A = DATA.amp.piggy; return P.piggy > 0 ? Math.min(A.cap, Math.floor((P.coins || 0) / A.per) * A.dmg) * P.piggy : 0; }
+function lowHpP(p) { const L = DATA.amp.laststand; return !p.down && p.hp > 0 && p.hp <= Math.max(L.hp, Math.floor(p.maxHp * L.pct)); }
+// 12-07 遺物「溢血護盾」：補血都走這裡。補到滿之後多出來的，有溢血護盾就變成額外的護盾（可以超過護盾上限 cap×個數 格；用掉不會自己補回來）。回傳實際補了幾點血。
+function healP(p, n) {
+  const got = Math.min(n, Math.max(0, p.maxHp - p.hp)); p.hp += got; const over = n - got;
+  if (over > 0 && p.overheal > 0) { const cap = (p.maxShield || 0) + DATA.amp.overheal.cap * p.overheal, add = Math.min(Math.ceil(over), Math.max(0, cap - (p.shield || 0)));
+    if (add > 0) { p.shield = (p.shield || 0) + add; G.texts.push({ x: p.x, y: p.y - 36, t: `💟 +${add} 護盾`, c: "#7ad0ff", life: 0.9 }); burst(p.x, p.y, "#7ad0ff", 8); } }
+  return got;
+}
 function forkShot(e, dmg, b) {
   const F = DATA.fork, P = G.P, sz = 5 * Math.min(1.6, P.sizeMul || 1);
   const near = G.enemies.filter((q) => q !== e && !q.dead && !(q.spawn > 0) && Math.hypot(q.x - e.x, q.y - e.y) < F.reach).sort((a, c) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(c.x - e.x, c.y - e.y));
@@ -124,8 +146,8 @@ function killEnemy(e) {
     if (e.ramKill) stAdd("ramKills");
     if (e.boss && e.ghost) stAdd("manaGhost");
   }
-  if (G.R.bless?.id === "vamp" && !e.boss && !G.P.down && G.P.hp < G.P.maxHp && (G.room.vampN ?? 0) < DATA.trial.vampMax) { G.room.vampN = (G.room.vampN ?? 0) + 1; G.P.hp++; G.texts.push({ x: G.P.x, y: G.P.y - 24, t: `🦇 +1❤（${G.room.vampN}/${DATA.trial.vampMax}）`, c: "#ff7a9a", life: 0.9 }); }   // 12-05 試煉祝福「吸血契約」
-  if (Math.random() < G.P.lifesteal) { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 1); G.texts.push({ x: G.P.x, y: G.P.y - 20, t: "+1❤", c: "#ff7a9a", life: 0.8 }); }
+  if (G.R.bless?.id === "vamp" && !e.boss && !G.P.down && (G.P.hp < G.P.maxHp || G.P.overheal > 0) && (G.room.vampN ?? 0) < DATA.trial.vampMax) { G.room.vampN = (G.room.vampN ?? 0) + 1; healP(G.P, 1); G.texts.push({ x: G.P.x, y: G.P.y - 24, t: `🦇 +1❤（${G.room.vampN}/${DATA.trial.vampMax}）`, c: "#ff7a9a", life: 0.9 }); }   // 12-05 試煉祝福「吸血契約」
+  if (Math.random() < G.P.lifesteal) { healP(G.P, 1); G.texts.push({ x: G.P.x, y: G.P.y - 20, t: "+1❤", c: "#ff7a9a", life: 0.8 }); }
   if (e.d.splitInto) for (let i = 0; i < 2; i++) { const s = addEnemy(e.d.splitInto, e.x + (i ? 10 : -10), e.y, Math.random, { instant: true, noElite: true }); s.spawn = 0; }
   if (e.deathBurst) for (let i = 0; i < e.deathBurst; i++) enemyShot(e, i / e.deathBurst * TAU, 160);
   if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (G.R.diff === "doom") stAdd("doomGhost"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon("👑 幽幽之王倒下，拿回了"); } bossDown(); }
@@ -174,4 +196,4 @@ function ghostCurse(p, e) {
   const fresh = !(p.confT > 0); p.confT = DATA.mana.ghostCurse.dur;
   if (fresh) { burst(p.x, p.y, "#b070ff", 16); G.texts.push({ x: p.x, y: p.y - 46, t: "👻 幽幽詛咒！方向顛倒", c: "#d8a8ff", life: 1.4 }); }
 }
-export { PFX, breakCrate, burst, damageEnemy, enemyShot, explode, ghostCurse, hurtPlayer, pfxDraw };
+export { PFX, breakCrate, burst, damageEnemy, enemyShot, explode, ghostCurse, healP, hurtPlayer, lowHpP, pfxDraw };

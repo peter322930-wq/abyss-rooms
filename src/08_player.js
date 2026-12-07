@@ -5,7 +5,7 @@ import { banner, here, withP } from './04_run.js';
 import { blessSet, rerollShop } from './05_rooms.js';
 import { hits, los, move } from './06a_collision.js';
 import { weapon } from './06b_weapons.js';
-import { burst } from './06c_damage.js';
+import { burst, healP } from './06c_damage.js';
 import { npcTalk, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
 import { buyOk, floorDone, openChoice, renderLobby } from './11_panels.js';
@@ -40,7 +40,7 @@ function interact() {
     }
     G.texts.push({ x: G.P.x, y: G.P.y - 24, t: "取得 " + weapon().name, c: weapon().color, life: 1.2 }); burst(G.P.x, G.P.y, "@pick", 1); SFX.pick();
   } else if (it.kind === "relic") { giveRelic(it.id); G.pickups.splice(G.pickups.indexOf(it), 1); }
-  else if (it.kind === "heart") { G.P.hp = Math.min(G.P.maxHp, G.P.hp + 2); G.pickups.splice(G.pickups.indexOf(it), 1); burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); }
+  else if (it.kind === "heart") { healP(G.P, 2); G.pickups.splice(G.pickups.indexOf(it), 1); burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); }
   else if (it.kind === "mppot") { G.P.mp = Math.min(G.P.maxMp, (G.P.mp ?? 0) + DATA.mana.potion.amount); G.pickups.splice(G.pickups.indexOf(it), 1); G.room.potBought = (G.room.potBought ?? 0) + 1; stAdd("manaPotions"); G.texts.push({ x: G.P.x, y: G.P.y - 26, t: `+${DATA.mana.potion.amount} MP`, c: "#7ab8ff", life: 1 }); SFX.pick(); }   // 12-01
   else if (it.kind === "chest") { G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
   else if (it.kind === "portal") { floorDone(); }
@@ -57,8 +57,8 @@ function useSkill() {
     const pct = c.healPct ?? 0.2, until = performance.now() + 1100;
     for (const q of G.PL) { if (q.down) continue;
       const hb = q.hp, sb = q.shield ?? 0;
-      q.hp = Math.min(q.maxHp, q.hp + Math.max(1, Math.ceil(q.maxHp * pct)));
-      if (q.maxShield > 0) q.shield = Math.min(q.maxShield, sb + Math.max(1, Math.ceil(q.maxShield * pct)));
+      healP(q, Math.max(1, Math.ceil(q.maxHp * pct)));
+      if (q.maxShield > 0 && (q.shield ?? 0) < q.maxShield) q.shield = Math.min(q.maxShield, (q.shield ?? 0) + Math.max(1, Math.ceil(q.maxShield * pct)));
       let mpGain = 0; if (G.R?.mana && q.maxMp > 0) { const mb = q.mp ?? 0; q.mp = Math.min(q.maxMp, mb + q.maxMp * pct); mpGain = Math.round(q.mp - mb); }
       q.healUntil = until; burst(q.x, q.y, "#ffe9a0", 16);
       const parts = []; if (q.hp > hb) parts.push(`+${q.hp - hb} ❤`); if ((q.shield ?? 0) > sb) parts.push(`+${q.shield - sb} 🛡`); if (mpGain > 0) parts.push(`+${mpGain} MP`);

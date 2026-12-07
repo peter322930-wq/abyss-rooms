@@ -1,8 +1,8 @@
-import { CTRL, G, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
+import { CTRL, G, RH, RW, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { here } from './04_run.js';
 import { hits, iceAt, los, move, solidAt } from './06a_collision.js';
-import { breakCrate, burst, damageEnemy } from './06c_damage.js';
+import { breakCrate, burst, damageEnemy, lowHpP } from './06c_damage.js';
 import { stAdd } from './09_story.js';
 import { draw } from './14a_draw_world.js';
 import { modFire } from './16_mods.js';
@@ -18,7 +18,7 @@ function shoot(dt) {
   const w = weapon();
   if (w.spinup) G.P.spin = want ? Math.min(1.5, G.P.spin + dt) : Math.max(0, G.P.spin - dt * 2);
   if (!want || G.P.fireT > 0 || G.P.rollT > 0) return;
-  G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1));
+  G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1) * lastK(G.P));   /* 12-07 背水一戰：殘血射速加成 */
   if (G.R?.mana && !manaPay(w)) { echoBolt(); return; }   // 12-01 藍量模式：每次攻擊扣 MP；12-05 不夠就自動改射免費的殘響彈
   const fs = G.P.char === "firex" && G.P.skillT > 0;
   // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
@@ -26,23 +26,26 @@ function shoot(dt) {
   if (w.jump) { startJump(G.P, w); return; }   /* 12-04 神器•反重力推進器 */
   if (w.portal) { firePortal(w); return; }   /* 12-04 神器•傳送槍 */
   if (w.bh) { fireBhole(w); return; }   /* 12-05 神器•引力干涉炮 */
+  if (w.wall) { fireWall(w); return; }   /* 12-07 神器•違建槍 */
   if (w.melee) { slashAll(w); if (fs) slashAll(w); return; }
   if (w.orbit) { if (G.P.orbT > 0) { G.P.fireT = 0.2; return; } castOrbs(w, fs); return; }
   if (w.laser && G.P.orbit) { spinStart("beam", w, G.P.aim, (1 + G.P.extraShots) * (fs ? 2 : 1), 1); G.shake = Math.max(G.shake, 3); beep(1400, 0.09, "sawtooth", 0.035, -900); return; }   /* 12-07 環星儀：激光繞身掃一圈 */
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
   if (w.shuriken) { throwShuriken(w, (1 + G.P.extraShots) * (fs ? 2 : 1)); return; }
   const n = (w.count + G.P.extraShots) * (fs ? 2 : 1), baseA = G.P.aim;
+  let six = null; if (w.six) { G.P.sixN = ((G.P.sixN || 0) + 1) % w.six.n; if (G.P.sixN === 0) six = w.six; }   /* 12-07 六響左輪：每 n 發的最後一發是爆炸大子彈 */
   for (let i = 0; i < n; i++) {
     let a = baseA;
     if (w.fan) a += (i - (n - 1) / 2) * w.fan; else if (n > 1) a += (i - (n - 1) / 2) * (w.spread > 0.2 ? w.spread / n : 0.12);
     a += (Math.random() - 0.5) * w.spread;
     const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), buff = pBuff();
-    const nb = { x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1), crit,
-      own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P };
+    const nb = { x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul * (six ? six.size : 1), dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1) * (six ? six.dmg : 1), crit,
+      own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: ((w.blast ?? 0) + (six ? six.blast : 0)) * areaK(), color: six ? "#ff7a3a" : w.color, hit: new Set(), pp: G.P };
     if (G.P.orbit) orbify(nb, w, i, n);   /* 12-07 環星儀 */
     G.bullets.push(nb);
   }
   for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
+  if (six) { G.texts.push({ x: G.P.x, y: G.P.y - 34, t: "第六發！", c: "#ff9a5a", life: 0.5 }); beep(180, 0.12, "square", 0.05, -90); G.shake = Math.max(G.shake, 4); }
   if (G.R.modRun && G.P === G.ME) modFire("fire", { who: "player" });   /* 12-04 積木模組「每開 N 槍」 */
   SFX.shoot(); if (CTRL.feel) G.P.recoil = DATA.feel.shoot.recoil; if (CTRL.feel && G.P === G.ME) G.shake = Math.max(G.shake, DATA.feel.shoot.shake);   /* 12-03 打擊感：開槍後座力 */
 }
@@ -141,6 +144,24 @@ function portalTick(dt) {
 function fireBhole(w) {
   const a = G.P.aim; G.bullets.push({ x: G.P.x + Math.cos(a) * 18, y: G.P.y + Math.sin(a) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size, dmg: 0, crit: false, own: "p", life: w.range / w.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: w.color, hit: new Set(), pp: G.P, bhole: true });
   SFX.shoot(); beep(140, 0.18, "sawtooth", 0.04, -60);
+}
+// 12-07 神器•違建槍（主人選的）：子彈停下來的那一格蓋一面臨時的牆（放在 G.temps，kind "pwall"，連線跟著暫時地板同步）。
+// 牆擋怪物、擋敵人子彈、也擋自己的子彈；敵人子彈每打一下扣 1 hp，hp 歸零或時間到就塌。場上最多 wall.max 面（再蓋就拆最舊的）；
+// 打在自己蓋的牆上＝補強（時間和耐久回滿）。不造成傷害；蓋在怪物身上時把怪推到旁邊（13_update.js 預警結束那一刻）。
+function fireWall(w) {
+  const a = G.P.aim; G.bullets.push({ x: G.P.x + Math.cos(a) * 18, y: G.P.y + Math.sin(a) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size, dmg: 0, crit: false, own: "p", life: w.range / w.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: w.color, hit: new Set(), pp: G.P, wall: true });
+  SFX.shoot(); beep(240, 0.08, "square", 0.04, -60);
+}
+function wallFall(t, why) { t.life = 0; t.warn = 0; t.gone = true; const x = t.tx * T + 20, y = t.ty * T + 20; burst(x, y, "#e88464", 12); burst(x, y, "#c8c0b0", 6); if (why) G.texts.push({ x, y: y - 26, t: why, c: "#ffcf6a", life: 0.8 }); }
+function makeWall(x, y) {
+  const W = DATA.weapons.wallgun.wall, tx = Math.floor(x / T), ty = Math.floor(y / T), gx = tx * T + 20, gy = ty * T + 20;
+  const old = G.temps.find((t) => t.kind === "pwall" && t.tx === tx && t.ty === ty);
+  if (old) { old.life = W.life; old.hp = old.hp0; burst(gx, gy, "#ffcf6a", 6); G.texts.push({ x: gx, y: gy - 26, t: "補強", c: "#ffcf6a", life: 0.6 }); beep(200, 0.06, "square", 0.03, 40); return; }   /* 打在自己蓋的牆上＝補強回全新（12-07 實測：原本是拆掉，按住連射會蓋了又拆一直閃） */
+  const v = G.room.grid[ty]?.[tx];
+  if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2 || v === undefined || v === 1 || v === 2 || v === 3 || v === 6 || G.temps.some((t) => t.kind === "icewall" && t.tx === tx && t.ty === ty)) { G.texts.push({ x: gx, y: gy - 20, t: "這裡不能蓋", c: "#aaa", life: 0.7 }); return; }
+  const mine = G.temps.filter((t) => t.kind === "pwall" && !t.gone); while (mine.length >= W.max) wallFall(mine.shift(), "");
+  G.temps = G.temps.filter((t) => !(t.tx === tx && t.ty === ty)); G.temps.push({ tx, ty, kind: "pwall", warn: W.warn, life: W.life, hp: W.hp, hp0: W.hp });
+  burst(gx, gy, "#e88464", 14); G.texts.push({ x: gx, y: gy - 26, t: DATA.weapons.wallgun.note, c: "#ff5a4a", life: 1.1 }); beep(120, 0.12, "square", 0.05, -30);
 }
 function bhRelease(h) { for (const e of G.enemies) if (e.bh === h) { e.bh = null; e.kbT = 0; burst(e.x, e.y, "#b070ff", 6); } }
 function makeBhole(x, y) {
@@ -243,6 +264,8 @@ function echoBolt() {
   G.bullets.push(eb);
   if (!G.P.noMpT || performance.now() - G.P.noMpT > 3000) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 34, t: "💧 沒 MP：改射殘響彈　站著不動可以冥想回藍", c: "#7ab8ff", life: 1.4 }); }
 }
+// 12-07 遺物「背水一戰」：lastK＝殘血時的射速倍率（殘血的判定在 06c_damage.js lowHpP）
+function lastK(p) { return p.laststand > 0 && lowHpP(p) ? 1 + DATA.amp.laststand.rate * p.laststand : 1; }
 function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
 function areaK() { return 1 + 0.5 * ((G.P.sizeMul || 1) - 1); }   // gentler growth for explosions / zap reach / orbit ring (巨彈模組 adds 0.5 to sizeMul each)
 function meleeR(w, p = G.P) { return w.melee * (p.sizeMul || 1) * (p.meleeMul ?? 1); }
@@ -311,7 +334,7 @@ function fireLaser(w, a) {
       if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
       if (solidAt(tx, ty, "bullet")) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
-        if (!inWall) { const iw = iceAt(tx, ty); if (iw) { iw.hp -= w.dmg * G.P.dmgMul; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 雷射也打得碎二王的冰牆
+        if (!inWall) { const iw = iceAt(tx, ty); if (iw && iw.kind === "icewall") { iw.hp -= w.dmg * G.P.dmgMul; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 雷射也打得碎二王的冰牆
         const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
         if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
         stop = "wall"; break;
@@ -394,4 +417,4 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
     }
   }
 }
-export { bholeTick, drawBholes, drawPortals, jumpH, jumpTick, makeBhole, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins, weapon };
+export { bholeTick, drawBholes, drawPortals, jumpH, jumpTick, makeBhole, makePortal, makeWall, meleeArc, meleeR, nearestEnemy, orbPos, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins, weapon };

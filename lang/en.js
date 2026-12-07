@@ -1277,3 +1277,41 @@ Object.assign(window.ABYSS_EN, {
   "裂變晶核": "Fission Core",
   "攻擊打中敵人時 5% 機率分裂成 2 發，自動飛向附近的敵人（多個是相加，最多 50%）": "5% chance on hit to split into 2 shots that fly at nearby enemies (stacks add up, max 50%)",
 });
+
+// 2026-12-07 tools/auto_translate.js 自動翻譯（DeepSeek）21 條
+Object.assign(window.ABYSS_EN, {
+  "第六發！": "Sixth shot!",
+  "自行拆除": "Self-demolish",
+  "這裡不能蓋": "Can't build here",
+  "💟 +{0} 護盾": "💟 +{0} Shield",
+  "每第 6 發是爆炸的大子彈": "Every 6th shot is a big exploding bullet",
+  "拆除": "Demolish",
+  "被打垮了": "Crushed",
+  "六響左輪": "Six-Shot Revolver",
+  "神器•違建槍": "Artifact • Unpermitted Gun",
+  "子彈停下來的地方（飛到盡頭、打到敵人或牆）會蓋一面臨時的牆，擋住怪物和所有子彈（你自己的也會擋），8 秒後塌掉，場上最多 3 面；對著自己蓋的牆再射一發可以拆掉": "Where your bullet stops (end of range, hitting an enemy or a wall) it builds a temporary wall that blocks monsters and all bullets (yours too). It collapses after 8 seconds, max 3 at once; shoot your own wall again to demolish it",
+  "沒有申請建照": "No building permit",
+  "遠視鏡": "Farsight Scope",
+  "敵人離你越遠，你對牠的傷害越高（最遠 +40%，多個是相加）": "The farther an enemy is from you, the more damage you deal to it (up to +40% at max range; stacks add up)",
+  "貼臉拳套": "Point-Blank Knuckles",
+  "敵人離你越近，你對牠的傷害越高（貼著打 +40%，多個是相加）": "The closer an enemy is to you, the more damage you deal to it (+40% up close; stacks add up)",
+  "溢血護盾": "Overflow Shield",
+  "滿血時吃到的補血會變成額外的護盾（最多多 2 格，用掉不會自己補回來；多個是相加）": "Healing you get at full HP turns into extra shield (up to 2 extra hearts; doesn't refill on its own once used; stacks add up)",
+  "存錢筒": "Piggy Bank",
+  "身上每有 20 金幣，傷害 +3%（最多 +30%，多個是相加）；錢花掉加成就變少": "+3% damage for every 20 Gold you carry (max +30%; stacks add up); spending Gold lowers the bonus",
+  "背水一戰": "Last Stand",
+  "血量剩 2 顆心以下（血量上限很高時是剩不到四分之一）時，傷害 +50%、射速 +20%（多個是相加）": "At 2 hearts or less (under a quarter of max HP when max HP is high), damage +50% and fire rate +20% (stacks add up)",
+});
+
+// 2026-12-07 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "補強": "Reinforce",
+  "子彈停下來的地方（飛到盡頭、打到敵人或牆）會蓋一面臨時的牆，擋住怪物和所有子彈（你自己的也會擋），8 秒後塌掉，場上最多 3 面（再蓋，最舊的那面會先塌）；對著自己蓋的牆再射一發會把它補強回全新": "Where a bullet stops (flies to the end, hits an enemy or a wall) it builds a temporary wall that blocks monsters and all bullets (yours too). It collapses after 8 seconds, max 3 on the field (build more and the oldest collapses first). Shoot one of your own walls again to reinforce it back to full.",
+});
+
+// 2026-12-07 tools/auto_translate.js 自動翻譯（DeepSeek）3 條
+Object.assign(window.ABYSS_EN, {
+  "金幣 +20": "Gold +20",
+  "金幣歸零": "Gold set to 0",
+  "血量降到 2": "HP drops to 2",
+});

@@ -412,7 +412,7 @@ function cxIcon(k, id, size) {   // 第一格畫成固定大小的小圖；沒�
 }
 function cxDesc(k, id) {
   if (k === "a") { const w = DATA.weapons[id]; return [w.desc, w.note]; }
-  if (k === "w") { const w = DATA.weapons[id], tag = w.laser ? "瞬發激光，穿透整條直線" : w.shuriken ? "穿牆飛行，持續電擊附近的敵人" : w.orbit ? "光球環繞身邊，可以擋子彈" : w.melee ? "近戰揮砍，可以斬斷子彈" : w.chain ? `電流連鎖 ${w.chain} 個敵人` : w.spinup ? "越射越快" : w.ignite ? "點燃敵人" : w.chill ? "命中讓敵人變慢" : w.bounceW ? `子彈反彈 ${w.bounceW} 次` : w.pierce ? `子彈穿透 ${w.pierce} 個敵人` : w.blast ? "命中會爆炸" : "";
+  if (k === "w") { const w = DATA.weapons[id], tag = w.laser ? "瞬發激光，穿透整條直線" : w.shuriken ? "穿牆飛行，持續電擊附近的敵人" : w.orbit ? "光球環繞身邊，可以擋子彈" : w.melee ? "近戰揮砍，可以斬斷子彈" : w.chain ? `電流連鎖 ${w.chain} 個敵人` : w.spinup ? "越射越快" : w.ignite ? "點燃敵人" : w.chill ? "命中讓敵人變慢" : w.bounceW ? `子彈反彈 ${w.bounceW} 次` : w.pierce ? `子彈穿透 ${w.pierce} 個敵人` : w.blast ? "命中會爆炸" : w.six ? "每第 6 發是爆炸的大子彈" : "";
     return [`傷害 ${w.dmg}${w.count > 1 ? `×${w.count}` : ""}・射速 ${w.rate}` + (tag ? "・" + tag : "")]; }
   if (k === "r") return [DATA.relics[id].desc];
   if (k === "e") { const d = DATA.enemies[id], t = [d.splitInto ? "死掉會分裂" : "", d.support ? "會支援身邊的怪物，先打它" : "", d.ghost ? "可以穿牆" : "", d.fireproof ? "不怕岩漿" : ""].filter(Boolean).join("・");

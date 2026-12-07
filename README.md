@@ -31,7 +31,7 @@ I design the game, play it, and decide what goes in. The whole thing is vibe cod
 
 You clear a room to open the doors, pick up weapons and relics, and fight the boss at the end of each floor. Then you choose: take your crystals home, or keep going deeper for a bigger multiplier. If you die down there, you only keep 30%.
 
-Right now there are 17 weapons, 23 relics, 21 kinds of enemies and 4 bosses (one of them is hidden). Some other stuff:
+Right now there are 18 weapons, 30 relics, 21 kinds of enemies and 4 bosses (one of them is hidden). Some other stuff:
 
 - On floor 1 there's an Altar of Greed. Stand on it and the floor gets harder, but the boss drops twice the crystals.
 - Artifacts are rare red-named weapons. The first one is a broom. It knocks enemies across the room and does zero damage. You can find it, or buy it for 1000 crystals.
@@ -118,7 +118,7 @@ If you like the game, you can buy me a coffee: [ko-fi.com/peter322930](https://k
 
 玩法：清完房間才會開門，撿武器、選遺物，打倒每層的 Boss 之後要選，帶著結晶回家，還是賭一把繼續往下（倍率會變高，但死了只剩 30%）。
 
-目前有 17 把武器、23 種遺物、21 種怪物、4 隻 Boss（有一隻是隱藏的）。另外還有：
+目前有 18 把武器、30 種遺物、21 種怪物、4 隻 Boss（有一隻是隱藏的）。另外還有：
 
 - 第 1 層的貪婪祭壇：站上去這層會變難，但 Boss 掉的結晶變兩倍
 - 紅字的「神器」：第一把是掃帚，可以把怪掃飛但完全沒傷害，可以撿到，也可以用 1000 結晶買
