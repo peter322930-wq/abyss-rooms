@@ -1,9 +1,10 @@
-import { CTRL, G, I18N_MISS, VH, VW, cv, cx, isTouch } from './00_setup.js';
+import { CTRL, G, I18N_MISS, RH, RW, T, VH, VW, cv, cx, isTouch } from './00_setup.js';
 import { ACC, accInit, meta } from './01_save.js';
 import { musicTick } from './02_audio.js';
-import { enterFloor, resumeRun, saveRun, startRun } from './04_run.js';
+import { banner, enterFloor, resumeRun, saveRun, startRun } from './04_run.js';
 import { addEnemy, floorKind, goRoom, spawnBoss } from './05_rooms.js';
-import { breakCrate, damageEnemy } from './06c_damage.js';
+import { hits } from './06a_collision.js';
+import { PFX, breakCrate, damageEnemy } from './06c_damage.js';
 import { doAct, giveRelic, interact, simOn } from './08_player.js';
 import { achDone, campSetup, codexTick, loreGain, lorePlanFloor, npcTalk, runStats, statsNow } from './09_story.js';
 import { ownedSkin, playFx, renderSkins, rubies } from './10_skins.js';
@@ -101,4 +102,52 @@ function tick(dt) {
 }
 renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit(); setTimeout(joinFromUrl, 900); quickStartMaybe();   /* 12-05 第一次來：跳過大廳 */   // 12-04 邀請連結 ?join=代碼
 if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { G, goCurse() { const c = [...G.floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...G.floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0; G.room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return G.temps; }, step(dt) { if (G.state === "play") update(dt); if (G.R && G.room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { G.enemies.length = 0; G.room.cleared = true; G.bullets = []; }, setT(t) { G.R.t = t; }, setAuto() { G.usingMouse = false; }, get floorMap() { return G.floorMap; }, get pickups() { return G.pickups; }, get P() { return G.P; }, get R() { return G.R; }, get enemies() { return G.enemies; }, get room() { return G.room; }, startRun, setState, interact, floorDone, get state() { return G.state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return G.PL; }, get ME() { return G.ME; }, get bullets() { return G.bullets; }, playFx, renderSkins, rubies, ownedSkin, get parts() { return G.parts; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return G.drones; }, get lines() { return G.lines; }, snap() { return makeSnap(); }, get ACC() { return ACC; }, i18nMiss() { return [...I18N_MISS]; }, goShop() { const c = [...G.floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; }, modValidate };   // test hook（12-04 加 modValidate：兩套檢查器比對用）
+// ---------------------------------------------------------------- 12-07 創造模式（主人測特效用，像麥塊的創造模式）
+// 只在特效測試網址（路徑含 rogue_pfx）和本機出現，正式版沒有入口。畫面左邊一顆 🛠 → 面板：換任何武器、生怪／木樁／王、無敵、每發暴擊、
+// 新舊特效切換、補血、金幣、遺物、跳關。用過的局標成 G.R.sandbox，結算時不碰帳號、不給結晶（11_panels endRun）。連線房客不能用。
+const CRE = { on: /rogue_pfx/.test(location.pathname) || location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname), btn: null, box: null, n: 1 };
+function creSpot() { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, 18, "walk") && Math.hypot(x - G.P.x, y - G.P.y) > 110) return [x, y]; } return [VW / 2, VH / 2]; }
+function creDo(a, id) {
+  if (a === "x") { CRE.box.style.display = "none"; return; }
+  if (a === "n") { CRE.n = CRE.n === 1 ? 5 : 1; creRender(); return; }
+  if (!G.R || G.state !== "play" || !G.ME || NET.role === "guest") return;
+  G.P = G.ME; if (!G.R.sandbox) { G.R.sandbox = 1; banner("🛠 創造模式：這一局不結算、不帶回結晶"); }
+  if (a === "w" && DATA.weapons[id]) { G.P.weapons[G.P.wi] = id; G.P.fireT = 0.15; G.texts.push({ x: G.P.x, y: G.P.y - 24, t: DATA.weapons[id].name, c: DATA.weapons[id].color, life: 1.2 }); CRE.box.style.display = "none"; return; }
+  if (a === "e" && DATA.enemies[id]) for (let i = 0; i < CRE.n; i++) { const [x, y] = creSpot(), e = addEnemy(id, x, y, Math.random, { noElite: true }); e.spawn = 0.3; }
+  if (a === "elite" ) for (let i = 0; i < CRE.n; i++) { const pool = DATA.floors[G.R.floor].pool, [x, y] = creSpot(), e = addEnemy(pool[Math.floor(Math.random() * pool.length)], x, y, Math.random, { forceElite: true }); e.spawn = 0.3; }
+  if (a === "dummy") { const [x, y] = creSpot(), e = addEnemy("slime", x, y, Math.random, { noElite: true }); e.d = { ...e.d, name: "木樁", touch: 0, ai: "none", shot: null, lob: null, splitInto: null, support: null }; e.speed = 0; e.hp = e.maxHp = 9999; e.regen = 99999; e.spawn = 0.3; }
+  if (a === "boss") { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0.6; G.room.cleared = false; CRE.box.style.display = "none"; }
+  if (a === "clear") { for (const p of G.PL) p.grabId = 0; G.enemies.length = 0; G.bullets = G.bullets.filter((b) => b.own === "p"); G.temps = []; }
+  if (a === "god") G.R.god = !G.R.god;
+  if (a === "crit") G.R.allCrit = !G.R.allCrit;
+  if (a === "pfx") PFX.on = !PFX.on;
+  if (a === "heal") for (const p of G.PL) { p.hp = p.maxHp; p.shield = p.maxShield ?? p.shield; if (p.maxMp) p.mp = p.maxMp; }
+  if (a === "coin") G.P.coins += 1000;
+  if (a === "r" && DATA.relics[id]) giveRelic(id);
+  if (a === "f") { enterFloor(+id); CRE.box.style.display = "none"; return; }
+  creRender();
+}
+function creRender() {
+  const b = (a, i, t, on) => `<button data-a="${a}" data-i="${i}" style="font:inherit;margin:3px;padding:7px 9px;border-radius:6px;border:2px solid ${on ? "#9aff7a" : "#4a5578"};background:${on ? "#245a2c" : "#1a2036"};color:#eef;cursor:pointer">${t}</button>`;
+  const sec = (t) => `<div style="margin:12px 3px 4px;color:#ffd25a">${t}</div>`, cur = G.ME?.weapons?.[G.ME.wi];
+  let h = `<div style="display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;background:#0d1020;padding:6px 0"><b style="color:#9aff7a">🛠 創造模式</b>${b("x", "", "✕ 關閉")}</div>`;
+  h += sec("武器（點了直接換到手上）") + Object.entries(DATA.weapons).filter(([k]) => k !== "modgun").map(([k, w]) => b("w", k, w.name, k === cur)).join("");
+  h += sec("開關") + b("god", "", "無敵", G.R?.god) + b("crit", "", "每一發都暴擊", G.R?.allCrit) + b("pfx", "", "新版特效", PFX.on);
+  h += sec("生怪") + b("n", "", `一次生 ${CRE.n} 隻`, CRE.n > 1) + b("dummy", "", "打不死的木樁") + b("elite", "", "菁英怪") + b("boss", "", "這一關的王") + b("clear", "", "清光怪物") + "<br>" + Object.entries(DATA.enemies).map(([k, e]) => b("e", k, e.name)).join("");
+  h += sec("其他") + b("heal", "", "補滿血") + b("coin", "", "金幣 +1000") + b("f", 1, "跳到第一關") + b("f", 2, "跳到第二關") + b("f", 3, "跳到第三關");
+  h += sec("遺物（點了直接拿）") + Object.entries(DATA.relics).map(([k, r]) => b("r", k, `${r.icon} ${r.name}`)).join("");
+  h += `<div style="margin:12px 3px 2px;color:#8a93b8;font-size:12px">用過創造模式的局不結算、不帶回結晶。</div>`;
+  CRE.box.innerHTML = h;
+}
+if (CRE.on) {
+  const btn = CRE.btn = document.createElement("button"); btn.textContent = "🛠"; btn.title = "創造模式";
+  btn.style.cssText = "position:fixed;left:6px;top:38%;z-index:60;width:42px;height:42px;font-size:20px;border-radius:10px;border:2px solid #9aff7a;background:rgba(13,16,32,0.85);color:#fff;cursor:pointer;display:none;padding:0";
+  const box = CRE.box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:0;top:0;bottom:0;width:min(430px,88vw);z-index:61;overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(13,16,32,0.94);border-right:2px solid #9aff7a;padding:10px 10px 30px;font:14px Cubic11,sans-serif;color:#eef;display:none;box-sizing:border-box;touch-action:pan-y";
+  document.body.append(btn, box);
+  btn.addEventListener("click", () => { creRender(); box.style.display = "block"; btn.blur(); });
+  box.addEventListener("click", (e) => { const t = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.("button[data-a]")); if (t) { creDo(t.dataset.a, t.dataset.i); t.blur(); } });
+  for (const ev of ["mousedown", "touchstart", "touchmove", "touchend", "pointerdown", "keydown"]) box.addEventListener(ev, (e) => e.stopPropagation());
+  setInterval(() => { const show = G.state === "play" && !!G.R && NET.role !== "guest"; btn.style.display = show ? "block" : "none"; if (!show) box.style.display = "none"; }, 300);
+}
 export { last, stage };

@@ -116,6 +116,7 @@ function teamRelics() { return G.PL.length > 1 ? G.PL.map((p) => `${p.name}：${
 function runInfo() { return { seed: G.R.seed ?? 0, diff: G.R.diff, loop: G.R.loop ?? 0, kills: G.R.kills ?? 0, t: Math.round(G.R.t || 0), mods: G.R.mods ?? [], mana: !!G.R.mana, extracted: !!G.R.extracted, players: G.PL.map((p) => ({ n: p.name, ch: p.char, w: p.weapons, r: p.relics })) }; }
 function endRun(win, extracted) {
   if (G.R?.modRun) return modEnd(!!win);   // 12-03 積木模組測試：自己的結算（不碰帳號、不給結晶、不算成就）
+  if (G.R?.sandbox) { if (!NET.role) clearRunSave(); G.R.got = 0; $("overTitle").textContent = "🛠 創造模式結束"; $("overBody").innerHTML = "用過創造模式的局不結算：不帶回結晶，也不算成就和紀錄。"; setState("over"); return; }   // 12-07 創造模式（15_main.js，只在特效測試網址有入口）：不碰帳號、不給結晶
   if (G.R) G.R.extracted = !!extracted;
   if (!NET.role) clearRunSave();
   const raw = G.R.ultraFree ? 0 : Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3) * (G.R.keepMul ?? 1)),   /* 12-06 究極簡單一般模式帶回 5 成 */ got = Math.min(raw, DATA.crystalCap.run); G.R.got = got;   /* 12-05 每局最多帶回 10 億 */   // 12-03 究極簡單結算不帶回結晶   // 12-02 戰績卡用

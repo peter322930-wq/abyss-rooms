@@ -706,6 +706,12 @@
   "11_panels.js",
   "16_mods.js"
  ],
+ "🛠 創造模式結束": [
+  "11_panels.js"
+ ],
+ "用過創造模式的局不結算：不帶回結晶，也不算成就和紀錄。": [
+  "11_panels.js"
+ ],
  "🏆 通關！": [
   "11_panels.js"
  ],
@@ -2828,7 +2834,8 @@
   "16_mods.js"
  ],
  "其他": [
-  "16_mods.js"
+  "16_mods.js",
+  "15_main.js"
  ],
  "想補充說明嗎？（可以不填，最多 100 字）": [
   "16_mods.js"
@@ -3164,6 +3171,75 @@
  ],
  "💎 {0} 購買並使用": [
   "17_hub.js"
+ ],
+ "🛠 創造模式：這一局不結算、不帶回結晶": [
+  "15_main.js"
+ ],
+ "木樁": [
+  "15_main.js"
+ ],
+ "✕ 關閉": [
+  "15_main.js"
+ ],
+ "<div style=\"display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;background:#0d1020;padding:6px 0\"><b style=\"color:#9aff7a\">🛠 創造模式</b>{0}</div>": [
+  "15_main.js"
+ ],
+ "武器（點了直接換到手上）": [
+  "15_main.js"
+ ],
+ "開關": [
+  "15_main.js"
+ ],
+ "無敵": [
+  "15_main.js"
+ ],
+ "每一發都暴擊": [
+  "15_main.js"
+ ],
+ "新版特效": [
+  "15_main.js"
+ ],
+ "生怪": [
+  "15_main.js"
+ ],
+ "一次生 {0} 隻": [
+  "15_main.js"
+ ],
+ "打不死的木樁": [
+  "15_main.js"
+ ],
+ "菁英怪": [
+  "15_main.js"
+ ],
+ "這一關的王": [
+  "15_main.js"
+ ],
+ "清光怪物": [
+  "15_main.js"
+ ],
+ "補滿血": [
+  "15_main.js"
+ ],
+ "金幣 +1000": [
+  "15_main.js"
+ ],
+ "跳到第一關": [
+  "15_main.js"
+ ],
+ "跳到第二關": [
+  "15_main.js"
+ ],
+ "跳到第三關": [
+  "15_main.js"
+ ],
+ "遺物（點了直接拿）": [
+  "15_main.js"
+ ],
+ "<div style=\"margin:12px 3px 2px;color:#8a93b8;font-size:12px\">用過創造模式的局不結算、不帶回結晶。</div>": [
+  "15_main.js"
+ ],
+ "創造模式": [
+  "15_main.js"
  ],
  "載入 PeerJS 失敗": [
   "net.js"

@@ -1217,3 +1217,32 @@ Object.assign(window.ABYSS_EN, {
   "震地衝擊波、孢子雲、藤蔓鞭、種苔核回血": "Ground shockwave, spore cloud, vine whip, moss cores heal it",
   "冰錐扇射、全場結冰、冰牆、反彈冰球": "Ice cone spread, room-wide freeze, ice walls, bouncing ice balls",
 });
+
+// 2026-12-06 tools/auto_translate.js 自動翻譯（DeepSeek）25 條
+Object.assign(window.ABYSS_EN, {
+  "🛠 創造模式結束": "🛠 Creative Mode Ended",
+  "用過創造模式的局不結算：不帶回結晶，也不算成就和紀錄。": "Runs using Creative Mode don't count: no Crystals brought back, no achievements or records.",
+  "🛠 創造模式：這一局不結算、不帶回結晶": "🛠 Creative Mode: this run won't count and brings back no Crystals",
+  "木樁": "Training Dummy",
+  "✕ 關閉": "✕ Close",
+  "<div style=\"display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;background:#0d1020;padding:6px 0\"><b style=\"color:#9aff7a\">🛠 創造模式</b>{0}</div>": "<div style=\"display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;background:#0d1020;padding:6px 0\"><b style=\"color:#9aff7a\">🛠 Creative Mode</b>{0}</div>",
+  "武器（點了直接換到手上）": "Weapons (tap to equip)",
+  "開關": "Toggles",
+  "無敵": "Invincible",
+  "每一發都暴擊": "Every shot crits",
+  "新版特效": "New effects",
+  "生怪": "Spawn",
+  "一次生 {0} 隻": "Spawn {0} at once",
+  "打不死的木樁": "Immortal dummy",
+  "菁英怪": "Elite",
+  "這一關的王": "This floor's boss",
+  "清光怪物": "Clear monsters",
+  "補滿血": "Full heal",
+  "金幣 +1000": "Gold +1000",
+  "跳到第一關": "Jump to floor 1",
+  "跳到第二關": "Jump to floor 2",
+  "跳到第三關": "Jump to floor 3",
+  "遺物（點了直接拿）": "Relics (tap to take)",
+  "<div style=\"margin:12px 3px 2px;color:#8a93b8;font-size:12px\">用過創造模式的局不結算、不帶回結晶。</div>": "<div style=\"margin:12px 3px 2px;color:#8a93b8;font-size:12px\">Runs using Creative Mode don't count and bring back no Crystals.</div>",
+  "創造模式": "Creative Mode",
+});
