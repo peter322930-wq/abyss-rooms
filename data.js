@@ -72,6 +72,9 @@ const DATA = {
     siphon:  { name: "魔力虹吸", desc: "（藍量模式・稀有，只能拿一次）擊殺時 15% 回 1 MP", icon: "🌀", mana: true, unique: true, apply: (p) => { p.siphon = 0.15; } },
     thrift:  { name: "節能核心", desc: "（藍量模式・稀有，只能拿一次）每次攻擊 15% 不消耗 MP", icon: "🔋", mana: true, unique: true, apply: (p) => { p.thrift = 0.15; } },
     roll:    { name: "幻影披風", desc: "翻滾冷卻 -40%，翻滾後 1 秒傷害 +50%", icon: "☾", apply: (p) => { p.rollCd = Math.max(0.5, p.rollCd * 0.6); p.rollBuff = (p.rollBuff || 0) + 1; } },
+    // 12-07 主人設計的兩個遺物（數值在下面的 orbit／fork）。orbit 會整個改變打法，所以 noGift＝開局隨機送的遺物不會送它，只會出現在自己選／自己買的地方
+    orbit:   { name: "環星儀", desc: "射出的子彈改成繞著你轉圈；光劍變成 360° 迴旋斬（照樣能斬子彈）、激光繞身掃一圈、手裡劍跟著你轉、光球多 1 顆。多個：轉更久、傷害 +10%（相加）", icon: "🪐", noGift: true, apply: (p) => { p.orbit = (p.orbit || 0) + 1; if (p.orbit > 1) p.dmgMul *= (1 + 0.1 * (p.orbit - 1)) / (1 + 0.1 * (p.orbit - 2)); } },
+    fork:    { name: "裂變晶核", desc: "攻擊打中敵人時 5% 機率分裂成 2 發，自動飛向附近的敵人（多個是相加，最多 50%）", icon: "🔀", apply: (p) => { p.fork = Math.min(DATA.caps.chance, (p.fork || 0) + DATA.fork.per); } },
   },
   enemies: {
     slime:   { name: "泥沼史萊姆", hp: 12, speed: 70, r: 14, color: "#6cd46c", ai: "chase", touch: 1, coins: 1, splitInto: "slimelet" },
@@ -179,6 +182,24 @@ const DATA = {
     { id: "spring", name: "生命之泉", desc: "補血掉落 +50%", heal: 1.5 },
     { id: "frenzy", name: "狂暴深淵", desc: "怪物血量 +15%，結晶 +15%", hp: 1.15, crystals: 1.15 },
   ],
+  // 12-07 主人：流浪商人（不做每日簽到，改成「每天換貨」）。大廳廣場的商人每天（台灣日期）帶三樣：一把開局武器＋兩個指定遺物，
+  // 花結晶買，下一局開局帶上、只用一次（每日挑戰、模組測試、連線當隊友不會用掉）。每樣每天只能買一次；包包最多放 bagMax 樣、武器最多一把。
+  // 三條清單照日期輪：第 i 條今天賣 ids[(N + floor(N / 第 0 條長度) * i) % 長度]，N＝台灣日期的天數（程式 04_run merchStock）。
+  // 價格是結晶。伺服器 server/abyss_api.py 的 MERCHANT 要一模一樣（node tools/check_data.js 會比對）。
+  // 12-07 遺物「環星儀」：子彈繞身的半徑＝射程×rK（夾在 rMin～rMax）、轉速＝彈速÷半徑（夾在 wMin～wMax，弧度／秒）、壽命 ×(life＋lifePer×個數)；
+  // spin＝近戰迴旋斬／激光掃一圈要幾秒；beamLen＝激光繞身掃的長度；shurR＝手裡劍繞身的半徑
+  orbit: { rK: 0.13, rMin: 56, rMax: 150, wMin: 3.2, wMax: 8.5, life: 1.2, lifePer: 0.3, spin: 0.32, beamLen: 190, shurR: 84 },
+  // 12-07 遺物「裂變晶核」：per＝每個加多少機率、n＝分裂成幾發、dmg＝每發是原本那一下的幾倍、reach＝找附近敵人的距離；分裂出來的不會再分裂
+  // homing＝飛向別的敵人時的轉彎速度；backHoming＝附近沒有別的敵人、要繞回來打同一隻時的轉彎速度（要夠大，不然會繞著怪轉圈打不到）
+  fork: { per: 0.05, n: 2, dmg: 1, reach: 300, speed: 400, life: 1.1, homing: 14, backHoming: 30, color: "#ff9a5a" },
+  merchant: {
+    bagMax: 3,
+    lists: [
+      { kind: "w", price: 8, ids: ["sniper", "sword", "shotgun", "thunder", "flamer", "rail", "orbstaff", "smg", "laser", "bouncer", "rocket", "frost", "gatling", "shuriken", "trident", "orb"] },
+      { kind: "r", price: 12, ids: ["split", "power", "pierce", "haste", "big", "seek", "bounce"] },
+      { kind: "r", price: 10, ids: ["heart", "crit", "roll", "shield", "burn", "boots", "vamp", "magnet"] },
+    ],
+  },
   // 12-01 商店刷新：同一家商店第 k 次刷新費用＝base×2^k；無盡打王成長（加法）
   reroll: { coins: 5, crystals: 5, growth: 2 },
   endlessGrowth: { dmg: 0.08, rate: 0.03 },

@@ -128,7 +128,7 @@ for (const [set, def] of Object.entries(ART_SETS)) {
 const spr = (k) => ART.S[ART.mode]?.[k] ?? null;
 const wSpr = (id) => spr("weapons/" + (id === "modgun" ? ABYSS_MODW.look || "pistol" : id));   /* 12-04 自訂武器用玩家選的外觀 */
 // 12-01 主人：Emoji 換成自製像素圖示（art/claude_src/icons_1201.py 畫的）；沒載入（原版畫風／file://）就照舊顯示字元。新增遺物圖示兩邊都要加
-const ICON = { "✦": "power", "⚙": "haste", "◈": "split", "➹": "pierce", "↯": "bounce", "◉": "seek", "♥": "vamp", "❤": "heart", "⬡": "shield", "»": "boots", "⚅": "crit", "♨": "burn", "●": "big", "⊕": "magnet", "❄": "frost", "▮": "beam", "◠": "reach", "⟲": "mirror", "💧": "manamag", "🌀": "siphon", "🔋": "thrift", "☾": "roll", "💰": "coin", "💎": "gem", "🔫": "gun",
+const ICON = { "✦": "power", "⚙": "haste", "◈": "split", "➹": "pierce", "↯": "bounce", "◉": "seek", "♥": "vamp", "❤": "heart", "⬡": "shield", "»": "boots", "⚅": "crit", "♨": "burn", "●": "big", "⊕": "magnet", "❄": "frost", "▮": "beam", "◠": "reach", "⟲": "mirror", "💧": "manamag", "🌀": "siphon", "🔋": "thrift", "☾": "roll", "🪐": "orbit", "🔀": "fork", "💰": "coin", "💎": "gem", "🔫": "gun",
   // 12-01 第二批：大廳／選單／成就／外觀／提示文字
   "⚠": "warn", "👑": "crown", "☠": "skull", "🏆": "trophy", "⚔": "swords", "🔥": "burn", "💥": "blast", "🔴": "ruby", "📖": "book", "🚪": "door", "✚": "heal", "☁": "cloud", "📱": "phone", "🎵": "note", "♪": "note", "💾": "save", "⏱": "timer", "📜": "scroll", "🏮": "lantern", "✔": "check", "🔄": "refresh", "💣": "bomb", "🧙": "wizard", "🎭": "masks", "👥": "party", "🔊": "sound", "🔇": "mute", "🌿": "vine", "🔒": "lock", "🔵": "blue_orb", "▶": "play", "☢": "hazard", "🎨": "palette", "🧊": "ice_cube", "🧲": "magnet", "⏳": "hourglass", "🎚": "slider", "🙂": "smile", "🫗": "potion", "🧪": "potion", "💬": "speech", "⛲": "fountain", "🛡": "shield", "🪞": "mirror", "🎁": "gift", "📦": "crate", "🔮": "orb", "🛒": "cart", "🍃": "leaf", "🥷": "ninja", "✨": "sparkles", "🌈": "rainbow", "☀": "sun", "🐱": "cat" };
 const ICON_RE = new RegExp("(" + Object.keys(ICON).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")️?", "gu");
@@ -287,9 +287,9 @@ async function accSwitch() {
   renderLobby();
 }
 // buy / set through the server; on failure show the reason and re-render with the server's numbers
-function accRunStart(endless, diff, mana = false, daily = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
+function accRunStart(endless, diff, mana = false, daily = false, merch = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
   if (!ACC.on || !ACC.ok) return; const run = G.R;
-  api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
+  api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
 }
 // 12-04 玩家社區：正式開放（要有伺服器帳號才能發，本機離線模式也顯示入口）
 const COMM_ON = true;
@@ -471,7 +471,7 @@ G.runSaveT = 3;
 function runSafe() { return G.R && !G.R.modRun && G.R.floor !== 4 && !NET.role && G.ME && !G.ME.down && G.room && G.floorMap && (G.state === "play" || G.state === "pause") && !G.enemies.some((e) => !e.dead); }
 function saveRun() {
   if (!runSafe()) return false;
-  const pl = { ...G.ME }; delete pl.inp; delete pl.link; delete pl.rm; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
+  const pl = { ...G.ME }; delete pl.inp; delete pl.link; delete pl.rm; delete pl.spins; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
   const r = { ...G.R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
   const data = { v: 1, at: Date.now(), R: r, rd: G.R.relicDeck.state(), wd: G.R.weaponDeck.state(), P: pl, room: GEN.key(G.room.x, G.room.y), rooms: [...G.floorMap.values()].map((c) => c.W ? { ...c, W: undefined } : c) };
   try { localStorage.setItem(RUN_KEY, signSave(data)); return true; } catch { return false; }
@@ -515,6 +515,24 @@ function dailyDay() { return new Date(Date.now() + 8 * 3600000).toISOString().sl
 function dailySeed(day) { let h = 2166136261; for (const ch of "abyss-daily-" + day) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 1e9; }
 // 12-03 每日深淵狀態：依台灣日期固定抽一個（全服一樣）
 function todayState() { const L = DATA.dailyStates; return L[dailySeed("state-" + dailyDay()) % L.length]; }
+// 12-07 主人：流浪商人。今天的三樣貨（全服一樣）、包包裡還沒用的貨、開局時把包包裡的貨帶上
+function merchN(t = Date.now()) { return Math.floor((t + 8 * 3600000) / 86400000); }   // 台灣日期的天數
+function merchDay(t = Date.now()) { return new Date(t + 8 * 3600000).toISOString().slice(0, 10); }
+function merchStock(n = merchN()) { const Ls = DATA.merchant.lists, c = Math.floor(n / Ls[0].ids.length); return Ls.map((L, i) => ({ slot: i, kind: L.kind, id: L.ids[(n + c * i) % L.ids.length], price: L.price })); }
+function merchOk(it) { return !!it && (it.k === "w" ? !!DATA.weapons[it.id] && !DATA.weapons[it.id].artifact && !DATA.weapons[it.id].mod : it.k === "r" && !!DATA.relics[it.id]); }
+function merchBag() { const b = meta.merch?.bag; return Array.isArray(b) ? b.filter(merchOk).slice(0, DATA.merchant.bagMax) : []; }
+function merchGot() { const m = meta.merch; return m && m.day === merchDay() && Array.isArray(m.got) ? m.got : []; }
+function merchApply() {
+  const bag = merchBag(); if (!bag.length) return false; const names = [];
+  for (const it of bag) {
+    if (it.k === "w") { if (G.ME.weapons[0] === DATA.start.weapon) G.ME.weapons[0] = it.id; else if (G.ME.weapons.length < 2 && !G.ME.weapons.includes(it.id)) G.ME.weapons.push(it.id); else continue; names.push(DATA.weapons[it.id].name); }
+    else { withP(G.ME, () => giveRelic(it.id, true)); names.push(DATA.relics[it.id].name); }
+  }
+  meta.merch = { ...(meta.merch || {}), bag: [] }; if (!ACC.on) saveNow();   // 有帳號的：伺服器在「開局」那一步清掉包包
+  G.R.merch = names.length;
+  if (names.length) setTimeout(() => { if (G.R && G.state === "play") banner(_L`🧳 流浪商人的貨：這局開局帶著 ${names.join(_L("、"))}`); }, 900);
+  return true;
+}
 function startRun(endless = false, daily = false, modRun = false) {   // 12-03 modRun：積木模組測試房間（16_mods modStart 接手後面的流程）
   if (daily || modRun) endless = false; if (modRun) daily = false;
   G.R = { diff: daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
@@ -535,10 +553,11 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (G.R.ultraFree && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner(_L("⭐ 究極簡單無盡：結晶只能在這局裡用（刷新商店等），結算不會帶回")); }, 2600);
   else if (G.R.keepMul && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner(_L("⭐ 究極簡單：結算時結晶帶回一半（換普通難度可以全部帶回）")); }, 2600);
   { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
+  const merchUsed = !daily && !modRun && NET.role !== "guest" ? merchApply() : false;   // 12-07 流浪商人的貨（每日挑戰比技術、模組測試都不帶；沒用掉的留在包包）
   if (!NET.role && !modRun) clearRunSave();   // a new solo run replaces the old save（模組測試不動玩家的存檔）
-  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
+  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, [...relicBan(), ...Object.keys(DATA.relics).filter((k) => DATA.relics[k].noGift)]), true));   /* 12-07 noGift（環星儀）不會被開局隨機送到 */   // 12-03 究極簡單開局多送遺物
   if (modRun) return;   // 12-03 模組測試：不記局數、不通知伺服器開局（伺服器那邊就不會有這局可以結算＝不給結晶）
-  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
+  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
   setTimeout(() => coach("ctl", isTouch ? _L("💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看") : _L("💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動"), 7), 1200);
@@ -778,9 +797,9 @@ function stageRelic() { return Object.keys(DATA.relics).find((k) => DATA.relics[
 function hasRelic(id) { return G.P.relics.includes(id); }
 // 11-30 主人：一般模式優先給沒拿過的遺物；一般遺物全部拿過一輪之後，就開放重複（效果可以一直往上疊）。extra＝這次已經抽出來、不要再重複的
 function relicExclude(extra = []) {
-  const ban = relicBan(); if (G.R.endless) { const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split"); return [...extra, ...ban]; }
+  const ban = relicBan(); if (G.R.endless) { const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split"); if ((P.fork || 0) >= C.chance) ban.push("fork"); return [...extra, ...ban]; }
   // 12-01：已經到上限、拿了也沒效果的不給（巨彈封頂後還有 +10% 傷害，照給）
-  const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split");
+  const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split"); if ((P.fork || 0) >= C.chance) ban.push("fork");
   const fresh = Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage && !DATA.relics[k].unique && !ban.includes(k) && !G.P.relics.includes(k) && !extra.includes(k));   // 12-01 只能拿一次的稀有天賦不算在「一輪」裡
   return fresh.length ? [...G.P.relics, ...extra, ...ban] : [...extra, ...ban];
 }
@@ -925,6 +944,7 @@ function shoot(dt) {
   if (w.bh) { fireBhole(w); return; }   /* 12-05 神器•引力干涉炮 */
   if (w.melee) { slashAll(w); if (fs) slashAll(w); return; }
   if (w.orbit) { if (G.P.orbT > 0) { G.P.fireT = 0.2; return; } castOrbs(w, fs); return; }
+  if (w.laser && G.P.orbit) { spinStart("beam", w, G.P.aim, (1 + G.P.extraShots) * (fs ? 2 : 1), 1); G.shake = Math.max(G.shake, 3); beep(1400, 0.09, "sawtooth", 0.035, -900); return; }   /* 12-07 環星儀：激光繞身掃一圈 */
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
   if (w.shuriken) { throwShuriken(w, (1 + G.P.extraShots) * (fs ? 2 : 1)); return; }
   const n = (w.count + G.P.extraShots) * (fs ? 2 : 1), baseA = G.P.aim;
@@ -933,12 +953,72 @@ function shoot(dt) {
     if (w.fan) a += (i - (n - 1) / 2) * w.fan; else if (n > 1) a += (i - (n - 1) / 2) * (w.spread > 0.2 ? w.spread / n : 0.12);
     a += (Math.random() - 0.5) * w.spread;
     const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), buff = pBuff();
-    G.bullets.push({ x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1), crit,
-      own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P });
+    const nb = { x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1), crit,
+      own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P };
+    if (G.P.orbit) orbify(nb, w, i, n);   /* 12-07 環星儀 */
+    G.bullets.push(nb);
   }
   for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
   if (G.R.modRun && G.P === G.ME) modFire("fire", { who: "player" });   /* 12-04 積木模組「每開 N 槍」 */
   SFX.shoot(); if (CTRL.feel) G.P.recoil = DATA.feel.shoot.recoil; if (CTRL.feel && G.P === G.ME) G.shake = Math.max(G.shake, DATA.feel.shoot.shake);   /* 12-03 打擊感：開槍後座力 */
+}
+// 12-07 遺物「環星儀」（主人設計）：射出的子彈不往前飛，改成繞著玩家轉圈。b.orb＝{ a 目前角度, r 目前半徑, R 目標半徑, w 轉速（弧度／秒）, lap 這一圈轉了多少 }
+// 一次射好幾發（霰彈、三向、分光稜鏡）就平均排成一圈；撞牆照樣消失（有回彈彈簧就反過來轉）；有穿透的每轉滿一圈可以再打同一隻；
+// 尋蹤之眼＝半徑會自動貼向附近的敵人。神器（傳送槍、黑洞、推進器）不受影響。數值在 DATA.orbit。
+function orbify(b, w, i = 0, n = 1) {
+  const O = DATA.orbit, P = G.P, a = P.aim + (n > 1 ? i * TAU / n : 0);
+  const R = clamp((w.range || 700) * O.rK, O.rMin, O.rMax) * (1 + (Math.random() - 0.5) * Math.min(0.5, w.spread || 0) * 0.8);
+  b.x = P.x + Math.cos(a) * 18; b.y = P.y + Math.sin(a) * 18;
+  b.orb = { a, r: 18, R, w: clamp((w.speed || 400) / R, O.wMin, O.wMax), lap: 0 };
+  b.life *= O.life + O.lifePer * P.orbit;
+  return b;
+}
+function orbStep(b, dt) {
+  const o = b.orb, p = b.pp ?? G.ME, d = Math.max(dt, 1e-3);
+  o.a += o.w * dt; o.lap += Math.abs(o.w) * dt; if (o.lap >= TAU) { o.lap -= TAU; b.hit.clear(); }
+  let R = o.R, v = 400;
+  if (b.homing) { let best = null, bd = 1e9; for (const e of G.enemies) { if (e.dead || e.spawn > 0 || b.hit.has(e)) continue; const de = dist(p, e); if (de > o.R * 2.2 + e.r) continue; const q = Math.abs(de - o.r); if (q < bd) { bd = q; best = de; } } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
+  o.r += clamp(R - o.r, -v * dt, v * dt);
+  b.vx = (p.x + Math.cos(o.a) * o.r - b.x) / d; b.vy = (p.y + Math.sin(o.a) * o.r - b.y) / d;
+}
+// 12-07 環星儀＋近戰／激光：攻擊不是只打前面，而是繞著玩家轉一整圈（DATA.orbit.spin 秒）。
+// 近戰每一小段都用 slash() 掃過去（所以照樣斬子彈、反彈子彈、打箱子）；每把刀自己記打過誰，同一刀轉一圈每隻怪只中一次。
+function spinStart(kind, w, aim, n, mul) {
+  const P = G.P, L = P.spins || (P.spins = []);
+  L.push({ kind, wid: P.weapons[P.wi], a0: aim, t: 0, dir: kind === "melee" ? ((P.swingN & 1) ? 1 : -1) : 1, n, mul, hits: Array.from({ length: n }, () => new Set()), cut: 0 });
+  if (L.length > 6) L.shift();
+}
+function tickSpins(p, dt) {   // global P === p here (called from updatePlayer)
+  const L = p.spins; if (!L?.length) return; const dur = DATA.orbit.spin;
+  for (const s of L) {
+    const w = DATA.weapons[s.wid], t0 = s.t; s.t = Math.min(dur, s.t + dt);
+    if (!w) { s.t = dur; continue; }
+    const da = TAU * (s.t - t0) / dur, steps = Math.max(1, Math.ceil(da / 0.5));
+    for (let k = 1; k <= steps; k++) {
+      const a = s.a0 + s.dir * TAU * (t0 + (s.t - t0) * k / steps) / dur;
+      for (let i = 0; i < s.n; i++) { if (s.kind === "melee") s.cut += slash(w, a + i * TAU / s.n, s.hits[i], s.mul, 0.9); else beamSweep(w, a + i * TAU / s.n, da / steps, s.hits[i], k === steps); }
+    }
+    if (s.t >= dur && s.cut) G.texts.push({ x: p.x, y: p.y - 26, t: p.reflectCut || p.bounce > 0 ? _L`反彈 ${s.cut} 發` : _L`斬斷 ${s.cut} 發`, c: "#7affff", life: 0.6 });
+  }
+  p.spins = L.filter((s) => s.t < dur);
+}
+// 激光繞身掃：這一小段掃過的扇形（角度 a 往回 da）裡的敵人各中一次；牆會擋（有貫穿之針就不擋，Boss 房掩體照擋）
+function beamSweep(w, a, da, hit, draw) {
+  const P = G.P, len = DATA.orbit.beamLen * areaK(), width = w.width * (P.beamMul ?? 1) * (P.sizeMul || 1), c = Math.cos(a), s = Math.sin(a);
+  for (const e of [...G.enemies]) {
+    if (e.dead || e.spawn > 0 || hit.has(e)) continue; const d = dist(P, e); if (d > len + e.r) continue;
+    let q = Math.atan2(e.y - P.y, e.x - P.x) - (a - da / 2); q = Math.atan2(Math.sin(q), Math.cos(q));
+    if (Math.abs(q) > da / 2 + (e.r + width / 2) / Math.max(d, 1)) continue;
+    if (!(P.pierce > 0) && !los(P, e)) continue;
+    hit.add(e); const pd = pDmgBase(w); damageEnemy(e, +pd[0] * (P.beamDmg ?? 1), !!pd[1], true, { ignite: false });
+  }
+  if (!draw) return;
+  let L = 0; while (L < len) {
+    const tx = Math.floor((P.x + c * (L + 8)) / T), ty = Math.floor((P.y + s * (L + 8)) / T);
+    if (solidAt(tx, ty, "bullet") && !(P.pierce > 0 && G.room.grid[ty]?.[tx] !== 6)) { if (G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); } break; }
+    L += 8;
+  }
+  G.lines.push({ x0: Math.round(P.x + c * 14), y0: Math.round(P.y + s * 14), x1: Math.round(P.x + c * Math.max(14, L)), y1: Math.round(P.y + s * Math.max(14, L)), life: 0.14, c: w.color, w: Math.round(width) });
 }
 // 12-04 神器•傳送槍：一次只射一發（不吃分裂、穿透、反彈），子彈停下來的地方開傳送門（最多兩個，舊的消失）；怪物走進一個門就被送到另一個（每隻 1.2 秒冷卻、不受傷；Boss 不會被送）
 function firePortal(w) {
@@ -1073,7 +1153,9 @@ function manaPay(w) {
 function echoBolt() {
   const E = DATA.mana.echo, a = G.P.aim;
   G.P.fireT = Math.max(G.P.fireT, 1 / E.rate);
-  G.bullets.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * E.speed, vy: Math.sin(a) * E.speed, r: 5, dmg: E.dmg * G.P.dmgMul, crit: false, own: "p", life: E.range / E.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.5, blast: 0, color: "#7ab8ff", hit: new Set(), pp: G.P });
+  const eb = { x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * E.speed, vy: Math.sin(a) * E.speed, r: 5, dmg: E.dmg * G.P.dmgMul, crit: false, own: "p", life: E.range / E.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.5, blast: 0, color: "#7ab8ff", hit: new Set(), pp: G.P };
+  if (G.P.orbit) orbify(eb, { range: E.range, speed: E.speed, spread: 0 });   /* 12-07 環星儀：殘響彈也繞著轉 */
+  G.bullets.push(eb);
   if (!G.P.noMpT || performance.now() - G.P.noMpT > 3000) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 34, t: _L("💧 沒 MP：改射殘響彈　站著不動可以冥想回藍"), c: "#7ab8ff", life: 1.4 }); }
 }
 function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
@@ -1091,14 +1173,15 @@ function slashAll(w) {
   const A = meleeArc(w), fit = Math.max(1, Math.floor(TAU / A + 1e-6)), want = 1 + G.P.extraShots, n = Math.min(want, fit);
   const mul = (1 + 0.2 * (want - n)) * (1 + 0.15 * G.P.pierce), hit = new Set();
   let aim = G.P.aim; if (G.P.homing > 0) aim = seekAim(aim, meleeR(w) * 1.4, Math.min(Math.PI, 0.35 * G.P.homing));
+  if (G.P.orbit) { G.P.swingN = (G.P.swingN || 0) + 1; G.P.swingAt = performance.now(); spinStart("melee", w, aim, n, mul); beep(820, 0.09, "sawtooth", 0.03, -300); return; }   /* 12-07 環星儀：迴旋斬（實際的斬擊在 tickSpins 一小段一小段掃） */
   let cut = 0; for (let i = 0; i < n; i++) cut += slash(w, aim + i * TAU / n, hit, mul);
   G.P.swingN = (G.P.swingN || 0) + 1; G.P.swingAt = performance.now();   // 11-29 swing animation (render only; guests see it via snapshot sn)
   const refl = G.P.reflectCut || G.P.bounce > 0;
   if (cut) G.texts.push({ x: G.P.x, y: G.P.y - 26, t: refl ? _L`反彈 ${cut} 發` : _L`斬斷 ${cut} 發`, c: "#7affff", life: 0.6 });
   beep(820, 0.06, "sawtooth", 0.03, -500);
 }
-function slash(w, aim, hit, mul) {
-  const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = meleeArc(w);
+function slash(w, aim, hit, mul, spinArc = 0) {   /* spinArc＞0＝環星儀的迴旋斬：這一小段只掃這麼寬，粒子也少放 */
+  const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = spinArc ? Math.min(meleeArc(w), spinArc) : meleeArc(w), pStep = spinArc ? 5 : 1;
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
   for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) knockEnemy(e, w.kb); else damageEnemy(e, dmg, crit, true, { ignite: false }); }
   // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius
@@ -1114,8 +1197,8 @@ function slash(w, aim, hit, mul) {
     } else b.life = 0;
   }
   for (let ty = Math.floor((G.P.y - R2) / T); ty <= Math.floor((G.P.y + R2) / T); ty++) for (let tx = Math.floor((G.P.x - R2) / T); tx <= Math.floor((G.P.x + R2) / T); tx++) if (G.room.grid[ty]?.[tx] === 2 && inArc(tx * T + 20, ty * T + 20)) breakCrate(tx, ty);
-  for (let i = 0; i <= 10; i++) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
-  for (let i = 0; i <= 10; i++) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
+  for (let i = 0; i <= 10; i += pStep) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
+  for (let i = 0; i <= 10; i += pStep) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
   return cut;
 }
 // 12-02 神器•掃帚：把敵人往遠離玩家的方向擊飛（不扣血）；Boss 只推一點點；正在纏住玩家的藤蔓不會被掃走
@@ -1173,7 +1256,7 @@ function fireLaser(w, a) {
 function throwShuriken(w, n) {
   const mine = G.drones.filter((d) => d.pp === G.P && d.life > 0), cap = w.maxOut * Math.max(1, n);
   while (mine.length + n > cap) mine.shift().life = 0;
-  for (let i = 0; i < n; i++) { const a = G.P.aim + (i - (n - 1) / 2) * 0.3; G.drones.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, life: w.dur, zapT: 0.5, pp: G.P, c: w.color }); }
+  for (let i = 0; i < n; i++) { const a = G.P.aim + (i - (n - 1) / 2) * 0.3; G.drones.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, life: w.dur, zapT: 0.5, pp: G.P, c: w.color, oa: G.P.aim + (mine.length + i) * 2.1 }); }   /* oa＝環星儀繞身時的起始角度（每把錯開） */
   beep(900, 0.07, "square", 0.03, 400);
 }
 function tickDrones(dt) {
@@ -1183,8 +1266,13 @@ function tickDrones(dt) {
     G.P = d.pp ?? G.ME;
     const zapR = w.zapR * areaK();
     // 尋蹤之眼: the shuriken drifts toward the nearest enemy instead of just stopping
+    if (G.P.orbit) {   /* 12-07 環星儀：手裡劍不飛出去，跟著玩家繞圈（照樣穿牆、照樣放電） */
+      d.oa = (d.oa ?? 0) + 2.4 * dt; const R = DATA.orbit.shurR * areaK(), k2 = Math.min(1, 7 * dt);
+      d.x = clamp(d.x + (G.P.x + Math.cos(d.oa) * R - d.x) * k2, 16, VW - 16); d.y = clamp(d.y + (G.P.y + Math.sin(d.oa) * R - d.y) * k2, 16, VH - 16); d.vx = 0; d.vy = 0;
+    } else {
     if (G.P.homing > 0) { let t = null, bd = zapR * 2; for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const q = dist(d, e); if (q < bd) { bd = q; t = e; } } if (t && bd > 60) { const a = Math.atan2(t.y - d.y, t.x - d.x), acc = 90 * G.P.homing * dt; d.vx += Math.cos(a) * acc; d.vy += Math.sin(a) * acc; } }
     const k = Math.exp(-2.4 * dt); d.vx *= k; d.vy *= k; d.x = clamp(d.x + d.vx * dt, 16, VW - 16); d.y = clamp(d.y + d.vy * dt, 16, VH - 16);
+    }
     d.zapT -= dt; if (d.zapT > 0) continue; d.zapT = w.zap;
     // 貫穿之針 = +1 target each; 回彈彈簧 = every zap jumps on to 1 more enemy each (70%, then 80% per jump)
     const near = G.enemies.filter((e) => !e.dead && e.spawn <= 0 && dist(d, e) < zapR).sort((a, b) => dist(d, a) - dist(d, b)).slice(0, w.zapN + G.P.pierce), jumps = Math.floor(G.P.bounce / 2), done = new Set(near);
@@ -1200,7 +1288,7 @@ function tickDrones(dt) {
 // 11-29 光球法杖: orbs circle the player for w.dur s (positions come from R.t so guests draw them without extra data)
 function castOrbs(w, fs) {
   // 11-30: up to 10 orbs; every 分光稜鏡 past that makes them hit 15% harder instead
-  const want = w.orbs + G.P.extraShots + (fs ? 2 : 0);
+  const want = w.orbs + G.P.extraShots + (fs ? 2 : 0) + (G.P.orbit || 0);   /* 12-07 環星儀：光球本來就在轉，每個多 1 顆 */
   G.P.orbN = Math.min(10, want); G.P.orbDmg = 1 + 0.15 * (want - G.P.orbN); G.P.orbT = w.dur; G.P.orbRad = Math.round(w.orbR * areaK()); G.P.orbRr = Math.round(w.orbSize * (G.P.sizeMul || 1)); G.P.orbHit = {};
   burst(G.P.x, G.P.y, w.color, 18); G.texts.push({ x: G.P.x, y: G.P.y - 28, t: _L`☀ 光球 ×${G.P.orbN}（${w.dur} 秒）`, c: w.color, life: 1 }); beep(660, 0.2, "triangle", 0.05, 500);
 }
@@ -1269,6 +1357,7 @@ function hurtPlayer(n, src = "mob") {
 function damageEnemy(e, dmg, crit, src, b) {
   if (e.dead || e.spawn > 0) return;
   if (e.boss && e.inv > 0) return;
+  if (src === true && dmg > 0 && G.P.fork > 0 && !b?.fork && Math.random() < G.P.fork) forkShot(e, dmg, b);   /* 12-07 遺物「裂變晶核」 */
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
   if (src && G.P.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +G.P.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; }   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
@@ -1285,6 +1374,19 @@ function damageEnemy(e, dmg, crit, src, b) {
   else G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
+}
+// 12-07 遺物「裂變晶核」（主人設計）：玩家的攻擊打中敵人時有機率分裂成 DATA.fork.n 發，各自飛向附近別的敵人；
+// 附近沒有別的敵人就往外飛一小段再繞回來打同一隻（打王也有用）。分裂出來的（b.fork）不會再分裂，炸彈道具也不會觸發。
+function forkShot(e, dmg, b) {
+  const F = DATA.fork, P = G.P, sz = 5 * Math.min(1.6, P.sizeMul || 1);
+  const near = G.enemies.filter((q) => q !== e && !q.dead && !(q.spawn > 0) && Math.hypot(q.x - e.x, q.y - e.y) < F.reach).sort((a, c) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(c.x - e.x, c.y - e.y));
+  const base = b && (b.vx || b.vy) ? Math.atan2(b.vy, b.vx) : Math.atan2(e.y - P.y, e.x - P.x);
+  for (let i = 0; i < F.n; i++) {
+    const t = near[i], a = t ? Math.atan2(t.y - e.y, t.x - e.x) : base + (i % 2 ? -1 : 1) * (0.9 + 0.5 * Math.floor(i / 2)), off = (e.r ?? 12) + sz + 3;
+    G.bullets.push({ x: e.x + Math.cos(a) * off, y: e.y + Math.sin(a) * off, vx: Math.cos(a) * F.speed, vy: Math.sin(a) * F.speed, r: sz, dmg: dmg * F.dmg, crit: false, own: "p", life: F.life, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: t ? F.homing : F.backHoming, blast: 0, color: F.color, hit: new Set(near.length ? [e] : []), pp: P, fork: true });
+  }
+  burst(e.x, e.y, F.color, 8);
+  { const now = performance.now(); if (now - (G.forkSndT ?? 0) > 90) { G.forkSndT = now; beep(1100, 0.05, "triangle", 0.03, 500); } }
 }
 // 11-30 幽幽之王奪武器：拿 2 把就奪走其中一把；只拿 1 把（不是開局手槍）就換成開局手槍；只剩開局手槍就不奪
 function stealWeapon(p) {
@@ -3292,6 +3394,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   if (P.shield < P.maxShield) { P.shieldT -= dt; if (P.shieldT <= 0) { P.shield++; P.shieldT = 1.2; } }
   shoot(dt);
   tickOrbs(P, dt);
+  tickSpins(P, dt);   /* 12-07 環星儀：近戰迴旋斬／激光繞身掃 */
   // room exit
   if (!locked() && (G.PL.length < 2 || !P.down)) {   // 12-04 主人：連線時誰都可以帶隊出門（以前只有房主）
     let dir = null;
@@ -3359,7 +3462,8 @@ function updateWorld(dt) {
     b.life -= bdt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
     if (b.portal && b.life <= 0) { makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
     if (b.bhole && b.life <= 0) { makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：飛到盡頭開黑洞 */
-    if (b.homing && b.own === "p") { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
+    if (b.orb) orbStep(b, dt);   /* 12-07 遺物「環星儀」：繞著玩家轉（下面照常算撞牆、打怪） */
+    if (b.homing && b.own === "p" && !b.orb) { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
     const nx = b.x + b.vx * bdt, ny = b.y + b.vy * bdt;
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
     if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down || !here(q)) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
@@ -3368,6 +3472,7 @@ function updateWorld(dt) {
     if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
       if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
       if (b.own === "p") { const iw = iceAt(tx, ty); if (iw) { iw.hp -= b.dmg; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 玩家子彈打得碎二王的冰牆
+      if (b.orb && b.bounce > 0) { b.bounce--; b.orb.w *= -1; continue; }   /* 12-07 環繞的子彈＋回彈彈簧：撞牆就反過來轉 */
       if (b.bounce > 0) { b.bounce--; if (solidAt(Math.floor(nx / T), Math.floor(b.y / T), "bullet")) b.vx *= -1; else b.vy *= -1; continue; }
       b.life = 0; if (b.own === "e") sprout(b); if (b.blast) explode(b.x, b.y, b.blast, b.dmg * 0.8, false); else burst(b.x, b.y, b.color, 4); continue;
     }
@@ -3401,7 +3506,7 @@ function updateWorld(dt) {
     if (it.kind === "fuse") {
       it.t -= dt; if (it.t > 0) continue; it.gone = true;
       G.shake = 22; burst(it.x, it.y, "#ffb04a", 60); SFX.boom(); G.fade = Math.max(G.fade, 0.12);
-      let n = 0; for (const e of G.enemies) { if (e.dead || e.spawn > 0 || Math.hypot(e.x - it.x, e.y - it.y) > it.r + e.r) continue; burst(e.x, e.y, "#ff8a3a", 14); damageEnemy(e, e.boss ? e.maxHp * DATA.items.bomb.bossPct : (e.hp + (e.shield ?? 0)) * 3 + 999, false, true); n++; }   // 11-30 只炸紅圈內
+      let n = 0; for (const e of G.enemies) { if (e.dead || e.spawn > 0 || Math.hypot(e.x - it.x, e.y - it.y) > it.r + e.r) continue; burst(e.x, e.y, "#ff8a3a", 14); damageEnemy(e, e.boss ? e.maxHp * DATA.items.bomb.bossPct : (e.hp + (e.shield ?? 0)) * 3 + 999, false, true, { fork: true }); n++; }   // 11-30 只炸紅圈內
       for (const q of alivePL()) if (Math.hypot(q.x - it.x, q.y - it.y) < it.r + q.r) withP(q, () => hurtPlayer(2, "env"));
       G.texts.push({ x: it.x, y: it.y - 30, t: _L`💥 炸到 ${n} 隻`, c: "#ffb04a", life: 1.2 });
       continue;
@@ -4063,6 +4168,10 @@ function drawEnemy(e) {
 // 11-29 光劍 swing: blade sweeps across the arc over 160 ms (alternating direction) and leaves a crescent trail
 function swingPose(w) {
   if (!w.melee || !G.P.swingAt) return { off: 0, t: 1 };
+  if (G.P.relics?.includes("orbit")) {   /* 12-07 環星儀：刀繞著身體轉一整圈（跟 tickSpins 同一個時間長度） */
+    const ts = (performance.now() - G.P.swingAt) / (DATA.orbit.spin * 1000), ds = (G.P.swingN & 1) ? 1 : -1;
+    return ts >= 1 || ts < 0 ? { off: 0, t: 1, dir: ds } : { off: ds * TAU * ts, t: ts, dir: ds, spin: true };
+  }
   const t = (performance.now() - G.P.swingAt) / 160, dir = (G.P.swingN & 1) ? 1 : -1;
   if (t >= 1 || t < 0) return { off: 0, t: 1, dir };
   const e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease-out
@@ -4070,8 +4179,8 @@ function swingPose(w) {
 }
 function drawSwingTrail(w, sw) {
   if (sw.t >= 1) return;
-  const R2 = meleeR(w), A = meleeArc(w), a0 = G.P.aim - sw.dir * A / 2 * 0.9, a1 = G.P.aim + sw.off;
-  cx.save(); cx.globalAlpha = 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 14;
+  const R2 = meleeR(w), A = meleeArc(w), a1 = G.P.aim + sw.off, a0 = sw.spin ? a1 - sw.dir * Math.min(2.2, TAU * sw.t) : G.P.aim - sw.dir * A / 2 * 0.9;   /* 環星儀：拖在刀後面的一段弧 */
+  cx.save(); cx.globalAlpha = sw.spin ? 0.5 * (1 - sw.t * sw.t) : 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 14;
   cx.beginPath(); cx.arc(G.P.x, G.P.y, R2, Math.min(a0, a1), Math.max(a0, a1)); cx.arc(G.P.x, G.P.y, R2 * 0.55, Math.max(a0, a1), Math.min(a0, a1), true); cx.closePath(); cx.fill();
   cx.globalAlpha = 0.9 * (1 - sw.t); cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, R2 * 0.95, Math.min(a0, a1), Math.max(a0, a1)); cx.stroke();
   cx.restore();
@@ -4512,7 +4621,7 @@ function drawFloorTitle() {
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
-const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop|rogue_gfx|rogue_pfx|rogue_boss/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
+const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop|rogue_gfx|rogue_pfx|rogue_boss|rogue_shop/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
   lastR: null, lastDepth: 0, bossDepth: 0, bossT: 0, wpn: {}, skills: 0, skillCdPrev: 0, errs: 0, sentAt: 0, ended: false, beatT: 0 };
 {
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -5600,6 +5709,11 @@ const NPCS = [
   { id: "up", x: 632, y: 356, spr: 4, name: _L("鍛造師 巴頓"), role: _L("💎 永久升級"), col: "#ffd25a", r: 18 },
   { id: "more", x: 290, y: 104, name: _L("布告欄"), role: _L("📜 更多"), col: "#e8dcb0", r: 20, board: true },
 ];
+// 12-07 主人：流浪商人（不做每日簽到，改成每天換貨；資料在 data.js merchant）。先只在測試網址 /intro/rogue_shop/ 和本機出現，主人說上線再把 MERCH_ON 改成 true
+const MERCH_ON = true;   /* 12-07 主人試過測試網址後說可以 → 正式開放（之前只在 rogue_shop 測試網址和本機開） */
+const SHOP_NPC = { id: "shop", x: 524, y: 386, spr: 6, name: _L("流浪商人 鈴"), role: _L("🧳 今日的貨"), col: "#8affc8", r: 18 };
+if (MERCH_ON) NPCS.push(SHOP_NPC);
+const merchSeen = () => { try { return localStorage.getItem("abyss_merch_seen") === merchDay(); } catch { return true; } };
 const SOLID = [{ x: 400, y: 318, r: 30 }, { x: 108, y: 176, r: 16 }, { x: 95, y: 352, r: 14 }, { x: 245, y: 352, r: 14 }, { x: 698, y: 372, r: 18 }, { x: 452, y: 330, r: 12 }];
 const hubActive = () => HUB.on && !HUB.menu && G.state === "lobby";
 
@@ -5698,6 +5812,7 @@ function hubDraw() {
   // 營火
   { const fs = spr("story/campfire"); glow(400, 312, 120, "255,160,70", 0.16 + 0.04 * Math.sin(t * 3)); if (fs) blit(fs, 400, 306, animF(8), 48); else { cx.fillStyle = "#ff8a2a"; cx.fillRect(392, 298, 16, 16); } }
   { const cs = spr("story/cat"); if (cs) blit(cs, 452, 326, animF(3), 34); }
+  if (MERCH_ON) drawStall(t);
   // 依 y 排序畫 NPC 和玩家
   const ents = [...NPCS.filter((n) => !n.board).map((n) => ({ y: n.y, f: () => drawNpcHub(n, t) })), { y: HUB.y, f: drawHubPlayer }];
   ents.sort((a, b) => a.y - b.y); for (const e of ents) e.f();
@@ -5708,10 +5823,22 @@ function hubDraw() {
     cx.globalCompositeOperation = "lighter"; glow(PORTAL.x, PORTAL.y, 110, "140,90,255", 0.18 + 0.05 * Math.sin(t * 2)); glow(400, 312, 90, "255,140,60", 0.12); cx.globalCompositeOperation = "source-over"; }
   // 互動提示
   if (!HUB.modal) {
+    if (MERCH_ON && HUB.near !== SHOP_NPC && !merchSeen()) bubble(SHOP_NPC.x, SHOP_NPC.y - 34 - 36, _L("今天有新貨"));
     const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.y - 34) - 36, isTouch ? _L("按右下角按鈕") : _L("E 互動"));
     else if (HUB.inPortal) bubble(PORTAL.x, PORTAL.y - 84, isTouch ? _L("按右下角按鈕出發") : _L("E 出發"));
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(isTouch ? _L("左半邊拖曳移動・點 NPC 直接走過去") : _L("WASD 移動・E 互動・也可以直接點 NPC"), VW / 2, VH - 10);
   }
+}
+// 流浪商人腳邊的地毯：擺著今天的三樣貨（買走的那格空著）
+function drawStall(t) {
+  const st = merchStock(), got = merchGot(), x0 = SHOP_NPC.x, y0 = SHOP_NPC.y + 38;
+  cx.fillStyle = "#3a1c28"; cx.fillRect(x0 - 47, y0 - 11, 94, 24); cx.fillStyle = "#7a3a4e"; cx.fillRect(x0 - 44, y0 - 9, 88, 20); cx.fillStyle = "#e8c070"; for (let i = 0; i < 5; i++) { cx.fillRect(x0 - 41 + i * 20, y0 - 9, 3, 2); cx.fillRect(x0 - 41 + i * 20, y0 + 9, 3, 2); }
+  st.forEach((it, i) => {
+    if (got.includes(i)) return; const x = x0 - 28 + i * 28, y = y0 + 1 + Math.sin(t * 2 + i) * 1.5, s = spr((it.kind === "w" ? "weapons/" : "relics/") + it.id);
+    glow(x, y, 15, "140,255,200", 0.2 + 0.06 * Math.sin(t * 3 + i));
+    if (s) { const sc = Math.min(22 / s.w, 16 / s.h); cx.drawImage(s.img, 0, 0, s.w, s.h, Math.round(x - s.w * sc / 2), Math.round(y - s.h * sc / 2), s.w * sc, s.h * sc); }
+    else { cx.fillStyle = "#ffe08a"; cx.font = "13px sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "r" ? DATA.relics[it.id].icon : "⚔", x, y + 4); }
+  });
 }
 function bubble(x, y, s) { cx.font = "12px Cubic11, sans-serif"; const w = cx.measureText(s).width + 14, b = Math.sin(performance.now() / 200) * 2; cx.fillStyle = "#ffe08a"; cx.fillRect(Math.round(x - w / 2), Math.round(y - 10 + b), Math.round(w), 18); cx.fillStyle = "#1a1408"; cx.textAlign = "center"; cx.fillText(s, x, y + 3 + b); }
 function drawNpcHub(n, t) {
@@ -5748,7 +5875,9 @@ function hubCss() {
 .chCard{flex:1;display:grid;grid-template-columns:150px 1fr;gap:4px 14px;align-items:center;text-align:left;padding:10px;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.08),transparent 60%);border:2px solid #4a3a5a;touch-action:pan-y;user-select:none}
 .chCard canvas{image-rendering:pixelated;display:block;width:140px!important;height:140px!important;position:static!important;grid-row:1/7;grid-column:1!important;margin:0 auto}.chCard>*{grid-column:2}.chCard .hubBtn{width:auto}.chCard h4{margin:4px 0;font-size:22px}.chCard p{font-size:13px;line-height:1.6;margin:2px 0;color:#d8d0c0}
 .chDots{text-align:center;margin-top:6px}.chDots i{display:inline-block;width:8px;height:8px;margin:0 3px;background:#4a4460}.chDots i.on{background:#ffe08a}
-.hubMove{border:1px dashed #4a3a5a;padding:8px;margin-top:4px}`;
+.hubMove{border:1px dashed #4a3a5a;padding:8px;margin-top:4px}
+.shopG{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.shopC{cursor:default;display:flex;flex-direction:column;gap:4px}.shopC canvas{filter:drop-shadow(0 0 6px rgba(140,255,200,.5))}.shopC b{color:#8affc8}.shopC p{font-size:12px;line-height:1.5;margin:0;color:#d8d0c0;flex:1;text-align:left}.shopC .hubBtn{margin:4px 0 0;width:100%}.shopC.own{opacity:.75}
+.shopF{font-size:12px;color:#9aa0bc;margin-top:8px;line-height:1.6}`;
   document.head.appendChild(s);
 }
 function hubUiInit() {
@@ -5790,7 +5919,7 @@ function modal(title, say) {
   /** @type {any} */ (m.querySelector(".hubHead button")).onclick = hubClose; m.addEventListener("pointerdown", (e) => { if (e.target === m) hubClose(); });
   document.body.appendChild(m); HUB.modal = m; return /** @type {HTMLElement} */ (m.querySelector(".hubBody"));
 }
-function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); }
+function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); else if (k === "shop") shopBody(); }
 // 12-06 主人：第一局自動用究極簡單；第二局開始前讓玩家自己選一次難度（只問一次；自己點過難度的人不問）
 function diffAsk() { let picked = false, asked = false; try { picked = localStorage.getItem("abyss_diff_picked") === "1"; asked = localStorage.getItem("abyss_diff_asked") === "1"; } catch { } return !picked && !asked && (meta.runs ?? 0) >= 1 && !G.R?.modRun; }
 function hubOpen(id) {
@@ -5801,6 +5930,7 @@ function hubOpen(id) {
   else if (id === "up") { const b = modal(_L("💎 永久升級"), _L("巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」") + hubEgg("up")); renderLobby(); borrow("metaShop", b); }
   else if (id === "art") { modal(_L("✦ 神器商店"), _L("莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」") + hubEgg("art")); HUB.modal.dataset.k = "art"; artBody(); }
   else if (id === "char") { modal(_L("🎭 選擇職業"), _L("薇拉：「左右滑看看，每個職業都有自己的絕活。」") + hubEgg("char")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
+  else if (id === "shop") { try { localStorage.setItem("abyss_merch_seen", merchDay()); } catch { } modal(_L("🧳 流浪商人"), _L("鈴：「路過這裡，今天帶了三樣。買了我就幫你塞進包包，下一局開場直接帶著走。明天我就換別的貨了。」")); HUB.modal.dataset.k = "shop"; anaEv("shop", { a: "open" }); shopBody(); }
   else if (id === "start") startBody();
   else if (id === "more") { hubClose(); HUB.menu = true; renderLobby(); setState("lobby"); }
 }
@@ -5811,6 +5941,40 @@ function startBody() {
   { const cont = $("bContinue"); if (cont && cont.style.display !== "none") add(cont.textContent || _L("▶ 繼續上一局"), "bContinue"); }
   add(_L("▶ 開始冒險"), "bStart", "go"); add(_L("∞ 無盡模式"), "bEndless"); add(_L("📅 今日挑戰（大家同一張地圖）"), "bDaily"); add(_L("👥 連線（最多 4 人）"), "bMp");
 }
+// 12-07 流浪商人的視窗：今天的三樣貨＋包包。伺服器會再檢查一次（價格、今天買過沒、包包滿了沒），這裡只是先擋明顯不行的
+function shopBody(note = "") {
+  const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = ""; const st = merchStock(), got = merchGot(), bag = merchBag(), M = DATA.merchant;
+  const grid = document.createElement("div"); grid.className = "hubGrid shopG";
+  const msg = document.createElement("div"); msg.style.cssText = "font-size:13px;color:#ffb0b0;min-height:18px;margin:6px 0 2px"; msg.textContent = note;
+  for (const it of st) {
+    const k = it.kind, bought = got.includes(it.slot), arm = HUB.buyArm === "shop:" + it.slot, c = document.createElement("div"); c.className = "artC shopC" + (bought ? " own" : "");
+    c.appendChild(cxIcon(k, it.id, 56));
+    const nm = document.createElement("b"); nm.textContent = cxName(k, it.id);
+    const tag = document.createElement("small"); tag.textContent = k === "w" ? _L("開局武器（換掉起始的手槍）") : _L("開局遺物");
+    const ds = document.createElement("p"); ds.textContent = cxDesc(k, it.id)[0];
+    const btn = document.createElement("button"); btn.className = "hubBtn";
+    if (bought) { btn.textContent = _L("✔ 今天買過了"); btn.disabled = true; }
+    else {
+      btn.textContent = arm ? _L`確定花 💎${it.price} 買下？` : _L`💎 ${it.price} 買下`; if (arm) btn.classList.add("warn");
+      btn.onclick = () => {
+        const why = bag.length >= M.bagMax ? _L("包包滿了，先去冒險用掉再來。") : k === "w" && bag.some((x) => x.k === "w") ? _L("包包裡已經有一把武器了，先去冒險用掉再來。") : meta.crystals < it.price ? _L`結晶不足：還差 ${it.price - Math.floor(meta.crystals)} 顆` : "";
+        if (why) { msg.textContent = why; return; }
+        if (!arm) { HUB.buyArm = "shop:" + it.slot; shopBody(); return; } HUB.buyArm = "";
+        if (ACC.on) { if (!ACC.ok) { msg.textContent = _L("⚠ 連不到進度伺服器，現在不能購買。"); return; } btn.disabled = true;
+          api("merch", { slot: it.slot, day: merchDay() }).then(() => { SFX.pick(); anaEv("shop", { a: "buy", s: it.slot, id: it.id }); hubRefresh(); }).catch((e) => { if (HUB.modal?.dataset.k === "shop") shopBody("⚠ " + e.message); }); return; }
+        meta.crystals -= it.price; meta.merch = { day: merchDay(), got: [...got, it.slot], bag: [...bag, { k, id: it.id }] }; saveNow(); SFX.pick(); hubRefresh();
+      };
+    }
+    c.append(nm, tag, ds, btn); grid.appendChild(c);
+  }
+  const pack = document.createElement("div"); pack.className = "hubSay"; pack.style.margin = "4px 0 0";
+  pack.textContent = bag.length ? _L`🎒 包包（下一局開場帶上）：${bag.map((x) => cxName(x.k, x.id)).join(_L("、"))}` : _L("🎒 包包是空的。買下的貨會在下一局開場帶上，只用一次。");
+  const left = 86400000 - (Date.now() + 8 * 3600000) % 86400000, foot = document.createElement("div"); foot.className = "shopF";
+  foot.textContent = _L`每樣每天只能買一次。今日挑戰和連線當隊友時不會用掉，會留在包包。${Math.floor(left / 3600000)} 小時 ${Math.floor(left % 3600000 / 60000)} 分後換貨。`;
+  b.append(grid, msg, pack, foot);
+}
+// 伺服器回的訊息（放在這裡是為了讓翻譯工具收得到這幾句）
+const MERCH_MSG = [_L("流浪商人還沒開張"), _L("商人已經換貨了，請重新打開看看"), _L("這樣今天已經買過了"), _L("包包滿了，先去冒險用掉再來"), _L("包包裡已經有一把武器了，先去冒險用掉再來")]; void MERCH_MSG;
 function artBody() {
   const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = ""; const ids = Object.keys(DATA.artifacts); if (!HUB.modal.dataset.sel) HUB.modal.dataset.sel = ids[0];
   const sel = HUB.modal.dataset.sel, own = (id) => !!meta.arts?.[id], price = DATA.artifacts[sel].price;

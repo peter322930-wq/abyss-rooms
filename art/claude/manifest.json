@@ -1433,5 +1433,15 @@
   "w": 16,
   "h": 16,
   "frames": 1
+ },
+ "icons/orbit.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
+ },
+ "icons/fork.png": {
+  "w": 16,
+  "h": 16,
+  "frames": 1
  }
 }

@@ -3,7 +3,7 @@ import { NET } from './12_net.js';
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
 // 技能次數、在哪裡離開、錯誤訊息。主人看報表：tools\stats.ps1。玩家可以在 localStorage 設 abyss_noana=1 關掉。
-const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop|rogue_gfx|rogue_pfx|rogue_boss/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
+const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|rogue_coop|rogue_gfx|rogue_pfx|rogue_boss|rogue_shop/.test(location.pathname),   /* 12-03 打擊感測試版不送遊玩紀錄 */ q: [], vid: "", sid: "", t0: Date.now(), vis: 0, play: 0, menu: 0, runs: 0,
   lastR: null, lastDepth: 0, bossDepth: 0, bossT: 0, wpn: {}, skills: 0, skillCdPrev: 0, errs: 0, sentAt: 0, ended: false, beatT: 0 };
 {
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -97,4 +97,4 @@ function anaErr(sys, err) {
   console.error(`[${sys}]`, err);
   anaEv("err", { m, at: at ? "game.js:" + at : "", sys, st: G.state, fl: G.R?.floor ?? 0, dp: G.R?.depth ?? 0 }); anaFlush();
 }
-export { IS_ITCH, PF, anaClick, anaErr, anaTick, apiPost };
+export { IS_ITCH, PF, anaClick, anaErr, anaEv, anaTick, apiPost };

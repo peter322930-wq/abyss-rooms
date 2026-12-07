@@ -17,7 +17,7 @@ const SCHEMA = {
       orbit: T.b, orbs: num(0, 20), orbR: num(0, 400), spin: num(0, 50), orbSize: num(0, 100), hitCd: num(0, 10),
       artifact: T.b, kb: num(0, 3000), desc: T.s, note: T.s, mod: T.b, portal: T.b, jump: num(0, 600), bh: T.o },   // 12-05 bh＝引力干涉炮的黑洞設定   // 12-04 portal＝傳送槍、jump＝反重力推進器跳躍距離   // 12-04 mod＝積木模組自訂武器（modgun）   // 12-02 神器
   },
-  relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b, mana: T.b, unique: T.b } },
+  relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b, mana: T.b, unique: T.b, noGift: T.b } },
   enemies: {
     req: { name: T.s, hp: num(1, 100000), speed: num(0, 1000), r: num(4, 80), color: T.c, ai: T.s, touch: num(0, 20), coins: num(0, 100) },
     opt: { shot: T.o, splitInto: T.s, ghost: T.b, support: T.s, blast: num(0, 400), fireproof: T.b, aiCfg: T.o, lob: T.o },
@@ -105,6 +105,36 @@ for (const [ai, c] of Object.entries(DATA.ai ?? {})) for (const [k, v] of Object
 const used = new Set([...Object.values(F).flatMap((f) => f.pool), ...Object.values(B).flatMap((b) => b.summon ?? []), ...Object.values(E).map((e) => e.splitInto).filter(Boolean), ...Object.keys(E).filter((k) => E[k].support), ...Object.values(E).map((e) => e.shot?.seed).filter(Boolean), ...(B[1]?.patterns?.includes("cores") ? ["mosscore"] : [])]);   // 12-07 苔核由一王的 cores 招式種出來
 for (const k of Object.keys(E)) if (!used.has(k)) warn(`enemies.${k}`, "目前不會出現在任何地方（沒放進怪物池／召喚／分裂）");
 
+// 12-07 流浪商人：清單裡的東西要存在、買得到的類型要對，而且要跟伺服器 server/abyss_api.py 的 MERCHANT 一模一樣（不一樣的話畫面賣的和實際拿到的會不同）
+{
+  const M = DATA.merchant;
+  if (!M || !Array.isArray(M.lists) || !M.lists.length) err("merchant", "整張表不見了");
+  else {
+    if (!(M.bagMax >= 1 && M.bagMax <= 9)) err("merchant.bagMax", "要在 1～9 之間");
+    if (M.lists[0].kind !== "w") err("merchant.lists[0]", "第一條清單要是武器（輪替算法用它的長度當週期）");
+    M.lists.forEach((L, i) => {
+      if (!(L.price >= 1 && L.price <= 9999) || !Number.isInteger(L.price)) err(`merchant.lists[${i}].price`, "要是 1～9999 的整數");
+      if (!Array.isArray(L.ids) || !L.ids.length) return err(`merchant.lists[${i}].ids`, "不能是空的");
+      if (new Set(L.ids).size !== L.ids.length) err(`merchant.lists[${i}].ids`, "有重複的");
+      for (const id of L.ids) {
+        if (L.kind === "w") { const w = W[id]; if (!w) err(`merchant.lists[${i}]`, `武器「${id}」不存在`); else if (w.artifact || w.mod || id === DATA.start?.weapon) err(`merchant.lists[${i}]`, `「${id}」不能賣（神器／模組武器／起始武器）`); }
+        else if (L.kind === "r") { const r = RL[id]; if (!r) err(`merchant.lists[${i}]`, `遺物「${id}」不存在`); else if (r.stage || r.needW || r.needMelee || r.mana || r.unique) err(`merchant.lists[${i}]`, `「${id}」是有條件的遺物（關卡／指定武器／藍量），不能賣`); }
+        else err(`merchant.lists[${i}].kind`, `「${L.kind}」只能是 w 或 r`);
+      }
+    });
+    const rs = M.lists.filter((L) => L.kind === "r").flatMap((L) => L.ids); if (new Set(rs).size !== rs.length) err("merchant", "同一個遺物出現在兩條清單（同一天可能賣兩個一樣的）");
+    try {
+      const py = require("fs").readFileSync(path.join(__dirname, "..", "server", "abyss_api.py"), "utf8"), blk = /MERCHANT = \[([\s\S]*?)\n\]/.exec(py), bag = /MERCH_BAG_MAX = (\d+)/.exec(py);
+      if (!blk) err("merchant", "server/abyss_api.py 裡找不到 MERCHANT");
+      else {
+        const srv = [...blk[1].matchAll(/\("(\w)",\s*(\d+),\s*\[([^\]]*)\]\)/g)].map((m) => ({ kind: m[1], price: +m[2], ids: [...m[3].matchAll(/"(\w+)"/g)].map((x) => x[1]) }));
+        const mine = M.lists.map((L) => ({ kind: L.kind, price: L.price, ids: [...L.ids] }));
+        if (JSON.stringify(srv) !== JSON.stringify(mine)) err("merchant", "跟 server/abyss_api.py 的 MERCHANT 不一樣（清單、順序、價格都要相同）");
+        if (!bag || +bag[1] !== M.bagMax) err("merchant.bagMax", "跟 server/abyss_api.py 的 MERCH_BAG_MAX 不一樣");
+      }
+    } catch (e) { warn("merchant", "讀不到 server/abyss_api.py，沒比對伺服器的清單"); }
+  }
+}
 for (const w of warns) console.log("⚠ " + w);
 if (errs.length) { for (const e of errs) console.log("✗ " + e); console.log(`資料檢查：${errs.length} 個錯誤`); process.exit(1); }
 console.log(`資料檢查通過：武器 ${Object.keys(W).length}、遺物 ${Object.keys(RL).length}、敵人 ${Object.keys(E).length}、菁英 ${Object.keys(EL).length}、Boss ${Object.keys(B).length}、樓層 ${Object.keys(F).length}${warns.length ? `（提醒 ${warns.length} 個）` : ""}`);

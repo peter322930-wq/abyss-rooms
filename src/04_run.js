@@ -1,5 +1,5 @@
 import { G, VH, VW, dist, i18nAny, isTouch } from './00_setup.js';
-import { accRunStart, meta, readSigned, saveSoon, signSave } from './01_save.js';
+import { ACC, accRunStart, meta, readSigned, saveNow, saveSoon, signSave } from './01_save.js';
 import { blessExpire, goRoom, relicBan, trialPlan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
 import { lorePlanFloor, stAdd } from './09_story.js';
@@ -43,7 +43,7 @@ G.runSaveT = 3;
 function runSafe() { return G.R && !G.R.modRun && G.R.floor !== 4 && !NET.role && G.ME && !G.ME.down && G.room && G.floorMap && (G.state === "play" || G.state === "pause") && !G.enemies.some((e) => !e.dead); }
 function saveRun() {
   if (!runSafe()) return false;
-  const pl = { ...G.ME }; delete pl.inp; delete pl.link; delete pl.rm; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
+  const pl = { ...G.ME }; delete pl.inp; delete pl.link; delete pl.rm; delete pl.spins; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
   const r = { ...G.R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
   const data = { v: 1, at: Date.now(), R: r, rd: G.R.relicDeck.state(), wd: G.R.weaponDeck.state(), P: pl, room: GEN.key(G.room.x, G.room.y), rooms: [...G.floorMap.values()].map((c) => c.W ? { ...c, W: undefined } : c) };
   try { localStorage.setItem(RUN_KEY, signSave(data)); return true; } catch { return false; }
@@ -87,6 +87,24 @@ function dailyDay() { return new Date(Date.now() + 8 * 3600000).toISOString().sl
 function dailySeed(day) { let h = 2166136261; for (const ch of "abyss-daily-" + day) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 1e9; }
 // 12-03 每日深淵狀態：依台灣日期固定抽一個（全服一樣）
 function todayState() { const L = DATA.dailyStates; return L[dailySeed("state-" + dailyDay()) % L.length]; }
+// 12-07 主人：流浪商人。今天的三樣貨（全服一樣）、包包裡還沒用的貨、開局時把包包裡的貨帶上
+function merchN(t = Date.now()) { return Math.floor((t + 8 * 3600000) / 86400000); }   // 台灣日期的天數
+function merchDay(t = Date.now()) { return new Date(t + 8 * 3600000).toISOString().slice(0, 10); }
+function merchStock(n = merchN()) { const Ls = DATA.merchant.lists, c = Math.floor(n / Ls[0].ids.length); return Ls.map((L, i) => ({ slot: i, kind: L.kind, id: L.ids[(n + c * i) % L.ids.length], price: L.price })); }
+function merchOk(it) { return !!it && (it.k === "w" ? !!DATA.weapons[it.id] && !DATA.weapons[it.id].artifact && !DATA.weapons[it.id].mod : it.k === "r" && !!DATA.relics[it.id]); }
+function merchBag() { const b = meta.merch?.bag; return Array.isArray(b) ? b.filter(merchOk).slice(0, DATA.merchant.bagMax) : []; }
+function merchGot() { const m = meta.merch; return m && m.day === merchDay() && Array.isArray(m.got) ? m.got : []; }
+function merchApply() {
+  const bag = merchBag(); if (!bag.length) return false; const names = [];
+  for (const it of bag) {
+    if (it.k === "w") { if (G.ME.weapons[0] === DATA.start.weapon) G.ME.weapons[0] = it.id; else if (G.ME.weapons.length < 2 && !G.ME.weapons.includes(it.id)) G.ME.weapons.push(it.id); else continue; names.push(DATA.weapons[it.id].name); }
+    else { withP(G.ME, () => giveRelic(it.id, true)); names.push(DATA.relics[it.id].name); }
+  }
+  meta.merch = { ...(meta.merch || {}), bag: [] }; if (!ACC.on) saveNow();   // 有帳號的：伺服器在「開局」那一步清掉包包
+  G.R.merch = names.length;
+  if (names.length) setTimeout(() => { if (G.R && G.state === "play") banner(`🧳 流浪商人的貨：這局開局帶著 ${names.join("、")}`); }, 900);
+  return true;
+}
 function startRun(endless = false, daily = false, modRun = false) {   // 12-03 modRun：積木模組測試房間（16_mods modStart 接手後面的流程）
   if (daily || modRun) endless = false; if (modRun) daily = false;
   G.R = { diff: daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
@@ -107,10 +125,11 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (G.R.ultraFree && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner("⭐ 究極簡單無盡：結晶只能在這局裡用（刷新商店等），結算不會帶回"); }, 2600);
   else if (G.R.keepMul && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner("⭐ 究極簡單：結算時結晶帶回一半（換普通難度可以全部帶回）"); }, 2600);
   { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
+  const merchUsed = !daily && !modRun && NET.role !== "guest" ? merchApply() : false;   // 12-07 流浪商人的貨（每日挑戰比技術、模組測試都不帶；沒用掉的留在包包）
   if (!NET.role && !modRun) clearRunSave();   // a new solo run replaces the old save（模組測試不動玩家的存檔）
-  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, relicBan()), true));   // 12-03 究極簡單開局多送遺物
+  for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, [...relicBan(), ...Object.keys(DATA.relics).filter((k) => DATA.relics[k].noGift)]), true));   /* 12-07 noGift（環星儀）不會被開局隨機送到 */   // 12-03 究極簡單開局多送遺物
   if (modRun) return;   // 12-03 模組測試：不記局數、不通知伺服器開局（伺服器那邊就不會有這局可以結算＝不給結晶）
-  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
+  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
   setTimeout(() => coach("ctl", isTouch ? "💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看" : "💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動", 7), 1200);
@@ -167,4 +186,4 @@ function floorTitle(n, top, name) {
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
 function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0"); } catch { } }
 
-export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };
+export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, merchBag, merchDay, merchGot, merchStock, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };

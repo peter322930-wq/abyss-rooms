@@ -1,5 +1,5 @@
 import { CTRL, G, LANG, RH, RW, T, TAU, cx, isTouch } from './00_setup.js';
-import { SFX } from './02_audio.js';
+import { SFX, beep } from './02_audio.js';
 import { DF, alivePL, banner, coach, scale, threat, withP } from './04_run.js';
 import { addEnemy } from './05_rooms.js';
 import { hits } from './06a_collision.js';
@@ -57,6 +57,7 @@ function hurtPlayer(n, src = "mob") {
 function damageEnemy(e, dmg, crit, src, b) {
   if (e.dead || e.spawn > 0) return;
   if (e.boss && e.inv > 0) return;
+  if (src === true && dmg > 0 && G.P.fork > 0 && !b?.fork && Math.random() < G.P.fork) forkShot(e, dmg, b);   /* 12-07 遺物「裂變晶核」 */
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
   if (src && G.P.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +G.P.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; }   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
@@ -73,6 +74,19 @@ function damageEnemy(e, dmg, crit, src, b) {
   else G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : "#fff", life: 0.6 });
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
+}
+// 12-07 遺物「裂變晶核」（主人設計）：玩家的攻擊打中敵人時有機率分裂成 DATA.fork.n 發，各自飛向附近別的敵人；
+// 附近沒有別的敵人就往外飛一小段再繞回來打同一隻（打王也有用）。分裂出來的（b.fork）不會再分裂，炸彈道具也不會觸發。
+function forkShot(e, dmg, b) {
+  const F = DATA.fork, P = G.P, sz = 5 * Math.min(1.6, P.sizeMul || 1);
+  const near = G.enemies.filter((q) => q !== e && !q.dead && !(q.spawn > 0) && Math.hypot(q.x - e.x, q.y - e.y) < F.reach).sort((a, c) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(c.x - e.x, c.y - e.y));
+  const base = b && (b.vx || b.vy) ? Math.atan2(b.vy, b.vx) : Math.atan2(e.y - P.y, e.x - P.x);
+  for (let i = 0; i < F.n; i++) {
+    const t = near[i], a = t ? Math.atan2(t.y - e.y, t.x - e.x) : base + (i % 2 ? -1 : 1) * (0.9 + 0.5 * Math.floor(i / 2)), off = (e.r ?? 12) + sz + 3;
+    G.bullets.push({ x: e.x + Math.cos(a) * off, y: e.y + Math.sin(a) * off, vx: Math.cos(a) * F.speed, vy: Math.sin(a) * F.speed, r: sz, dmg: dmg * F.dmg, crit: false, own: "p", life: F.life, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: t ? F.homing : F.backHoming, blast: 0, color: F.color, hit: new Set(near.length ? [e] : []), pp: P, fork: true });
+  }
+  burst(e.x, e.y, F.color, 8);
+  { const now = performance.now(); if (now - (G.forkSndT ?? 0) > 90) { G.forkSndT = now; beep(1100, 0.05, "triangle", 0.03, 500); } }
 }
 // 11-30 幽幽之王奪武器：拿 2 把就奪走其中一把；只拿 1 把（不是開局手槍）就換成開局手槍；只剩開局手槍就不奪
 function stealWeapon(p) {

@@ -2,10 +2,12 @@ import { $, G, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, se
 import { ACC, accDo, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
+import { merchBag, merchDay, merchGot, merchStock } from './04_run.js';
 import { ownedChar } from './08_player.js';
 import { LORE2, lore2Have } from './09_story.js';
 import { ownedSkin, rubies } from './10_skins.js';
 import { cxDesc, cxIcon, cxName, renderDiff, renderLobby, setState } from './11_panels.js';
+import { anaEv } from './14d_analytics.js';
 // 12-06 主人：大廳改成可以走動的「大廳廣場」——找 NPC 選難度、職業（左右滑動）、神器商店、永久升級，走進傳送門出發。
 // 先只在測試網址開（/intro/rogue_hub/ 或網址加 ?hub=1），正式版照舊是按鈕大廳。所有買賣都走原本的程式（帳號伺服器照樣檢查）。
 const HUB = { on: false, menu: false, x: VW / 2, y: 410, face: 1, moving: false, modal: /** @type {any} */ (null), near: /** @type {any} */ (null), tgt: /** @type {any} */ (null), inPortal: false, bg: /** @type {any} */ (null), parts: /** @type {any[]} */ ([]), ci: 0, buyArm: "", ui: /** @type {any} */ (null), back: /** @type {any[]} */ ([]) };
@@ -18,6 +20,11 @@ const NPCS = [
   { id: "up", x: 632, y: 356, spr: 4, name: "鍛造師 巴頓", role: "💎 永久升級", col: "#ffd25a", r: 18 },
   { id: "more", x: 290, y: 104, name: "布告欄", role: "📜 更多", col: "#e8dcb0", r: 20, board: true },
 ];
+// 12-07 主人：流浪商人（不做每日簽到，改成每天換貨；資料在 data.js merchant）。先只在測試網址 /intro/rogue_shop/ 和本機出現，主人說上線再把 MERCH_ON 改成 true
+const MERCH_ON = true;   /* 12-07 主人試過測試網址後說可以 → 正式開放（之前只在 rogue_shop 測試網址和本機開） */
+const SHOP_NPC = { id: "shop", x: 524, y: 386, spr: 6, name: "流浪商人 鈴", role: "🧳 今日的貨", col: "#8affc8", r: 18 };
+if (MERCH_ON) NPCS.push(SHOP_NPC);
+const merchSeen = () => { try { return localStorage.getItem("abyss_merch_seen") === merchDay(); } catch { return true; } };
 const SOLID = [{ x: 400, y: 318, r: 30 }, { x: 108, y: 176, r: 16 }, { x: 95, y: 352, r: 14 }, { x: 245, y: 352, r: 14 }, { x: 698, y: 372, r: 18 }, { x: 452, y: 330, r: 12 }];
 const hubActive = () => HUB.on && !HUB.menu && G.state === "lobby";
 
@@ -116,6 +123,7 @@ function hubDraw() {
   // 營火
   { const fs = spr("story/campfire"); glow(400, 312, 120, "255,160,70", 0.16 + 0.04 * Math.sin(t * 3)); if (fs) blit(fs, 400, 306, animF(8), 48); else { cx.fillStyle = "#ff8a2a"; cx.fillRect(392, 298, 16, 16); } }
   { const cs = spr("story/cat"); if (cs) blit(cs, 452, 326, animF(3), 34); }
+  if (MERCH_ON) drawStall(t);
   // 依 y 排序畫 NPC 和玩家
   const ents = [...NPCS.filter((n) => !n.board).map((n) => ({ y: n.y, f: () => drawNpcHub(n, t) })), { y: HUB.y, f: drawHubPlayer }];
   ents.sort((a, b) => a.y - b.y); for (const e of ents) e.f();
@@ -126,10 +134,22 @@ function hubDraw() {
     cx.globalCompositeOperation = "lighter"; glow(PORTAL.x, PORTAL.y, 110, "140,90,255", 0.18 + 0.05 * Math.sin(t * 2)); glow(400, 312, 90, "255,140,60", 0.12); cx.globalCompositeOperation = "source-over"; }
   // 互動提示
   if (!HUB.modal) {
+    if (MERCH_ON && HUB.near !== SHOP_NPC && !merchSeen()) bubble(SHOP_NPC.x, SHOP_NPC.y - 34 - 36, "今天有新貨");
     const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.y - 34) - 36, isTouch ? "按右下角按鈕" : "E 互動");
     else if (HUB.inPortal) bubble(PORTAL.x, PORTAL.y - 84, isTouch ? "按右下角按鈕出發" : "E 出發");
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(isTouch ? "左半邊拖曳移動・點 NPC 直接走過去" : "WASD 移動・E 互動・也可以直接點 NPC", VW / 2, VH - 10);
   }
+}
+// 流浪商人腳邊的地毯：擺著今天的三樣貨（買走的那格空著）
+function drawStall(t) {
+  const st = merchStock(), got = merchGot(), x0 = SHOP_NPC.x, y0 = SHOP_NPC.y + 38;
+  cx.fillStyle = "#3a1c28"; cx.fillRect(x0 - 47, y0 - 11, 94, 24); cx.fillStyle = "#7a3a4e"; cx.fillRect(x0 - 44, y0 - 9, 88, 20); cx.fillStyle = "#e8c070"; for (let i = 0; i < 5; i++) { cx.fillRect(x0 - 41 + i * 20, y0 - 9, 3, 2); cx.fillRect(x0 - 41 + i * 20, y0 + 9, 3, 2); }
+  st.forEach((it, i) => {
+    if (got.includes(i)) return; const x = x0 - 28 + i * 28, y = y0 + 1 + Math.sin(t * 2 + i) * 1.5, s = spr((it.kind === "w" ? "weapons/" : "relics/") + it.id);
+    glow(x, y, 15, "140,255,200", 0.2 + 0.06 * Math.sin(t * 3 + i));
+    if (s) { const sc = Math.min(22 / s.w, 16 / s.h); cx.drawImage(s.img, 0, 0, s.w, s.h, Math.round(x - s.w * sc / 2), Math.round(y - s.h * sc / 2), s.w * sc, s.h * sc); }
+    else { cx.fillStyle = "#ffe08a"; cx.font = "13px sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "r" ? DATA.relics[it.id].icon : "⚔", x, y + 4); }
+  });
 }
 function bubble(x, y, s) { cx.font = "12px Cubic11, sans-serif"; const w = cx.measureText(s).width + 14, b = Math.sin(performance.now() / 200) * 2; cx.fillStyle = "#ffe08a"; cx.fillRect(Math.round(x - w / 2), Math.round(y - 10 + b), Math.round(w), 18); cx.fillStyle = "#1a1408"; cx.textAlign = "center"; cx.fillText(s, x, y + 3 + b); }
 function drawNpcHub(n, t) {
@@ -166,7 +186,9 @@ function hubCss() {
 .chCard{flex:1;display:grid;grid-template-columns:150px 1fr;gap:4px 14px;align-items:center;text-align:left;padding:10px;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.08),transparent 60%);border:2px solid #4a3a5a;touch-action:pan-y;user-select:none}
 .chCard canvas{image-rendering:pixelated;display:block;width:140px!important;height:140px!important;position:static!important;grid-row:1/7;grid-column:1!important;margin:0 auto}.chCard>*{grid-column:2}.chCard .hubBtn{width:auto}.chCard h4{margin:4px 0;font-size:22px}.chCard p{font-size:13px;line-height:1.6;margin:2px 0;color:#d8d0c0}
 .chDots{text-align:center;margin-top:6px}.chDots i{display:inline-block;width:8px;height:8px;margin:0 3px;background:#4a4460}.chDots i.on{background:#ffe08a}
-.hubMove{border:1px dashed #4a3a5a;padding:8px;margin-top:4px}`;
+.hubMove{border:1px dashed #4a3a5a;padding:8px;margin-top:4px}
+.shopG{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.shopC{cursor:default;display:flex;flex-direction:column;gap:4px}.shopC canvas{filter:drop-shadow(0 0 6px rgba(140,255,200,.5))}.shopC b{color:#8affc8}.shopC p{font-size:12px;line-height:1.5;margin:0;color:#d8d0c0;flex:1;text-align:left}.shopC .hubBtn{margin:4px 0 0;width:100%}.shopC.own{opacity:.75}
+.shopF{font-size:12px;color:#9aa0bc;margin-top:8px;line-height:1.6}`;
   document.head.appendChild(s);
 }
 function hubUiInit() {
@@ -208,7 +230,7 @@ function modal(title, say) {
   /** @type {any} */ (m.querySelector(".hubHead button")).onclick = hubClose; m.addEventListener("pointerdown", (e) => { if (e.target === m) hubClose(); });
   document.body.appendChild(m); HUB.modal = m; return /** @type {HTMLElement} */ (m.querySelector(".hubBody"));
 }
-function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); }
+function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); else if (k === "shop") shopBody(); }
 // 12-06 主人：第一局自動用究極簡單；第二局開始前讓玩家自己選一次難度（只問一次；自己點過難度的人不問）
 function diffAsk() { let picked = false, asked = false; try { picked = localStorage.getItem("abyss_diff_picked") === "1"; asked = localStorage.getItem("abyss_diff_asked") === "1"; } catch { } return !picked && !asked && (meta.runs ?? 0) >= 1 && !G.R?.modRun; }
 function hubOpen(id) {
@@ -219,6 +241,7 @@ function hubOpen(id) {
   else if (id === "up") { const b = modal("💎 永久升級", "巴頓：「結晶拿來，我幫你把骨頭打硬一點。每一級都永久有效。」" + hubEgg("up")); renderLobby(); borrow("metaShop", b); }
   else if (id === "art") { modal("✦ 神器商店", "莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」" + hubEgg("art")); HUB.modal.dataset.k = "art"; artBody(); }
   else if (id === "char") { modal("🎭 選擇職業", "薇拉：「左右滑看看，每個職業都有自己的絕活。」" + hubEgg("char")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
+  else if (id === "shop") { try { localStorage.setItem("abyss_merch_seen", merchDay()); } catch { } modal("🧳 流浪商人", "鈴：「路過這裡，今天帶了三樣。買了我就幫你塞進包包，下一局開場直接帶著走。明天我就換別的貨了。」"); HUB.modal.dataset.k = "shop"; anaEv("shop", { a: "open" }); shopBody(); }
   else if (id === "start") startBody();
   else if (id === "more") { hubClose(); HUB.menu = true; renderLobby(); setState("lobby"); }
 }
@@ -229,6 +252,40 @@ function startBody() {
   { const cont = $("bContinue"); if (cont && cont.style.display !== "none") add(cont.textContent || "▶ 繼續上一局", "bContinue"); }
   add("▶ 開始冒險", "bStart", "go"); add("∞ 無盡模式", "bEndless"); add("📅 今日挑戰（大家同一張地圖）", "bDaily"); add("👥 連線（最多 4 人）", "bMp");
 }
+// 12-07 流浪商人的視窗：今天的三樣貨＋包包。伺服器會再檢查一次（價格、今天買過沒、包包滿了沒），這裡只是先擋明顯不行的
+function shopBody(note = "") {
+  const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = ""; const st = merchStock(), got = merchGot(), bag = merchBag(), M = DATA.merchant;
+  const grid = document.createElement("div"); grid.className = "hubGrid shopG";
+  const msg = document.createElement("div"); msg.style.cssText = "font-size:13px;color:#ffb0b0;min-height:18px;margin:6px 0 2px"; msg.textContent = note;
+  for (const it of st) {
+    const k = it.kind, bought = got.includes(it.slot), arm = HUB.buyArm === "shop:" + it.slot, c = document.createElement("div"); c.className = "artC shopC" + (bought ? " own" : "");
+    c.appendChild(cxIcon(k, it.id, 56));
+    const nm = document.createElement("b"); nm.textContent = cxName(k, it.id);
+    const tag = document.createElement("small"); tag.textContent = k === "w" ? "開局武器（換掉起始的手槍）" : "開局遺物";
+    const ds = document.createElement("p"); ds.textContent = cxDesc(k, it.id)[0];
+    const btn = document.createElement("button"); btn.className = "hubBtn";
+    if (bought) { btn.textContent = "✔ 今天買過了"; btn.disabled = true; }
+    else {
+      btn.textContent = arm ? `確定花 💎${it.price} 買下？` : `💎 ${it.price} 買下`; if (arm) btn.classList.add("warn");
+      btn.onclick = () => {
+        const why = bag.length >= M.bagMax ? "包包滿了，先去冒險用掉再來。" : k === "w" && bag.some((x) => x.k === "w") ? "包包裡已經有一把武器了，先去冒險用掉再來。" : meta.crystals < it.price ? `結晶不足：還差 ${it.price - Math.floor(meta.crystals)} 顆` : "";
+        if (why) { msg.textContent = why; return; }
+        if (!arm) { HUB.buyArm = "shop:" + it.slot; shopBody(); return; } HUB.buyArm = "";
+        if (ACC.on) { if (!ACC.ok) { msg.textContent = "⚠ 連不到進度伺服器，現在不能購買。"; return; } btn.disabled = true;
+          api("merch", { slot: it.slot, day: merchDay() }).then(() => { SFX.pick(); anaEv("shop", { a: "buy", s: it.slot, id: it.id }); hubRefresh(); }).catch((e) => { if (HUB.modal?.dataset.k === "shop") shopBody("⚠ " + e.message); }); return; }
+        meta.crystals -= it.price; meta.merch = { day: merchDay(), got: [...got, it.slot], bag: [...bag, { k, id: it.id }] }; saveNow(); SFX.pick(); hubRefresh();
+      };
+    }
+    c.append(nm, tag, ds, btn); grid.appendChild(c);
+  }
+  const pack = document.createElement("div"); pack.className = "hubSay"; pack.style.margin = "4px 0 0";
+  pack.textContent = bag.length ? `🎒 包包（下一局開場帶上）：${bag.map((x) => cxName(x.k, x.id)).join("、")}` : "🎒 包包是空的。買下的貨會在下一局開場帶上，只用一次。";
+  const left = 86400000 - (Date.now() + 8 * 3600000) % 86400000, foot = document.createElement("div"); foot.className = "shopF";
+  foot.textContent = `每樣每天只能買一次。今日挑戰和連線當隊友時不會用掉，會留在包包。${Math.floor(left / 3600000)} 小時 ${Math.floor(left % 3600000 / 60000)} 分後換貨。`;
+  b.append(grid, msg, pack, foot);
+}
+// 伺服器回的訊息（放在這裡是為了讓翻譯工具收得到這幾句）
+const MERCH_MSG = ["流浪商人還沒開張", "商人已經換貨了，請重新打開看看", "這樣今天已經買過了", "包包滿了，先去冒險用掉再來", "包包裡已經有一把武器了，先去冒險用掉再來"]; void MERCH_MSG;
 function artBody() {
   const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = ""; const ids = Object.keys(DATA.artifacts); if (!HUB.modal.dataset.sel) HUB.modal.dataset.sel = ids[0];
   const sel = HUB.modal.dataset.sel, own = (id) => !!meta.arts?.[id], price = DATA.artifacts[sel].price;

@@ -123,6 +123,27 @@ def _daily_view(acct=None, day=None):
     return out
 
 
+# ---- 12-07 流浪商人（主人：不做每日簽到，改成「每天換貨」）：每天（台灣日期）三樣，花結晶買，放進包包，下一局開局用掉。
+# MERCHANT 要跟 data.js 的 merchant.lists 一模一樣（順序也是；node tools/check_data.js 會比對）。今天賣哪三樣的算法＝04_run.js merchStock。
+MERCHANT = [
+    ("w", 8, ["sniper", "sword", "shotgun", "thunder", "flamer", "rail", "orbstaff", "smg", "laser", "bouncer", "rocket", "frost", "gatling", "shuriken", "trident", "orb"]),
+    ("r", 12, ["split", "power", "pierce", "haste", "big", "seek", "bounce"]),
+    ("r", 10, ["heart", "crit", "roll", "shield", "burn", "boots", "vamp", "magnet"]),
+]
+MERCH_BAG_MAX = 3
+MERCH_TEST_ONLY = False   # 12-07 主人說上線 → 正式開放。以下是測試期間的說明：（本機測試設 ABYSS_MERCH_OPEN=1 跳過） 還在測試：只收從測試網址 /intro/rogue_shop/ 來的購買。主人說上線時改成 False（遊戲端 17_hub.js MERCH_ON 也要改）
+def _merch_stock(t=None):
+    n = (int(t if t is not None else time.time()) + 8 * 3600) // 86400
+    c = n // len(MERCHANT[0][2])
+    return [{"slot": i, "kind": k, "price": p, "id": ids[(n + c * i) % len(ids)]} for i, (k, p, ids) in enumerate(MERCHANT)]
+def _merch_state(m):
+    s = m.get("merch") if isinstance(m.get("merch"), dict) else {}
+    day = _day_key()
+    got = [x for x in (s.get("got") or []) if isinstance(x, int)] if s.get("day") == day else []
+    bag = [{"k": x.get("k"), "id": x.get("id")} for x in (s.get("bag") or []) if isinstance(x, dict)][:MERCH_BAG_MAX]
+    return {"day": day, "got": got, "bag": bag}
+
+
 def _board_view(b, acct=None):
     out = {"week": b["week"]}
     for kind in ("normal", "endless"):
@@ -280,6 +301,7 @@ def _public(a):
     m.setdefault("arts", {}); m.setdefault("carry", ""); m.setdefault("codex", {})   # 12-02 神器、收藏圖鑑
     out = {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex")}
     out["survey"] = 1 if a.get("survey") else 0   # 12-05 填過新手問卷
+    out["merch"] = _merch_state(m)   # 12-07 流浪商人：今天買過哪幾樣、包包裡還沒用的貨
     return out
 
 
@@ -500,6 +522,32 @@ def handle(h, path):
             _log("buy", ip, acct, kind, k, m["crystals"])
             return h.json_out(200, {"ok": True, "meta": _public(a)})
 
+        if op == "merch":   # 12-07 流浪商人：買今天的第 slot 樣貨，放進包包（下一局開局用掉）。價格和貨都由這裡算，玩家送來的只有「第幾樣」
+            if _limited(acct, "merch", 30, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if MERCH_TEST_ONLY and "/rogue_shop/" not in str(getattr(h, "headers", {}).get("Referer", "") or ""):
+                return h.json_out(400, {"error": "流浪商人還沒開張"})
+            st, stock = _merch_state(m), _merch_stock(now)
+            slot = _int(d.get("slot"), -1, 99)
+            if d.get("day") != st["day"] or not (0 <= slot < len(stock)):
+                return h.json_out(400, {"error": "商人已經換貨了，請重新打開看看", "meta": _public(a)})
+            it = stock[slot]
+            if slot in st["got"]:
+                return h.json_out(400, {"error": "這樣今天已經買過了", "meta": _public(a)})
+            if len(st["bag"]) >= MERCH_BAG_MAX:
+                return h.json_out(400, {"error": "包包滿了，先去冒險用掉再來", "meta": _public(a)})
+            if it["kind"] == "w" and any(x.get("k") == "w" for x in st["bag"]):
+                return h.json_out(400, {"error": "包包裡已經有一把武器了，先去冒險用掉再來", "meta": _public(a)})
+            if m["crystals"] < it["price"]:
+                return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
+            m["crystals"] -= it["price"]
+            st["got"].append(slot)
+            st["bag"].append({"k": it["kind"], "id": it["id"]})
+            m["merch"] = st
+            _save()
+            _log("merch", ip, acct, slot, it["id"], it["price"], m["crystals"])
+            return h.json_out(200, {"ok": True, "meta": _public(a)})
+
         if op == "survey":   # 12-05 新手問卷：答案只當紀錄；不管答什麼都送 SURVEY_GIFT（每個帳號一次）
             if _limited(ip, "survey", 6, 3600):
                 return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
@@ -583,6 +631,11 @@ def handle(h, path):
             runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}   # 12-03 主人改：究極簡單可以開無盡（結算時不給結晶）
             if d.get("daily") and diff == "normal" and not runs[rid]["endless"] and not runs[rid]["mana"]:   # 12-03 每日挑戰只認普通難度、非無盡、非藍量
                 runs[rid]["daily"] = _day_key(now)
+            if d.get("merch") and not runs[rid].get("daily"):   # 12-07 流浪商人：包包裡的貨這一局用掉（每日挑戰不帶，所以不清）
+                ms_ = m.get("merch")
+                if isinstance(ms_, dict) and ms_.get("bag"):
+                    runs[rid]["merch"] = len(ms_["bag"])
+                    ms_["bag"] = []
             m["runs"] += 1
             _save()
             return h.json_out(200, {"ok": True, "run": rid, "meta": _public(a)})

@@ -103,9 +103,9 @@ async function accSwitch() {
   renderLobby();
 }
 // buy / set through the server; on failure show the reason and re-render with the server's numbers
-function accRunStart(endless, diff, mana = false, daily = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
+function accRunStart(endless, diff, mana = false, daily = false, merch = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
   if (!ACC.on || !ACC.ok) return; const run = G.R;
-  api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
+  api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch }).then((j) => { if (run) run.sid = j.run; }).catch(() => { });
 }
 // 12-04 玩家社區：正式開放（要有伺服器帳號才能發，本機離線模式也顯示入口）
 const COMM_ON = true;

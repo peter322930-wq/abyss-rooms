@@ -4,6 +4,7 @@ import { here } from './04_run.js';
 import { hits, iceAt, los, move, solidAt } from './06a_collision.js';
 import { breakCrate, burst, damageEnemy } from './06c_damage.js';
 import { stAdd } from './09_story.js';
+import { draw } from './14a_draw_world.js';
 import { modFire } from './16_mods.js';
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
 // 11-30 黏性瞄準：上一個目標還活著、看得到、距離沒超過最近敵人的 1.35 倍，就繼續打它（不會在兩隻怪之間一直換）
@@ -27,6 +28,7 @@ function shoot(dt) {
   if (w.bh) { fireBhole(w); return; }   /* 12-05 神器•引力干涉炮 */
   if (w.melee) { slashAll(w); if (fs) slashAll(w); return; }
   if (w.orbit) { if (G.P.orbT > 0) { G.P.fireT = 0.2; return; } castOrbs(w, fs); return; }
+  if (w.laser && G.P.orbit) { spinStart("beam", w, G.P.aim, (1 + G.P.extraShots) * (fs ? 2 : 1), 1); G.shake = Math.max(G.shake, 3); beep(1400, 0.09, "sawtooth", 0.035, -900); return; }   /* 12-07 環星儀：激光繞身掃一圈 */
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
   if (w.shuriken) { throwShuriken(w, (1 + G.P.extraShots) * (fs ? 2 : 1)); return; }
   const n = (w.count + G.P.extraShots) * (fs ? 2 : 1), baseA = G.P.aim;
@@ -35,12 +37,72 @@ function shoot(dt) {
     if (w.fan) a += (i - (n - 1) / 2) * w.fan; else if (n > 1) a += (i - (n - 1) / 2) * (w.spread > 0.2 ? w.spread / n : 0.12);
     a += (Math.random() - 0.5) * w.spread;
     const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), buff = pBuff();
-    G.bullets.push({ x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1), crit,
-      own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P });
+    const nb = { x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul, dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1), crit,
+      own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: (w.blast ?? 0) * areaK(), color: w.color, hit: new Set(), pp: G.P };
+    if (G.P.orbit) orbify(nb, w, i, n);   /* 12-07 環星儀 */
+    G.bullets.push(nb);
   }
   for (let i = 0; i < 3; i++) G.parts.push({ x: G.P.x + Math.cos(baseA) * 20, y: G.P.y + Math.sin(baseA) * 20, vx: Math.cos(baseA + (Math.random() - 0.5)) * 120, vy: Math.sin(baseA + (Math.random() - 0.5)) * 120, life: 0.12, c: w.color, s: 3 });
   if (G.R.modRun && G.P === G.ME) modFire("fire", { who: "player" });   /* 12-04 積木模組「每開 N 槍」 */
   SFX.shoot(); if (CTRL.feel) G.P.recoil = DATA.feel.shoot.recoil; if (CTRL.feel && G.P === G.ME) G.shake = Math.max(G.shake, DATA.feel.shoot.shake);   /* 12-03 打擊感：開槍後座力 */
+}
+// 12-07 遺物「環星儀」（主人設計）：射出的子彈不往前飛，改成繞著玩家轉圈。b.orb＝{ a 目前角度, r 目前半徑, R 目標半徑, w 轉速（弧度／秒）, lap 這一圈轉了多少 }
+// 一次射好幾發（霰彈、三向、分光稜鏡）就平均排成一圈；撞牆照樣消失（有回彈彈簧就反過來轉）；有穿透的每轉滿一圈可以再打同一隻；
+// 尋蹤之眼＝半徑會自動貼向附近的敵人。神器（傳送槍、黑洞、推進器）不受影響。數值在 DATA.orbit。
+function orbify(b, w, i = 0, n = 1) {
+  const O = DATA.orbit, P = G.P, a = P.aim + (n > 1 ? i * TAU / n : 0);
+  const R = clamp((w.range || 700) * O.rK, O.rMin, O.rMax) * (1 + (Math.random() - 0.5) * Math.min(0.5, w.spread || 0) * 0.8);
+  b.x = P.x + Math.cos(a) * 18; b.y = P.y + Math.sin(a) * 18;
+  b.orb = { a, r: 18, R, w: clamp((w.speed || 400) / R, O.wMin, O.wMax), lap: 0 };
+  b.life *= O.life + O.lifePer * P.orbit;
+  return b;
+}
+function orbStep(b, dt) {
+  const o = b.orb, p = b.pp ?? G.ME, d = Math.max(dt, 1e-3);
+  o.a += o.w * dt; o.lap += Math.abs(o.w) * dt; if (o.lap >= TAU) { o.lap -= TAU; b.hit.clear(); }
+  let R = o.R, v = 400;
+  if (b.homing) { let best = null, bd = 1e9; for (const e of G.enemies) { if (e.dead || e.spawn > 0 || b.hit.has(e)) continue; const de = dist(p, e); if (de > o.R * 2.2 + e.r) continue; const q = Math.abs(de - o.r); if (q < bd) { bd = q; best = de; } } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
+  o.r += clamp(R - o.r, -v * dt, v * dt);
+  b.vx = (p.x + Math.cos(o.a) * o.r - b.x) / d; b.vy = (p.y + Math.sin(o.a) * o.r - b.y) / d;
+}
+// 12-07 環星儀＋近戰／激光：攻擊不是只打前面，而是繞著玩家轉一整圈（DATA.orbit.spin 秒）。
+// 近戰每一小段都用 slash() 掃過去（所以照樣斬子彈、反彈子彈、打箱子）；每把刀自己記打過誰，同一刀轉一圈每隻怪只中一次。
+function spinStart(kind, w, aim, n, mul) {
+  const P = G.P, L = P.spins || (P.spins = []);
+  L.push({ kind, wid: P.weapons[P.wi], a0: aim, t: 0, dir: kind === "melee" ? ((P.swingN & 1) ? 1 : -1) : 1, n, mul, hits: Array.from({ length: n }, () => new Set()), cut: 0 });
+  if (L.length > 6) L.shift();
+}
+function tickSpins(p, dt) {   // global P === p here (called from updatePlayer)
+  const L = p.spins; if (!L?.length) return; const dur = DATA.orbit.spin;
+  for (const s of L) {
+    const w = DATA.weapons[s.wid], t0 = s.t; s.t = Math.min(dur, s.t + dt);
+    if (!w) { s.t = dur; continue; }
+    const da = TAU * (s.t - t0) / dur, steps = Math.max(1, Math.ceil(da / 0.5));
+    for (let k = 1; k <= steps; k++) {
+      const a = s.a0 + s.dir * TAU * (t0 + (s.t - t0) * k / steps) / dur;
+      for (let i = 0; i < s.n; i++) { if (s.kind === "melee") s.cut += slash(w, a + i * TAU / s.n, s.hits[i], s.mul, 0.9); else beamSweep(w, a + i * TAU / s.n, da / steps, s.hits[i], k === steps); }
+    }
+    if (s.t >= dur && s.cut) G.texts.push({ x: p.x, y: p.y - 26, t: p.reflectCut || p.bounce > 0 ? `反彈 ${s.cut} 發` : `斬斷 ${s.cut} 發`, c: "#7affff", life: 0.6 });
+  }
+  p.spins = L.filter((s) => s.t < dur);
+}
+// 激光繞身掃：這一小段掃過的扇形（角度 a 往回 da）裡的敵人各中一次；牆會擋（有貫穿之針就不擋，Boss 房掩體照擋）
+function beamSweep(w, a, da, hit, draw) {
+  const P = G.P, len = DATA.orbit.beamLen * areaK(), width = w.width * (P.beamMul ?? 1) * (P.sizeMul || 1), c = Math.cos(a), s = Math.sin(a);
+  for (const e of [...G.enemies]) {
+    if (e.dead || e.spawn > 0 || hit.has(e)) continue; const d = dist(P, e); if (d > len + e.r) continue;
+    let q = Math.atan2(e.y - P.y, e.x - P.x) - (a - da / 2); q = Math.atan2(Math.sin(q), Math.cos(q));
+    if (Math.abs(q) > da / 2 + (e.r + width / 2) / Math.max(d, 1)) continue;
+    if (!(P.pierce > 0) && !los(P, e)) continue;
+    hit.add(e); const pd = pDmgBase(w); damageEnemy(e, +pd[0] * (P.beamDmg ?? 1), !!pd[1], true, { ignite: false });
+  }
+  if (!draw) return;
+  let L = 0; while (L < len) {
+    const tx = Math.floor((P.x + c * (L + 8)) / T), ty = Math.floor((P.y + s * (L + 8)) / T);
+    if (solidAt(tx, ty, "bullet") && !(P.pierce > 0 && G.room.grid[ty]?.[tx] !== 6)) { if (G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); } break; }
+    L += 8;
+  }
+  G.lines.push({ x0: Math.round(P.x + c * 14), y0: Math.round(P.y + s * 14), x1: Math.round(P.x + c * Math.max(14, L)), y1: Math.round(P.y + s * Math.max(14, L)), life: 0.14, c: w.color, w: Math.round(width) });
 }
 // 12-04 神器•傳送槍：一次只射一發（不吃分裂、穿透、反彈），子彈停下來的地方開傳送門（最多兩個，舊的消失）；怪物走進一個門就被送到另一個（每隻 1.2 秒冷卻、不受傷；Boss 不會被送）
 function firePortal(w) {
@@ -175,7 +237,9 @@ function manaPay(w) {
 function echoBolt() {
   const E = DATA.mana.echo, a = G.P.aim;
   G.P.fireT = Math.max(G.P.fireT, 1 / E.rate);
-  G.bullets.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * E.speed, vy: Math.sin(a) * E.speed, r: 5, dmg: E.dmg * G.P.dmgMul, crit: false, own: "p", life: E.range / E.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.5, blast: 0, color: "#7ab8ff", hit: new Set(), pp: G.P });
+  const eb = { x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * E.speed, vy: Math.sin(a) * E.speed, r: 5, dmg: E.dmg * G.P.dmgMul, crit: false, own: "p", life: E.range / E.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.5, blast: 0, color: "#7ab8ff", hit: new Set(), pp: G.P };
+  if (G.P.orbit) orbify(eb, { range: E.range, speed: E.speed, spread: 0 });   /* 12-07 環星儀：殘響彈也繞著轉 */
+  G.bullets.push(eb);
   if (!G.P.noMpT || performance.now() - G.P.noMpT > 3000) { G.P.noMpT = performance.now(); G.texts.push({ x: G.P.x, y: G.P.y - 34, t: "💧 沒 MP：改射殘響彈　站著不動可以冥想回藍", c: "#7ab8ff", life: 1.4 }); }
 }
 function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
@@ -193,14 +257,15 @@ function slashAll(w) {
   const A = meleeArc(w), fit = Math.max(1, Math.floor(TAU / A + 1e-6)), want = 1 + G.P.extraShots, n = Math.min(want, fit);
   const mul = (1 + 0.2 * (want - n)) * (1 + 0.15 * G.P.pierce), hit = new Set();
   let aim = G.P.aim; if (G.P.homing > 0) aim = seekAim(aim, meleeR(w) * 1.4, Math.min(Math.PI, 0.35 * G.P.homing));
+  if (G.P.orbit) { G.P.swingN = (G.P.swingN || 0) + 1; G.P.swingAt = performance.now(); spinStart("melee", w, aim, n, mul); beep(820, 0.09, "sawtooth", 0.03, -300); return; }   /* 12-07 環星儀：迴旋斬（實際的斬擊在 tickSpins 一小段一小段掃） */
   let cut = 0; for (let i = 0; i < n; i++) cut += slash(w, aim + i * TAU / n, hit, mul);
   G.P.swingN = (G.P.swingN || 0) + 1; G.P.swingAt = performance.now();   // 11-29 swing animation (render only; guests see it via snapshot sn)
   const refl = G.P.reflectCut || G.P.bounce > 0;
   if (cut) G.texts.push({ x: G.P.x, y: G.P.y - 26, t: refl ? `反彈 ${cut} 發` : `斬斷 ${cut} 發`, c: "#7affff", life: 0.6 });
   beep(820, 0.06, "sawtooth", 0.03, -500);
 }
-function slash(w, aim, hit, mul) {
-  const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = meleeArc(w);
+function slash(w, aim, hit, mul, spinArc = 0) {   /* spinArc＞0＝環星儀的迴旋斬：這一小段只掃這麼寬，粒子也少放 */
+  const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = spinArc ? Math.min(meleeArc(w), spinArc) : meleeArc(w), pStep = spinArc ? 5 : 1;
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
   for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) knockEnemy(e, w.kb); else damageEnemy(e, dmg, crit, true, { ignite: false }); }
   // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius
@@ -216,8 +281,8 @@ function slash(w, aim, hit, mul) {
     } else b.life = 0;
   }
   for (let ty = Math.floor((G.P.y - R2) / T); ty <= Math.floor((G.P.y + R2) / T); ty++) for (let tx = Math.floor((G.P.x - R2) / T); tx <= Math.floor((G.P.x + R2) / T); tx++) if (G.room.grid[ty]?.[tx] === 2 && inArc(tx * T + 20, ty * T + 20)) breakCrate(tx, ty);
-  for (let i = 0; i <= 10; i++) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
-  for (let i = 0; i <= 10; i++) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
+  for (let i = 0; i <= 10; i += pStep) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
+  for (let i = 0; i <= 10; i += pStep) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
   return cut;
 }
 // 12-02 神器•掃帚：把敵人往遠離玩家的方向擊飛（不扣血）；Boss 只推一點點；正在纏住玩家的藤蔓不會被掃走
@@ -275,7 +340,7 @@ function fireLaser(w, a) {
 function throwShuriken(w, n) {
   const mine = G.drones.filter((d) => d.pp === G.P && d.life > 0), cap = w.maxOut * Math.max(1, n);
   while (mine.length + n > cap) mine.shift().life = 0;
-  for (let i = 0; i < n; i++) { const a = G.P.aim + (i - (n - 1) / 2) * 0.3; G.drones.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, life: w.dur, zapT: 0.5, pp: G.P, c: w.color }); }
+  for (let i = 0; i < n; i++) { const a = G.P.aim + (i - (n - 1) / 2) * 0.3; G.drones.push({ x: G.P.x + Math.cos(a) * 16, y: G.P.y + Math.sin(a) * 16, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, life: w.dur, zapT: 0.5, pp: G.P, c: w.color, oa: G.P.aim + (mine.length + i) * 2.1 }); }   /* oa＝環星儀繞身時的起始角度（每把錯開） */
   beep(900, 0.07, "square", 0.03, 400);
 }
 function tickDrones(dt) {
@@ -285,8 +350,13 @@ function tickDrones(dt) {
     G.P = d.pp ?? G.ME;
     const zapR = w.zapR * areaK();
     // 尋蹤之眼: the shuriken drifts toward the nearest enemy instead of just stopping
+    if (G.P.orbit) {   /* 12-07 環星儀：手裡劍不飛出去，跟著玩家繞圈（照樣穿牆、照樣放電） */
+      d.oa = (d.oa ?? 0) + 2.4 * dt; const R = DATA.orbit.shurR * areaK(), k2 = Math.min(1, 7 * dt);
+      d.x = clamp(d.x + (G.P.x + Math.cos(d.oa) * R - d.x) * k2, 16, VW - 16); d.y = clamp(d.y + (G.P.y + Math.sin(d.oa) * R - d.y) * k2, 16, VH - 16); d.vx = 0; d.vy = 0;
+    } else {
     if (G.P.homing > 0) { let t = null, bd = zapR * 2; for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const q = dist(d, e); if (q < bd) { bd = q; t = e; } } if (t && bd > 60) { const a = Math.atan2(t.y - d.y, t.x - d.x), acc = 90 * G.P.homing * dt; d.vx += Math.cos(a) * acc; d.vy += Math.sin(a) * acc; } }
     const k = Math.exp(-2.4 * dt); d.vx *= k; d.vy *= k; d.x = clamp(d.x + d.vx * dt, 16, VW - 16); d.y = clamp(d.y + d.vy * dt, 16, VH - 16);
+    }
     d.zapT -= dt; if (d.zapT > 0) continue; d.zapT = w.zap;
     // 貫穿之針 = +1 target each; 回彈彈簧 = every zap jumps on to 1 more enemy each (70%, then 80% per jump)
     const near = G.enemies.filter((e) => !e.dead && e.spawn <= 0 && dist(d, e) < zapR).sort((a, b) => dist(d, a) - dist(d, b)).slice(0, w.zapN + G.P.pierce), jumps = Math.floor(G.P.bounce / 2), done = new Set(near);
@@ -302,7 +372,7 @@ function tickDrones(dt) {
 // 11-29 光球法杖: orbs circle the player for w.dur s (positions come from R.t so guests draw them without extra data)
 function castOrbs(w, fs) {
   // 11-30: up to 10 orbs; every 分光稜鏡 past that makes them hit 15% harder instead
-  const want = w.orbs + G.P.extraShots + (fs ? 2 : 0);
+  const want = w.orbs + G.P.extraShots + (fs ? 2 : 0) + (G.P.orbit || 0);   /* 12-07 環星儀：光球本來就在轉，每個多 1 顆 */
   G.P.orbN = Math.min(10, want); G.P.orbDmg = 1 + 0.15 * (want - G.P.orbN); G.P.orbT = w.dur; G.P.orbRad = Math.round(w.orbR * areaK()); G.P.orbRr = Math.round(w.orbSize * (G.P.sizeMul || 1)); G.P.orbHit = {};
   burst(G.P.x, G.P.y, w.color, 18); G.texts.push({ x: G.P.x, y: G.P.y - 28, t: `☀ 光球 ×${G.P.orbN}（${w.dur} 秒）`, c: w.color, life: 1 }); beep(660, 0.2, "triangle", 0.05, 500);
 }
@@ -323,4 +393,4 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
     }
   }
 }
-export { bholeTick, drawBholes, drawPortals, jumpH, jumpTick, makeBhole, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, portalTick, shoot, tickDrones, tickOrbs, weapon };
+export { bholeTick, drawBholes, drawPortals, jumpH, jumpTick, makeBhole, makePortal, meleeArc, meleeR, nearestEnemy, orbPos, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins, weapon };

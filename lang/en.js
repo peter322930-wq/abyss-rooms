@@ -1246,3 +1246,34 @@ Object.assign(window.ABYSS_EN, {
   "<div style=\"margin:12px 3px 2px;color:#8a93b8;font-size:12px\">用過創造模式的局不結算、不帶回結晶。</div>": "<div style=\"margin:12px 3px 2px;color:#8a93b8;font-size:12px\">Runs using Creative Mode don't count and bring back no Crystals.</div>",
   "創造模式": "Creative Mode",
 });
+
+// 2026-12-07 tools/auto_translate.js 自動翻譯（DeepSeek）19 條
+Object.assign(window.ABYSS_EN, {
+  "🧳 流浪商人的貨：這局開局帶著 {0}": "🧳 Traveling Merchant's goods: start this run with {0}",
+  "流浪商人 鈴": "Merchant Ling",
+  "🧳 今日的貨": "🧳 Today's goods",
+  "今天有新貨": "New stock today",
+  "🧳 流浪商人": "🧳 Traveling Merchant",
+  "鈴：「路過這裡，今天帶了三樣。買了我就幫你塞進包包，下一局開場直接帶著走。明天我就換別的貨了。」": "Ling: \"Just passing through, brought three things today. Buy it and I'll stuff it in your bag, so you start your next run with it. Tomorrow I'll have different goods.\"",
+  "開局武器（換掉起始的手槍）": "Starting weapon (replaces the starting pistol)",
+  "開局遺物": "Starting relic",
+  "✔ 今天買過了": "✔ Bought today",
+  "包包滿了，先去冒險用掉再來。": "Bag's full. Go on a run and use it up first.",
+  "包包裡已經有一把武器了，先去冒險用掉再來。": "You already have a weapon in your bag. Go on a run and use it up first.",
+  "🎒 包包（下一局開場帶上）：{0}": "🎒 Bag (carried into next run): {0}",
+  "🎒 包包是空的。買下的貨會在下一局開場帶上，只用一次。": "🎒 Bag's empty. Bought goods are carried into your next run, one use only.",
+  "每樣每天只能買一次。今日挑戰和連線當隊友時不會用掉，會留在包包。{0} 小時 {1} 分後換貨。": "Each item can only be bought once a day. Daily challenges and co-op runs won't use it up; it stays in your bag. Restock in {0}h {1}m.",
+  "流浪商人還沒開張": "The Traveling Merchant isn't open yet",
+  "商人已經換貨了，請重新打開看看": "The merchant has restocked. Please reopen.",
+  "這樣今天已經買過了": "Already bought that today",
+  "包包滿了，先去冒險用掉再來": "Bag's full. Go on a run and use it up first",
+  "包包裡已經有一把武器了，先去冒險用掉再來": "You already have a weapon in your bag. Go on a run and use it up first",
+});
+
+// 2026-12-07 tools/auto_translate.js 自動翻譯（DeepSeek）4 條
+Object.assign(window.ABYSS_EN, {
+  "環星儀": "Orbit Ring",
+  "射出的子彈改成繞著你轉圈；光劍變成 360° 迴旋斬（照樣能斬子彈）、激光繞身掃一圈、手裡劍跟著你轉、光球多 1 顆。多個：轉更久、傷害 +10%（相加）": "Your shots circle around you; Light Saber becomes a 360° spin slash (still cuts bullets), laser sweeps around you, shuriken orbit you, +1 orb. Stacks: longer orbit, +10% damage (additive)",
+  "裂變晶核": "Fission Core",
+  "攻擊打中敵人時 5% 機率分裂成 2 發，自動飛向附近的敵人（多個是相加，最多 50%）": "5% chance on hit to split into 2 shots that fly at nearby enemies (stacks add up, max 50%)",
+});

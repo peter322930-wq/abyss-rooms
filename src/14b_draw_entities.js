@@ -183,6 +183,10 @@ function drawEnemy(e) {
 // 11-29 光劍 swing: blade sweeps across the arc over 160 ms (alternating direction) and leaves a crescent trail
 function swingPose(w) {
   if (!w.melee || !G.P.swingAt) return { off: 0, t: 1 };
+  if (G.P.relics?.includes("orbit")) {   /* 12-07 環星儀：刀繞著身體轉一整圈（跟 tickSpins 同一個時間長度） */
+    const ts = (performance.now() - G.P.swingAt) / (DATA.orbit.spin * 1000), ds = (G.P.swingN & 1) ? 1 : -1;
+    return ts >= 1 || ts < 0 ? { off: 0, t: 1, dir: ds } : { off: ds * TAU * ts, t: ts, dir: ds, spin: true };
+  }
   const t = (performance.now() - G.P.swingAt) / 160, dir = (G.P.swingN & 1) ? 1 : -1;
   if (t >= 1 || t < 0) return { off: 0, t: 1, dir };
   const e = 1 - (1 - t) * (1 - t) * (1 - t);   // ease-out
@@ -190,8 +194,8 @@ function swingPose(w) {
 }
 function drawSwingTrail(w, sw) {
   if (sw.t >= 1) return;
-  const R2 = meleeR(w), A = meleeArc(w), a0 = G.P.aim - sw.dir * A / 2 * 0.9, a1 = G.P.aim + sw.off;
-  cx.save(); cx.globalAlpha = 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 14;
+  const R2 = meleeR(w), A = meleeArc(w), a1 = G.P.aim + sw.off, a0 = sw.spin ? a1 - sw.dir * Math.min(2.2, TAU * sw.t) : G.P.aim - sw.dir * A / 2 * 0.9;   /* 環星儀：拖在刀後面的一段弧 */
+  cx.save(); cx.globalAlpha = sw.spin ? 0.5 * (1 - sw.t * sw.t) : 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 14;
   cx.beginPath(); cx.arc(G.P.x, G.P.y, R2, Math.min(a0, a1), Math.max(a0, a1)); cx.arc(G.P.x, G.P.y, R2 * 0.55, Math.max(a0, a1), Math.min(a0, a1), true); cx.closePath(); cx.fill();
   cx.globalAlpha = 0.9 * (1 - sw.t); cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, R2 * 0.95, Math.min(a0, a1), Math.max(a0, a1)); cx.stroke();
   cx.restore();
