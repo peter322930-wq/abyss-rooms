@@ -657,15 +657,21 @@ addEventListener("blur", () => { if (G.state === "play") togglePause(); });
 // 做法：卡片自己判斷「按下又放開、移動不到 24 像素」就算選了（卡片上 touch-action:none，不會被當捲動）；
 // 之後瀏覽器補發的真正 click 在 0.7 秒內直接擋掉，避免同一張卡選兩次。
 {
-  let down = null;
+  // 12-08 修（主人回報：手機在暫停介面點遺物，說明不會跳出來）：上面那個「擋掉補發的 click」只認同一顆按鈕，
+  // 但按鈕一點、畫面就變了（說明窗蓋上來／關掉），瀏覽器補發的 click 會落在「現在那個位置的東西」上：
+  // 點遺物 → 說明窗打開 → 補發的 click 打在說明窗的暗色背景 → 當成「點外面關閉」馬上關掉；點 ✕ 關掉後則會打到底下的遺物又開起來。
+  // 做法：記住剛剛手指點的位置，0.7 秒內同一個位置補發的那一次 click 不管落在誰身上都擋掉（只擋一次）。
+  let down = null, ghost = null;
   document.addEventListener("pointerdown", (e) => { const c = /** @type {any} */ (e.target).closest?.(".panel .card, .relicBtn, .riX"); down = c && !c.disabled ? { c, x: e.clientX, y: e.clientY, id: e.pointerId } : null; }, true);
   document.addEventListener("pointerup", (e) => {
     const d = down; down = null; if (!d || e.pointerId !== d.id || e.pointerType === "mouse") return;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 24 || !d.c.isConnected || d.c.disabled) return;
-    d.c.dataset.tapAt = String(performance.now()); d.c.click();
+    d.c.dataset.tapAt = String(performance.now()); ghost = { t: performance.now(), x: e.clientX, y: e.clientY }; d.c.click();
   }, true);
   document.addEventListener("click", (e) => {
-    const c = /** @type {any} */ (e.target).closest?.(".panel .card, .relicBtn, .riX"); if (!c || !e.isTrusted) return;
+    if (!e.isTrusted) return;
+    if (ghost) { const g = ghost; ghost = null; if (performance.now() - g.t < 700 && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 30) { e.stopPropagation(); e.preventDefault(); return; } }
+    const c = /** @type {any} */ (e.target).closest?.(".panel .card, .relicBtn, .riX"); if (!c) return;
     if (performance.now() - Number(c.dataset.tapAt || -1e9) < 700) { e.stopPropagation(); e.preventDefault(); }
   }, true);
 }
