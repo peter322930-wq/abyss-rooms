@@ -1113,7 +1113,8 @@ function startJump(P, w) {
   let to = null;
   for (let s = w.jump; s >= 0; s -= 10) { const x = clamp(P.x + Math.cos(a) * s, T + r + 2, VW - T - r - 2), y = clamp(P.y + Math.sin(a) * s, T + r + 2, VH - T - r - 2); if (!hits(x, y, r, "player")) { to = [x, y]; break; } }
   if (!to) to = [P.x, P.y];
-  Object.assign(P, { jumpT: 0.55, jumpDur: 0.55, jx0: P.x, jy0: P.y, jx1: to[0], jy1: to[1] });
+  const jd = w.jumpDur ?? 0.55;   /* 12-07 主人：跳得不夠高也不夠遠 → 距離 210→400、高度 60→120、滯空 0.55→0.7 秒（數值在 data.js jetpack） */
+  Object.assign(P, { jumpT: jd, jumpDur: jd, jx0: P.x, jy0: P.y, jx1: to[0], jy1: to[1] });
   burst(P.x, P.y + 10, "#5ad8ff", 14); SFX.shoot();
 }
 function jumpTick(P, dt) {
@@ -1122,7 +1123,7 @@ function jumpTick(P, dt) {
   if (Math.random() < 0.7) G.parts.push({ x: P.x + (Math.random() - 0.5) * 8, y: P.y + 8, vx: 0, vy: 50, life: 0.3, c: Math.random() < 0.5 ? "#5ad8ff" : "#ffd25a", s: 3 });
   if (P.jumpT <= 0) { P.jumpT = 0; P.x = P.jx1; P.y = P.jy1; burst(P.x, P.y + 10, "#9adfff", 18); G.shake = Math.max(G.shake, 6); G.texts.push({ x: P.x, y: P.y - 34, t: _L("牛頓起床"), c: "#9adfff", life: 1.2 }); }
 }
-function jumpH(P) { return P?.jumpT > 0 ? Math.sin(Math.PI * (1 - P.jumpT / (P.jumpDur || 0.55))) * 60 : 0; }
+function jumpH(P) { return P?.jumpT > 0 ? Math.sin(Math.PI * (1 - P.jumpT / (P.jumpDur || 0.55))) * (DATA.weapons.jetpack.jumpH ?? 60) : 0; }
 function drawPortals() {
   const L = G.portals; if (!L?.length) return; const now = performance.now() / 1000;
   L.forEach((p, i) => { const c = i === 0 && L.length === 2 ? "#7a9aff" : L.length === 2 ? "#ffa040" : "#9a8aff", g = Math.min(1, p.t * 4);
@@ -4186,7 +4187,7 @@ function drawSwingTrail(w, sw) {
   cx.restore();
 }
 function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上、地上留影子 */
-  const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 130), 5 * (1 - jh / 130), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); }
+  const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 260), 5 * (1 - jh / 260), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); }
   drawPlayerBody(); drawPlayerStatus(); if (jh > 0) cx.restore();
 }
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞

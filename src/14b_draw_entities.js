@@ -201,7 +201,7 @@ function drawSwingTrail(w, sw) {
   cx.restore();
 }
 function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上、地上留影子 */
-  const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 130), 5 * (1 - jh / 130), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); }
+  const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 260), 5 * (1 - jh / 260), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); }
   drawPlayerBody(); drawPlayerStatus(); if (jh > 0) cx.restore();
 }
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
