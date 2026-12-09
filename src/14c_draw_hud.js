@@ -1,5 +1,6 @@
 import { $, CTRL, G, TAU, VH, VW, blit, clamp, cv, cx, fillTextIc, icDraw, icSpr, isTouch, setCx, spr, wSpr } from './00_setup.js';
 import { DF, here, scale, threat } from './04_run.js';
+import { sysHudTxt } from './04s_sys.js';
 import { DOOR, altarOn, locked } from './05_rooms.js';
 import { weapon } from './06b_weapons.js';
 import { NET, netMiss } from './12_net.js';
@@ -40,7 +41,7 @@ function cinTick() {
   SM.mp = ease(SM.mp, mp, 14); SM.mpT = mp >= SM.mpT ? mp : Math.max(mp, SM.mpT - dt * Math.max(8, (P.maxMp ?? 60) * 0.5));   // 扣掉的那段先留白色殘影再縮回去
   const b = G.state !== "over" ? G.enemies.find((e) => e.boss && !e.dead && e.hp > 0) : null;
   if (b) {
-    const k = `${R.seed}|${R.depth}|${R.floor}|${R.loop ?? 0}|${b.name}`, f = clamp(b.hp / b.maxHp, 0, 1), col = b.d?.color ?? "#ff5a5a";
+    const k = `${R.seed}|${R.depth}|${R.floor}|${R.loop ?? 0}|${b.name}`, bs = G.enemies.filter((e) => e.boss && !e.dead), f = bs.length > 1 ? clamp(bs.reduce((s, e) => s + Math.max(0, e.hp), 0) / bs.reduce((s, e) => s + e.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1), col = b.d?.color ?? "#ff5a5a";   /* 12-09 多隻王：白色殘影也用加總的血量 */
     if (SM.bk !== k) { SM.bk = k; SM.bt = f; }
     SM.bt = f >= SM.bt ? f : Math.max(f, SM.bt - dt * 0.3);
     if (!CIN.seen.has(k)) { CIN.seen.add(k); CIN.ph.set(k, b.phase ?? 1); CIN.intro = { name: b.name, c: col, sub: R.floor === 4 ? "隱藏關・深淵最深處的主人" : `第 ${R.depth} 層的守門者`, t: 0 }; }
@@ -142,7 +143,7 @@ function drawHud() {
     cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = mp < 1 ? "#aab" : "#9ac8ff"; cx.fillText(`MP ${Math.floor(mp)}/${mx}`, 24 + bw, by + 8); cx.font = "14px Cubic11, sans-serif"; }
   cx.font = "14px Cubic11, sans-serif"; popTxt("💰", `${Math.round(SM.coins)}`, 10, 66 + MPO(), "#ffd25a", "#fff6c0", SM.pc); popTxt("💎", `${Math.floor(SM.cry)}`, 80, 66 + MPO(), "#7ae8ff", "#e0fbff", SM.pk);
   // 12-02 貪心賭注看得見：結晶旁邊顯示「倒下只剩多少」（死亡保留 30%）
-  if (G.R && G.R.crystals >= 1 && !G.R.ultraFree) { const w0 = cx.measureText(`${Math.floor(SM.cry)}`).width; cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#c98080"; cx.fillText(`☠${Math.floor(G.R.crystals * 0.3 * (G.R.keepMul ?? 1))}`, 80 + 17 + w0 + 6, 66 + MPO()); cx.font = "14px Cubic11, sans-serif"; }
+  if (G.R && G.R.crystals >= 1 && !G.R.ultraFree) { const w0 = cx.measureText(`${Math.floor(SM.cry)}`).width; cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#c98080"; cx.fillText(`☠${G.R.sys ? 0 : Math.floor(G.R.crystals * 0.3 * (G.R.keepMul ?? 1))}`, 80 + 17 + w0 + 6, 66 + MPO()); cx.font = "14px Cubic11, sans-serif"; }
   const w = weapon(); cx.fillStyle = w.color; let gw; { const ws = wSpr(G.P.weapons[G.P.wi]); if (ws) { const sc = Math.min(24 / ws.w, 14 / ws.h), dw = ws.w * sc, dh = ws.h * sc; cx.save(); cx.imageSmoothingEnabled = false; cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 10 + (24 - dw) / 2, 86 + MPO() - 12 + (14 - dh) / 2, dw, dh); cx.restore(); gw = 24; } else gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); }   /* 12-03 狀態列畫目前武器自己的圖 */ cx.fillText(`${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * G.P.relics.filter((k) => k === "piggy").length * 100)}%` : ""}`, 10 + gw + 4, 86 + MPO());   /* 12-07 存錢筒：武器名字後面顯示現在加了多少 */
   // 11-29 endless: relics stack (same relic many times) -> show "icon×n" and wrap inside 300 px instead of one endless line
   cx.fillStyle = "#aaa"; cx.font = "12px Cubic11, sans-serif";
@@ -206,8 +207,11 @@ function drawHud() {
   // 11-30 幽幽之王：血條下列出吸收的天賦、被奪的武器
   { const gk = G.enemies.find((e) => e.ghost && !e.dead); if (gk && gk.absorbed?.length) { const by = (isTouch ? 56 : 24) + 34; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#d8c8ff"; fillTextIc("吸收的天賦：" + gk.absorbed.map(([k, n]) => DATA.relics[k].icon + (n > 1 ? "×" + n : "")).join(" "), VW / 2, by, 12); cx.textAlign = "left"; } }
   // boss bar
-  const boss = G.enemies.find((e) => e.boss);
-  if (boss) { const by = isTouch ? 56 : 24, f = clamp(boss.hp / boss.maxHp, 0, 1); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(VW / 2 - 202, by - 2, 404, 20); cx.fillStyle = "rgba(0,0,0,0.65)"; cx.fillRect(VW / 2 - 200, by, 400, 16); cx.fillStyle = "rgba(255,240,220,0.75)"; cx.fillRect(VW / 2 - 198, by + 2, 396 * Math.max(f, SM.bt), 12); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, by + 2, 396 * f, 12); cx.strokeStyle = "rgba(255,255,255,0.5)"; cx.lineWidth = 1; for (const t of [0.66, 0.33]) { cx.beginPath(); cx.moveTo(VW / 2 - 198 + 396 * t, by + 1); cx.lineTo(VW / 2 - 198 + 396 * t, by + 15); cx.stroke(); } cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2 + 1, by - 4 + 1); cx.fillStyle = "#fff"; cx.fillText(`${boss.name}　${Math.ceil(f * 100)}%`, VW / 2, by - 4); }
+  const boss = G.enemies.find((e) => e.boss && !e.dead) ?? G.enemies.find((e) => e.boss);
+  const bossAll = G.enemies.filter((e) => e.boss && !e.dead), bossN = bossAll.length;   // 12-09 系統模式一間 1～3 隻王：血條畫全部加起來的，名字後面寫還剩幾隻
+  if (boss) { const by = isTouch ? 56 : 24, f = bossN > 1 ? clamp(bossAll.reduce((s, e) => s + Math.max(0, e.hp), 0) / bossAll.reduce((s, e) => s + e.maxHp, 0), 0, 1) : clamp(boss.hp / boss.maxHp, 0, 1); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(VW / 2 - 202, by - 2, 404, 20); cx.fillStyle = "rgba(0,0,0,0.65)"; cx.fillRect(VW / 2 - 200, by, 400, 16); cx.fillStyle = "rgba(255,240,220,0.75)"; cx.fillRect(VW / 2 - 198, by + 2, 396 * Math.max(f, SM.bt), 12); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, by + 2, 396 * f, 12); cx.strokeStyle = "rgba(255,255,255,0.5)"; cx.lineWidth = 1; for (const t of [0.66, 0.33]) { cx.beginPath(); cx.moveTo(VW / 2 - 198 + 396 * t, by + 1); cx.lineTo(VW / 2 - 198 + 396 * t, by + 15); cx.stroke(); } cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; const bnm = bossN > 1 ? `${boss.name} ×${bossN}` : boss.name; cx.fillStyle = "#000"; cx.fillText(`${bnm}　${Math.ceil(f * 100)}%`, VW / 2 + 1, by - 4 + 1); cx.fillStyle = "#fff"; cx.fillText(`${bnm}　${Math.ceil(f * 100)}%`, VW / 2, by - 4); }
+  // 12-09 系統模式：畫面下方一行（幾條命＋這關的系統任務），太寬就縮字
+  { const sh = sysHudTxt(); if (sh) { let fs = 13; cx.font = fs + "px Cubic11, sans-serif"; while (fs > 9 && cx.measureText(sh.t).width > VW - 200) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } cx.textAlign = "center"; cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "rgba(0,0,0,0.55)"; const w = cx.measureText(sh.t).width + 16; cx.fillRect(VW / 2 - w / 2, VH - 40, w, 18); cx.fillStyle = sh.c; fillTextIc(sh.t, VW / 2, VH - 27, fs); cx.textAlign = "left"; } }
   drawFloorTitle(); if (G.bannerT > 0 && !G.ftl) { cx.globalAlpha = clamp(G.bannerT, 0, 1); { let fs = 22; cx.font = "22px Cubic11, sans-serif"; while (fs > 12 && cx.measureText(G.bannerTxt).width > VW - 24) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } }   /* 12-01 英文比較長：太寬就縮字，不會超出畫面 */ cx.textAlign = "center"; cx.fillStyle = "#000"; fillTextIc(G.bannerTxt, VW / 2 + 2, 150 + 2, 22); cx.fillStyle = "#fff"; fillTextIc(G.bannerTxt, VW / 2, 150, 22); cx.globalAlpha = 1; }
   cx.shadowOffsetX = 1; cx.shadowOffsetY = 1
   if (locked() && G.room.type !== "boss") { cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ff8a8a"; cx.fillText(`門已鎖上：剩 ${G.enemies.length} 個敵人`, VW / 2, VH - 8); }

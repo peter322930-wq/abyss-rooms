@@ -195,3 +195,17 @@
 3. **盡量要實用**：玩家真的會想拿來用
 
 另外：價格 1000、掉率很低，伺服器 `server/abyss_api.py` 的 `ARTIFACTS` 要一起加。
+
+## 12-09 系統模式（主人定的新模式；**12-09 11:26 已上正式版 v3.0**，主人說「直接上正式服，有問題再修」）
+- 規則：一開始就解鎖、只能單人、一定是無盡。小怪＝終焉；每關的王 1～3 隻、血量 ×3（幽幽之王固定 1 隻、血量也 ×3）；結晶＝終焉的 4 倍（×16）；3 條命（復活升級再 +1，上限 5）；前三關的傳送門直接往下、第三關後強制進幽幽之境，**只有打倒幽幽之王後的傳送門能撤離**；倒下或放棄＝這局結晶 0、帳號結晶也歸零；打倒幽幽之王補 1 條命。
+- 程式：`src/04s_sys.js`（開局關卡 `sysGate`、`sysSetup`、系統任務、`sysTick`、`sysFloorDone`、續玩扣命、結算）；數值在 `data.js` 的 `difficulty.sys`（bossHp／bossMax／lives／lifeCap／bulletCap）和 `sysMode`（任務目標、獎勵）。其他檔只有接線：04_run（startRun／enterFloor／resumeRun）、05_rooms（spawnBoss 多隻）、06c（任務受擊次數、子彈上限）、07（bossDown：每隻都掉結晶，全倒才開門）、11_panels（floorDone、endRun、難度鈕、排行榜、開局確認）、13_update、14c（合併血條、下方系統列）、01_save。
+- **上線開關**：`sysOn()`（04s_sys.js 開頭）12-09 起 `return true`＝全面開放（之前只認路徑含 `rogue_sys` 或本機）。要緊急關掉：改回 `return false` 再發佈（選不到系統難度、排行榜不顯示那兩個分頁；已經開局的人伺服器照樣能結算），或直接 `node tools/rollback.mjs abyss`。連線／模組測試時選了系統難度會退回「已解鎖的最高難度」。
+- 帳號結晶扣押（防關網頁躲死）：有伺服器的版本，開局前 `sysGate` 先呼叫 `/api/abyss/start`（diff=sys），伺服器把帳號結晶移到那一局的 `hold`、帳號歸 0，回傳局編號；結算時只有「info.extracted 且 floor=4 且時間夠打到第 3 層」才把 hold＋這局結晶還回去，其他一律當倒下。開新的系統局＝放棄舊的；沒打完的系統局留 30 天（`SYS_TTL`），過期不還。本機版（沒伺服器）用 `meta.sysHold` 自己記。
+- 戰鬥中離開：有怪的時候寫 localStorage `abyss_sys_fight`（＝這局種子），清完拿掉；「繼續上一局」看到這個旗標就扣 1 條命，沒命了直接結算成倒下。
+- 系統任務（每關一個，幽幽之境沒有）：kills／elites／rooms／bossFast／bossHits 隨機一個＋獎勵隨機（＋1 條命／寶箱／結晶／補滿），用 `種子＋層數` 固定；畫面下方那一行顯示進度。
+- 排行榜：成功撤離的系統局同時進「無盡榜」和兩個新榜 `sys`（單局結晶）、`sysl`（撤離時的輪數）；伺服器 `abyss_board.json` 多兩個鍵。
+- 伺服器 `server/abyss_api.py`：`DIFF_MUL.sys=16`（要跟 data.js 一致）、`SYS_TTL`、`run_cap` 的 sys 加項、start／end 的 sys 分支、`_public` 多 `sysHold`／`bestSys`。**12-09 已部署到 VPS**（備份 `/root/webmap/abyss_api.py.bak_20261209sys`；正式版用戶端不會送 diff=sys，所以對正式版沒影響）。
+- 測試：`node tools/run_pages.js sys`（test_sys.html，本機規則全跑一遍）、`python -I -X utf8 tests/sys_server_test.py`（伺服器邏輯，暫存資料）、整條流程 `python -I -X utf8 tests/sys_dev_server.py 8769` 再開 `http://127.0.0.1:8769/index.html?api=1`（測完要關）。
+- **結晶上限（12-09 主人：系統模式不要每局 10 億上限，因為輸了會歸零）**：`endRun` 裡系統局用 `crystalCap.hold`（帳號持有上限 9000 兆）而不是 `crystalCap.run`；伺服器 end 對系統局用 `HOLD_MAX` 取代 `RUN_MAX`，但依層數算的防作弊上限 `run_cap` 照套。`sys`／`sysl` 兩個榜和無盡榜都記系統局的完整數字（主人 12-09：無盡榜也要顯示完整數字）。其他模式照舊每局 10 億。
+- 測試網址和正式版是同一個網域，**「繼續上一局」的存檔和帳號是共用的**：系統模式的局要在測試網址繼續，不要拿去正式版接著玩。
+- 更新測試網址：改完 → build → test_all → 把 game.js／data.js／index.html（所有 `?v=` 一起換）／lang/*.js 傳到 VPS `/root/wujie-site/rogue_sys/`。改動前的原始檔備份在 `_backup_before_sysmode_20261209\`。

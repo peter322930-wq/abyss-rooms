@@ -1,5 +1,6 @@
 import { G, VH, VW, dist, i18nAny, isTouch } from './00_setup.js';
 import { ACC, accRunStart, meta, readSigned, saveNow, saveSoon, signSave } from './01_save.js';
+import { sysCanStart, sysMissionNew, sysResume, sysResumeAfter, sysSetup } from './04s_sys.js';
 import { blessExpire, goRoom, relicBan, trialPlan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
 import { lorePlanFloor, stAdd } from './09_story.js';
@@ -59,13 +60,14 @@ function resumeRun() {
     const p = Object.assign(newPlayer(meta.up, 0, ""), s.P);
     { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance, p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
     p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.fireT = 0.3;
-    G.PL = [p]; G.P = G.ME = p;
+    G.PL = [p]; G.P = G.ME = p; if (G.R.sys) sysResume(p);   // 12-09 系統模式：上次在戰鬥中離開 → 扣 1 條命
     G.floorMap = new Map(s.rooms.map((c) => [GEN.key(c.x, c.y), c]));
     G.room = G.floorMap.get(s.room) ?? [...G.floorMap.values()].find((c) => c.type === "start");
     G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = []; G.enemies = []; G.pickups = G.room.items;
     if (!G.room.cleared && !["start", "shop", "treasure"].includes(G.room.type)) G.room.cleared = true;   // saves are only taken with no enemy alive
     G.runSaveT = 3; setState("play");
     banner(`▶ 繼續上一局：${G.R.endless ? "∞ " : ""}第 ${G.R.depth} 層　${DATA.floors[G.R.floor].name}`);
+    sysResumeAfter();
     return true;
   } catch (err) { console.error(err); clearRunSave(); G.R = null; return false; }
 }
@@ -107,7 +109,9 @@ function merchApply() {
 }
 function startRun(endless = false, daily = false, modRun = false) {   // 12-03 modRun：積木模組測試房間（16_mods modStart 接手後面的流程）
   if (daily || modRun) endless = false; if (modRun) daily = false;
-  G.R = { diff: daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal", endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
+  let diff0 = daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal";
+  if (DATA.difficulty[diff0].sys) { if (sysCanStart(daily, modRun)) endless = true; else diff0 = ["doom", "hell", "hard"].find((k) => diffUnlocked(k)) ?? "normal"; }   // 12-09 系統模式：只能單人、一定是無盡；連線／模組測試／沒過開局關卡就退回「已解鎖的最高難度」（終焉→地獄→困難→普通）
+  G.R = { diff: diff0, endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
     ...makeDecks() };
   // 12-03 主人改：究極簡單也可以開無盡，但不給結晶（複利疊加＋無盡深度會讓結晶爆掉）
   DATA.setMode(G.R.diff);
@@ -115,10 +119,11 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (!daily && !(meta.runs > 0)) G.R.newbie = 1;   // 12-06 主人：第一次玩的那局，起始房間必定放光劍，新手比較好打
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
-  G.R.mana = daily || modRun ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
+  G.R.mana = daily || modRun || DF().sys ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
   G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin); p.link = g.link; g.p = p; G.PL.push(p); }
   G.P = G.ME = G.PL[0];
+  if (DF().sys) sysSetup();   // 12-09 系統模式：3 條命、帳號結晶扣押、這一局的伺服器編號
   if (!modRun) { const S = todayState(); G.R.ds = S.id; G.R.mult *= S.crystals ?? 1; G.R.eliteBonus += S.elite ?? 0; G.R.hpMul *= S.hp ?? 1; G.R.healMul = S.heal ?? 1;   // 12-03 每日深淵狀態
     for (const p of G.PL) { p.dmgMul *= S.dmg ?? 1; p.speed *= S.speed ?? 1; p.coinMul *= S.coin ?? 1; }
     setTimeout(() => { if (G.R && G.state === "play") banner(`🌑 今日深淵：${S.name}（${S.desc}）`); }, 5200); }
@@ -129,7 +134,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (!NET.role && !modRun) clearRunSave();   // a new solo run replaces the old save（模組測試不動玩家的存檔）
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, [...relicBan(), ...Object.keys(DATA.relics).filter((k) => DATA.relics[k].noGift)]), true));   /* 12-07 noGift（環星儀）不會被開局隨機送到 */   // 12-03 究極簡單開局多送遺物
   if (modRun) return;   // 12-03 模組測試：不記局數、不通知伺服器開局（伺服器那邊就不會有這局可以結算＝不給結晶）
-  meta.runs++; saveSoon(); accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed); if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
+  meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
   setTimeout(() => coach("ctl", isTouch ? "💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看" : "💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動", 7), 1200);
@@ -152,7 +157,7 @@ function enterFloor(depth) {
   lorePlanFloor();   // 11-29 side story
   if (G.R.mana && G.R.rng() < DATA.mana.spring) { const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1); if (cand.length) { const c = cand[Math.floor(G.R.rng() * cand.length)]; c.items.push({ kind: "spring", x: VW / 2, y: VH / 2 + 50, r: 22 }); c.spring = true; } }   // 12-01 魔力泉
   if (!G.R.endless && depth === 1) { const ar = GEN.rng(G.R.seed + 777), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring); if (cand.length) { const c = cand[Math.floor(ar() * cand.length)]; c.items.push({ kind: "altar", x: VW / 2, y: VH / 2 + 50, r: 24 }); c.altar = true; } }   // 12-02 貪婪祭壇（用自己的亂數，不影響這局其他隨機）
-  trialPlan(depth); blessExpire();   // 12-05 試煉之間（每層最多 1 間）；上一層拿的祝福到期就拿掉
+  trialPlan(depth); blessExpire(); sysMissionNew();   /* 12-09 系統模式：這關的系統任務 */   // 12-05 試煉之間（每層最多 1 間）；上一層拿的祝福到期就拿掉
   const start = [...G.floorMap.values()].find((c) => c.type === "start");
   goRoom(start, null);
   const tr = DATA.floors[n].trap;
@@ -165,7 +170,7 @@ function enterFloor(depth) {
 }
 // 11-30 幽幽之境：只有一間王房，進去就開打
 function enterGhost() {
-  G.R.floor = 4; G.R.ghostAt = G.R.depth; G.R.stolen = null; G.R.ghostSteals = 0;
+  G.R.floor = 4; G.R.ghostAt = G.R.depth; G.R.stolen = null; G.R.ghostSteals = 0; if (G.R.sys) G.R.sysM = null;
   const c = { x: 4, y: 4, type: "boss", dist: 0, doors: {}, seed: 4444 + G.R.depth, layout: 0, visited: false, cleared: false, items: [], crateHp: {} };
   c.grid = GEN.roomGrid(0, {}, null, c.seed, "boss");
   G.floorMap = new Map([[GEN.key(c.x, c.y), c]]);

@@ -1,6 +1,7 @@
 import { CTRL, G, LANG, RH, RW, T, TAU, cx, isTouch } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { DF, alivePL, banner, coach, scale, threat, withP } from './04_run.js';
+import { sysHit } from './04s_sys.js';
 import { addEnemy } from './05_rooms.js';
 import { hits } from './06a_collision.js';
 import { bossDown } from './07_enemies.js';
@@ -11,6 +12,7 @@ import { NET } from './12_net.js';
 import { modFire } from './16_mods.js';
 function autoFire() { return false; }   // touch players hold the fire button (auto-aim picks the target)
 function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
+  if (DF().bulletCap && G.bullets.length > DF().bulletCap) return;   // 12-09 系統模式：三隻王一起出招，畫面上的子彈太多就先不放（防手機卡）
   if (e.ghost) {   // 11-30 幽幽之王：吸收的天賦套在每一發子彈上；子彈太多就不放（防卡）
     if (G.bullets.length > DATA.ghost.bulletCap) return;
     if (e.extraShots && !fx.extra) for (let k = 1; k <= e.extraShots; k++) enemyShot(e, a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.14, speed, dmg, r, color, { ...fx, extra: true });
@@ -30,7 +32,7 @@ function hurtPlayer(n, src = "mob") {
   if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
   if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg) + scale().dmg;   // 12-01 ×依玩家強度
   { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil((G.P.baseMaxHp ?? 6) * (PH.base + PH.perLoop * (G.R.loop ?? 0)));   /* 12-04 用基礎血量算，堆血不吃虧 */ }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
-  G.P.shieldT = G.P.shieldDelay;
+  G.P.shieldT = G.P.shieldDelay; if (n > 0) sysHit(src);   // 12-09 系統任務：打守護者時被打中幾次
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
   // 12-01 每格護盾最多擋 SB 點；12-05 主人：護盾溢流——沒擋完的傷害接著用下一格，護盾全用完才扣血（至少用掉 1 格，跟以前一樣）
   const modHp0 = G.P.hp;   /* 12-05 積木模組「這一下的傷害」＝實際扣掉的血 */

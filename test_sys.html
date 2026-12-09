@@ -1,0 +1,113 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>sys</title></head>
+<body>
+<!-- 12-09 系統模式測試：開局扣押結晶、3 條命、每關 1～3 隻王（每隻都掉結晶、全倒才開門）、前三關不能撤離、強制幽幽之王、
+     撤離拿回扣押、倒下全部歸零、戰鬥中離開扣 1 條命、系統任務、一般無盡不受影響。跑：node tools/run_pages.js sys -->
+<pre id="out">running</pre>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}"><script src="data.js"></script><script src="achieve.js"></script><script src="gen.js"></script><script src="game.js"></script>
+<script>
+const out = { fails: [] }; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
+const ok = (cond, name, v) => { out[name] = v; if (!cond) out.fails.push("FAIL " + name + " = " + JSON.stringify(v)); };
+window.confirm = () => true; window.alert = (m) => (out.alerts = out.alerts || []).push(String(m));
+setTimeout(() => { const A = window.__abyss; try {
+  const P = () => A.P, M = A.meta, V = DATA.difficulty.sys;
+  const bossRoom = () => [...A.floorMap.values()].find((c) => c.type === "boss");
+  const bosses = () => A.enemies.filter((e) => e.boss && !e.dead);
+  const kill = (e) => { e.spawn = 0; e.inv = 0; A.hurt(e, 1e12, true); };
+  const startSys = (crystals) => { try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "sys"; M.crystals = crystals; M.sysHold = 0; A.sysGate(() => A.startRun(false)); A.setAuto(); };
+  const btn = (txt) => [...document.querySelectorAll("#extractBody button")].find((b) => b.textContent.includes(txt));
+  ok(A.sysOn(), "sysOnLocal", A.sysOn());
+
+  // 1) 開局：一定是無盡、結晶 ×16、帳號結晶被扣押、3 條命、有系統任務
+  startSys(500);
+  ok(A.R.sys === 1 && A.R.endless === true && A.R.diff === "sys", "startedSys", [A.R.sys, A.R.endless, A.R.diff]);
+  ok(A.R.mult >= 16 * 0.5 && A.R.mult % 1 !== 0.123 && !A.R.mana, "mult16", A.R.mult);
+  ok(M.crystals === 0 && M.sysHold === 500 && A.R.hold === 500, "holdTaken", [M.crystals, M.sysHold, A.R.hold]);
+  ok(P().revive === V.lives - 1 + Math.min(1, M.up?.revive ?? 0), "threeLives", P().revive);
+  ok(!!A.R.sysM && ["kills", "elites", "rooms", "bossFast", "bossHits"].includes(A.R.sysM.id), "missionOnFloor1", A.R.sysM);
+  for (let i = 0; i < 30; i++) A.step(1 / 60);   // 畫面（含下方系統列）不出錯
+
+  // 2) 每關 1～3 隻王：各層隻數在範圍內、整體看得到 >1 隻；血量是終焉同層的 3 倍；每隻都掉結晶、全倒才出傳送門
+  const counts = [];
+  for (let d = 1; d <= 9; d++) { if (d % 3 === 0 && d > 3) continue; A.enterFloor(d); A.goRoom(bossRoom(), null); counts.push(bosses().length); }
+  ok(counts.every((n) => n >= 1 && n <= V.bossMax) && counts.some((n) => n > 1), "bossCounts", counts);
+  let dMulti = 0; for (let d = 1; d <= 30 && !dMulti; d++) { if (d % 3 === 0) continue; A.enterFloor(d); A.goRoom(bossRoom(), null); if (bosses().length >= 2) dMulti = d; }
+  ok(dMulti > 0, "foundMultiBossFloor", dMulti);
+  { const n = bosses().length, c0 = A.R.crystals, hp = bosses()[0].maxHp; A.step(1 / 60);
+    const hp1 = (() => { const R = A.R, keep = R.diff, s = R.sys; R.diff = "doom"; R.sys = 0; A.boss(); const e = A.enemies[A.enemies.length - 1]; const v = e.maxHp; e.dead = true; A.enemies.splice(A.enemies.indexOf(e), 1); R.diff = keep; R.sys = s; A.room.cleared = false; return v; })();
+    ok(Math.abs(hp / hp1 - V.bossHp) < 0.01, "bossHpX3", [hp, hp1]);
+    kill(bosses()[0]); A.step(1 / 60);
+    ok(!A.room.cleared && !A.pickups.some((q) => q.kind === "portal") && bosses().length === n - 1, "firstKillKeepsDoorShut", [A.room.cleared, bosses().length]);
+    const c1 = A.R.crystals; ok(c1 > c0, "eachBossDropsCrystals", [c0, c1]);
+    while (bosses().length) kill(bosses()[0]); A.step(1 / 60);
+    ok(A.room.cleared && A.pickups.filter((q) => q.kind === "portal").length === 1 && A.pickups.filter((q) => q.kind === "chest").length >= 1, "allDeadOpens", A.pickups.map((q) => q.kind));
+    ok(A.R.crystals > c1, "lastBossDropsToo", A.R.crystals); }
+
+  // 3) 傳送門：第 1、2 關直接往下（沒有撤離畫面）；第 3 關直接進幽幽之境；幽幽之境固定 1 隻
+  A.enterFloor(1); A.clearRoom(); A.floorDone(); ok(A.state === "play", "noExtractOnFloor1", A.state); A.step(1 / 60); ok(A.R.depth === 2 && A.R.floor === 2, "floor1To2", [A.R.depth, A.R.floor]);
+  A.enterFloor(3); A.clearRoom(); const cBefore = A.R.crystals; A.floorDone(); A.step(1 / 60);
+  ok(A.R.floor === 4 && A.state === "play" && A.R.crystals === cBefore, "forcedGhostFree", [A.R.floor, A.state]);
+  ok(bosses().length === 1 && bosses()[0].ghost, "oneGhost", bosses().length); ok(A.R.sysM === null, "noMissionOnGhost", A.R.sysM);
+  // 4) 打倒幽幽之王：輪數 +1、補 1 條命（不超過上限）、可以撤離或繼續
+  { const l0 = P().revive; kill(bosses()[0]); A.step(1 / 60); ok(A.R.sysLoops === 1 && P().revive === l0 + 1, "ghostDownLoopAndLife", [A.R.sysLoops, l0, P().revive]); }
+  A.floorDone(); ok(A.state === "extract" && !!btn("撤離") && !!btn("繼續下一輪"), "extractOnlyAfterGhost", A.state);
+  btn("繼續下一輪").click(); ok(A.state === "play" && A.R.depth === 4 && A.R.floor === 1 && A.R.loop === 1 && !!A.R.sysM, "nextLoop", [A.R.depth, A.R.floor, A.R.loop]);
+
+  // 5) 多條命：致命傷先扣命；沒有命了＝倒下，這局結晶 0、扣押的 500 也沒了
+  const hitMe = () => { P().inv = 0; P().rollT = 0; P().shield = 0; P().hp = 1; P().phoenix = 0; P().gold = 0; A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg: 5, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0 }); A.step(1 / 60); };
+  { A.clearRoom(); const l0 = P().revive; for (let i = 0; i < 20 && P().revive === l0; i++) hitMe(); ok(P().revive === l0 - 1 && A.state === "play", "lifeUsed", [l0, P().revive, A.state]);
+    A.R.crystals = 777; P().revive = 0; for (let i = 0; i < 40 && A.state === "play"; i++) hitMe();
+    ok(A.state === "over" && A.R.got === 0 && M.crystals === 0 && M.sysHold === 0, "deathWipesAll", [A.state, A.R.got, M.crystals, M.sysHold]);
+    ok(document.getElementById("overTitle").textContent.includes("歸零"), "deathTitle", document.getElementById("overTitle").textContent); }
+
+  // 6) 撤離：這局的結晶＋扣押的一起回來，記最多幾輪
+  startSys(300); A.enterFloor(3); A.clearRoom(); A.floorDone(); A.step(1 / 60); kill(bosses()[0]); A.step(1 / 60); A.R.crystals = 1234; A.floorDone(); btn("撤離").click();
+  ok(A.state === "over" && A.R.got === 1234 && M.crystals === 1534 && M.sysHold === 0 && M.bestSys >= 1, "extractReturnsHold", [A.state, A.R.got, M.crystals, M.sysHold, M.bestSys]);
+  // 6b) 12-09 系統模式沒有每局 10 億上限：50 億照樣整筆帶回
+  startSys(300); A.enterFloor(3); A.clearRoom(); A.floorDone(); A.step(1 / 60); kill(bosses()[0]); A.step(1 / 60); A.R.crystals = 5e9; A.floorDone(); btn("撤離").click();
+  ok(A.state === "over" && A.R.got === 5e9 && M.crystals === 5e9 + 300 && !document.getElementById("overBody").textContent.includes("10 億"), "sysNoRunCap", [A.state, A.R.got, M.crystals]);
+
+  // 7) 戰鬥中離開再回來：扣 1 條命；沒有命了＝倒下歸零
+  startSys(200); A.step(1 / 60); ok(A.saveRun() === true, "savedAtSafeMoment", true);
+  { const l0 = P().revive, seed = A.R.seed; localStorage.setItem("abyss_sys_fight", String(seed)); ok(A.resumeRun() === true && A.R.sys === 1 && P().revive === l0 - 1 && A.state === "play", "resumePenalty", [l0, P().revive, A.state]);
+    ok(localStorage.getItem("abyss_sys_fight") === null, "fightFlagCleared", localStorage.getItem("abyss_sys_fight"));
+    const l1 = P().revive; ok(A.resumeRun() === true && P().revive === l1, "resumeNoPenaltyWhenSafe", [l1, P().revive]);
+    P().revive = 0; A.saveRun(); localStorage.setItem("abyss_sys_fight", String(seed)); A.resumeRun(); ok(A.state === "over" && M.crystals === 0 && M.sysHold === 0, "resumeWithNoLifeDies", [A.state, M.crystals, M.sysHold]); }
+  // 戰鬥中旗標：有怪→寫入、清完→拿掉
+  startSys(0); A.spawn("slime" in DATA.enemies ? "slime" : Object.keys(DATA.enemies)[0], P().x + 200, P().y); A.room.cleared = false; A.step(1 / 60);
+  ok(localStorage.getItem("abyss_sys_fight") === String(A.R.seed), "fightFlagSet", localStorage.getItem("abyss_sys_fight"));
+
+  // 8) 系統任務：完成當場發獎（結晶）；打王被打太多次＝失敗
+  { A.R.sysM = { id: "kills", rw: "gem", n: 1, k0: A.R.kills, e0: 0, hits: 0, t0: -1, st: 0, seen: 0 }; const c0 = A.R.crystals; kill(A.enemies.find((e) => !e.dead)); A.step(1 / 60);
+    ok(A.R.sysM.st === 1 && A.R.crystals >= c0 + DATA.sysMode.gem * 8, "missionKillsPaid", [A.R.sysM.st, c0, A.R.crystals]);
+    for (let k = 0; k < 20 && A.enemies.some((e) => !e.dead); k++) { A.enemies.filter((e) => !e.dead).forEach(kill); A.step(1 / 60); }   // 有些怪死掉會分裂，全部清掉
+    A.step(1 / 60); ok(localStorage.getItem("abyss_sys_fight") === null, "fightFlagClearedAfterRoom", [localStorage.getItem("abyss_sys_fight"), A.enemies.filter((e) => !e.dead).map((e) => e.type)]);
+    A.R.sysM = { id: "elites", rw: "life", n: 1, k0: 0, e0: (A.R.st?.elites || 0), hits: 0, t0: -1, st: 0, seen: 0 }; const l0 = P().revive; const el = A.addEnemy(Object.keys(DATA.enemies)[0], P().x + 150, P().y, { forceElite: true }); kill(el); A.step(1 / 60);
+    ok(A.R.sysM.st === 1 && P().revive === l0 + 1, "missionElitesLife", [A.R.sysM.st, l0, P().revive]);
+    A.goRoom(bossRoom(), null); A.R.sysM = { id: "bossHits", rw: "heal", n: 0, k0: 0, e0: 0, hits: 0, t0: -1, st: 0, seen: 0 }; A.step(1 / 60); P().revive = 9; P().maxHp = 50;
+    for (let i = 0; i < 30 && A.R.sysM.st === 0; i++) { P().inv = 0; P().rollT = 0; P().hp = 50; A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg: 1, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0 }); A.step(1 / 60); }
+    ok(A.R.sysM.st === 2, "missionBossHitsFail", A.R.sysM);
+    A.R.sysM = { id: "bossFast", rw: "chest", n: 999, k0: 0, e0: 0, hits: 0, t0: -1, st: 0, seen: 0 }; A.step(1 / 60); const ch0 = A.pickups.filter((q) => q.kind === "chest").length; while (bosses().length) kill(bosses()[0]); A.step(1 / 60);
+    ok(A.R.sysM.st === 1 && A.pickups.filter((q) => q.kind === "chest").length >= ch0 + 2, "missionBossFastChest", [A.R.sysM.st, ch0, A.pickups.filter((q) => q.kind === "chest").length]); }
+  for (let i = 0; i < 20; i++) A.step(1 / 60);
+
+  // 9) 放棄（暫停選單的放棄＝倒下）：歸零
+  startSys(90); A.R.crystals = 50; A.endRun(false, false); ok(A.R.got === 0 && M.crystals === 0 && M.sysHold === 0, "quitWipes", [A.R.got, M.crystals, M.sysHold]);
+
+  // 10) 一般無盡不受影響：第一關打完照樣有撤離畫面、沒有系統欄位、死亡留 30%
+  try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "normal"; M.crystals = 40; A.sysGate(() => A.startRun(true)); A.setAuto();
+  ok(!A.R.sys && A.R.diff === "normal" && M.crystals === 40, "normalEndlessUntouched", [A.R.sys, A.R.diff, M.crystals]);
+  A.goRoom(bossRoom(), null); ok(bosses().length === 1, "normalOneBoss", bosses().length); kill(bosses()[0]); A.step(1 / 60); A.floorDone(); ok(A.state === "extract" && !!btn("撤離"), "normalExtractOnFloor1", A.state);
+  A.setState("play"); A.R.crystals = 100; A.endRun(false, false); ok(A.R.got === 30 && M.crystals === 70, "normalDeathKeeps30", [A.R.got, M.crystals]);
+  try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "normal"; M.crystals = 0; A.sysGate(() => A.startRun(true)); A.setAuto(); A.R.crystals = 5e9; A.endRun(false, true);
+  ok(A.R.got === 1e9 && M.crystals === 1e9, "normalStillCapped1e9", [A.R.got, M.crystals]);
+} catch (e) { out.err = "FAIL " + e.message + " " + (e.stack || "").split("\n")[1]; out.fails.push(out.err); } out.result = out.fails.length ? "FAIL" : "ALL PASS"; document.getElementById("out").textContent = JSON.stringify(out); }, 50);
+</script></body></html>

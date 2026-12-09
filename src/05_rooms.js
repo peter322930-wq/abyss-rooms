@@ -1,6 +1,7 @@
 import { G, RH, RW, T, VH, VW } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { DF, banner, scale, threat } from './04_run.js';
+import { sysBossN } from './04s_sys.js';
 import { weapon } from './06b_weapons.js';
 import { burst } from './06c_damage.js';
 import { placePet } from './08_player.js';
@@ -106,10 +107,14 @@ function spawnBoss() {
   const b = DATA.bosses[G.R.floor]; let hp = b.hp * G.R.hpMul * scale().boss * DF().hp * threat().hp * (altarOn() ? DATA.altar.hp : 1);
   // 11-30 幽幽之王吸收全隊天賦（玩家當下有幾層它就吸幾層，連線時每種取隊上最多的那個人；巨彈模組不吸）
   const ab = {}; if (b.rotate) { for (const p of G.PL) { const m = {}; for (const k of p.relics) m[k] = (m[k] ?? 0) + 1; for (const k in m) if (k !== "big" && DATA.relics[k]) ab[k] = Math.max(ab[k] ?? 0, m[k]); } hp *= 1 + 0.2 * (ab.heart ?? 0); }
-  G.enemies.push({ id: NET.eid++, type: "boss", boss: true, d: { name: b.name, color: b.color, touch: 2, coins: 12, freeze: b.freeze ?? 0 }, name: b.name, x: VW / 2, y: VH / 2 - 60, r: b.r, hp, maxHp: hp, speed: 70 * (scale().spd ?? 1),
-    spawn: 1.2, t: 0, flash: 0, burn: 0, burnT: 0, patterns: b.patterns, pi: 0, st: "move", stT: 2, ang: 0, vx: 0, vy: 0 });
-  if (b.rotate) ghostSetup(G.enemies[G.enemies.length - 1], ab);
-  banner(`⚠ ${b.name}`);
+  // 12-09 系統模式：每關的王 1～3 隻（幽幽之王固定 1 隻），血量再 ×bossHp；多隻時左右排開、出招時間錯開
+  const bn = sysBossN(); if (G.R.sys) hp *= DF().bossHp ?? 1;
+  for (let i = 0; i < bn; i++) {
+    G.enemies.push({ id: NET.eid++, type: "boss", boss: true, d: { name: b.name, color: b.color, touch: 2, coins: 12, freeze: b.freeze ?? 0 }, name: b.name, x: VW / 2 + (i - (bn - 1) / 2) * 150, y: VH / 2 - 60, r: b.r, hp, maxHp: hp, speed: 70 * (scale().spd ?? 1),
+      spawn: 1.2, t: i * 1.7, flash: 0, burn: 0, burnT: 0, patterns: b.patterns, pi: i, st: "move", stT: 2 + i * 0.8, ang: 0, vx: 0, vy: 0 });
+    if (b.rotate) ghostSetup(G.enemies[G.enemies.length - 1], ab);
+  }
+  banner(bn > 1 ? `⚠ ${b.name} ×${bn}` : `⚠ ${b.name}`);
 }
 // 11-30 天賦 → 幽幽之王的對應強化（說明文字也從這裡來）
 const GHOST_FX = {

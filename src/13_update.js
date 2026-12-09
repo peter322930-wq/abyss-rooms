@@ -3,6 +3,7 @@ import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
 import { DF, alivePL, banner, coach, here, nearestPL, saveRun, withP } from './04_run.js';
+import { sysPortalTxt, sysTick } from './04s_sys.js';
 import { addEnemy, addTemp, blessOn, floorKind, gatherTo, goRoom, hasRelic, inRoom, locked, relicExclude, rerollCost, rmOf, roomsSplit, soloMove, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
 import { hits, iceAt, move, solidAt, unstick } from './06a_collision.js';
 import { bholeTick, jumpTick, makeBhole, makePortal, makeWall, nearestEnemy, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins } from './06b_weapons.js';
@@ -25,6 +26,7 @@ function bulletHitPlayer(q, b) {
 // ---------------------------------------------------------------- update
 function update(dt) {
   G.R.t += dt;
+  if (G.R.sys && sysTick()) return;   // 12-09 系統模式：換層、戰鬥中旗標、系統任務
   G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
   if (G.saveT > 0) { G.saveT -= dt; if (G.saveT <= 0) saveNow(); }
   readLocalInput(G.ME);
@@ -282,6 +284,7 @@ function itemLabel(it) {
   if (it.kind === "bless") { const B = DATA.trial.bless[it.id]; return B ? `${B.icon} ${B.name}：${B.desc}（全隊，到下一層結束）` : ""; }   // 12-05 試煉之間
   if (it.kind === "reroll") { const RC = rerollCost(); return `🔄 刷新商店商品：花 ${RC.coins} 金幣＋${RC.crystals} 結晶（每刷一次下次翻倍；目前 💰${G.P.coins}、💎${Math.floor(G.R.crystals)}）`; }
   if (it.kind === "npc") { const L = npcLines(it.id); return it.id === "xh" ? "🔒 鎖匠學徒 小禾：說話" : it.id === "cat" ? "🐱 麻糬：摸摸看" : `${L?.who ?? "鄰居"}：聊天`; }
+  if (it.kind === "portal" && G.R.sys) return sysPortalTxt();   // 12-09
   if (it.kind === "portal") return G.R.floor === 3 && G.R.ghostAt !== G.R.depth ? (G.R.endless ? "傳送門：撤離、繼續深入或挑戰幽幽之王" : "傳送門：通關或挑戰幽幽之王") : !G.R.endless && G.R.floor >= 3 ? "離開深淵（通關）" : "傳送門：撤離或繼續深入";
   return "";
 }

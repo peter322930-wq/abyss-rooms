@@ -115,7 +115,7 @@ function accRunEnd(res) {   // -> shows what the server actually booked under th
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"; return; }
   const sid = run.sid; run.sid = null;
   const body = { run: sid, ...res }; endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
-  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
+  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.hold ? `　🔓 扣押的 ${j.hold} 結晶已歸還` : "") + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.sysRank ? `　◆ 系統結晶榜第 ${j.sysRank} 名` : "") + (j.syslRank ? `　◆ 系統輪數榜第 ${j.syslRank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
     .catch((e) => {
       if (e.status && e.status < 500 && e.status !== 429) { endPendingDel(sid); if (el()) el().textContent = "⚠ 結算失敗：" + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
       if (n < 3) { if (el()) el().textContent = "☁ 網路不穩，重新結算中…"; setTimeout(() => send(n + 1), 4000 * (n + 1)); }
@@ -131,7 +131,7 @@ function endPendingDel(sid) { try { const a = endPendingGet().filter((x) => x.ru
 function endPendingFlush() {
   const all = [];
   for (const b of endPendingGet()) {
-    if (b.acct !== ACC.acct || Date.now() - (b.at || 0) > 2.5 * 86400000) { endPendingDel(b.run); continue; }   // 換了帳號或太舊（伺服器只保留 3 天）就丟掉
+    if (b.acct !== ACC.acct || Date.now() - (b.at || 0) > (b.sys ? 29 : 2.5) * 86400000) { endPendingDel(b.run); continue; }   // 換了帳號或太舊（伺服器只保留 3 天）就丟掉
     const { acct, at, ...body } = b;
     all.push(api("end", body).then((j) => { endPendingDel(b.run); ACC.msg = `☁ 補存了上次沒存到的結晶 ${j.got} 顆　`; if (G.state === "lobby") renderLobby(); })
       .catch((e) => { if (e.status && e.status < 500 && e.status !== 429) endPendingDel(b.run); }));

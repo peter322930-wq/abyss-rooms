@@ -43,6 +43,7 @@ def _board_load():
         b = {}
     if b.get("week") != _week_key():
         b = {"week": _week_key(), "normal": {}, "endless": {}}
+    b.setdefault("sys", {}); b.setdefault("sysl", {})   # 12-09 系統模式：結晶榜、輪數榜
     return b
 
 
@@ -152,6 +153,11 @@ def _board_view(b, acct=None):
         if acct:
             rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
             out[kind + "Rank"] = rank
+    for kind, key in (("sys", lambda kv: (-kv[1]["got"], kv[1]["at"])), ("sysl", lambda kv: (-kv[1]["loops"], -kv[1]["got"], kv[1]["at"]))):   # 12-09 系統模式兩個榜
+        rows = sorted(b.get(kind, {}).items(), key=key)
+        out[kind] = [{"name": _disp_name(k, DB["acct"].get(k)), "got": v["got"], "loops": v["loops"], "depth": v["depth"], "me": k == acct} for k, v in rows[:BOARD_TOP]]
+        if acct:
+            out[kind + "Rank"] = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
     out.update(_daily_view(acct))   # 12-03 每日挑戰
     return out
 LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
@@ -218,7 +224,8 @@ CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 
 ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000, "gravcannon": 1000, "wallgun": 1000}   # 12-07 加違建槍   # 12-05 加引力干涉炮   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
 ULTRA_KEEP = 0.5   # 12-06 究極簡單一般模式結算帶回幾成（data.js difficulty.ultra.keep 同步）
-DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0}
+DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0, "sys": 16.0}   # 12-09 sys＝系統模式（終焉的 4 倍；data.js difficulty.sys.crystals 要一致）
+SYS_TTL = 30 * 86400      # 12-09 系統模式的局扣押著帳號結晶，沒打完的局留 30 天（一般的局 3 天）；過期＝放棄，扣押的結晶不還
 DIFF_UNLOCK = {"doom": 5}   # 12-01 終焉難度：花幾顆紅寶石解鎖（data.js difficulty.doom.lock 要一致）
 def diff_ok(m, k):
     return k in DIFF_MUL and (k not in DIFF_UNLOCK or bool((m.get("diffs") or {}).get(k)))
@@ -301,6 +308,8 @@ def _public(a):
     m.setdefault("arts", {}); m.setdefault("carry", ""); m.setdefault("codex", {})   # 12-02 神器、收藏圖鑑
     out = {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex")}
     out["survey"] = 1 if a.get("survey") else 0   # 12-05 填過新手問卷
+    out["sysHold"] = sum(int(v.get("hold", 0) or 0) for v in (a.get("runs") or {}).values() if v.get("sys"))   # 12-09 系統模式扣押中的結晶
+    out["bestSys"] = int(m.get("bestSys", 0) or 0)
     out["merch"] = _merch_state(m)   # 12-07 流浪商人：今天買過哪幾樣、包包裡還沒用的貨
     return out
 
@@ -317,7 +326,9 @@ def run_cap(depth, diff, endless):
         f = (d - 1) % 3 + 1
         loop = (d - 1) // 3 if endless else 0
         rooms = 6 * (3 + 2 * f) * (1 + 0.25 * loop)
-        extra = 10 + 4 * (2 if diff in ("hell", "doom") else 1)      # elite crystals + curse rooms
+        extra = 10 + 4 * (2 if diff in ("hell", "doom", "sys") else 1)      # elite crystals + curse rooms
+        if diff == "sys":   # 12-09 系統模式：每關最多 3 隻王各掉一次、每輪必打幽幽之王、每關一個系統任務（最多 8 顆）
+            extra += (2 * (3 + 2 * f) + 8 + (21 if f == 3 else 0)) * (1 + 0.25 * loop)
         total += (rooms + extra) * mul * (1.4 ** (d - 1))
     # 12-01 主人同意：放寬成 3 倍。11-29 訂的公式沒算到後來加的結晶來源（菁英、幽幽之王、依強度加成、藍量…），
     # 正常玩家被砍到（記錄裡 5 局 got 比 cap 多 4%～25%）；3 倍仍擋得住灌幾百倍的作弊。
@@ -622,10 +633,13 @@ def handle(h, path):
             if _limited(acct, "start", 60, 3600):
                 return h.json_out(429, {"error": "開局太頻繁了"})
             runs = a.setdefault("runs", {})
-            for rid in [r for r, v in runs.items() if now - v["t"] > RUN_TTL]:
+            for rid in [r for r, v in runs.items() if now - v["t"] > (SYS_TTL if v.get("sys") else RUN_TTL)]:
+                if runs[rid].get("sys"):
+                    _log("sys_expire", acct, "hold=%s" % runs[rid].get("hold", 0))
                 del runs[rid]
             while len(runs) >= 20:
-                del runs[min(runs, key=lambda r: runs[r]["t"])]
+                old_ = [r for r in runs if not runs[r].get("sys")] or list(runs)   # 12-09 先丟一般的局，扣押著結晶的系統局留到最後
+                del runs[min(old_, key=lambda r: runs[r]["t"])]
             rid = secrets.token_hex(8)
             diff = d.get("diff") if diff_ok(m, d.get("diff")) else ("hell" if d.get("diff") not in DIFF_MUL or d.get("diff") in DIFF_UNLOCK else "normal")   # unknown (multiplayer guest) -> generous; 終焉沒解鎖的（例如當別人的隊友）照地獄算
             runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}   # 12-03 主人改：究極簡單可以開無盡（結算時不給結晶）
@@ -636,9 +650,19 @@ def handle(h, path):
                 if isinstance(ms_, dict) and ms_.get("bag"):
                     runs[rid]["merch"] = len(ms_["bag"])
                     ms_["bag"] = []
+            hold = 0
+            if diff == "sys":   # 12-09 系統模式：一定是無盡、不算藍量和每日；帳號現有的結晶先扣押，那一局成功撤離才還（倒下、放棄、過期都不還）
+                for old_rid in [r for r, v in runs.items() if v.get("sys") and r != rid]:   # 還有沒打完的系統局＝放棄它
+                    _log("sys_abandon", acct, "hold=%s" % runs[old_rid].get("hold", 0))
+                    del runs[old_rid]
+                hold = int(m.get("crystals", 0) or 0)
+                m["crystals"] = 0
+                runs[rid].update({"endless": True, "mana": False, "sys": True, "hold": hold})
+                runs[rid].pop("daily", None)
+                _log("sys_start", acct, "hold=%d" % hold)
             m["runs"] += 1
             _save()
-            return h.json_out(200, {"ok": True, "run": rid, "meta": _public(a)})
+            return h.json_out(200, {"ok": True, "run": rid, "sys": diff == "sys", "hold": hold, "meta": _public(a)})
 
         if op == "end":
             runs = a.setdefault("runs", {})
@@ -648,7 +672,7 @@ def handle(h, path):
             took = now - r["t"]
             depth = _int(d.get("depth"), 1, 999)
             depth_ok = min(depth, took // MIN_FLOOR_S + 1)
-            got = _int(d.get("got"), 0, RUN_MAX)   # 12-05 主人：每局最多帶回 10 億（排行榜才有得比）
+            got = _int(d.get("got"), 0, HOLD_MAX if r.get("sys") else RUN_MAX)   # 12-05 主人：每局最多帶回 10 億（排行榜才有得比）；12-09 主人：系統模式不設每局上限（輸了會歸零），照樣受下面依層數算的防作弊上限
             cap = int(run_cap(depth_ok, r["diff"], r["endless"]) * (1.5 if r.get("mana") else 1))   # 12-01 藍量模式結晶 ×1.5
             capped = got > cap or depth_ok < depth
             got = min(got, cap)
@@ -656,7 +680,18 @@ def handle(h, path):
                 got = 0
             elif r["diff"] == "ultra":
                 got = min(got, int(cap * ULTRA_KEEP) + 1)
-            m["crystals"] = min(HOLD_MAX, m["crystals"] + got)   # 12-05 主人：帳號最多持有 9000 兆
+            sys_run, sys_ok, hold_back, sys_loops = bool(r.get("sys")), False, 0, 0
+            if sys_run:   # 12-09 系統模式：只有在幽幽之境（第 4 關）撤離才帶得走，扣押的結晶一起還；其他情況＝倒下，這局和扣押的全部歸零
+                inf0 = d.get("info") if isinstance(d.get("info"), dict) else {}
+                sys_ok = bool(inf0.get("extracted")) and _int(d.get("floor"), 1, 4) == 4 and depth_ok >= 3
+                sys_loops = min(_int(d.get("loops"), 0, 999), depth_ok // 3)
+                if sys_ok:
+                    hold_back = int(r.get("hold", 0) or 0)
+                    m["bestSys"] = max(int(m.get("bestSys", 0) or 0), sys_loops)
+                else:
+                    got = 0
+                _log("sys_end", acct, "ok=%s hold=%s got=%s loops=%d depth=%d" % (sys_ok, r.get("hold", 0), got, sys_loops, depth_ok))
+            m["crystals"] = min(HOLD_MAX, m["crystals"] + got + hold_back)   # 12-05 主人：帳號最多持有 9000 兆
             a["earned"] = a.get("earned", 0) + got
             st, ms = d.get("st") if isinstance(d.get("st"), dict) else {}, m.setdefault("stats", {})
             ultra = r["diff"] == "ultra"   # 12-03 究極簡單：不累積成就統計、不更新最佳紀錄、不上排行榜（圖鑑照收）
@@ -687,17 +722,30 @@ def handle(h, path):
                 m["best"] = max(m["best"], min(3, _int(d.get("floor"), 1, 3), depth_ok))
                 if d.get("win") and depth_ok >= 3:
                     m["wins"] += 1
-            rank = 0
+            rank = sys_rank = sysl_rank = 0
             try:   # 12-02 排行榜：只記帶回 1 顆以上的局，每個帳號每週只留最好的一局
                 if got > 0 and not ultra:
                     b = _board_load()
                     kind = "endless" if r["endless"] else "normal"
-                    old = b[kind].get(acct)
+                    old = b[kind].get(acct)   # 12-09 主人：系統局進無盡榜也記完整數字（不砍到 10 億）
                     if not old or got > old["got"]:
                         b[kind][acct] = {"got": got, "depth": depth_ok, "diff": r["diff"], "at": int(now)}
                         _board_save(b)
                     rows = sorted(b[kind].items(), key=lambda kv: (-kv[1]["got"], kv[1]["at"]))
                     rank = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
+                if sys_run and sys_ok:   # 12-09 系統模式：另外兩個榜（單局結晶、撤離時的輪數），每個帳號每週各留最好的一局
+                    b = _board_load()
+                    rec = {"got": got, "loops": sys_loops, "depth": depth_ok, "at": int(now)}
+                    o1, o2 = b["sys"].get(acct), b["sysl"].get(acct)
+                    if got > 0 and (not o1 or got > o1["got"]):
+                        b["sys"][acct] = rec
+                    if sys_loops > 0 and (not o2 or (sys_loops, got) > (o2["loops"], o2["got"])):
+                        b["sysl"][acct] = rec
+                    _board_save(b)
+                    r1 = sorted(b["sys"].items(), key=lambda kv: (-kv[1]["got"], kv[1]["at"]))
+                    r2 = sorted(b["sysl"].items(), key=lambda kv: (-kv[1]["loops"], -kv[1]["got"], kv[1]["at"]))
+                    sys_rank = next((i + 1 for i, (k, _) in enumerate(r1) if k == acct), 0)
+                    sysl_rank = next((i + 1 for i, (k, _) in enumerate(r2) if k == acct), 0)
             except Exception as e:
                 _log("board_fail", acct, str(e)[:120])
             daily_rank = 0
@@ -733,7 +781,7 @@ def handle(h, path):
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             except Exception as e:
                 _log("runlog_fail", acct, str(e)[:120])
-            return h.json_out(200, {"ok": True, "run": str(d.get("run", ""))[:40], "got": got, "capped": capped, "rank": rank, "dailyRank": daily_rank, "daily": bool(r.get("daily")), "endless": r["endless"], "meta": _public(a)})
+            return h.json_out(200, {"ok": True, "run": str(d.get("run", ""))[:40], "got": got, "capped": capped, "rank": rank, "dailyRank": daily_rank, "daily": bool(r.get("daily")), "endless": r["endless"], "hold": hold_back, "sysRank": sys_rank, "syslRank": sysl_rank, "meta": _public(a)})
 
         if op == "name":   # 12-02 排行榜暱稱：1～12 字，中英數字底線；空字串＝改回匿名
             if _limited(acct, "name", 10, 86400):

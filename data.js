@@ -239,7 +239,7 @@ const DATA = {
     boss: { shake: 26, stop: 0.35, white: 0.5 },                  // Boss 倒下：大震、慢動作、白閃
     low: { pct: 0.3, red: 0.22, beat: 1.1 } },                     // 低血量：紅邊心跳（每秒幾下）
   altar: { hp: 1.3, bossCry: 2, hold: 1.5 },
-  crystalCap: { run: 1e9, hold: 9e15 },   // 12-05 主人：每局最多帶回 10 億（排行榜才有得比）；帳號最多持有 9000 兆（伺服器 abyss_api.py 同步）
+  crystalCap: { run: 1e9, hold: 9e15 },   // 12-05 主人：每局最多帶回 10 億（排行榜才有得比）；帳號最多持有 9000 兆（伺服器 abyss_api.py 同步）；12-09 系統模式不套 run 上限
   // 12-05 試煉之間（朋友點子）：每層最多 1 間、chance 機率出現；打完第一波可以拿武器走人，或站上法陣 hold 秒接受更難的一波（必出菁英、不能離開），打完選 1 個祝福（全隊共享，到下一層結束）
   trial: { chance: 0.3, hold: 1.2, hardWave: 3, sands: 0.65, vampMax: 3, gold: 3, rollDmg: 2.5,
     bless: {
@@ -289,7 +289,13 @@ const DATA = {
     // 12-01 主人：終焉難度（5 紅寶石解鎖）。血量、攻擊速度、移動速度都是地獄的 2 倍；tp＝一般怪有這個機率會不定時瞬移到你附近；
     // hitTp＝被怪打中時傳送到房間裡隨機位置的機率（主人：打到就傳送）；lock＝解鎖要花幾顆紅寶石（伺服器 abyss_api.py 的 DIFF_UNLOCK 要一致）
     doom:   { name: "終焉", hp: 3.6, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 4, color: "#c050ff", spd: 2, rate: 2, tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, lock: 5 },
+    // 12-09 主人：系統模式（一開始就解鎖、只能單人、一定是無盡）。小怪＝終焉；每關的王 1～bossMax 隻、血量再 ×bossHp（幽幽之王固定 1 隻、血量也 ×bossHp）；
+    // 結晶＝終焉的 4 倍（伺服器 abyss_api.py DIFF_MUL.sys 要一致）；lives＝幾條命（復活升級再往上加）、lifeCap＝命最多幾條；
+    // 只有打倒幽幽之王才能撤離；倒下或放棄＝這局結晶和帳號裡的結晶全部歸零（進場時伺服器先扣押，撤離才還）。程式在 src/04s_sys.js，數值在下面的 sysMode
+    sys:    { name: "系統", hp: 3.6, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 16, color: "#5af0ff", spd: 2, rate: 2, tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, sys: true, bossHp: 3, bossMax: 3, lives: 3, lifeCap: 5, bulletCap: 420 },
   },
+  // 12-09 系統模式的系統任務（每關一個，完成當場發獎）：n＝目標數（第 1／2／3 關）、bossFast 每隻王給幾秒、gem＝獎勵結晶（再乘結晶倍率和輪數加成）
+  sysMode: { kills: [22, 28, 34], elites: [2, 3, 4], bossFast: 120, bossHits: 3, gem: 8, ghostLife: 1 },
   // chosen after a boss when the player decides to dive deeper (abyssal-walker "beacon modifier" idea: more risk, more reward)
   modifiers: [
     { id: "pressure", name: "高壓", desc: "敵人生命 +20%、數量 +1，結晶 ×1.3", hp: 1.2, count: 1, crystals: 1.3 },

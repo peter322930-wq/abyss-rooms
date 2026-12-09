@@ -1,6 +1,7 @@
 import { CTRL, G, RH, RW, T, TAU, VH, VW, dist } from './00_setup.js';
 import { beep } from './02_audio.js';
 import { DF, alivePL, banner, scale, withP } from './04_run.js';
+import { sysGhostDown } from './04s_sys.js';
 import { addEnemy, addTemp, altarOn, floorKind, tombFree } from './05_rooms.js';
 import { hits, los, move, solidAt } from './06a_collision.js';
 import { burst, damageEnemy, enemyShot, explode, hurtPlayer } from './06c_damage.js';
@@ -227,6 +228,15 @@ function ghostTick(e, dt) {
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
 function bossDown() {
+  // 12-09 系統模式一間有 1～3 隻王：每隻倒下都給結晶，全部倒下才算清房（開門、寶箱、傳送門、成長）
+  const bossLeft = G.enemies.filter((q) => q.boss && !q.dead).length;
+  if (bossLeft > 0) {
+    stAdd("bosses");
+    const n = Math.round((3 + G.R.floor * 2) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1));
+    G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
+    banner(`${DATA.bosses[G.R.floor].name} 倒下一隻！還剩 ${bossLeft} 隻`);
+    return;
+  }
   G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就 if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
@@ -243,6 +253,7 @@ function bossDown() {
     G.R.growth = (G.R.growth ?? 0) + 1;
     setTimeout(() => banner(`∞ 成長：${gtxt}`), 1400);
   }
+  if (G.R.sys && G.R.floor === 4) sysGhostDown();   // 12-09 系統模式：這一輪完成
   G.bullets = G.bullets.filter((b) => b.own === "p");
   // 12-04 主人：王倒下時，房間裡剩下的小怪（王叫出來的）一起消失。不掉金幣結晶、不算擊殺，不然可以拖著王刷小怪
   if (!G.enemies.some((q) => q.boss && !q.dead)) {
