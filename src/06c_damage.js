@@ -1,4 +1,4 @@
-import { CTRL, G, LANG, RH, RW, T, TAU, cx, isTouch } from './00_setup.js';
+import { CTRL, G, LANG, RH, RW, T, TAU, clamp, cx, isTouch } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { DF, alivePL, banner, coach, scale, threat, withP } from './04_run.js';
 import { sysHit } from './04s_sys.js';
@@ -17,10 +17,16 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
     if (G.bullets.length > DATA.ghost.bulletCap) return;
     if (e.extraShots && !fx.extra) for (let k = 1; k <= e.extraShots; k++) enemyShot(e, a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.14, speed, dmg, r, color, { ...fx, extra: true });
     dmg *= (e.dmgMul ?? 1) * (Math.random() < (e.critE ?? 0) ? 2 : 1);
-    fx = { ...fx, phase: e.phaseShots, bounce: e.bounceN, homing: e.homingE, vamp: e.vamp, burnE: e.burnE, src: e.id };
+    fx = { ...fx, phase: e.phaseShots, bounce: e.bounceN, homing: e.homingE, vamp: e.vamp, burnE: e.burnE, src: e.id, orbE: e.orbitE };
   }
   if (e.modPow) dmg = Math.max(1, Math.round(dmg * e.modPow));   // 12-03 積木模組「攻擊力 ×」
-  G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
+  G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 });
+  if (fx.orbE) {   // 12-09 幽幽之王吸收了環星儀：子彈不往前飛，改成繞著它轉（跟著它移動；撞牆照樣消失，吸了回彈就反過來轉，吸了尋蹤半徑會貼向玩家）
+    const b = G.bullets[G.bullets.length - 1], O = DATA.ghost.orbit, v = Math.hypot(b.vx, b.vy) || speed, R = clamp(v * O.rK, O.rMin, O.rMax);
+    b.orb = { a, r: e.r ?? 18, R, w: clamp(v / R, O.wMin, O.wMax), lap: 0, eid: e.id, v };
+    b.life *= O.life + O.lifePer * fx.orbE;
+  }
+}
 function hurtPlayer(n, src = "mob") {
   if (G.R?.god) return;   // 12-07 創造模式（只在特效測試網址有入口，15_main.js）：無敵
   if (src === "mob") coach("roll", isTouch ? "💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷" : "💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷");   // 12-03 第一局小提示
@@ -30,7 +36,7 @@ function hurtPlayer(n, src = "mob") {
   /* 11-30 受傷手機震動：12-03 改成在 14c feelTick 偵測自己掉血時震（房客也會震） */
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
   if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
-  if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg) + scale().dmg;   // 12-01 ×依玩家強度
+  if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg * (src === "mob" && G.R.floor === 4 ? ghostAmp(G.P) : 1)) + scale().dmg;   /* 12-09 幽幽之王吸收的遠視鏡／貼臉拳套／背水一戰 */   // 12-01 ×依玩家強度
   { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil((G.P.baseMaxHp ?? 6) * (PH.base + PH.perLoop * (G.R.loop ?? 0)));   /* 12-04 用基礎血量算，堆血不吃虧 */ }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
   G.P.shieldT = G.P.shieldDelay; if (n > 0) sysHit(src);   // 12-09 系統任務：打守護者時被打中幾次
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
@@ -91,6 +97,16 @@ function hitAmp(e) {
   if (P.piggy) m *= 1 + piggyK(P);
   if (P.laststand && lowHpP(P)) { m *= 1 + A.laststand.dmg * P.laststand; c = "#ff7a7a"; }
   return { k: m, c };
+}
+// 12-09 主人：幽幽之王也吃得到遠視鏡／貼臉拳套／背水一戰（玩家有才吸）。距離＝被打的玩家離它多遠（扣掉它的半徑），殘血＝它的血量 ≤ 上限×pct；數值跟玩家共用 DATA.amp
+function ghostLow(e) { return e.lastE > 0 && !e.dead && e.hp > 0 && e.hp <= e.maxHp * DATA.amp.laststand.pct; }
+function ghostAmp(P) {
+  const e = G.enemies.find((q) => q.ghost && !q.dead && (q.scopeE || q.knuckleE || q.lastE)); if (!e || !P) return 1;
+  const A = DATA.amp, c01 = (v) => Math.max(0, Math.min(1, v)), d = Math.max(0, Math.hypot(e.x - P.x, e.y - P.y) - (e.r ?? 12)); let m = 1;
+  if (e.scopeE) m += A.scope.max * e.scopeE * c01((d - A.scope.from) / (A.scope.full - A.scope.from));
+  if (e.knuckleE) m += A.knuckle.max * e.knuckleE * c01((A.knuckle.far - d) / (A.knuckle.far - A.knuckle.near));
+  if (ghostLow(e)) m *= 1 + A.laststand.dmg * e.lastE;
+  return m;
 }
 function piggyK(P) { const A = DATA.amp.piggy; return P.piggy > 0 ? Math.min(A.cap, Math.floor((P.coins || 0) / A.per) * A.dmg) * P.piggy : 0; }
 function lowHpP(p) { const L = DATA.amp.laststand; return !p.down && p.hp > 0 && p.hp <= Math.max(L.hp, Math.floor(p.maxHp * L.pct)); }
@@ -198,4 +214,4 @@ function ghostCurse(p, e) {
   const fresh = !(p.confT > 0); p.confT = DATA.mana.ghostCurse.dur;
   if (fresh) { burst(p.x, p.y, "#b070ff", 16); G.texts.push({ x: p.x, y: p.y - 46, t: "👻 幽幽詛咒！方向顛倒", c: "#d8a8ff", life: 1.4 }); }
 }
-export { PFX, breakCrate, burst, damageEnemy, enemyShot, explode, ghostCurse, healP, hurtPlayer, lowHpP, pfxDraw };
+export { PFX, breakCrate, burst, damageEnemy, enemyShot, explode, ghostCurse, ghostLow, healP, hurtPlayer, lowHpP, pfxDraw };

@@ -170,7 +170,10 @@ const DATA = {
   bossRules: { rest: 1.4, phaseAt: [0.66, 0.33], rage: [1, 1.25, 1.5], phaseInv: 1.2, phaseRing: 24, summonCap: 7 },
   // 11-30 幽幽之王：cost＝挑戰花的本局結晶；steal／retake＝奪武器／奪回機率；天賦照玩家當下的層數全部吸收（主人 11-30 定，不設上限）；
   // rotateEvery＝幾招換模仿下一個王；reward＝打倒後額外結晶（乘本局倍率）；bulletCap＝場上子彈超過這個數就不再放（防卡）
-  ghost: { cost: 5, steal: 0.15, retake: 0.15, rotateEvery: 3, reward: 10, bulletCap: 320 },
+  ghost: { cost: 5, steal: 0.15, retake: 0.15, rotateEvery: 3, reward: 10, bulletCap: 320,
+  // 12-09 主人：幽幽之王也吃得到環星儀（它的子彈繞著它轉）：半徑＝彈速×rK（夾在 rMin～rMax）、轉速＝彈速÷半徑（夾在 wMin～wMax）、壽命 ×(life＋lifePer×個數)。
+  // 遠視鏡／貼臉拳套／背水一戰直接用 amp 的數值（背水一戰看它的血量 ≤ 上限×pct）
+  orbit: { rK: 0.75, rMin: 80, rMax: 240, wMin: 1, wMax: 2.6, life: 1.2, lifePer: 0.3 } },
   // 12-01 主人：天賦上限。chance＝機率類最多（暴擊、擊殺回血）；range＝攻擊範圍倍率最多（巨彈、斬域、聚能透鏡寬度）
   capsBase: { chance: 0.5, range: 2, split: 6 },   // split＝分光稜鏡最多多幾發；一般模式用這組（DATA.caps 依模式自動換）
   // 12-03 究極簡單的上限（DATA.setMode 會換掉 caps）：bounce／speed／homing 只在究極簡單檢查；超過畫面上限的部分轉成傷害 overflow 倍

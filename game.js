@@ -895,6 +895,11 @@ const GHOST_FX = {
   reach: [_L("碰撞範圍變大"), (e, n) => { e.reach = 24 * n; }],
   mirror: [_L("反彈你的子彈"), (e, n) => { e.reflect = Math.min(0.9, 0.15 * n); }],
   roll: [_L("被打會閃現躲開"), (e, n) => { e.dodge = 0.1 * n; }],
+  // 12-09 主人：這四個遺物幽幽之王也吃得到（玩家有才吸；跟玩家一樣多個是相加）。傷害加成在 06c ghostAmp、子彈繞行在 enemyShot／orbStep、殘血出招變快在 07 Boss 出招速度
+  orbit: [_L("子彈繞著它轉圈"), (e, n) => { e.orbitE = n; }],
+  scope: [_L("你離它越遠越痛"), (e, n) => { e.scopeE = n; }],
+  knuckle: [_L("你離它越近越痛"), (e, n) => { e.knuckleE = n; }],
+  laststand: [_L("殘血時更兇"), (e, n) => { e.lastE = n; }],
 };
 function ghostSetup(e, ab) {
   Object.assign(e, { ghost: true, theme: 1, ti: 0, absorbed: Object.entries(ab) });
@@ -1132,12 +1137,23 @@ function orbify(b, w, i = 0, n = 1) {
   return b;
 }
 function orbStep(b, dt) {
+  if (b.orb.eid != null) { ghostOrbStep(b, dt); return; }   // 12-09 幽幽之王的環星儀子彈：繞著它轉
   const o = b.orb, p = b.pp ?? G.ME, d = Math.max(dt, 1e-3);
   o.a += o.w * dt; o.lap += Math.abs(o.w) * dt; if (o.lap >= TAU) { o.lap -= TAU; b.hit.clear(); }
   let R = o.R, v = 400;
   if (b.homing) { let best = null, bd = 1e9; for (const e of G.enemies) { if (e.dead || e.spawn > 0 || b.hit.has(e)) continue; const de = dist(p, e); if (de > o.R * 2.2 + e.r) continue; const q = Math.abs(de - o.r); if (q < bd) { bd = q; best = de; } } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
   o.r += clamp(R - o.r, -v * dt, v * dt);
   b.vx = (p.x + Math.cos(o.a) * o.r - b.x) / d; b.vy = (p.y + Math.sin(o.a) * o.r - b.y) / d;
+}
+// 12-09 幽幽之王吸收了環星儀：它的子彈繞著它轉（它走到哪跟到哪）；它不在了就照原本的方向直直飛出去。吸了尋蹤之眼＝半徑會貼向最近的玩家
+function ghostOrbStep(b, dt) {
+  const o = b.orb, c = G.enemies.find((q) => q.id === o.eid && !q.dead), d = Math.max(dt, 1e-3);
+  if (!c) { const a = o.a + Math.sign(o.w || 1) * Math.PI / 2; b.vx = Math.cos(a) * o.v; b.vy = Math.sin(a) * o.v; b.orb = null; return; }
+  o.a += o.w * dt;
+  let R = o.R, v = o.v;
+  if (b.homing) { let best = null; for (const q of G.PL) { if (q.down) continue; const dq = dist(c, q); if (best === null || dq < best) best = dq; } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
+  o.r += clamp(R - o.r, -v * dt, v * dt);
+  b.vx = (c.x + Math.cos(o.a) * o.r - b.x) / d; b.vy = (c.y + Math.sin(o.a) * o.r - b.y) / d;
 }
 // 12-07 環星儀＋近戰／激光：攻擊不是只打前面，而是繞著玩家轉一整圈（DATA.orbit.spin 秒）。
 // 近戰每一小段都用 slash() 掃過去（所以照樣斬子彈、反彈子彈、打箱子）；每把刀自己記打過誰，同一刀轉一圈每隻怪只中一次。
@@ -1495,10 +1511,16 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
     if (G.bullets.length > DATA.ghost.bulletCap) return;
     if (e.extraShots && !fx.extra) for (let k = 1; k <= e.extraShots; k++) enemyShot(e, a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.14, speed, dmg, r, color, { ...fx, extra: true });
     dmg *= (e.dmgMul ?? 1) * (Math.random() < (e.critE ?? 0) ? 2 : 1);
-    fx = { ...fx, phase: e.phaseShots, bounce: e.bounceN, homing: e.homingE, vamp: e.vamp, burnE: e.burnE, src: e.id };
+    fx = { ...fx, phase: e.phaseShots, bounce: e.bounceN, homing: e.homingE, vamp: e.vamp, burnE: e.burnE, src: e.id, orbE: e.orbitE };
   }
   if (e.modPow) dmg = Math.max(1, Math.round(dmg * e.modPow));   // 12-03 積木模組「攻擊力 ×」
-  G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 }); }
+  G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 });
+  if (fx.orbE) {   // 12-09 幽幽之王吸收了環星儀：子彈不往前飛，改成繞著它轉（跟著它移動；撞牆照樣消失，吸了回彈就反過來轉，吸了尋蹤半徑會貼向玩家）
+    const b = G.bullets[G.bullets.length - 1], O = DATA.ghost.orbit, v = Math.hypot(b.vx, b.vy) || speed, R = clamp(v * O.rK, O.rMin, O.rMax);
+    b.orb = { a, r: e.r ?? 18, R, w: clamp(v / R, O.wMin, O.wMax), lap: 0, eid: e.id, v };
+    b.life *= O.life + O.lifePer * fx.orbE;
+  }
+}
 function hurtPlayer(n, src = "mob") {
   if (G.R?.god) return;   // 12-07 創造模式（只在特效測試網址有入口，15_main.js）：無敵
   if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
@@ -1508,7 +1530,7 @@ function hurtPlayer(n, src = "mob") {
   /* 11-30 受傷手機震動：12-03 改成在 14c feelTick 偵測自己掉血時震（房客也會震） */
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
   if (src === "mob" && G.R.endless && G.R.depth >= 10) { const c = G.P.coins > 0, k = G.R.crystals >= 1; if (c) G.P.coins--; if (k) G.R.crystals = Math.max(0, G.R.crystals - 1); if (c || k) G.texts.push({ x: G.P.x, y: G.P.y - 40, t: `${c ? "-1💰 " : ""}${k ? "-1💎" : ""}`, c: "#ffb84a", life: 0.9 }); }
-  if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg) + scale().dmg;   // 12-01 ×依玩家強度
+  if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg * (src === "mob" && G.R.floor === 4 ? ghostAmp(G.P) : 1)) + scale().dmg;   /* 12-09 幽幽之王吸收的遠視鏡／貼臉拳套／背水一戰 */   // 12-01 ×依玩家強度
   { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil((G.P.baseMaxHp ?? 6) * (PH.base + PH.perLoop * (G.R.loop ?? 0)));   /* 12-04 用基礎血量算，堆血不吃虧 */ }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
   G.P.shieldT = G.P.shieldDelay; if (n > 0) sysHit(src);   // 12-09 系統任務：打守護者時被打中幾次
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
@@ -1569,6 +1591,16 @@ function hitAmp(e) {
   if (P.piggy) m *= 1 + piggyK(P);
   if (P.laststand && lowHpP(P)) { m *= 1 + A.laststand.dmg * P.laststand; c = "#ff7a7a"; }
   return { k: m, c };
+}
+// 12-09 主人：幽幽之王也吃得到遠視鏡／貼臉拳套／背水一戰（玩家有才吸）。距離＝被打的玩家離它多遠（扣掉它的半徑），殘血＝它的血量 ≤ 上限×pct；數值跟玩家共用 DATA.amp
+function ghostLow(e) { return e.lastE > 0 && !e.dead && e.hp > 0 && e.hp <= e.maxHp * DATA.amp.laststand.pct; }
+function ghostAmp(P) {
+  const e = G.enemies.find((q) => q.ghost && !q.dead && (q.scopeE || q.knuckleE || q.lastE)); if (!e || !P) return 1;
+  const A = DATA.amp, c01 = (v) => Math.max(0, Math.min(1, v)), d = Math.max(0, Math.hypot(e.x - P.x, e.y - P.y) - (e.r ?? 12)); let m = 1;
+  if (e.scopeE) m += A.scope.max * e.scopeE * c01((d - A.scope.from) / (A.scope.full - A.scope.from));
+  if (e.knuckleE) m += A.knuckle.max * e.knuckleE * c01((A.knuckle.far - d) / (A.knuckle.far - A.knuckle.near));
+  if (ghostLow(e)) m *= 1 + A.laststand.dmg * e.lastE;
+  return m;
 }
 function piggyK(P) { const A = DATA.amp.piggy; return P.piggy > 0 ? Math.min(A.cap, Math.floor((P.coins || 0) / A.per) * A.dmg) * P.piggy : 0; }
 function lowHpP(p) { const L = DATA.amp.laststand; return !p.down && p.hp > 0 && p.hp <= Math.max(L.hp, Math.floor(p.maxHp * L.pct)); }
@@ -1805,7 +1837,7 @@ function bossPhase(e) {
 function updateBoss(e, dt, toP) {
   bossPhase(e); e.inv = (e.inv ?? 0) - dt;
   e.stT -= dt; e.ang += dt;
-  const BR = DATA.bossRules, rage = BR.rage[Math.min(BR.rage.length, e.phase ?? 1) - 1] * (e.rateMul ?? 1) * (DF().rate ?? 1);   // 12-01 終焉：Boss 出招也快 2 倍
+  const BR = DATA.bossRules, rage = BR.rage[Math.min(BR.rage.length, e.phase ?? 1) - 1] * (e.rateMul ?? 1) * (DF().rate ?? 1) * (e.ghost && ghostLow(e) ? 1 + DATA.amp.laststand.rate * e.lastE : 1);   // 12-01 終焉：Boss 出招也快 2 倍；12-09 幽幽之王吸收背水一戰：殘血出招更快
   if (e.ghost) ghostTick(e, dt);
   if (e.st === "move") { const a = toP + Math.sin(e.t) * 0.8, bs = e.speed * (DF().spd ?? 1); move(e, Math.cos(a) * bs * dt, Math.sin(a) * bs * dt, "walk"); if (e.stT <= 0) { e.st = nextPattern(e); e.stT = DATA.bossPatterns[e.st]; e.k = 0; e.vt = 0; e.aimA = toP; } return; }
   switch (e.st) {
@@ -1894,6 +1926,7 @@ function nextPattern(e) {
 }
 function ghostTick(e, dt) {
   e.dodgeCd = (e.dodgeCd ?? 0) - dt;
+  if (e.lastE && !e.lastOn && ghostLow(e)) { e.lastOn = 1; burst(e.x, e.y, "#ff7a7a", 26); G.texts.push({ x: e.x, y: e.y - e.r - 24, t: _L("💢 幽幽之王背水一戰！"), c: "#ff7a7a", life: 1.6 }); }   // 12-09 吸收了背水一戰：血量掉到四分之一以下提示一次
   if (e.maxShield > 0 && e.shield < e.maxShield) { e.shRegen = (e.shRegen ?? 8) - dt; if (e.shRegen <= 0) { e.shRegen = 8; e.shield = e.maxShield; burst(e.x, e.y, "#7ad0ff", 16); } }
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
@@ -3693,11 +3726,11 @@ function updateWorld(dt) {
     if (b.portal && b.life <= 0) { makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
     if (b.bhole && b.life <= 0) { makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：飛到盡頭開黑洞 */
     if (b.wall && b.life <= 0) { makeWall(b.x, b.y); continue; }   /* 12-07 違建槍：飛到盡頭蓋牆 */
-    if (b.orb) orbStep(b, dt);   /* 12-07 遺物「環星儀」：繞著玩家轉（下面照常算撞牆、打怪） */
+    if (b.orb) orbStep(b, bdt);   /* 12-07 遺物「環星儀」：繞著玩家轉（下面照常算撞牆、打怪）；12-09 幽幽之王吸收後它的子彈也會繞著它轉 */
     if (b.homing && b.own === "p" && !b.orb) { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
     const nx = b.x + b.vx * bdt, ny = b.y + b.vy * bdt;
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
-    if (b.homing && b.own === "e") { let t = null, bd = 900; for (const q of G.PL) { if (q.down || !here(q)) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
+    if (b.homing && b.own === "e" && !b.orb) { let t = null, bd = 900; for (const q of G.PL) { if (q.down || !here(q)) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
     if (b.wall && solidAt(tx, ty, "bullet")) { b.life = 0; const own = iceAt(tx, ty); if (own?.kind === "pwall") makeWall(nx, ny); else makeWall(b.x, b.y); continue; }   /* 12-07 違建槍：打到牆就蓋在牆前面那一格；打到自己蓋的牆＝補強 */
     if (b.bhole && solidAt(tx, ty, "bullet")) { b.life = 0; makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：打到牆開黑洞 */
     if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */

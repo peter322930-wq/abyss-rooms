@@ -137,6 +137,11 @@ const GHOST_FX = {
   reach: ["碰撞範圍變大", (e, n) => { e.reach = 24 * n; }],
   mirror: ["反彈你的子彈", (e, n) => { e.reflect = Math.min(0.9, 0.15 * n); }],
   roll: ["被打會閃現躲開", (e, n) => { e.dodge = 0.1 * n; }],
+  // 12-09 主人：這四個遺物幽幽之王也吃得到（玩家有才吸；跟玩家一樣多個是相加）。傷害加成在 06c ghostAmp、子彈繞行在 enemyShot／orbStep、殘血出招變快在 07 Boss 出招速度
+  orbit: ["子彈繞著它轉圈", (e, n) => { e.orbitE = n; }],
+  scope: ["你離它越遠越痛", (e, n) => { e.scopeE = n; }],
+  knuckle: ["你離它越近越痛", (e, n) => { e.knuckleE = n; }],
+  laststand: ["殘血時更兇", (e, n) => { e.lastE = n; }],
 };
 function ghostSetup(e, ab) {
   Object.assign(e, { ghost: true, theme: 1, ti: 0, absorbed: Object.entries(ab) });

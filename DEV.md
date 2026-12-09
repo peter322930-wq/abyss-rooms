@@ -95,6 +95,7 @@
 - 資料：`bosses.4`（rotate:true）、`floors.4`、`DATA.ghost`（cost／steal／retake／rotateEvery／reward／bulletCap）、`bossPatterns.beam`。
 - 招式：每 rotateEvery 招換模仿下一個王（`nextPattern`，換顏色），第三階段每 6 招插全場轟炸。
 - 吸收天賦：玩家當下有幾層就吸幾層（主人定，不設上限；連線取隊上最多的人；巨彈模組不吸）。對應表 `GHOST_FX`（05_rooms），子彈效果在 `enemyShot` 的 e.ghost 分支，子彈超過 bulletCap 不再放。
+- **12-09 主人：環星儀／遠視鏡／貼臉拳套／背水一戰也吸得到（玩家有才吸，多個相加；12-09 主人看過機器人實打結果後說「上線」→ 正式版 v3.1）**：`GHOST_FX` 多 `orbit`／`scope`／`knuckle`／`laststand`（設 `e.orbitE`／`scopeE`／`knuckleE`／`lastE`）。遠視鏡、貼臉拳套、背水一戰的傷害加成在 `06c_damage.js` 的 `ghostAmp(P)`（hurtPlayer 裡第四關、src=mob 才乘；距離＝被打的玩家離它多遠，數值共用 `DATA.amp`；殘血＝它的血量 ≤ 上限×`amp.laststand.pct`，`ghostLow(e)`），背水一戰另外讓出招速度 +20%×個數（`07_enemies.js` Boss 出招速度那行），第一次進殘血會跳「💢 幽幽之王背水一戰！」。環星儀：`enemyShot` 的幽幽之王分支替子彈加 `b.orb = { eid: 它的 id, … }`，`06b_weapons.js` 的 `ghostOrbStep` 讓子彈繞著它轉、跟著它走（它倒下就照切線直直飛走；吸了回彈＝撞牆反轉；吸了尋蹤＝半徑貼向最近的玩家），半徑＝彈速×`DATA.ghost.orbit.rK`（夾在 rMin～rMax）、壽命 ×(1.2＋0.3×個數)。測試在 test_ghost.html 第 7 段。
 - 奪武器：打中玩家 15%（`stealWeapon`，全場最多一把；只剩開局手槍不奪；只有一把別的就先換成開局手槍），玩家打中它 15% 奪回（`returnWeapon`），王倒下一定歸還。
 - 美術：`python -I art/claude_src/ghost_1130.py`（s4 圖塊＋boss4）。測試 `test_ghost.html`。
 

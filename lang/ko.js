@@ -1862,3 +1862,12 @@ Object.assign(window.ABYSS_KO, {
 Object.assign(window.ABYSS_KO, {
   "每局最多算 10 億結晶（系統模式不限）": "한 판 최대 10억 결정 집계 (시스템 모드 제한 없음)",
 });
+
+// 2026-12-09 tools/auto_translate.js 自動翻譯（DeepSeek）5 條
+Object.assign(window.ABYSS_KO, {
+  "子彈繞著它轉圈": "탄환이 주위를 맴돌아요",
+  "你離它越遠越痛": "멀어질수록 더 아파요",
+  "你離它越近越痛": "가까울수록 더 아파요",
+  "殘血時更兇": "체력이 낮으면 더 사나워져요",
+  "💢 幽幽之王背水一戰！": "💢 유유의 왕, 배수진!",
+});

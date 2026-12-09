@@ -1392,3 +1392,12 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "每局最多算 10 億結晶（系統模式不限）": "Max 1 billion Crystals per run (system mode has no limit)",
 });
+
+// 2026-12-09 tools/auto_translate.js 自動翻譯（DeepSeek）5 條
+Object.assign(window.ABYSS_EN, {
+  "子彈繞著它轉圈": "Bullets orbit around it",
+  "你離它越遠越痛": "The farther you are, the more it hurts",
+  "你離它越近越痛": "The closer you are, the more it hurts",
+  "殘血時更兇": "Meaner at low HP",
+  "💢 幽幽之王背水一戰！": "💢 King of Wisps fights to the last!",
+});

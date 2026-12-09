@@ -67,5 +67,19 @@ setTimeout(() => { const A = window.__abyss; try {
   { const s = A.R.st || {}; ok(s.ghostKills === 1 && s.ghostNoSteal === 1 && s.ghostBig === 1, "achStatsCleanBig", s); }
   ok(ABYSS_ACH.filter((a) => a.g === "幽幽之王").length >= 3, "ghostAchCount", ABYSS_ACH.filter((a) => a.g === "幽幽之王").map((a) => a.name));
   ok(A.state === "extract" && ![...document.querySelectorAll("#extractBody button")].some((x) => x.textContent.includes("幽幽之王")), "endlessContinueNoRepeat", A.state);
+  // 7) 12-09 主人：環星儀／遠視鏡／貼臉拳套／背水一戰也吸得到（玩家有才吸，多個相加）
+  A.startRun(false); A.setAuto(); for (const r of ["orbit", "scope", "scope", "knuckle", "laststand"]) A.giveRelic(r);
+  b = toGhost(20); b.click(); const gk4 = A.enemies.find((e) => e.ghost && !e.dead); gk4.spawn = 0;
+  ok(gk4.orbitE === 1 && gk4.scopeE === 2 && gk4.knuckleE === 1 && gk4.lastE === 1, "absorbNewFour", [gk4.orbitE, gk4.scopeE, gk4.knuckleE, gk4.lastE]);
+  const lossAt = (D, on) => { const sv = [gk4.scopeE, gk4.knuckleE, gk4.lastE]; if (!on) gk4.scopeE = gk4.knuckleE = gk4.lastE = 0; tank(); P().shield = 0; P().gold = 0; P().x = 100; P().y = 300; gk4.x = 100 + gk4.r + D; gk4.y = 300; A.bullets.length = 0;
+    A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg: 100, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0 }); const h0 = P().hp; A.step(1 / 60); [gk4.scopeE, gk4.knuckleE, gk4.lastE] = sv; return h0 - P().hp; };
+  gk4.hp = gk4.maxHp; const far0 = lossAt(440, false), far1 = lossAt(440, true), near0 = lossAt(40, false), near1 = lossAt(40, true);
+  ok(far0 > 50 && Math.abs(far1 / far0 - 1.8) < 0.06, "ghostScopeFar", [far0, far1]); ok(Math.abs(near1 / near0 - 1.4) < 0.06, "ghostKnuckleNear", [near0, near1]);
+  gk4.hp = gk4.maxHp * 0.2; const low1 = lossAt(440, true); ok(Math.abs(low1 / far0 - 1.8 * 1.5) < 0.09, "ghostLastStandDmg", [far0, low1]); ok(gk4.lastOn === 1, "ghostLastStandShown", gk4.lastOn);
+  // 環星儀：它的子彈繞著它轉，不會飛遠；它倒下後不再繞
+  gk4.hp = gk4.maxHp; gk4.x = 480; gk4.y = 240; A.bullets.length = 0; let orbN = 0, orbFar = 0;
+  for (let i = 0; i < 900; i++) { tank(); P().x = 100; P().y = 420; gk4.x = 480; gk4.y = 240; A.step(1 / 60); for (const q of A.bullets) if (q.own === "e" && q.orb) { orbN++; const d = Math.hypot(q.x - gk4.x, q.y - gk4.y); if (d > DATA.ghost.orbit.rMax * 1.15) orbFar++; } }
+  ok(orbN > 200 && orbFar === 0, "ghostOrbitBullets", [orbN, orbFar]); ok(A.bullets.filter((q) => q.own === "e").every((q) => q.orb || q.src !== gk4.id), "ghostAllShotsOrbit", A.bullets.length);
+  A.hurt(gk4, 1e9, true); A.step(0.02); ok(A.bullets.every((q) => !(q.own === "e" && q.orb)), "ghostOrbitStopsOnDeath", A.bullets.filter((q) => q.orb).length);
 } catch (e) { out.err = "FAIL " + e.message + " " + e.stack.split("\n")[1]; } out.result = out.fails.length ? "FAIL" : "ALL PASS"; document.getElementById("out").textContent = JSON.stringify(out); }, 50);
 </script></body></html>

@@ -61,12 +61,23 @@ function orbify(b, w, i = 0, n = 1) {
   return b;
 }
 function orbStep(b, dt) {
+  if (b.orb.eid != null) { ghostOrbStep(b, dt); return; }   // 12-09 幽幽之王的環星儀子彈：繞著它轉
   const o = b.orb, p = b.pp ?? G.ME, d = Math.max(dt, 1e-3);
   o.a += o.w * dt; o.lap += Math.abs(o.w) * dt; if (o.lap >= TAU) { o.lap -= TAU; b.hit.clear(); }
   let R = o.R, v = 400;
   if (b.homing) { let best = null, bd = 1e9; for (const e of G.enemies) { if (e.dead || e.spawn > 0 || b.hit.has(e)) continue; const de = dist(p, e); if (de > o.R * 2.2 + e.r) continue; const q = Math.abs(de - o.r); if (q < bd) { bd = q; best = de; } } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
   o.r += clamp(R - o.r, -v * dt, v * dt);
   b.vx = (p.x + Math.cos(o.a) * o.r - b.x) / d; b.vy = (p.y + Math.sin(o.a) * o.r - b.y) / d;
+}
+// 12-09 幽幽之王吸收了環星儀：它的子彈繞著它轉（它走到哪跟到哪）；它不在了就照原本的方向直直飛出去。吸了尋蹤之眼＝半徑會貼向最近的玩家
+function ghostOrbStep(b, dt) {
+  const o = b.orb, c = G.enemies.find((q) => q.id === o.eid && !q.dead), d = Math.max(dt, 1e-3);
+  if (!c) { const a = o.a + Math.sign(o.w || 1) * Math.PI / 2; b.vx = Math.cos(a) * o.v; b.vy = Math.sin(a) * o.v; b.orb = null; return; }
+  o.a += o.w * dt;
+  let R = o.R, v = o.v;
+  if (b.homing) { let best = null; for (const q of G.PL) { if (q.down) continue; const dq = dist(c, q); if (best === null || dq < best) best = dq; } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
+  o.r += clamp(R - o.r, -v * dt, v * dt);
+  b.vx = (c.x + Math.cos(o.a) * o.r - b.x) / d; b.vy = (c.y + Math.sin(o.a) * o.r - b.y) / d;
 }
 // 12-07 環星儀＋近戰／激光：攻擊不是只打前面，而是繞著玩家轉一整圈（DATA.orbit.spin 秒）。
 // 近戰每一小段都用 slash() 掃過去（所以照樣斬子彈、反彈子彈、打箱子）；每把刀自己記打過誰，同一刀轉一圈每隻怪只中一次。

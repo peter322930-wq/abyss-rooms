@@ -4,7 +4,7 @@ import { DF, alivePL, banner, scale, withP } from './04_run.js';
 import { sysGhostDown } from './04s_sys.js';
 import { addEnemy, addTemp, altarOn, floorKind, tombFree } from './05_rooms.js';
 import { hits, los, move, solidAt } from './06a_collision.js';
-import { burst, damageEnemy, enemyShot, explode, hurtPlayer } from './06c_damage.js';
+import { burst, damageEnemy, enemyShot, explode, ghostLow, hurtPlayer } from './06c_damage.js';
 import { stAdd } from './09_story.js';
 // ---------------------------------------------------------------- enemy AI
 // 11-30 資料驅動：AI 參數＝DATA.ai[ai] 預設值，再用敵人自己的 aiCfg 蓋掉（依敵人種類快取，不放在敵人物件上，所以不影響連線同步／存檔）
@@ -135,7 +135,7 @@ function bossPhase(e) {
 function updateBoss(e, dt, toP) {
   bossPhase(e); e.inv = (e.inv ?? 0) - dt;
   e.stT -= dt; e.ang += dt;
-  const BR = DATA.bossRules, rage = BR.rage[Math.min(BR.rage.length, e.phase ?? 1) - 1] * (e.rateMul ?? 1) * (DF().rate ?? 1);   // 12-01 終焉：Boss 出招也快 2 倍
+  const BR = DATA.bossRules, rage = BR.rage[Math.min(BR.rage.length, e.phase ?? 1) - 1] * (e.rateMul ?? 1) * (DF().rate ?? 1) * (e.ghost && ghostLow(e) ? 1 + DATA.amp.laststand.rate * e.lastE : 1);   // 12-01 終焉：Boss 出招也快 2 倍；12-09 幽幽之王吸收背水一戰：殘血出招更快
   if (e.ghost) ghostTick(e, dt);
   if (e.st === "move") { const a = toP + Math.sin(e.t) * 0.8, bs = e.speed * (DF().spd ?? 1); move(e, Math.cos(a) * bs * dt, Math.sin(a) * bs * dt, "walk"); if (e.stT <= 0) { e.st = nextPattern(e); e.stT = DATA.bossPatterns[e.st]; e.k = 0; e.vt = 0; e.aimA = toP; } return; }
   switch (e.st) {
@@ -224,6 +224,7 @@ function nextPattern(e) {
 }
 function ghostTick(e, dt) {
   e.dodgeCd = (e.dodgeCd ?? 0) - dt;
+  if (e.lastE && !e.lastOn && ghostLow(e)) { e.lastOn = 1; burst(e.x, e.y, "#ff7a7a", 26); G.texts.push({ x: e.x, y: e.y - e.r - 24, t: "💢 幽幽之王背水一戰！", c: "#ff7a7a", life: 1.6 }); }   // 12-09 吸收了背水一戰：血量掉到四分之一以下提示一次
   if (e.maxShield > 0 && e.shield < e.maxShield) { e.shRegen = (e.shRegen ?? 8) - dt; if (e.shRegen <= 0) { e.shRegen = 8; e.shield = e.maxShield; burst(e.x, e.y, "#7ad0ff", 16); } }
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
