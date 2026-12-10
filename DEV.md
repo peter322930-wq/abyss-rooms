@@ -212,7 +212,7 @@
 - 更新測試網址：改完 → build → test_all → 把 game.js／data.js／index.html（所有 `?v=` 一起換）／lang/*.js 傳到 VPS `/root/wujie-site/rogue_sys/`。改動前的原始檔備份在 `_backup_before_sysmode_20261209\`。
 - 12-10 大廳文字框改成像素風橫橢圓牌子（主人要求）：`17_hub.js` 的 `ovalPlate()`（一格 2px 硬邊、銅框＋深色底，`OV_N` 調橢圓方度）；NPC 名牌 `sign()`（代表色只留在第一行字和兩端寶石）、提示泡泡 `bubble()`（亮色版）、難度石碑下的字都用它。牌子高度 `SIGN_H`，泡泡位置跟著它算。12-10 10:42 主人看圖後說上線 → 正式版 v3.2；改前備份 `_src_backups\20261210_ovalsign\`。
 
-## 12-10 音樂來源：遊戲配樂／我的音樂／外部 App（主人要讓玩家聽自己的音樂；**只在測試網址 /intro/rogue_music/，等主人回「上線」**）
+## 12-10 音樂來源：遊戲配樂／我的音樂／外部 App（主人要讓玩家聽自己的音樂；**12-10 18:31 主人回「上線」→ 正式版 v3.3**；測試網址 /intro/rogue_music/ 還留著）
 - 暫停選單「🎵 音樂來源」按鈕三選一（localStorage `abyss_music_src`：game／mine／ext，預設 game）。程式在 `src/02_audio.js` 後半（`MY`、`myTick`、`myAdd`、`setMusicSrc`…），介面在 `11_panels.js`（bMusSrc 那段）＋index.html `#musMine`。
 - **我的音樂**：玩家選自己裝置裡的音樂檔（可多選，最多 50 首，照順序輪播），只在瀏覽器裡播、不上傳；存進瀏覽器的 IndexedDB `abyss_mymusic`（總共超過 300MB 就不存，這次照播、下次要重選）。大廳也會播（不像遊戲配樂只在關卡裡）。播不了的檔自動跳下一首，全部播不了就停下來顯示提示。
 - **外部 App**：遊戲完全不播音樂、只留音效；iPhone 上把 `navigator.audioSession.type` 設成 `ambient`（Safari 16.4 起才有），讓音效可以跟別的 App 的音樂混在一起。**iPhone 實機還沒驗證**。
