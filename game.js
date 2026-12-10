@@ -3074,26 +3074,39 @@ function openLayEdit() {
   });
 }
 renderCtl();
-$("bMute").onclick = () => { G.muted = !G.muted; $("bMute").textContent = G.muted ? _L("🔇 音效關") : _L("🔊 音效開"); };
-{ const mb = $("bMusic"), lab = () => { mb.textContent = MUS.on ? _L("🎵 音樂開") : _L("🎵 音樂關"); }; if (mb) { lab(); mb.onclick = () => { musicToggle(); lab(); }; } }
-{ const s = /** @type {HTMLInputElement} */ ($("musVol")), tx = $("musVolTxt"); if (s) { s.value = String(Math.round(MUS.vol * 100)); tx.textContent = s.value + "%"; s.style.setProperty("--p", s.value + "%"); s.oninput = () => { setMusicVol(+s.value / 100); tx.textContent = s.value + "%"; s.style.setProperty("--p", s.value + "%"); }; } }   // 12-01 音樂音量（0～100%，記在 localStorage）   // 12-01 背景音樂開關（記在 localStorage）
-// 12-10 音樂來源（遊戲配樂／我的音樂／外部 App）：主人要讓玩家聽自己的音樂。播放在 02_audio.js，這裡只有暫停選單的按鈕
-{ const b = $("bMusSrc"), box = $("musMine"), tip = $("musSrcTip"), now = $("musNow"), fi = /** @type {HTMLInputElement} */ ($("musFile"));
-  if (b && box && tip && now && fi) {
-    const NAMES = { game: _L("遊戲配樂"), mine: _L("我的音樂"), ext: _L("外部 App") }, ORDER = ["game", "mine", "ext"];
-    const draw = () => {
-      b.textContent = _L("🎵 音樂來源：") + NAMES[MUS.src];
-      box.hidden = MUS.src !== "mine"; tip.hidden = MUS.src === "game";
-      tip.textContent = MUS.src === "ext" ? _L("遊戲不播配樂、只留音效。請自己開音樂 App 或另一個分頁播放。") : MUS.src === "mine" ? _L("音樂只在你這台裝置播放，不會上傳。直播或錄影時請自己留意音樂版權。") : "";
-      const n = MY.list.length, t = MY.list[MY.i];
-      now.textContent = !n ? _L("還沒選音樂檔（mp3、m4a、ogg、wav…可以一次選很多首）") : MY.dead ? _L("這些檔案這個瀏覽器播不了，換成 mp3 試試") : _L`${MY.i + 1}/${n}　${t ? t.name : ""}` + (MY.saved ? "" : _L("（檔案太大沒辦法記住，下次要重選）"));
-    };
-    MY.cb = draw; draw();
-    b.onclick = () => { setMusicSrc(ORDER[(ORDER.indexOf(MUS.src) + 1) % ORDER.length]); anaClick("mus_" + MUS.src); draw(); };
-    fi.onchange = () => { const r = myAdd(fi.files); fi.value = ""; if (r.skip && !r.add) now.textContent = _L("選到的不是音樂檔"); };
-    $("bMusNext").onclick = () => myNext(1);
-    $("bMusClear").onclick = () => myClear();
-  } }
+// 12-10 聲音設定（音效開關、音樂開關、音量、音樂來源＝遊戲配樂／我的音樂／外部 App）。播放在 02_audio.js，這裡只畫介面。
+// 主人 12-10：要在大廳的「操作設定」裡就能改，不用進關卡 → 介面用程式產生，放進每個 .musBox（暫停選單一份、大廳操作設定一份），改一邊另一邊跟著變
+const MUS_UI = [];
+function musDrawAll() { for (const f of MUS_UI) try { f(); } catch { } }
+function musUI(host) {
+  const mk = (tag, cls, txt, par) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; (par || host).appendChild(e); return e; };
+  host.textContent = "";
+  const bSfx = mk("button", "meta"), bMus = mk("button", "meta");
+  const vBox = mk("label", "meta musVolBox"); mk("span", "", _L("🎚 音樂音量"), vBox);
+  const s = /** @type {HTMLInputElement} */ (mk("input", "musVol", null, vBox)); s.type = "range"; s.min = "0"; s.max = "100"; s.step = "5"; const tx = mk("span", "musVolTxt", "", vBox);
+  const bSrc = mk("button", "meta bMusSrc"), box = mk("div", "musMine"), now = mk("small", "musNow", "", box), row = mk("div", "row", null, box);
+  const pick = mk("label", "meta", _L("選音樂檔"), row), fi = /** @type {HTMLInputElement} */ (mk("input", "musFile", null, pick)); fi.type = "file"; fi.multiple = true; fi.accept = "audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac";
+  const bNext = mk("button", "meta", _L("下一首"), row), bClear = mk("button", "meta", _L("清空"), row), tip = mk("small", "musTip");
+  const NAMES = { game: _L("遊戲配樂"), mine: _L("我的音樂"), ext: _L("外部 App") }, ORDER = ["game", "mine", "ext"];
+  const draw = () => {
+    bSfx.textContent = G.muted ? _L("🔇 音效關") : _L("🔊 音效開"); bMus.textContent = MUS.on ? _L("🎵 音樂開") : _L("🎵 音樂關");
+    const v = String(Math.round(MUS.vol * 100)); if (s.value !== v) s.value = v; tx.textContent = v + "%"; s.style.setProperty("--p", v + "%");
+    bSrc.textContent = _L("🎵 音樂來源：") + NAMES[MUS.src];
+    box.hidden = MUS.src !== "mine"; tip.hidden = MUS.src === "game";
+    tip.textContent = MUS.src === "ext" ? _L("遊戲不播配樂、只留音效。請自己開音樂 App 或另一個分頁播放。") : MUS.src === "mine" ? _L("音樂只在你這台裝置播放，不會上傳。直播或錄影時請自己留意音樂版權。") : "";
+    const n = MY.list.length, t = MY.list[MY.i];
+    now.textContent = !n ? _L("還沒選音樂檔（mp3、m4a、ogg、wav…可以一次選很多首）") : MY.dead ? _L("這些檔案這個瀏覽器播不了，換成 mp3 試試") : _L`${MY.i + 1}/${n}　${t ? t.name : ""}` + (MY.saved ? "" : _L("（檔案太大沒辦法記住，下次要重選）"));
+  };
+  MUS_UI.push(draw);
+  bSfx.onclick = () => { G.muted = !G.muted; musDrawAll(); };
+  bMus.onclick = () => { musicToggle(); musDrawAll(); };
+  s.oninput = () => { setMusicVol(+s.value / 100); musDrawAll(); };
+  bSrc.onclick = () => { setMusicSrc(ORDER[(ORDER.indexOf(MUS.src) + 1) % ORDER.length]); anaClick("mus_" + MUS.src); musDrawAll(); };
+  fi.onchange = () => { const r = myAdd(fi.files); fi.value = ""; if (r.skip && !r.add) now.textContent = _L("選到的不是音樂檔"); };
+  bNext.onclick = () => myNext(1); bClear.onclick = () => myClear();
+}
+for (const h of document.querySelectorAll(".musBox")) musUI(/** @type {HTMLElement} */ (h));
+MY.cb = musDrawAll; musDrawAll();
 addEventListener("blur", () => { if (G.state === "play") togglePause(); });
 // 12-01 手機點卡片修正（朋友回報：選遺物「點得下去但選不了」；遊玩紀錄也有 3 位玩家卡在第一個寶箱的選遺物畫面後離開）
 // 原因：選擇畫面在手機上可以捲動，手指按下去稍微一動，瀏覽器就當成捲動、取消這次點擊。

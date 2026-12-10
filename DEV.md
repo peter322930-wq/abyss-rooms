@@ -215,7 +215,7 @@
 ## 12-10 音樂來源：遊戲配樂／我的音樂／外部 App（主人要讓玩家聽自己的音樂；**12-10 18:31 主人回「上線」→ 正式版 v3.3**；測試網址 /intro/rogue_music/ 還留著）
 - 暫停選單「🎵 音樂來源」按鈕三選一（localStorage `abyss_music_src`：game／mine／ext，預設 game）。程式在 `src/02_audio.js` 後半（`MY`、`myTick`、`myAdd`、`setMusicSrc`…），介面在 `11_panels.js`（bMusSrc 那段）＋index.html `#musMine`。
 - **我的音樂**：玩家選自己裝置裡的音樂檔（可多選，最多 50 首，照順序輪播），只在瀏覽器裡播、不上傳；存進瀏覽器的 IndexedDB `abyss_mymusic`（總共超過 300MB 就不存，這次照播、下次要重選）。大廳也會播（不像遊戲配樂只在關卡裡）。播不了的檔自動跳下一首，全部播不了就停下來顯示提示。
-- **外部 App**：遊戲完全不播音樂、只留音效；iPhone 上把 `navigator.audioSession.type` 設成 `ambient`（Safari 16.4 起才有），讓音效可以跟別的 App 的音樂混在一起。**iPhone 實機還沒驗證**。
+- **外部 App**：遊戲完全不播音樂、只留音效；iPhone 上把 `navigator.audioSession.type` 設成 `ambient`（Safari 16.4 起才有），讓音效可以跟別的 App 的音樂混在一起。**iPhone 實機還沒驗證**（主人只有安卓手機；12-10 主人用安卓驗證過「我的音樂」選檔可以用）。
 - 連線不同步音樂（各聽各的）。切換來源會記一筆遊玩紀錄 click `mus_game`／`mus_mine`／`mus_ext`。
 - 不接 YouTube／Spotify：Spotify 開發者條款禁止用在遊戲；YouTube 嵌入播放器至少 200×200 且不能藏起來只留聲音。
-- 改前備份 `_src_backups\20261210_mymusic\`；截圖 `_shots\mymusic_pause_20261210.png`。
+- 改前備份 `_src_backups\20261210_mymusic\`；截圖 `_shots\mymusic_pause_20261210.png`。- **12-10 晚主人：音樂介面要在大廳的「操作設定」裡就能改，不用進關卡**（**12-10 18:58 主人回「上線」→ 正式版 v3.4**；測試網址 /intro/rogue_music/ 還留著）：聲音設定（音效開關、音樂開關、音量、音樂來源、我的音樂）改成由 `11_panels.js` 的 `musUI(host)` 用程式產生，放進每個 `.musBox`——暫停選單一份（`#pause > .musBox` 用 `display: contents`，外觀跟以前一樣）、大廳「☰ 更多 → 📱 操作設定」裡一份（橫向排列）；兩份共用 `musDrawAll()`，改一邊另一邊跟著變。index.html 不再有 `bMute`／`bMusic`／`musVol`／`bMusSrc` 這些 id（樣式改用 class `.musVol`、`.bMusSrc`、`.musNow`）。改前備份 `_src_backups\20261210_musiclobby\`。
