@@ -1563,18 +1563,16 @@
  "<div class=\"leBox\"><b>🎮 自訂按鍵</b><span class=\"leTip\">用手指把按鈕拖到順手的位置。橫拿、直拿各存一套；搖桿會在射擊鈕的另一邊。</span><div class=\"leRow\"></div><div class=\"leBtns\"><button class=\"meta\" data-a=\"reset\">恢復預設</button><button class=\"meta\" data-a=\"left\">左手預設</button><button class=\"meta\" data-a=\"done\">完成</button></div></div>": [
   "11_panels.js"
  ],
- "🔇 音效關": [
+ "🎚 音樂音量": [
   "11_panels.js"
  ],
- "🔊 音效開": [
-  "11_panels.js",
-  "index.html"
+ "選音樂檔": [
+  "11_panels.js"
  ],
- "🎵 音樂開": [
-  "11_panels.js",
-  "index.html"
+ "下一首": [
+  "11_panels.js"
  ],
- "🎵 音樂關": [
+ "清空": [
   "11_panels.js"
  ],
  "遊戲配樂": [
@@ -1586,6 +1584,18 @@
  "外部 App": [
   "11_panels.js"
  ],
+ "🔇 音效關": [
+  "11_panels.js"
+ ],
+ "🔊 音效開": [
+  "11_panels.js"
+ ],
+ "🎵 音樂開": [
+  "11_panels.js"
+ ],
+ "🎵 音樂關": [
+  "11_panels.js"
+ ],
  "🎵 音樂來源：": [
   "11_panels.js"
  ],
@@ -1593,6 +1603,9 @@
   "11_panels.js"
  ],
  "音樂只在你這台裝置播放，不會上傳。直播或錄影時請自己留意音樂版權。": [
+  "11_panels.js"
+ ],
+ "選到的不是音樂檔": [
   "11_panels.js"
  ],
  "還沒選音樂檔（mp3、m4a、ogg、wav…可以一次選很多首）": [
@@ -1605,9 +1618,6 @@
   "11_panels.js"
  ],
  "（檔案太大沒辦法記住，下次要重選）": [
-  "11_panels.js"
- ],
- "選到的不是音樂檔": [
   "11_panels.js"
  ],
  "原版": [
@@ -5322,18 +5332,6 @@
   "index.html"
  ],
  "繼續": [
-  "index.html"
- ],
- "🎚 音樂音量": [
-  "index.html"
- ],
- "選音樂檔": [
-  "index.html"
- ],
- "下一首": [
-  "index.html"
- ],
- "清空": [
   "index.html"
  ],
  "⇧ 關閉無盡模式（帶走全部結晶、回到大廳）": [
