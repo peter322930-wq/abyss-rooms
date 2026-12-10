@@ -6076,10 +6076,31 @@ function hubTick(dt) {
 
 // ---------------------------------------------------------------- 畫
 function glow(x, y, r, rgb, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
+// 12-10 主人：大廳含文字的框框改成像素風的橫橢圓牌子。一格 2px、硬邊不抗鋸齒；銅框＋深色底全部統一，
+// NPC 的代表色只留在第一行字和兩端的小寶石上。OV_N 是橢圓的「方」度（2＝正橢圓，越大越接近圓角方塊；2.4 放字比較不浪費寬度）
+const OV_U = 2, OV_N = 2.4, SIGN_H = 48;
+const ovF = (r) => r >= 1 ? 0 : Math.pow(1 - Math.pow(r, OV_N), 1 / OV_N);
+// 文字半寬 hw、離中心最遠 e（px），牌子半高 B 格 → 需要的半寬（格）
+const ovNeed = (hw, e, B) => Math.max(Math.ceil(B * 1.7), Math.ceil((hw + 3) / Math.max(0.3, ovF(e / ((B - 1) * OV_U))) / OV_U) + 1);
+const PLATE_DARK = { out: "#120b0c", hi: "#f0cf7a", rim: "#c2923f", lo: "#7c4f26", fill: "#2a1c1e", sh: "#180f12" };
+const PLATE_LIGHT = { out: "#2a1808", hi: "#fff6d0", rim: "#f2c75c", lo: "#b07a26", fill: "#ffe08a", sh: "#ffe9a6" };
+function ovalPlate(x, y, A, B, p, tail, gem) {
+  const U = OV_U, xc = Math.round(x / U) * U, yc = Math.round(y / U) * U, R = [];
+  for (let j = -B; j < B; j++) R.push(Math.max(1, Math.round(A * ovF(Math.abs(j + 0.5) / B))));
+  const r = (j) => j < -B || j >= B ? 0 : R[j + B], row = (j, hw) => { if (hw > 0) cx.fillRect(xc - hw * U, yc + j * U, hw * 2 * U, U); };
+  cx.fillStyle = p.out; for (let j = -B - 1; j <= B; j++) row(j, Math.max(r(j) + (r(j) ? 1 : 0), r(j - 1), r(j + 1)));
+  if (tail) { cx.fillRect(xc - 3 * U, yc + B * U, 6 * U, U); cx.fillRect(xc - 2 * U, yc + (B + 1) * U, 4 * U, U); cx.fillRect(xc - U, yc + (B + 2) * U, 2 * U, U); }
+  for (let j = -B; j < B; j++) { cx.fillStyle = j < -B * 0.4 ? p.hi : j < B * 0.35 ? p.rim : p.lo; row(j, r(j)); }
+  if (tail) { cx.fillStyle = p.lo; cx.fillRect(xc - 2 * U, yc + B * U, 4 * U, U); cx.fillRect(xc - U, yc + (B + 1) * U, 2 * U, U); }
+  let top = true; for (let j = -B; j < B; j++) { const hw = Math.min(r(j) - 1, r(j - 1), r(j + 1)); if (hw <= 0) continue; cx.fillStyle = top ? p.sh : p.fill; top = false; row(j, hw); }
+  if (gem) for (const s of [-1, 1]) { const gx = xc + s * (r(0) - 3) * U - U; cx.fillStyle = p.out; cx.fillRect(gx - U, yc - 2 * U, 4 * U, 4 * U); cx.fillStyle = gem; cx.fillRect(gx, yc - U, 2 * U, 2 * U); cx.fillStyle = "#ffffff"; cx.fillRect(gx, yc - U, U, U); }
+  return { xc, yc };
+}
 function sign(x, y, t1, t2, col) {
-  cx.font = "12px Cubic11, sans-serif"; const w = Math.max(cx.measureText(t1).width, cx.measureText(t2).width) + 16;
-  cx.fillStyle = "rgba(20,14,10,0.82)"; cx.fillRect(Math.round(x - w / 2), y - 30, Math.round(w), 30); cx.strokeStyle = col; cx.lineWidth = 1; cx.strokeRect(Math.round(x - w / 2) + 0.5, y - 29.5, Math.round(w) - 1, 29);
-  cx.textAlign = "center"; cx.fillStyle = col; fillTextIc(t1, x, y - 17, 12); cx.fillStyle = "#d8d0c0"; cx.font = "10px Cubic11, sans-serif"; cx.fillText(t2, x, y - 5);
+  const B = 10; cx.font = "12px Cubic11, sans-serif"; const w1 = cx.measureText(t1).width; cx.font = "10px Cubic11, sans-serif"; const w2 = cx.measureText(t2).width;
+  const A = Math.max(ovNeed(w1 / 2, 12, B), ovNeed(w2 / 2, 13, B)) + 3;   // +3 格留給兩端的寶石
+  const { xc, yc } = ovalPlate(x, y - SIGN_H + (B + 1) * OV_U, A, B, PLATE_DARK, true, col);
+  cx.textAlign = "center"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = col; fillTextIc(t1, xc, yc - 1, 12); cx.fillStyle = "#e6dcc4"; cx.font = "10px Cubic11, sans-serif"; cx.fillText(t2, xc, yc + 11);
 }
 function hubDraw() {
   const t = performance.now() / 1000;
@@ -6094,7 +6115,7 @@ function hubDraw() {
     cx.fillStyle = "rgba(20,8,40,0.85)"; cx.beginPath(); cx.ellipse(0, 0, 12, 18, 0, 0, TAU); cx.fill(); cx.restore();
     cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#e8d8ff"; fillTextIc(_L("🌀 深淵入口"), p.x, p.y - 64, 13); }
   // 難度石碑上的字
-  { const d = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = d.color; cx.fillStyle = "rgba(10,8,16,0.85)"; const w = cx.measureText(d.name).width + 10; cx.fillRect(108 - w / 2, 192, w, 15); cx.fillStyle = d.color; cx.fillText(d.name, 108, 203); cx.fillRect(100, 162, 16, 3); cx.fillRect(104, 170, 8, 3); glow(108, 168, 26, "255,160,100", 0.12 + 0.05 * Math.sin(t * 2)); }
+  { const d = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal; cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; { const B = 5, o = ovalPlate(108, 202, ovNeed(cx.measureText(d.name).width / 2, 6, B), B, PLATE_DARK, false, ""); cx.fillStyle = d.color; cx.fillText(d.name, o.xc, o.yc + 4); } cx.fillStyle = d.color; cx.fillRect(100, 162, 16, 3); cx.fillRect(104, 170, 8, 3); glow(108, 168, 26, "255,160,100", 0.12 + 0.05 * Math.sin(t * 2)); }
   // 職業台座：輪流顯示職業圖示
   { const ks = Object.keys(DATA.chars); [95, 245].forEach((px, i) => { const c = DATA.chars[ks[(Math.floor(t / 2) + i * 2) % ks.length]]; glow(px, 334, 24, "120,200,255", 0.16); icDraw(c.icon, px - 12, 322 + Math.sin(t * 2 + i) * 3, 24); }); }
   // 神器櫃台上的展示品
@@ -6115,8 +6136,8 @@ function hubDraw() {
     cx.globalCompositeOperation = "lighter"; glow(PORTAL.x, PORTAL.y, 110, "140,90,255", 0.18 + 0.05 * Math.sin(t * 2)); glow(400, 312, 90, "255,140,60", 0.12); cx.globalCompositeOperation = "source-over"; }
   // 互動提示
   if (!HUB.modal) {
-    if (MERCH_ON && HUB.near !== SHOP_NPC && !merchSeen()) bubble(SHOP_NPC.x, SHOP_NPC.y - 34 - 36, _L("今天有新貨"));
-    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.y - 34) - 36, isTouch ? _L("按右下角按鈕") : _L("E 互動"));
+    if (MERCH_ON && HUB.near !== SHOP_NPC && !merchSeen()) bubble(SHOP_NPC.x, SHOP_NPC.y - 34 - SIGN_H - 20, _L("今天有新貨"));
+    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.y - 34) - SIGN_H - 20, isTouch ? _L("按右下角按鈕") : _L("E 互動"));
     else if (HUB.inPortal) bubble(PORTAL.x, PORTAL.y - 84, isTouch ? _L("按右下角按鈕出發") : _L("E 出發"));
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(isTouch ? _L("左半邊拖曳移動・點 NPC 直接走過去") : _L("WASD 移動・E 互動・也可以直接點 NPC"), VW / 2, VH - 10);
   }
@@ -6132,7 +6153,7 @@ function drawStall(t) {
     else { cx.fillStyle = "#ffe08a"; cx.font = "13px sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "r" ? DATA.relics[it.id].icon : "⚔", x, y + 4); }
   });
 }
-function bubble(x, y, s) { cx.font = "12px Cubic11, sans-serif"; const w = cx.measureText(s).width + 14, b = Math.sin(performance.now() / 200) * 2; cx.fillStyle = "#ffe08a"; cx.fillRect(Math.round(x - w / 2), Math.round(y - 10 + b), Math.round(w), 18); cx.fillStyle = "#1a1408"; cx.textAlign = "center"; cx.fillText(s, x, y + 3 + b); }
+function bubble(x, y, s) { cx.font = "12px Cubic11, sans-serif"; const B = 6, b = Math.round(Math.sin(performance.now() / 200)) * OV_U, { xc, yc } = ovalPlate(x, y + b, ovNeed(cx.measureText(s).width / 2, 7, B), B, PLATE_LIGHT, true, ""); cx.fillStyle = "#1a1408"; cx.textAlign = "center"; cx.fillText(s, xc, yc + 4); }
 function drawNpcHub(n, t) {
   const sp = spr("story/villager_" + n.spr); cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(n.x, n.y + 18, 12, 4, 0, 0, TAU); cx.fill();
   if (HUB.near === n) glow(n.x, n.y + 6, 40, "255,230,140", 0.18 + 0.06 * Math.sin(t * 5));
