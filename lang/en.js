@@ -1401,3 +1401,21 @@ Object.assign(window.ABYSS_EN, {
   "殘血時更兇": "Meaner at low HP",
   "💢 幽幽之王背水一戰！": "💢 King of Wisps fights to the last!",
 });
+
+// 2026-12-10 tools/auto_translate.js 自動翻譯（DeepSeek）14 條
+Object.assign(window.ABYSS_EN, {
+  "遊戲配樂": "Game Music",
+  "我的音樂": "My Music",
+  "外部 App": "External App",
+  "🎵 音樂來源：": "🎵 Music source:",
+  "遊戲不播配樂、只留音效。請自己開音樂 App 或另一個分頁播放。": "No game music plays, only sound effects. Play your own music in a music app or another tab.",
+  "音樂只在你這台裝置播放，不會上傳。直播或錄影時請自己留意音樂版權。": "Music only plays on this device and is never uploaded. Mind music copyright when streaming or recording.",
+  "還沒選音樂檔（mp3、m4a、ogg、wav…可以一次選很多首）": "No music files picked yet (mp3, m4a, ogg, wav… you can pick several at once)",
+  "這些檔案這個瀏覽器播不了，換成 mp3 試試": "This browser can't play these files. Try mp3 instead.",
+  "{0}/{1}　{2}": "{0}/{1}　{2}",
+  "（檔案太大沒辦法記住，下次要重選）": "(Too big to remember, pick again next time)",
+  "選到的不是音樂檔": "That's not a music file",
+  "選音樂檔": "Pick Music Files",
+  "下一首": "Next Track",
+  "清空": "Clear",
+});
