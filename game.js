@@ -3084,25 +3084,33 @@ function musUI(host) {
   const bSfx = mk("button", "meta"), bMus = mk("button", "meta");
   const vBox = mk("label", "meta musVolBox"); mk("span", "", _L("🎚 音樂音量"), vBox);
   const s = /** @type {HTMLInputElement} */ (mk("input", "musVol", null, vBox)); s.type = "range"; s.min = "0"; s.max = "100"; s.step = "5"; const tx = mk("span", "musVolTxt", "", vBox);
-  const bSrc = mk("button", "meta bMusSrc"), box = mk("div", "musMine"), now = mk("small", "musNow", "", box), row = mk("div", "row", null, box);
-  const pick = mk("label", "meta", _L("選音樂檔"), row), fi = /** @type {HTMLInputElement} */ (mk("input", "musFile", null, pick)); fi.type = "file"; fi.multiple = true; fi.accept = "audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac";
+  // 12-10 晚（朋友說找不到自訂音樂；主人「照你說的改」）：「選音樂檔」拿到外面、不管音樂來源是什麼都看得到；選好檔自動切到「我的音樂」（音樂關著就順便打開）
+  const bSrc = mk("button", "meta bMusSrc"), pick = mk("label", "meta musPick", _L("選音樂檔")), fi = /** @type {HTMLInputElement} */ (mk("input", "musFile", null, pick)); fi.type = "file"; fi.multiple = true; fi.accept = "audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac";
+  const box = mk("div", "musMine"), now = mk("small", "musNow", "", box), row = mk("div", "row", null, box);
   const bNext = mk("button", "meta", _L("下一首"), row), bClear = mk("button", "meta", _L("清空"), row), tip = mk("small", "musTip");
+  let warn = false;   // 選到的都不是音樂檔：就算來源不是「我的音樂」也把那一行提示亮出來
   const NAMES = { game: _L("遊戲配樂"), mine: _L("我的音樂"), ext: _L("外部 App") }, ORDER = ["game", "mine", "ext"];
   const draw = () => {
     bSfx.textContent = G.muted ? _L("🔇 音效關") : _L("🔊 音效開"); bMus.textContent = MUS.on ? _L("🎵 音樂開") : _L("🎵 音樂關");
     const v = String(Math.round(MUS.vol * 100)); if (s.value !== v) s.value = v; tx.textContent = v + "%"; s.style.setProperty("--p", v + "%");
     bSrc.textContent = _L("🎵 音樂來源：") + NAMES[MUS.src];
-    box.hidden = MUS.src !== "mine"; tip.hidden = MUS.src === "game";
+    box.hidden = MUS.src !== "mine" && !warn; row.hidden = MUS.src !== "mine"; tip.hidden = MUS.src === "game";
     tip.textContent = MUS.src === "ext" ? _L("遊戲不播配樂、只留音效。請自己開音樂 App 或另一個分頁播放。") : MUS.src === "mine" ? _L("音樂只在你這台裝置播放，不會上傳。直播或錄影時請自己留意音樂版權。") : "";
     const n = MY.list.length, t = MY.list[MY.i];
-    now.textContent = !n ? _L("還沒選音樂檔（mp3、m4a、ogg、wav…可以一次選很多首）") : MY.dead ? _L("這些檔案這個瀏覽器播不了，換成 mp3 試試") : _L`${MY.i + 1}/${n}　${t ? t.name : ""}` + (MY.saved ? "" : _L("（檔案太大沒辦法記住，下次要重選）"));
+    now.textContent = warn ? _L("選到的不是音樂檔") : !n ? _L("還沒選音樂檔（mp3、m4a、ogg、wav…可以一次選很多首）") : MY.dead ? _L("這些檔案這個瀏覽器播不了，換成 mp3 試試") : _L`${MY.i + 1}/${n}　${t ? t.name : ""}` + (MY.saved ? "" : _L("（檔案太大沒辦法記住，下次要重選）"));
   };
   MUS_UI.push(draw);
   bSfx.onclick = () => { G.muted = !G.muted; musDrawAll(); };
   bMus.onclick = () => { musicToggle(); musDrawAll(); };
   s.oninput = () => { setMusicVol(+s.value / 100); musDrawAll(); };
-  bSrc.onclick = () => { setMusicSrc(ORDER[(ORDER.indexOf(MUS.src) + 1) % ORDER.length]); anaClick("mus_" + MUS.src); musDrawAll(); };
-  fi.onchange = () => { const r = myAdd(fi.files); fi.value = ""; if (r.skip && !r.add) now.textContent = _L("選到的不是音樂檔"); };
+  bSrc.onclick = () => { warn = false; setMusicSrc(ORDER[(ORDER.indexOf(MUS.src) + 1) % ORDER.length]); anaClick("mus_" + MUS.src); musDrawAll(); };
+  pick.addEventListener("click", () => myRestore());   // 檔案視窗跳出來之前先把上次存的音樂拿回來，新選的才會接在後面、不會把舊的蓋掉
+  fi.onchange = () => {
+    const r = myAdd(fi.files); fi.value = ""; warn = !r.add && r.skip > 0;
+    if (!warn && MY.list.length) { if (MUS.src !== "mine") setMusicSrc("mine"); if (!MUS.on) musicToggle(); }
+    anaClick("mus_pick"); musDrawAll();
+    if (warn) setTimeout(() => { warn = false; musDrawAll(); }, 5000);   // 提示亮 5 秒就收起來
+  };
   bNext.onclick = () => myNext(1); bClear.onclick = () => myClear();
 }
 for (const h of document.querySelectorAll(".musBox")) musUI(/** @type {HTMLElement} */ (h));
@@ -5015,7 +5023,9 @@ const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|r
   const first = localStorage.getItem("abyss_vid_first") || (localStorage.setItem("abyss_vid_first", String(Date.now())), String(Date.now()));
   // 12-03 來源標記：連結後面的 ?s=x1203a（每篇貼文一個），記下來後從網址拿掉（玩家再分享出去不會算錯）
   let src = ""; try { const u = new URL(location.href), s = (u.searchParams.get("s") || "").toLowerCase(); if (/^[a-z0-9_-]{1,24}$/.test(s)) src = s; if (u.searchParams.has("s")) { u.searchParams.delete("s"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); } } catch { }
-  anaEv("open", { src, fresh, first: +first, mob: matchMedia("(pointer: coarse)").matches ? 1 : 0, w: innerWidth, h: innerHeight, lang: navigator.language, gl: LANG, ref: document.referrer ? new URL(document.referrer).hostname : "" });
+  // 12-10 多記版本號（index.html 裡 game.js?v= 後面那串發佈時間）：玩家說「沒看到新功能」時可以直接查他拿到哪一版
+  let ver = ""; try { ver = (/[?&]v=([a-z0-9]+)/.exec(document.querySelector('script[src*="game.js"]')?.getAttribute("src") || "") || [])[1] || ""; } catch { }
+  anaEv("open", { src, fresh, ver, first: +first, mob: matchMedia("(pointer: coarse)").matches ? 1 : 0, w: innerWidth, h: innerHeight, lang: navigator.language, gl: LANG, ref: document.referrer ? new URL(document.referrer).hostname : "" });
   addEventListener("error", (e) => { if (ANA.errs++ < 5) anaEv("err", { m: String(e.message || e.error || "").slice(0, 160), at: `${(e.filename || "").split("/").pop()}:${e.lineno || 0}` }); });
   addEventListener("pagehide", () => anaBye("hide"));
   document.addEventListener("visibilitychange", () => { if (document.hidden) anaBye("bg"); else ANA.ended = false; });

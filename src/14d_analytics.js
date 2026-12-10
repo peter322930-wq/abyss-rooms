@@ -13,7 +13,9 @@ const ANA = { on: localStorage.getItem("abyss_noana") !== "1" && !/rogue_hitfx|r
   const first = localStorage.getItem("abyss_vid_first") || (localStorage.setItem("abyss_vid_first", String(Date.now())), String(Date.now()));
   // 12-03 來源標記：連結後面的 ?s=x1203a（每篇貼文一個），記下來後從網址拿掉（玩家再分享出去不會算錯）
   let src = ""; try { const u = new URL(location.href), s = (u.searchParams.get("s") || "").toLowerCase(); if (/^[a-z0-9_-]{1,24}$/.test(s)) src = s; if (u.searchParams.has("s")) { u.searchParams.delete("s"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); } } catch { }
-  anaEv("open", { src, fresh, first: +first, mob: matchMedia("(pointer: coarse)").matches ? 1 : 0, w: innerWidth, h: innerHeight, lang: navigator.language, gl: LANG, ref: document.referrer ? new URL(document.referrer).hostname : "" });
+  // 12-10 多記版本號（index.html 裡 game.js?v= 後面那串發佈時間）：玩家說「沒看到新功能」時可以直接查他拿到哪一版
+  let ver = ""; try { ver = (/[?&]v=([a-z0-9]+)/.exec(document.querySelector('script[src*="game.js"]')?.getAttribute("src") || "") || [])[1] || ""; } catch { }
+  anaEv("open", { src, fresh, ver, first: +first, mob: matchMedia("(pointer: coarse)").matches ? 1 : 0, w: innerWidth, h: innerHeight, lang: navigator.language, gl: LANG, ref: document.referrer ? new URL(document.referrer).hostname : "" });
   addEventListener("error", (e) => { if (ANA.errs++ < 5) anaEv("err", { m: String(e.message || e.error || "").slice(0, 160), at: `${(e.filename || "").split("/").pop()}:${e.lineno || 0}` }); });
   addEventListener("pagehide", () => anaBye("hide"));
   document.addEventListener("visibilitychange", () => { if (document.hidden) anaBye("bg"); else ANA.ended = false; });

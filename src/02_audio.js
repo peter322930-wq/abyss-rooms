@@ -122,4 +122,4 @@ function myClear() { MY.list = []; MY.dead = false; MY.bad = 0; MY.ready = true;
 function audioSessApply() { try { const as = /** @type {any} */ (navigator).audioSession; if (as) as.type = MUS.src === "ext" ? "ambient" : "auto"; } catch { } }
 function setMusicSrc(s) { if (!["game", "mine", "ext"].includes(s)) s = "game"; MUS.src = s; localStorage.setItem("abyss_music_src", s); audioSessApply(); if (s === "mine") myRestore(); myNote(); return s; }
 audioSessApply(); if (MUS.src === "mine") myRestore();
-export { MUS, MY, SFX, beep, musicTick, musicToggle, myAdd, myClear, myNext, setMusicSrc, setMusicVol };
+export { MUS, MY, SFX, beep, musicTick, musicToggle, myAdd, myClear, myNext, myRestore, setMusicSrc, setMusicVol };
