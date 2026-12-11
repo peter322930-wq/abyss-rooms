@@ -1,4 +1,4 @@
-import { G, RH, RW, T, VH, VW, cx } from './00_setup.js';
+import { G, RH, RW, T, VH, VW } from './00_setup.js';
 import { ACC, api, meta, saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { banner } from './04_run.js';

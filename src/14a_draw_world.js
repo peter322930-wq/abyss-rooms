@@ -199,7 +199,7 @@ function drawTorches() {
   }
 }
 function drawRoomLighting(F) {
-  const sec = performance.now() / 1000, floor = G.R.floor;
+  const sec = performance.now() / 1000;
   // 12-02 四周暗角改在 bakeRoom 畫一次
   const lights = [];
   if (G.ME) lights.push([G.ME.x, G.ME.y, 165, .28, .12]);

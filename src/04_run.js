@@ -9,7 +9,7 @@ import { diffUnlocked, setState } from './11_panels.js';
 import { NET } from './12_net.js';
 // ---------------------------------------------------------------- run state
 G.state = "lobby"; G.R = null; G.P = null; G.room = null; G.floorMap = null;
-G.drones = []; G.temps = []; G.lines = []; G.bullets = []; G.enemies = []; G.parts = []; G.texts = []; G.pickups = []; G.shake = 0; G.fade = 0; let fadeTo = null; G.hitstop = 0; G.bannerT = 0; G.bannerTxt = "";
+G.drones = []; G.temps = []; G.lines = []; G.bullets = []; G.enemies = []; G.parts = []; G.texts = []; G.pickups = []; G.shake = 0; G.fade = 0; G.hitstop = 0; G.bannerT = 0; G.bannerTxt = "";
 
 // 11-29 co-op: PL = every player in the run (host simulates all of them), ME = the one this browser controls.
 // Most game code still works on the global P ("the player being processed right now"); withP() swaps it.
@@ -137,7 +137,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
-  setTimeout(() => coach("ctl", isTouch ? "💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看" : "💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動", 7), 1200);
+  setTimeout(() => coach("ctl", isTouch ? "💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看" : "💡 按鍵忘了？按 Esc 暫停，裡面可以再看一次按鍵說明", 7), 1200);
 }
 // 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
 // depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.

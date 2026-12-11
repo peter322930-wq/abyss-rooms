@@ -4,7 +4,6 @@ import { here } from './04_run.js';
 import { hits, iceAt, los, move, solidAt } from './06a_collision.js';
 import { artHit, breakCrate, burst, damageEnemy, lowHpP } from './06c_damage.js';
 import { stAdd } from './09_story.js';
-import { draw } from './14a_draw_world.js';
 import { modFire } from './16_mods.js';
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
 // 11-30 黏性瞄準：上一個目標還活著、看得到、距離沒超過最近敵人的 1.35 倍，就繼續打它（不會在兩隻怪之間一直換）
@@ -339,7 +338,7 @@ function fireLaser(w, a) {
   const width = w.width * (G.P.beamMul ?? 1) * (G.P.sizeMul || 1), step = 8, hit = new Set(), H = G.room.grid.length, Wd = G.room.grid[0]?.length ?? 0;
   let bounces = G.P.bounce, walls = G.P.pierce, x1 = x0, y1 = y0;
   for (let seg = 0; seg <= G.P.bounce + G.P.pierce && seg < 40; seg++) {
-    let L = 0, stop = "range", px = Math.floor(x0 / T), py = Math.floor(y0 / T), inWall = false;
+    let L = 0, stop = "range", inWall = false;
     while (L < w.range) {
       const nx = x0 + c * (L + step), ny = y0 + s * (L + step), tx = Math.floor(nx / T), ty = Math.floor(ny / T);
       if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
@@ -347,10 +346,10 @@ function fireLaser(w, a) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
         if (!inWall) { const iw = iceAt(tx, ty); if (iw && iw.kind === "icewall") { iw.hp -= w.dmg * G.P.dmgMul; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 雷射也打得碎二王的冰牆
         const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
-        if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
+        if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; continue; }
         stop = "wall"; break;
       }
-      inWall = false; px = tx; py = ty; L += step;
+      inWall = false; L += step;
     }
     for (const e of [...G.enemies]) {
       if (e.dead || e.spawn > 0 || hit.has(e)) continue;

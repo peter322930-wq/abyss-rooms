@@ -33,7 +33,8 @@ const ticker = setInterval(() => {
     stats.frames++; for (let i = 0; i < 3; i++) A.step(1 / 30);
     const P = A.P, R = A.R; if (!P) return;
     P.inv = 5;   // invincible bot
-    if (A.state === "choice") { document.querySelector("#choiceCards button")?.click(); stats.choices++; return; }
+    if (A.state === "btntut") { const o = document.getElementById("btnTut"); if (o) { o.dispatchEvent(new PointerEvent("pointerdown")); stats.keyTut = 1; } return; }   /* 12-11 電腦版按鍵說明：點一下關掉（順便測關得掉） */
+if (A.state === "choice") { document.querySelector("#choiceCards button")?.click(); stats.choices++; return; }
     if (A.state === "extract") { const b = document.querySelectorAll("#extractBody button"); b[b.length - 1]?.click(); return; }
     if (A.state === "over") { stats.result = document.getElementById("overTitle").textContent; finish(); return; }
     if (A.state !== "play") return;

@@ -2,7 +2,6 @@ import { G, RH, RW, T, VH, VW } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { DF, banner, scale, threat } from './04_run.js';
 import { sysBossN } from './04s_sys.js';
-import { weapon } from './06b_weapons.js';
 import { burst } from './06c_damage.js';
 import { placePet } from './08_player.js';
 import { LORE, camp2Setup, campSetup, lorePlace, loreRoomCleared } from './09_story.js';
@@ -57,7 +56,7 @@ function gatherTo(c) {
 }
 function roomArrive(c) {
   const first = !c.visited; c.visited = true;
-  for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
+  for (const [dx, dy] of Object.values(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
   c.seen = true;
   if (!c.cleared) {
     if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner("⚔ 試煉之間：先打倒這一波敵人"); } else spawnWave(c);

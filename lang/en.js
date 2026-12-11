@@ -1430,3 +1430,26 @@ Object.assign(window.ABYSS_EN, {
   "命中使敵人燃燒（不會造成傷害的神器碰到敵人也算）": "Hits set enemies on fire (non-damaging Artifacts touching enemies count too)",
   "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人（不會造成傷害的神器碰到敵人也算）": "Immune to frost floors and freeze slowdown; hits briefly freeze enemies (non-damaging Artifacts touching enemies count too)",
 });
+
+// 2026-12-11 tools/auto_translate.js 自動翻譯（DeepSeek）19 條
+Object.assign(window.ABYSS_EN, {
+  "💡 按鍵忘了？按 Esc 暫停，裡面可以再看一次按鍵說明": "💡 Forgot the keys? Press Esc to pause and see the controls again",
+  "移動": "Move",
+  "方向鍵也可以": "Arrow keys work too",
+  "滑鼠": "Mouse",
+  "瞄準": "Aim",
+  "子彈往游標的方向飛": "Bullets fly toward the cursor",
+  "左鍵": "Left click",
+  "按住連射（也可以按住 J）": "Hold to fire (or hold J)",
+  "空白鍵": "Space",
+  "換武器": "Swap weapon",
+  "切換身上的兩把武器": "Switch between your two weapons",
+  "撿東西、開寶箱、買東西、走傳送門": "Pick up, open chests, buy, use portals",
+  "角色技能": "Character skill",
+  "有技能的角色才有": "Only characters with a skill",
+  "大地圖": "Map",
+  "看整層樓的房間": "See all rooms on the floor",
+  "暫停畫面可以再看這一頁": "You can view this page again from the pause screen",
+  "<div class=\"btBox\"><h3>⌨ 電腦版按鍵</h3>{0}<div class=\"btGo\">按任何鍵或點一下開始</div></div>": "<div class=\"btBox\"><h3>⌨ Keyboard Controls</h3>{0}<div class=\"btGo\">Press any key or click to start</div></div>",
+  "電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、M 大地圖、Esc 暫停": "PC: WASD to move, mouse to aim and hold to shoot, Space to dash, R for skill, Q to swap weapon, E to interact, M for map, Esc to pause",
+});

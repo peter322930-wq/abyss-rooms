@@ -5,7 +5,6 @@ import { lowHpP } from './06c_damage.js';
 import { npcLines } from './09_story.js';
 import { SKINS } from './10_skins.js';
 import { drawLoreItem, fireflies } from './14a_draw_world.js';
-import { last } from './15_main.js';
 function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
 function drawNpc(it) {
   const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;

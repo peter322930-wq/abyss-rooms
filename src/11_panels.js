@@ -1,20 +1,17 @@
-import { $, ART, ART_SETS, CTRL, G, LANG, LAY_IDS, applyLayout, cx, icHtml, isTouch, layKey, saveCtrl, spr } from './00_setup.js';
+import { $, ART, ART_SETS, CTRL, G, LANG, LAY_IDS, applyLayout, icHtml, isTouch, layKey, saveCtrl, spr } from './00_setup.js';
 import { ACC, COMM_ON, accDo, accRunEnd, accSwitch, acctFmt, api, lv, meta, saveNow } from './01_save.js';
 import { MUS, MY, SFX, musicToggle, myAdd, myClear, myNext, myRestore, setMusicSrc, setMusicVol } from './02_audio.js';
 import { keys, mouse } from './03_input.js';
 import { DF, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, saveRun, setManaOn, startRun, todayState } from './04_run.js';
 import { sysAbandon, sysEnd, sysFloorDone, sysGate, sysOn } from './04s_sys.js';
 import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
-import { move } from './06a_collision.js';
 import { giveRelic, renderChars } from './08_player.js';
 import { ACH, LORE, LORE2, achCheck, achDone, achQueue, codexHave, codexMerge, lore2Have, loreHave, runStats, stAdd, statsMerge, statsNow } from './09_story.js';
 import { rubies } from './10_skins.js';
-import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, rd, shareInvite } from './12_net.js';
-import { draw } from './14a_draw_world.js';
+import { NET, extractWaitTxt, joinCode, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, shareInvite } from './12_net.js';
 import { IS_ITCH, anaClick, apiPost } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
 import { diffAsk, hubOnState, hubOpen, hubRefresh } from './17_hub.js';
-import { last } from './15_main.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
@@ -23,14 +20,31 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play") btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
 // 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", "射擊", "按住連射，自動瞄準最近的敵人"], ["bRoll", "roll", "翻滾", "往前衝一段，翻滾中不會受傷"], ["bSwap", "swap", "換槍", "切換身上的武器"],
   ["bUse", "use", "互動", "撿東西、開寶箱、買東西（能用時會發亮）"], ["bSkill", "skill", "技能", "角色專屬技能，數字是冷卻秒數"]];
-function btnTutMaybe() { let seen = false; try { seen = !!localStorage.getItem("abyss_btntut"); } catch { } if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
+function btnTutMaybe() { const K = isTouch ? "abyss_btntut" : "abyss_keytut"; let seen = false; try { seen = !!localStorage.getItem(K); } catch { } if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
+// 12-11 玩家回報：電腦版第一次進來不知道按鍵在哪（以前只有畫面邊緣一行小字 7 秒）→ 電腦版也跳一整頁按鍵說明（鍵帽樣式），
+// 單人時遊戲暫停；按任何鍵或點一下就關；暫停選單「再看一次按鍵說明」可以重看。
+/** @type {[string[], string, string][]} */
+const KEY_TUT = [[["W", "A", "S", "D"], "移動", "方向鍵也可以"], [["滑鼠"], "瞄準", "子彈往游標的方向飛"], [["左鍵"], "射擊", "按住連射（也可以按住 J）"], [["空白鍵"], "翻滾", "往前衝一段，翻滾中不會受傷"],
+  [["Q"], "換武器", "切換身上的兩把武器"], [["E"], "互動", "撿東西、開寶箱、買東西、走傳送門"], [["R"], "角色技能", "有技能的角色才有"], [["M"], "大地圖", "看整層樓的房間"], [["Esc"], "暫停", "暫停畫面可以再看這一頁"]];
+function showKeyTut() {
+  if ($("btnTut")) return; try { localStorage.setItem("abyss_keytut", "1"); } catch { }
+  const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
+  keys.clear(); mouse.down = false;
+  const ov = document.createElement("div"); ov.id = "btnTut"; ov.className = "keyTut";
+  const rows = KEY_TUT.map(([ks, name, desc]) => `<div class="btRow"><span class="kcaps">${ks.map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span><span><b>${esc(name)}</b>${esc(desc)}</span></div>`).join("");
+  ov.innerHTML = `<div class="btBox"><h3>⌨ 電腦版按鍵</h3>${rows}<div class="btGo">按任何鍵或點一下開始</div></div>`;
+  const close = (e) => { removeEventListener("keydown", close, true); if (!ov.isConnected) return; e?.preventDefault?.(); e?.stopImmediatePropagation?.(); ov.remove(); keys.clear(); mouse.down = false; if (freeze && G.state === "btntut") G.state = "play"; };
+  setTimeout(() => { ov.addEventListener("pointerdown", close); addEventListener("keydown", close, true); }, 350);   // 剛跳出來那一下不算（還按著移動鍵的話不會直接關掉）
+  document.body.append(ov);
+}
 function showBtnTut() {
-  if (!isTouch || $("btnTut")) return; try { localStorage.setItem("abyss_btntut", "1"); } catch { }
+  if (!isTouch) { showKeyTut(); return; }
+  if ($("btnTut")) return; try { localStorage.setItem("abyss_btntut", "1"); } catch { }
   const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
   const ov = document.createElement("div"); ov.id = "btnTut";
   let rows = "", rings = "", n = 0;
@@ -574,7 +588,8 @@ onClick("bMpEndless", () => mpStartRun(true));
 onClick("bMpLeave", () => { if (NET.role) { mpReset(); mpRender(); mpMsg("已離開房間。"); } else { renderLobby(); setState("lobby"); } });
 onClick("bWaitLeave", () => { if (NET.role === "guest") { mpReset(); G.R = null; renderLobby(); setState("lobby"); } });
 $("bResume").onclick = () => setState("play");
-if ($("bBtnTut")) $("bBtnTut").onclick = () => { setState("play"); setTimeout(showBtnTut, 60); };   // 12-04 暫停畫面：再看一次按鍵說明
+if ($("bBtnTut")) $("bBtnTut").onclick = () => { setState("play"); setTimeout(showBtnTut, 60); };
+if ($("bKeyTut")) $("bKeyTut").onclick = () => { setState("play"); setTimeout(showKeyTut, 60); };   // 12-11 電腦版   // 12-04 暫停畫面：再看一次按鍵說明
 $("bQuit").onclick = () => { if (NET.role === "guest") { mpReset(); G.R = null; G.PL = []; G.ME = null; renderLobby(); setState("lobby"); return; } endRun(false, false); };
 $("bEndOff").onclick = () => { if (G.R?.endless && !G.R.sys) endRun(false, true); };   // 11-29 owner: leave endless mode any time, crystals kept
 // 11-30 操作設定：點一下就換下一個選項，存在這台裝置
@@ -586,6 +601,7 @@ const CTL_OPTS = [
     { lab: "光影效果", key: "gfx", opts: [[true, "開"], [false, "關"]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
   { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["high", "高"], ["low", "省電"]] },
+  { lab: "介面大小", key: "hud", opts: [["m", "中"], ["s", "小"], ["l", "大"]] },   /* 12-11 新手問卷：左上角資訊和小地圖擋畫面，希望能縮放 */
   { lab: "對話文字", key: "dlg", opts: [["m", "中"], ["l", "大"], ["s", "小"]] },   /* 12-05 主人：NPC 對話框字的大小 */
   { lab: "鏡頭", key: "cam", opts: [["auto", "自動"], ["follow", "跟隨角色"], ["room", "整間房"]] },   /* 12-05 自動＝手機跟隨、電腦整間房 */
 ];

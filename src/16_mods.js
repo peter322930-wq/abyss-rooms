@@ -1,12 +1,10 @@
-import { $, G, LANG, TAU, VH, VW, cx, i18nAny, isTouch, spr } from './00_setup.js';
+import { $, G, LANG, TAU, VH, VW, i18nAny, isTouch, spr } from './00_setup.js';
 import { alivePL, banner, startRun, withP } from './04_run.js';
 import { addEnemy, goRoom } from './05_rooms.js';
 import { burst, damageEnemy, enemyShot } from './06c_damage.js';
 import { renderLobby, setState } from './11_panels.js';
 import { NET } from './12_net.js';
-import { draw } from './14a_draw_world.js';
 import { bkButton } from './16b_mod_blockly.js';
-import { stage } from './15_main.js';
 // ---------------------------------------------------------------- 12-03 積木模組（封閉測試）
 // 玩家不寫程式：一個模組＝幾條「規則」，每條＝事件 → 條件（可疊，全部成立）→ 行為（可串，依序做）。存成 JSON，由這裡的直譯器執行；
 // 不跑玩家的程式碼，碰不到帳號、結算、網路。所有積木都在 MB 這張表（RISKS_PLAN 第 5 項），數值一律夾在上下限內（第 3 項硬上限）。
@@ -365,7 +363,7 @@ function modFireOne(rule, owner, R) {
   modRunActs(rule, owner, R, 0);
 }
 // Boss 攻擊力倍率（enemyShot 那邊乘上）
-function modBossPow(e) { return e?.modPow ?? 1; }
+
 function modDraw(cx) {
   const R = G.R?.modRun; modDbgPanel(R); if (!R) return;
   for (const u of R.allies) {

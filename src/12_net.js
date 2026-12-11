@@ -1,4 +1,4 @@
-import { $, G, T, VH, VW, clamp, dist, i18nAny, icHtml, isTouch } from './00_setup.js';
+import { $, G, VH, VW, clamp, dist, i18nAny, icHtml, isTouch } from './00_setup.js';
 import { ACC, accRunEnd, accRunStart, meta, saveNow, saveSoon } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { PCOL, banner, here, startRun, withP } from './04_run.js';
@@ -12,7 +12,6 @@ import { SKINS, ownedSkin, playFx } from './10_skins.js';
 import { nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
 import { bulletHitPlayer, itemLabel, readLocalInput } from './13_update.js';
 import { itemRarity } from './14b_draw_entities.js';
-import { BC } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
 // The host's browser runs the whole game; guests only send input (move / aim / fire / actions) and draw the snapshots the host
 // sends 15 times a second. Up to 4 players. Everyone keeps their own permanent upgrades and gets the crystals of the run.
@@ -149,7 +148,7 @@ function makeSnap(sub = false, noB = false) {   // 12-06 noB＝不打包子彈�
 }
 // 12-04 卡頓優化：資料瘦身
 // 怪物：0／空的欄位不送；種類、名字、顏色、菁英這些不會變的，只在這位房客第一次看到這隻怪時送（ES），每 3 秒全部補送一次
-const E_STATIC = ["ty", "b", "n", "c", "el"];
+
 function packE(e) {
   const o = { i: e.id, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), st: e.st, gh: e.hitsN || 0, gr: e.rollsN || 0, gp: Math.round(e.grip || 0), sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 };
   for (const k in o) if (k !== "i" && k !== "x" && k !== "y" && !o[k]) delete o[k];

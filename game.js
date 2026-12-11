@@ -66,7 +66,7 @@ const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
 // 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
 const LAY_IDS = ["bFire", "bRoll", "bSwap", "bUse", "bSkill", "bPause"];
 function layKey() { return innerWidth >= innerHeight ? "l" : "p"; }
@@ -498,7 +498,7 @@ holdBtn("bRoll", () => doAct("roll")); holdBtn("bSwap", () => doAct("swap")); ho
 
 // ---------------------------------------------------------------- run state
 G.state = "lobby"; G.R = null; G.P = null; G.room = null; G.floorMap = null;
-G.drones = []; G.temps = []; G.lines = []; G.bullets = []; G.enemies = []; G.parts = []; G.texts = []; G.pickups = []; G.shake = 0; G.fade = 0; let fadeTo = null; G.hitstop = 0; G.bannerT = 0; G.bannerTxt = "";
+G.drones = []; G.temps = []; G.lines = []; G.bullets = []; G.enemies = []; G.parts = []; G.texts = []; G.pickups = []; G.shake = 0; G.fade = 0; G.hitstop = 0; G.bannerT = 0; G.bannerTxt = "";
 
 // 11-29 co-op: PL = every player in the run (host simulates all of them), ME = the one this browser controls.
 // Most game code still works on the global P ("the player being processed right now"); withP() swaps it.
@@ -626,7 +626,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
-  setTimeout(() => coach("ctl", isTouch ? _L("💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看") : _L("💡 WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、Q 換武器、E 互動"), 7), 1200);
+  setTimeout(() => coach("ctl", isTouch ? _L("💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看") : _L("💡 按鍵忘了？按 Esc 暫停，裡面可以再看一次按鍵說明"), 7), 1200);
 }
 // 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
 // depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.
@@ -877,7 +877,7 @@ function gatherTo(c) {
 }
 function roomArrive(c) {
   const first = !c.visited; c.visited = true;
-  for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
+  for (const [dx, dy] of Object.values(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
   c.seen = true;
   if (!c.cleared) {
     if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner(_L("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！")); } else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner(_L("⚔ 試煉之間：先打倒這一波敵人")); } else spawnWave(c);
@@ -1477,7 +1477,7 @@ function fireLaser(w, a) {
   const width = w.width * (G.P.beamMul ?? 1) * (G.P.sizeMul || 1), step = 8, hit = new Set(), H = G.room.grid.length, Wd = G.room.grid[0]?.length ?? 0;
   let bounces = G.P.bounce, walls = G.P.pierce, x1 = x0, y1 = y0;
   for (let seg = 0; seg <= G.P.bounce + G.P.pierce && seg < 40; seg++) {
-    let L = 0, stop = "range", px = Math.floor(x0 / T), py = Math.floor(y0 / T), inWall = false;
+    let L = 0, stop = "range", inWall = false;
     while (L < w.range) {
       const nx = x0 + c * (L + step), ny = y0 + s * (L + step), tx = Math.floor(nx / T), ty = Math.floor(ny / T);
       if (nx < 0 || ny < 0 || nx > VW || ny > VH) { stop = "edge"; break; }
@@ -1485,10 +1485,10 @@ function fireLaser(w, a) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
         if (!inWall) { const iw = iceAt(tx, ty); if (iw && iw.kind === "icewall") { iw.hp -= w.dmg * G.P.dmgMul; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 雷射也打得碎二王的冰牆
         const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
-        if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; px = tx; py = ty; continue; }
+        if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; continue; }
         stop = "wall"; break;
       }
-      inWall = false; px = tx; py = ty; L += step;
+      inWall = false; L += step;
     }
     for (const e of [...G.enemies]) {
       if (e.dead || e.spawn > 0 || hit.has(e)) continue;
@@ -1566,7 +1566,6 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
     }
   }
 }
-function autoFire() { return false; }   // touch players hold the fire button (auto-aim picks the target)
 function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
   if (DF().bulletCap && G.bullets.length > DF().bulletCap) return;   // 12-09 系統模式：三隻王一起出招，畫面上的子彈太多就先不放（防手機卡）
   if (e.ghost) {   // 11-30 幽幽之王：吸收的天賦套在每一發子彈上；子彈太多就不放（防卡）
@@ -2445,14 +2444,31 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? _L`等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? _L`等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play" && isTouch) btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
+  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play") btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
 // 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", _L("射擊"), _L("按住連射，自動瞄準最近的敵人")], ["bRoll", "roll", _L("翻滾"), _L("往前衝一段，翻滾中不會受傷")], ["bSwap", "swap", _L("換槍"), _L("切換身上的武器")],
   ["bUse", "use", _L("互動"), _L("撿東西、開寶箱、買東西（能用時會發亮）")], ["bSkill", "skill", _L("技能"), _L("角色專屬技能，數字是冷卻秒數")]];
-function btnTutMaybe() { let seen = false; try { seen = !!localStorage.getItem("abyss_btntut"); } catch { } if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
+function btnTutMaybe() { const K = isTouch ? "abyss_btntut" : "abyss_keytut"; let seen = false; try { seen = !!localStorage.getItem(K); } catch { } if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
+// 12-11 玩家回報：電腦版第一次進來不知道按鍵在哪（以前只有畫面邊緣一行小字 7 秒）→ 電腦版也跳一整頁按鍵說明（鍵帽樣式），
+// 單人時遊戲暫停；按任何鍵或點一下就關；暫停選單「再看一次按鍵說明」可以重看。
+/** @type {[string[], string, string][]} */
+const KEY_TUT = [[["W", "A", "S", "D"], _L("移動"), _L("方向鍵也可以")], [[_L("滑鼠")], _L("瞄準"), _L("子彈往游標的方向飛")], [[_L("左鍵")], _L("射擊"), _L("按住連射（也可以按住 J）")], [[_L("空白鍵")], _L("翻滾"), _L("往前衝一段，翻滾中不會受傷")],
+  [["Q"], _L("換武器"), _L("切換身上的兩把武器")], [["E"], _L("互動"), _L("撿東西、開寶箱、買東西、走傳送門")], [["R"], _L("角色技能"), _L("有技能的角色才有")], [["M"], _L("大地圖"), _L("看整層樓的房間")], [["Esc"], _L("暫停"), _L("暫停畫面可以再看這一頁")]];
+function showKeyTut() {
+  if ($("btnTut")) return; try { localStorage.setItem("abyss_keytut", "1"); } catch { }
+  const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
+  keys.clear(); mouse.down = false;
+  const ov = document.createElement("div"); ov.id = "btnTut"; ov.className = "keyTut";
+  const rows = KEY_TUT.map(([ks, name, desc]) => `<div class="btRow"><span class="kcaps">${ks.map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span><span><b>${esc(name)}</b>${esc(desc)}</span></div>`).join("");
+  ov.innerHTML = _L`<div class="btBox"><h3>⌨ 電腦版按鍵</h3>${rows}<div class="btGo">按任何鍵或點一下開始</div></div>`;
+  const close = (e) => { removeEventListener("keydown", close, true); if (!ov.isConnected) return; e?.preventDefault?.(); e?.stopImmediatePropagation?.(); ov.remove(); keys.clear(); mouse.down = false; if (freeze && G.state === "btntut") G.state = "play"; };
+  setTimeout(() => { ov.addEventListener("pointerdown", close); addEventListener("keydown", close, true); }, 350);   // 剛跳出來那一下不算（還按著移動鍵的話不會直接關掉）
+  document.body.append(ov);
+}
 function showBtnTut() {
-  if (!isTouch || $("btnTut")) return; try { localStorage.setItem("abyss_btntut", "1"); } catch { }
+  if (!isTouch) { showKeyTut(); return; }
+  if ($("btnTut")) return; try { localStorage.setItem("abyss_btntut", "1"); } catch { }
   const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
   const ov = document.createElement("div"); ov.id = "btnTut";
   let rows = "", rings = "", n = 0;
@@ -2996,7 +3012,8 @@ onClick("bMpEndless", () => mpStartRun(true));
 onClick("bMpLeave", () => { if (NET.role) { mpReset(); mpRender(); mpMsg(_L("已離開房間。")); } else { renderLobby(); setState("lobby"); } });
 onClick("bWaitLeave", () => { if (NET.role === "guest") { mpReset(); G.R = null; renderLobby(); setState("lobby"); } });
 $("bResume").onclick = () => setState("play");
-if ($("bBtnTut")) $("bBtnTut").onclick = () => { setState("play"); setTimeout(showBtnTut, 60); };   // 12-04 暫停畫面：再看一次按鍵說明
+if ($("bBtnTut")) $("bBtnTut").onclick = () => { setState("play"); setTimeout(showBtnTut, 60); };
+if ($("bKeyTut")) $("bKeyTut").onclick = () => { setState("play"); setTimeout(showKeyTut, 60); };   // 12-11 電腦版   // 12-04 暫停畫面：再看一次按鍵說明
 $("bQuit").onclick = () => { if (NET.role === "guest") { mpReset(); G.R = null; G.PL = []; G.ME = null; renderLobby(); setState("lobby"); return; } endRun(false, false); };
 $("bEndOff").onclick = () => { if (G.R?.endless && !G.R.sys) endRun(false, true); };   // 11-29 owner: leave endless mode any time, crystals kept
 // 11-30 操作設定：點一下就換下一個選項，存在這台裝置
@@ -3008,6 +3025,7 @@ const CTL_OPTS = [
     { lab: _L("光影效果"), key: "gfx", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: _L("畫面震動"), key: "shake", opts: [["mid", _L("中")], ["strong", _L("強")], ["off", _L("關")]] },
   { lab: _L("畫質"), key: "quality", opts: [["auto", _L("自動")], ["high", _L("高")], ["low", _L("省電")]] },
+  { lab: _L("介面大小"), key: "hud", opts: [["m", _L("中")], ["s", _L("小")], ["l", _L("大")]] },   /* 12-11 新手問卷：左上角資訊和小地圖擋畫面，希望能縮放 */
   { lab: _L("對話文字"), key: "dlg", opts: [["m", _L("中")], ["l", _L("大")], ["s", _L("小")]] },   /* 12-05 主人：NPC 對話框字的大小 */
   { lab: _L("鏡頭"), key: "cam", opts: [["auto", _L("自動")], ["follow", _L("跟隨角色")], ["room", _L("整間房")]] },   /* 12-05 自動＝手機跟隨、電腦整間房 */
 ];
@@ -3345,7 +3363,7 @@ function makeSnap(sub = false, noB = false) {   // 12-06 noB＝不打包子彈�
 }
 // 12-04 卡頓優化：資料瘦身
 // 怪物：0／空的欄位不送；種類、名字、顏色、菁英這些不會變的，只在這位房客第一次看到這隻怪時送（ES），每 3 秒全部補送一次
-const E_STATIC = ["ty", "b", "n", "c", "el"];
+
 function packE(e) {
   const o = { i: e.id, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), st: e.st, gh: e.hitsN || 0, gr: e.rollsN || 0, gp: Math.round(e.grip || 0), sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 };
   for (const k in o) if (k !== "i" && k !== "x" && k !== "y" && !o[k]) delete o[k];
@@ -4129,7 +4147,7 @@ function drawTorches() {
   }
 }
 function drawRoomLighting(F) {
-  const sec = performance.now() / 1000, floor = G.R.floor;
+  const sec = performance.now() / 1000;
   // 12-02 四周暗角改在 bakeRoom 畫一次
   const lights = [];
   if (G.ME) lights.push([G.ME.x, G.ME.y, 165, .28, .12]);
@@ -4726,6 +4744,8 @@ function drawCinema() {
 const HL = { dock: false, el: null, ctx: null, a: 0.88, mapA: 0.88, boxW: 330, boxH: 140, mapX: 0, mapH: 130, key: "", keyT: 0, used: false, dirty: false,
   side: false, sEl: /** @type {any} */ (null), sCtx: /** @type {any} */ (null), sW: 0, sDirty: false, sw: false };
 const sClear = () => { const c = HL.sCtx; if (!c) return; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, HL.sEl.width, HL.sEl.height); c.restore(); };
+// 12-11 新手問卷「左上角資訊擋畫面，希望可以縮放」→ 操作設定「介面大小：小／中／大」，左上資訊框和小地圖一起縮放（中＝原本大小）
+const hudK = () => ({ s: 0.8, m: 1, l: 1.15 })[CTRL.hud] || 1;
 function hudBegin(region) {
   if (region === "map" && HL.side && HL.sCtx) { sClear(); HL.sDirty = true; HL.sw = true; setCx(HL.sCtx); return; }
   if (HL.dock && HL.ctx) { setCx(HL.ctx); return; }
@@ -4753,7 +4773,7 @@ function drawHud() {
     HL.mapA += ((hudNear(HL.mapX, 0, VW, HL.mapH) ? 0.22 : 0.78) - HL.mapA) * 0.2;
   }
   hudBegin("box");
-  const HK = isTouch ? 1.3 : 1; cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
+  const HK = (isTouch ? 1.3 : 1) * hudK(); cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
   { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; const cnt = new Map(); for (const k of G.P.relics) cnt.set(k, (cnt.get(k) ?? 0) + 1); let x = 10;   // 先量遺物排幾行，底板才包得剛好
       for (const [k, n] of cnt) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
     const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 34 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, Math.max(G.P.maxShield, G.P.shield || 0) > 14 ? 120 : 26 + Math.max(G.P.maxShield, G.P.shield || 0) * 18, G.R?.mana ? 215 : 0); if (G.P.relics.includes("piggy")) mx += 62;
@@ -4807,7 +4827,7 @@ function drawHud() {
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
   // 12-05 玩家：小地圖太小 → 框加大，而且照這層看得到的房間範圍自動放大、置中（以前固定 9×9 格，房間只擠在一角）
-  const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : isTouch && !HL.dock ? 112 : 150, mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
+  const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : Math.round((isTouch && !HL.dock ? 112 : 150) * hudK()),   /* 12-11 設定「介面大小」 */ mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
   let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const c of G.floorMap.values()) if (c.seen) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
   if (x1 < x0) { x0 = x1 = G.room.x; y0 = y1 = G.room.y; }
   const S = Math.max(9, Math.min(isTouch && !HL.dock ? 24 : 28, Math.floor(BOX / Math.max(x1 - x0 + 1, y1 - y0 + 1, 4))));
@@ -4960,6 +4980,7 @@ function drawBigMap() {
 }addEventListener("pointerdown", (e) => {
   if (G.mapBig) { G.mapBig = false; e.preventDefault(); e.stopPropagation(); return; }
   if (!G.R || !G.floorMap || G.state !== "play" || !HL.mapRect) return;
+  if (isTouch && !HL.dock && G.room && !G.room.cleared && G.enemies.some((q) => !q.dead)) return;   // 12-11 新手問卷：打怪時一直誤點到右上角小地圖（會開大地圖＋暫停）→ 手機上地圖在遊戲畫面裡時，戰鬥中點小地圖不開、觸控照常給操作；清完房間再點就會開
   if (HL.side && isTouch) return;   // 12-05 手機橫向小地圖在左邊黑邊＝拇指移動的地方 → 不攔截觸控，免得一按就開大地圖
   const sd = HL.side && HL.sEl, el = sd ? HL.sEl : HL.dock && HL.el ? HL.el : cv, r = el.getBoundingClientRect(); if (!r.width) return;
   const k = (sd ? HL.sW : VW) / r.width, ux = (e.clientX - r.left) * k + (sd ? VW - HL.sW : 0), uy = (e.clientY - r.top) * k, [x, y, w, h] = HL.mapRect;   // 12-05 側邊小地圖也能點開
@@ -5475,7 +5496,7 @@ function modFireOne(rule, owner, R) {
   modRunActs(rule, owner, R, 0);
 }
 // Boss 攻擊力倍率（enemyShot 那邊乘上）
-function modBossPow(e) { return e?.modPow ?? 1; }
+
 function modDraw(cx) {
   const R = G.R?.modRun; modDbgPanel(R); if (!R) return;
   for (const u of R.allies) {

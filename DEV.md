@@ -225,3 +225,5 @@
 - 12-11 v3.6：`credits.html`（手寫檔）GitHub 區塊下面加 `#ytaudio`「🎵 自訂音樂小工具」，連到 https://github.com/peter322930-wq/yt-audio-gui （主人的 Windows YouTube 轉音檔小工具）；點擊記 `ytaudio`（頁尾腳本）。credits.html 加了新中文字要重跑 `python -I -X utf8 tools/zhs_build.py`，`lang/zhs_page.js` 有變就改 credits.html 裡它的 `?v=`（現在 c1211y）。
 - 12-11 v3.7：`credits.html` 的 `#ytaudio` 區塊補免責一句（和 YouTube 官方沒有關係、內容怎麼用使用者自己負責）；`community/rules.html` 加「內容的責任」一節（中／英／日三段都要改，簡體靠 zhs_page.js 轉；玩家上傳的內容由上傳的人負責、被盜用可從意見回饋通知移除），最後更新日改 12-11。兩頁的 `zhs_page.js?v=` 現在都是 c1211z。
 - 12-11 主人：不造成傷害的神器也吃寒霜之心（冰凍）和餘燼核心（燃燒）。`06c_damage.js` artHit(e, p)（跟一般命中共用冰凍冷卻、不扣血、不觸發其他命中效果）；掛在：掃帚擊飛、傳送槍子彈打中＋怪物被傳送、違建槍子彈打中、引力干涉炮子彈打中＋怪被吸進黑洞、反重力推進器落地半徑 64（`jetpack.landR` 可調）。傳送門／黑洞記住開的人（pp）。測試網址 /intro/rogue_artfx/，**等主人說上線**；改前備份 `src\*.bak_20261211_artstatus`。
+
+- 12-12 程式清理（主人：把沒必要的刪了）：tsc --noUnusedLocals 找到 25 個沒用到的 import／變數／函式（autoFire、modBossPow、E_STATIC、fadeTo、px/py 等）全拿掉；沒有「匯出了卻沒人用」的函式。工作資料夾清掉 _build_backups 舊備份（留最近 20 份）、tools\_patch_* 一次性修補腳本、11～12-03 的 .bak（都丟資源回收筒）。lang 檔裡已沒用到的舊翻譯每語言約 80 條／9 KB，沒刪（效果小、ja 要連 lang_work 一起改）。改前 src 備份 `_src_backups\20261212_cleanup\`。跟電腦版按鍵說明一起放在測試網址 /intro/rogue_keytut/。

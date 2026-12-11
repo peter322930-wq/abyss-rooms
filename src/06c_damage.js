@@ -10,7 +10,6 @@ import { lorePlace, stAdd } from './09_story.js';
 import { die } from './11_panels.js';
 import { NET } from './12_net.js';
 import { modFire } from './16_mods.js';
-function autoFire() { return false; }   // touch players hold the fire button (auto-aim picks the target)
 function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
   if (DF().bulletCap && G.bullets.length > DF().bulletCap) return;   // 12-09 系統模式：三隻王一起出招，畫面上的子彈太多就先不放（防手機卡）
   if (e.ghost) {   // 11-30 幽幽之王：吸收的天賦套在每一發子彈上；子彈太多就不放（防卡）
