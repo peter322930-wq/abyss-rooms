@@ -1261,17 +1261,17 @@ function firePortal(w) {
   const a = G.P.aim; G.bullets.push({ x: G.P.x + Math.cos(a) * 18, y: G.P.y + Math.sin(a) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size, dmg: 0, crit: false, own: "p", life: w.range / w.speed, pierce: 0, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0, blast: 0, color: w.color, hit: new Set(), pp: G.P, portal: true });
   SFX.shoot();
 }
-function makePortal(x, y) {
+function makePortal(x, y, pp) {
   const L = G.portals || (G.portals = []);
   x = clamp(x, T + 16, VW - T - 16); y = clamp(y, T + 16, VH - T - 16);
-  L.push({ x, y, t: 0 }); if (L.length > 2) L.shift();
+  L.push({ x, y, t: 0, pp }); if (L.length > 2) L.shift();
   burst(x, y, L.length === 2 ? "#ffa040" : "#7a9aff", 18);
 }
 function portalTick(dt) {
   const L = G.portals; if (!L?.length) return; for (const p of L) p.t += dt; if (L.length < 2) return;
   for (const e of G.enemies) {
     if (e.dead || e.spawn > 0 || e.boss) continue; e.ptCd = (e.ptCd ?? 0) - dt; if (e.ptCd > 0) continue;
-    for (let i = 0; i < 2; i++) { const a = L[i], b = L[1 - i]; if (Math.hypot(e.x - a.x, e.y - a.y) < 18 + (e.r ?? 12) * 0.6) { e.x = b.x; e.y = b.y; e.ptCd = 1.2; burst(a.x, a.y, "#7a9aff", 10); burst(b.x, b.y, "#ffa040", 10); G.texts.push({ x: b.x, y: b.y - (e.r ?? 12) - 12, t: _L("送啦"), c: "#d8c8ff", life: 0.9 }); break; } }
+    for (let i = 0; i < 2; i++) { const a = L[i], b = L[1 - i]; if (Math.hypot(e.x - a.x, e.y - a.y) < 18 + (e.r ?? 12) * 0.6) { e.x = b.x; e.y = b.y; e.ptCd = 1.2; artHit(e, a.pp ?? b.pp); burst(a.x, a.y, "#7a9aff", 10); burst(b.x, b.y, "#ffa040", 10); G.texts.push({ x: b.x, y: b.y - (e.r ?? 12) - 12, t: _L("送啦"), c: "#d8c8ff", life: 0.9 }); break; } }
   }
   // 12-05 主人：玩家和隊友也能走傳送門。傳過去之後要先走出那個門的範圍才能再傳（不然站著會來回彈）；在空中（推進器）不傳
   for (const p of G.PL) {
@@ -1313,10 +1313,10 @@ function makeWall(x, y) {
   burst(gx, gy, "#e88464", 14); G.texts.push({ x: gx, y: gy - 26, t: DATA.weapons.wallgun.note, c: "#ff5a4a", life: 1.1 }); beep(120, 0.12, "square", 0.05, -30);
 }
 function bhRelease(h) { for (const e of G.enemies) if (e.bh === h) { e.bh = null; e.kbT = 0; burst(e.x, e.y, "#b070ff", 6); } }
-function makeBhole(x, y) {
+function makeBhole(x, y, pp) {
   const B = DATA.weapons.gravcannon.bh; x = clamp(x, T + 16, VW - T - 16); y = clamp(y, T + 16, VH - T - 16);
   const L = G.bholes || (G.bholes = []); while (L.length) bhRelease(L.shift());
-  L.push({ x, y, t: 0, life: B.life, txtT: 0 }); burst(x, y, "#7a3aff", 22); G.shake = Math.max(G.shake, 4); beep(90, 0.35, "sine", 0.06, -40);
+  L.push({ x, y, t: 0, life: B.life, txtT: 0, pp }); burst(x, y, "#7a3aff", 22); G.shake = Math.max(G.shake, 4); beep(90, 0.35, "sine", 0.06, -40);
 }
 function bholeTick(dt) {
   const L = G.bholes; if (!L?.length) return; const B = DATA.weapons.gravcannon.bh;
@@ -1332,7 +1332,7 @@ function bholeTick(dt) {
       }
       if (e.bh) continue;
       const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
-      if (d < B.catch + (e.r ?? 12) * 0.5) { e.bh = h; e.bhA = Math.atan2(-dy, -dx); e.bhR = d; e.kbT = 0; burst(e.x, e.y, "#b070ff", 8); continue; }
+      if (d < B.catch + (e.r ?? 12) * 0.5) { e.bh = h; e.bhA = Math.atan2(-dy, -dx); e.bhR = d; e.kbT = 0; artHit(e, h.pp); burst(e.x, e.y, "#b070ff", 8); continue; }
       if (d < B.pull) { const k = (1 - d / B.pull) * 0.7 + 0.3, s = B.force * k * dt / (d || 1); move(e, dx * s, dy * s, e.d.ghost ? "ghost" : "walk"); }
     }
     for (const b of G.bullets) {   // 怪物的子彈：往黑洞彎過去，到中心就被吞掉
@@ -1375,7 +1375,7 @@ function jumpTick(P, dt) {
   P.jumpT -= dt; const k = 1 - Math.max(0, P.jumpT) / (P.jumpDur || 0.55);
   P.x = P.jx0 + (P.jx1 - P.jx0) * k; P.y = P.jy0 + (P.jy1 - P.jy0) * k;
   if (Math.random() < 0.7) G.parts.push({ x: P.x + (Math.random() - 0.5) * 8, y: P.y + 8, vx: 0, vy: 50, life: 0.3, c: Math.random() < 0.5 ? "#5ad8ff" : "#ffd25a", s: 3 });
-  if (P.jumpT <= 0) { P.jumpT = 0; P.x = P.jx1; P.y = P.jy1; burst(P.x, P.y + 10, "#9adfff", 18); G.shake = Math.max(G.shake, 6); G.texts.push({ x: P.x, y: P.y - 34, t: _L("牛頓起床"), c: "#9adfff", life: 1.2 }); }
+  if (P.jumpT <= 0) { P.jumpT = 0; P.x = P.jx1; P.y = P.jy1; burst(P.x, P.y + 10, "#9adfff", 18); G.shake = Math.max(G.shake, 6); for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) < (DATA.weapons.jetpack.landR ?? 64) + (e.r ?? 12)) artHit(e, P); G.texts.push({ x: P.x, y: P.y - 34, t: _L("牛頓起床"), c: "#9adfff", life: 1.2 }); }
 }
 function jumpH(P) { return P?.jumpT > 0 ? Math.sin(Math.PI * (1 - P.jumpT / (P.jumpDur || 0.55))) * (DATA.weapons.jetpack.jumpH ?? 60) : 0; }
 function drawPortals() {
@@ -1440,7 +1440,7 @@ function slashAll(w) {
 function slash(w, aim, hit, mul, spinArc = 0) {   /* spinArc＞0＝環星儀的迴旋斬：這一小段只掃這麼寬，粒子也少放 */
   const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = spinArc ? Math.min(meleeArc(w), spinArc) : meleeArc(w), pStep = spinArc ? 5 : 1;
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
-  for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) knockEnemy(e, w.kb); else damageEnemy(e, dmg, crit, true, { ignite: false }); }
+  for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) { knockEnemy(e, w.kb); artHit(e, G.P); } else damageEnemy(e, dmg, crit, true, { ignite: false }); }
   // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius
   const CR = (w.cutR ?? w.melee * 1.7) * (G.P.sizeMul || 1) * (G.P.meleeMul ?? 1), CA = Math.min(Math.PI, A / 2 + (w.cutArc ?? 0.35));
   const inCut = (b) => { const d = Math.hypot(b.x - G.P.x, b.y - G.P.y), r = b.r || 6; if (d > CR + r) return false; let da = Math.atan2(b.y - G.P.y, b.x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= CA + r / Math.max(d, 1); };
@@ -1624,7 +1624,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src === true && dmg > 0 && G.P.fork > 0 && !b?.fork && Math.random() < G.P.fork) forkShot(e, dmg, b);   /* 12-07 遺物「裂變晶核」 */
   let ampC = null; if (src === true && dmg > 0 && !b?.item) { const m = hitAmp(e); if (m.k !== 1) { dmg *= m.k; ampC = m.c; } }   /* 12-07 遺物：遠視鏡／貼臉拳套／存錢筒／背水一戰（炸彈道具不吃） */
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
-  if (src && G.P.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +G.P.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; }   // 11-30: each extra 寒霜之心 freezes 30% longer
+  if (src) freezeOn(e, G.P);   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
   if (e.shield > 0) { const a = Math.min(e.shield, dmg); e.shield -= a; dmg -= a; shAbs = a; if (e.shield <= 0) { burst(e.x, e.y, "#7ad0ff", 14); G.texts.push({ x: e.x, y: e.y - e.r - 10, t: _L("護盾破了！"), c: "#7ad0ff", life: 0.8 }); } }
   if (src && e.reflect && (e.reflT ?? 0) <= 0 && Math.random() < e.reflect) { e.reflT = 0.35; enemyShot(e, Math.atan2(G.P.y - e.y, G.P.x - e.x), 260, 1, 6, "#ffffff"); }
@@ -1639,6 +1639,14 @@ function damageEnemy(e, dmg, crit, src, b) {
   else G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : ampC ?? "#fff", life: 0.6 });
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
+}
+function freezeOn(e, p) { if (p?.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +p.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; } }
+// 12-11 主人：不會造成傷害的神器（掃帚、傳送槍、違建槍、引力干涉炮、反重力推進器落地）碰到敵人時，也吃寒霜之心的冰凍和餘燼核心的燃燒
+// （不扣血、不觸發其他命中效果；冰凍冷卻跟一般命中共用）。p＝用神器的那個玩家
+function artHit(e, p) {
+  if (!e || e.dead || e.spawn > 0 || !p) return;
+  freezeOn(e, p);
+  if (p.burn && !e.burnImm) e.burn = Math.max(e.burn ?? 0, 2.5);
 }
 // 12-07 遺物「裂變晶核」（主人設計）：玩家的攻擊打中敵人時有機率分裂成 DATA.fork.n 發，各自飛向附近別的敵人；
 // 附近沒有別的敵人就往外飛一小段再繞回來打同一隻（打王也有用）。分裂出來的（b.fork）不會再分裂，炸彈道具也不會觸發。
@@ -3823,8 +3831,8 @@ function updateWorld(dt) {
   for (const b of G.bullets) {
     const bdt = b.own === "e" && blessOn("sands") ? dt * DATA.trial.sands : dt;   // 12-05 時之沙：敵人子彈變慢（射程不變）
     b.life -= bdt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
-    if (b.portal && b.life <= 0) { makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
-    if (b.bhole && b.life <= 0) { makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：飛到盡頭開黑洞 */
+    if (b.portal && b.life <= 0) { makePortal(b.x, b.y, b.pp); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
+    if (b.bhole && b.life <= 0) { makeBhole(b.x, b.y, b.pp); continue; }   /* 12-05 引力干涉炮：飛到盡頭開黑洞 */
     if (b.wall && b.life <= 0) { makeWall(b.x, b.y); continue; }   /* 12-07 違建槍：飛到盡頭蓋牆 */
     if (b.orb) orbStep(b, bdt);   /* 12-07 遺物「環星儀」：繞著玩家轉（下面照常算撞牆、打怪）；12-09 幽幽之王吸收後它的子彈也會繞著它轉 */
     if (b.homing && b.own === "p" && !b.orb) { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
@@ -3832,8 +3840,8 @@ function updateWorld(dt) {
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
     if (b.homing && b.own === "e" && !b.orb) { let t = null, bd = 900; for (const q of G.PL) { if (q.down || !here(q)) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
     if (b.wall && solidAt(tx, ty, "bullet")) { b.life = 0; const own = iceAt(tx, ty); if (own?.kind === "pwall") makeWall(nx, ny); else makeWall(b.x, b.y); continue; }   /* 12-07 違建槍：打到牆就蓋在牆前面那一格；打到自己蓋的牆＝補強 */
-    if (b.bhole && solidAt(tx, ty, "bullet")) { b.life = 0; makeBhole(b.x, b.y); continue; }   /* 12-05 引力干涉炮：打到牆開黑洞 */
-    if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
+    if (b.bhole && solidAt(tx, ty, "bullet")) { b.life = 0; makeBhole(b.x, b.y, b.pp); continue; }   /* 12-05 引力干涉炮：打到牆開黑洞 */
+    if (b.portal && solidAt(tx, ty, "bullet")) { b.life = 0; makePortal(b.x, b.y, b.pp); continue; }   /* 12-04 傳送槍：打到牆／掩體開門（用撞牆前的位置） */
     if ((!(b.phase && b.own === "e") || G.room.grid[ty]?.[tx] === 6) && solidAt(tx, ty, "bullet")) {   /* 12-04 穿牆彈也會被 Boss 房掩體擋下 */
       if (G.room.grid[ty]?.[tx] === 2 && b.own === "p") { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - b.dmg; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
       if (b.own === "e") { const pw = iceAt(tx, ty); if (pw?.kind === "pwall") { pw.hp -= 1; burst(nx, ny, "#e88464", 3); if (pw.hp <= 0) { pw.life = 0; pw.gone = true; burst(tx * T + 20, ty * T + 20, "#e88464", 14); G.texts.push({ x: tx * T + 20, y: ty * T - 6, t: _L("被打垮了"), c: "#ffcf6a", life: 0.8 }); } } }   /* 12-07 違建槍的牆：敵人子彈每打一下扣 1 */
@@ -3848,9 +3856,9 @@ function updateWorld(dt) {
         if (e.dead || e.spawn > 0 || b.hit.has(e)) continue;
         if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
           b.hit.add(e);
-          if (b.bhole) { b.life = 0; makeBhole(b.x, b.y); break; }   /* 12-05 引力干涉炮：打到敵人開黑洞，不受傷 */
-          if (b.wall) { b.life = 0; makeWall(b.x, b.y); break; }   /* 12-07 違建槍：打到敵人就蓋在牠那一格（牆好了會把牠推開），不受傷 */
-          if (b.portal) { b.life = 0; makePortal(b.x, b.y); break; }   /* 12-04 傳送槍：打到敵人開門，不受傷 */
+          if (b.bhole) { b.life = 0; artHit(e, G.P); makeBhole(b.x, b.y, b.pp); break; }   /* 12-05 引力干涉炮：打到敵人開黑洞，不受傷 */
+          if (b.wall) { b.life = 0; artHit(e, G.P); makeWall(b.x, b.y); break; }   /* 12-07 違建槍：打到敵人就蓋在牠那一格（牆好了會把牠推開），不受傷 */
+          if (b.portal) { b.life = 0; artHit(e, G.P); makePortal(b.x, b.y, b.pp); break; }   /* 12-04 傳送槍：打到敵人開門，不受傷 */
           if (b.blast) { explode(b.x, b.y, b.blast, b.dmg, false); b.life = 0; break; }
           damageEnemy(e, b.dmg, b.crit, true, b);
           if (G.R.modRun && !b.modB && (b.pp ?? G.ME) === G.ME) modFire("bhit", { who: "player", e, dmg: b.dmg });   /* 12-04 積木模組「我的子彈打中敵人時」（模組自己射的子彈不算，避免連鎖） */
