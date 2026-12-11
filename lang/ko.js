@@ -1889,3 +1889,14 @@ Object.assign(window.ABYSS_KO, {
   "下一首": "다음 곡",
   "清空": "비우기",
 });
+
+// 2026-12-11 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_KO, {
+  "介面大小": "인터페이스 크기",
+});
+
+// 2026-12-11 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_KO, {
+  "命中使敵人燃燒（不會造成傷害的神器碰到敵人也算）": "적중 시 적을 불태움（피해를 주지 않는 신기도 적과 접촉하면 포함）",
+  "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人（不會造成傷害的神器碰到敵人也算）": "서리 바닥과 빙결 감속 면역, 적중 시 적을 잠시 빙결（피해를 주지 않는 신기도 적과 접촉하면 포함）",
+});

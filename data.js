@@ -59,11 +59,11 @@ const DATA = {
     shield:  { name: "護盾電池", desc: "護盾 +1（每格最多擋 3 點，擋不完的換下一格擋），回充更快", icon: "⬡", apply: (p) => { p.maxShield += 1; p.shieldDelay = Math.max(DATA.caps.shieldDelay ?? 0, p.shieldDelay * 0.8); } },
     boots:   { name: "疾風靴", desc: "移動速度 +15%", icon: "»", apply: (p) => { if (DATA.ultra && p.speed * 1.15 > 190 * DATA.caps.speed) { p.dmgMul *= DATA.caps.overflow; p.speed = Math.max(p.speed, 190 * DATA.caps.speed); return; } p.speed *= 1.15; } },
     crit:    { name: "幸運骰", desc: "15% 機率造成雙倍傷害（最多 50%）", icon: "⚅", apply: (p) => { if (DATA.ultra && p.crit + 0.15 > 1) { p.critMul = Math.min(6, (p.critMul ?? 2) + (p.crit + 0.15 - 1)); p.crit = 1; if (p.critMul >= 6) p.dmgMul *= DATA.caps.overflow; return; } p.crit = Math.min(DATA.caps.chance, p.crit + 0.15); } },
-    burn:    { name: "餘燼核心", desc: "命中使敵人燃燒", icon: "♨", apply: (p) => { p.burn += 1; } },
+    burn:    { name: "餘燼核心", desc: "命中使敵人燃燒（不會造成傷害的神器碰到敵人也算）", icon: "♨", apply: (p) => { p.burn += 1; } },
     big:     { name: "巨彈模組", desc: "子彈和攻擊範圍 +50%（最多 +100%）、傷害 +10%（激光變粗、光劍範圍、光球、手裡劍電擊距離、爆炸都算）", icon: "●", apply: (p) => { p.sizeMul = Math.min(DATA.caps.range, p.sizeMul + 0.5); p.dmgMul *= DATA.stack(p, "big", 0.1); } },
     magnet:  { name: "金幣磁鐵", desc: "戰鬥中也會自動吸金幣（平常清完房間才吸），金幣掉落 +30%（多個是相加）", icon: "⊕", apply: (p) => { p.magnet = true; p.coinMul *= DATA.stack(p, "magnet", 0.3); } },
     // 11-29: stage relics (not in the normal relic deck; drop on their own stage, see game.js stageRelic)
-    frostheart: { name: "寒霜之心", desc: "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人", icon: "❄", stage: 2, apply: (p) => { p.frostImmune = true; p.freezeHit = (p.freezeHit || 0) + 1; } },
+    frostheart: { name: "寒霜之心", desc: "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人（不會造成傷害的神器碰到敵人也算）", icon: "❄", stage: 2, apply: (p) => { p.frostImmune = true; p.freezeHit = (p.freezeHit || 0) + 1; } },
     lavaheart:  { name: "熔心護符", desc: "免疫岩漿灼燒；命中點燃敵人，灼燒傷害 ×2", icon: "♨", stage: 3, apply: (p) => { p.lavaImmune = true; p.burn = Math.max(p.burn, 1); p.burnMul = (p.burnMul ?? 1) * 2; } },
     // 11-29 laser talent: only offered while the player carries 裂空激光 (needW)
     beam:    { name: "聚能透鏡", desc: "激光光束加粗 ×2（最多 ×2）、激光傷害 +20%", icon: "▮", needW: "laser", apply: (p) => { p.beamMul = Math.min(DATA.caps.range, (p.beamMul ?? 1) * 2); p.beamDmg = (p.beamDmg ?? 1) * 1.2; } },

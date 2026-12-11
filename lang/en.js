@@ -1419,3 +1419,14 @@ Object.assign(window.ABYSS_EN, {
   "下一首": "Next Track",
   "清空": "Clear",
 });
+
+// 2026-12-11 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "介面大小": "UI Size",
+});
+
+// 2026-12-11 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "命中使敵人燃燒（不會造成傷害的神器碰到敵人也算）": "Hits set enemies on fire (non-damaging Artifacts touching enemies count too)",
+  "免疫冰霜地板與冰凍減速；命中時短暫冰凍敵人（不會造成傷害的神器碰到敵人也算）": "Immune to frost floors and freeze slowdown; hits briefly freeze enemies (non-damaging Artifacts touching enemies count too)",
+});
