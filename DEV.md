@@ -234,3 +234,4 @@
 
 - 12-12 程式清理（主人：把沒必要的刪了）：tsc --noUnusedLocals 找到 25 個沒用到的 import／變數／函式（autoFire、modBossPow、E_STATIC、fadeTo、px/py 等）全拿掉；沒有「匯出了卻沒人用」的函式。工作資料夾清掉 _build_backups 舊備份（留最近 20 份）、tools\_patch_* 一次性修補腳本、11～12-03 的 .bak（都丟資源回收筒）。lang 檔裡已沒用到的舊翻譯每語言約 80 條／9 KB，沒刪（效果小、ja 要連 lang_work 一起改）。改前 src 備份 `_src_backups\20261212_cleanup\`。跟電腦版按鍵說明一起放在測試網址 /intro/rogue_keytut/。
 - 12-12 帳號碼預設遮住（實況主回報：開直播會外洩）：`11_panels.js` acctLine()，「☰ 更多」裡的帳號碼顯示成 ••••-••••-••••，按「👁 顯示」才露出、15 秒後自動遮回（大廳重畫也會遮回），翻譯 en／ja／ko 已補。測試網址 /intro/rogue_acct/（?v=202612121500），**等主人說上線**；備份 `_src_backups\20261212_acctmask\`，截圖 `_shots\acctmask_more_20261212.png`。
+- 12-12 修永久升級沒生效（玩家回報系統難度開局金幣沒給）：`04_run.js` newPlayer() 那行在 12-04 加「依血量加傷」註解時，把後面的 `p.dmgMul *= 1 + 0.08 * L("dmg")`、`p.coins += 15 * L("coins")` 一起變成註解 → 從 12-04 起所有難度（不只系統）的「基礎傷害 +8%」「開局金幣 +15」都沒效。拆成兩行修好；其他永久升級（生命、開局遺物、復活、MP）檢查過有生效。用 node 實算 newPlayer：coins 3 級＝45 金幣、dmg 5 級＝×1.40。test_all 全過，，12-12 已上正式版 v3.12。備份 `_src_backups\20261212_upgfix\`。
