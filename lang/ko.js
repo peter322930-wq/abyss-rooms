@@ -1923,3 +1923,9 @@ Object.assign(window.ABYSS_KO, {
   "<div class=\"btBox\"><h3>⌨ 電腦版按鍵</h3>{0}<div class=\"btGo\">按任何鍵或點一下開始</div></div>": "<div class=\"btBox\"><h3>⌨ PC 키</h3>{0}<div class=\"btGo\">아무 키나 누르거나 클릭하면 시작</div></div>",
   "電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、M 大地圖、Esc 暫停": "PC: WASD 이동, 마우스 조준·누르고 사격, 스페이스바 구르기, R 캐릭터 스킬, Q 무기 교체, E 상호작용, M 전체 지도, Esc 일시정지",
 });
+
+// 2026-12-12 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_KO, {
+  "🙈 遮住": "🙈 가리기",
+  "👁 顯示": "👁 표시",
+});

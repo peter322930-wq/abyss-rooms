@@ -2729,10 +2729,21 @@ async function upgAll(P) {
   catch (e) { ACC.msg = _L`⚠ 升到第 ${done} 級時停了：${/** @type {any} */ (e).message}　`; }
   UPG.busy = false; if (G.state === "lobby") renderLobby(); else hubRefresh(); SFX.pick();
 }
+// 12-12 帳號碼預設遮住（實況主開直播會外洩，實況主回報），玩家按「顯示」才看得到，15 秒後自動再遮住
+let acctShow = false, acctHideT = 0, acctPaint = () => { };
+/** @param {HTMLElement} a */
+function acctLine(a) {
+  const code = acctFmt(ACC.acct), s = document.createElement("span"), eye = document.createElement("button");
+  eye.style.cssText = "font-size:12px;padding:2px 8px;margin-right:4px";
+  const paint = () => { s.textContent = _L`☁ 進度存在伺服器　帳號碼 ${acctShow ? code : code.replace(/[A-Za-z0-9]/g, "•")}（換裝置時輸入，別給別人看）　`; eye.textContent = acctShow ? _L("🙈 遮住") : _L("👁 顯示"); };
+  acctPaint = paint;   // 大廳重畫後，15 秒到時遮住的是現在畫面上那一行
+  eye.onclick = () => { acctShow = !acctShow; clearTimeout(acctHideT); if (acctShow) acctHideT = setTimeout(() => { acctShow = false; acctPaint(); }, 15000); paint(); };
+  paint(); a.append(s, eye);
+}
 function renderLobby() {
   renderDiff(); renderChars();
   { const s = loadRunSave(), b = $("bContinue"); if (b) { b.style.display = s ? "" : "none"; if (s) b.textContent = _L`▶ 繼續上一局（${s.R.endless ? _L("∞ 無盡 ") : ""}第 ${s.R.depth} 層・${DATA.difficulty[s.R.diff]?.name ?? _L("普通")}・遺物 ${s.P.relics?.length ?? 0} 個）`; } }
-  { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { a.append(ACC.ok ? _L`☁ 進度存在伺服器　帳號碼 ${acctFmt(ACC.acct)}（換裝置時輸入，別給別人看）　` : ACC.err || _L("☁ 連線到進度伺服器中…　")); const b = document.createElement("button"); b.textContent = _L("換裝置／輸入帳號碼"); b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
+  { const a = $("acctInfo"); if (a) { a.style.display = ACC.on ? "" : "none"; a.innerHTML = ""; if (ACC.on) { if (ACC.ok) acctLine(a); else a.append(ACC.err || _L("☁ 連線到進度伺服器中…　")); const b = document.createElement("button"); b.textContent = _L("換裝置／輸入帳號碼"); b.style.cssText = "font-size:12px;padding:2px 8px;margin-left:4px"; b.onclick = accSwitch; a.append(b); } } }
   if ($("bJournal")) $("bJournal").textContent = _L`📖 冒險者手記（${loreHave().size + lore2Have().size} / ${(LORE?.N ?? 12) + (LORE2?.N ?? 0)}）`;
   if ($("bCodex")) { let n = 0, all = 0; for (const [k] of CX_TABS) { const ids = cxIds(k), h = codexHave(k); all += ids.length; n += ids.filter((id) => h.has(id) || (k === "a" && meta.arts?.[id])).length; } $("bCodex").textContent = _L`📚 收藏圖鑑（${n} / ${all}）` + (meta.carry && meta.arts?.[meta.carry] ? _L`　✦ 帶著${DATA.weapons[meta.carry].name}` : ""); }   // 12-02
   if ($("bBoard")) $("bBoard").style.display = ACC.on ? "" : "none";   // 12-02 排行榜要伺服器

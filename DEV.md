@@ -67,6 +67,7 @@
 
 
 ## 11-30 資料驅動（選項 4）：調數值、加武器／敵人只改 data.js
+- 12-11：改了價格、難度倍率、結晶上限、永久升級、造型（data.js／skins.js 或 server/abyss_api.py 任一邊）→ 跑 `node tools/check_server_sync.js`，比對兩邊 9 組要一樣的數值（test_all 也會跑）；寫更新公告、做長時間遊玩測試前看 `plans/CHECKLISTS.md`；要加新的「兩邊都要同步」的數值，就在這支檔案加一行 `check(...)`。
 - 改完 data.js 先跑 `node tools/check_data.js`（打錯欄位、引用不存在的怪／招式／武器、顏色格式、數字範圍都會指出是哪一行），再跑 `node tools/test_all.js`（已包含資料檢查＋「檢查工具會擋錯」的測試 `tests/check_data_test.js`）。
 - 平衡總表：`node tools/data_sheet.js` → `DATA_SHEET.md`（武器粗估 DPS 排行、敵人出現在哪、Boss 招式秒數、AI 參數、難度）。自動產生，不要手改。
 - 從程式搬進 data.js 的：`ai`（各 AI 預設手感參數，敵人可用 `aiCfg` 個別覆蓋）、`support`（治療／號角／警報的間隔與數值）、`bossPatterns`（每招秒數）、`bossRules`（換階段血量比、各階段加速倍數、休息、召喚上限）、`bosses[n].summon`（Boss 召喚池）、`start`（開局武器、牌堆抽光的備用武器）、敵人 `fireproof`（不怕岩漿；以前是看顏色 #ff 開頭）。支援怪名單改成「敵人表有 support 欄位的」。
@@ -224,6 +225,12 @@
 
 - 12-11 v3.6：`credits.html`（手寫檔）GitHub 區塊下面加 `#ytaudio`「🎵 自訂音樂小工具」，連到 https://github.com/peter322930-wq/yt-audio-gui （主人的 Windows YouTube 轉音檔小工具）；點擊記 `ytaudio`（頁尾腳本）。credits.html 加了新中文字要重跑 `python -I -X utf8 tools/zhs_build.py`，`lang/zhs_page.js` 有變就改 credits.html 裡它的 `?v=`（現在 c1211y）。
 - 12-11 v3.7：`credits.html` 的 `#ytaudio` 區塊補免責一句（和 YouTube 官方沒有關係、內容怎麼用使用者自己負責）；`community/rules.html` 加「內容的責任」一節（中／英／日三段都要改，簡體靠 zhs_page.js 轉；玩家上傳的內容由上傳的人負責、被盜用可從意見回饋通知移除），最後更新日改 12-11。兩頁的 `zhs_page.js?v=` 現在都是 c1211z。
+
 - 12-11 主人：不造成傷害的神器也吃寒霜之心（冰凍）和餘燼核心（燃燒）。`06c_damage.js` artHit(e, p)（跟一般命中共用冰凍冷卻、不扣血、不觸發其他命中效果）；掛在：掃帚擊飛、傳送槍子彈打中＋怪物被傳送、違建槍子彈打中、引力干涉炮子彈打中＋怪被吸進黑洞、反重力推進器落地半徑 64（`jetpack.landR` 可調）。傳送門／黑洞記住開的人（pp）。測試網址 /intro/rogue_artfx/，**等主人說上線**；改前備份 `src\*.bak_20261211_artstatus`。
 
+- 12-11 新手問卷（F101，系統難度＋無盡的手機玩家）：「打怪時一直點到右上角地圖、左上角資訊擋畫面，希望可以縮放」→ (1) `14c_draw_hud.js` 點小地圖的 pointerdown：手機而且小地圖在遊戲畫面裡（不是直立的 #hudTop）時，房間沒清完、還有活著的怪就不開大地圖，觸控照常給操作；(2) 操作設定加「介面大小：中／小／大」（`CTRL.hud`，`hudK()`＝0.8／1／1.15），左上資訊框（手機原本 ×1.3）和小地圖框一起縮放，中＝原本大小。測試網址 /intro/rogue_hud/（?v=202612112245），**等主人說上線**；備份 `_src_backups\20261211_hudscale\`。
+
+- 12-11 玩家回報電腦版第一次進來不知道按鍵：電腦版也跳整頁按鍵說明（`11_panels.js` KEY_TUT／showKeyTut，鍵帽樣式 `#btnTut.keyTut`，存 localStorage `abyss_keytut`；單人暫停、按任何鍵或點一下關、關的那一下不會觸發遊戲動作）；暫停選單電腦版多「再看一次按鍵說明」(`bKeyTut`)；開局 coach 改成提示 Esc 可再看。test_bot.html 遇到 btntut 會點掉。測試網址 /intro/rogue_keytut/，**等主人說上線**；備份 `_src_backups\20261211_keytut\`。
+
 - 12-12 程式清理（主人：把沒必要的刪了）：tsc --noUnusedLocals 找到 25 個沒用到的 import／變數／函式（autoFire、modBossPow、E_STATIC、fadeTo、px/py 等）全拿掉；沒有「匯出了卻沒人用」的函式。工作資料夾清掉 _build_backups 舊備份（留最近 20 份）、tools\_patch_* 一次性修補腳本、11～12-03 的 .bak（都丟資源回收筒）。lang 檔裡已沒用到的舊翻譯每語言約 80 條／9 KB，沒刪（效果小、ja 要連 lang_work 一起改）。改前 src 備份 `_src_backups\20261212_cleanup\`。跟電腦版按鍵說明一起放在測試網址 /intro/rogue_keytut/。
+- 12-12 帳號碼預設遮住（實況主回報：開直播會外洩）：`11_panels.js` acctLine()，「☰ 更多」裡的帳號碼顯示成 ••••-••••-••••，按「👁 顯示」才露出、15 秒後自動遮回（大廳重畫也會遮回），翻譯 en／ja／ko 已補。測試網址 /intro/rogue_acct/（?v=202612121500），**等主人說上線**；備份 `_src_backups\20261212_acctmask\`，截圖 `_shots\acctmask_more_20261212.png`。

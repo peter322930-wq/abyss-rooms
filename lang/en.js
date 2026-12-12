@@ -1453,3 +1453,9 @@ Object.assign(window.ABYSS_EN, {
   "<div class=\"btBox\"><h3>⌨ 電腦版按鍵</h3>{0}<div class=\"btGo\">按任何鍵或點一下開始</div></div>": "<div class=\"btBox\"><h3>⌨ Keyboard Controls</h3>{0}<div class=\"btGo\">Press any key or click to start</div></div>",
   "電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、M 大地圖、Esc 暫停": "PC: WASD to move, mouse to aim and hold to shoot, Space to dash, R for skill, Q to swap weapon, E to interact, M for map, Esc to pause",
 });
+
+// 2026-12-12 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "🙈 遮住": "🙈 Hide",
+  "👁 顯示": "👁 Show",
+});
