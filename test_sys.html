@@ -22,7 +22,28 @@ setTimeout(() => { const A = window.__abyss; try {
   const bossRoom = () => [...A.floorMap.values()].find((c) => c.type === "boss");
   const bosses = () => A.enemies.filter((e) => e.boss && !e.dead);
   const kill = (e) => { e.spawn = 0; e.inv = 0; A.hurt(e, 1e12, true); };
-  const startSys = (crystals) => { try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "sys"; M.crystals = crystals; M.sysHold = 0; A.sysGate(() => A.startRun(false)); A.setAuto(); };
+  // 12-12 進場說明改成遊戲內視窗：要滑到最下面「確定進入」才能按
+  const askEl = () => document.getElementById("sysAsk");
+  const askOk = () => { const ov = askEl(); if (!ov) return false; const box = ov.querySelector(".saTxt"), b = ov.querySelector(".saYes"); box.scrollTop = box.scrollHeight; box.dispatchEvent(new Event("scroll")); b.click(); return true; };
+  const startSys = (crystals) => { try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "sys"; M.crystals = crystals; M.sysHold = 0; A.sysGate(() => A.startRun(false)); askOk(); A.setAuto(); };
+  {
+    try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "sys"; M.crystals = 77; M.sysHold = 0; let went = 0; const R0 = A.R;
+    A.sysGate(() => { went++; });
+    const ov = askEl(), box = ov?.querySelector(".saTxt"), yes = ov?.querySelector(".saYes"), no = ov?.querySelector(".saNo");
+    ok(!!ov && !!box && !!yes && !!no, "askShown", !!ov);
+    ok(box.scrollHeight > box.clientHeight + 20, "askMustScroll", [box.scrollHeight, box.clientHeight]);
+    ok(box.textContent.includes("77"), "askShowsCrystals", box.textContent.slice(0, 20));
+    yes.click(); ok(yes.disabled && went === 0 && !!askEl(), "askLockedAtTop", [yes.disabled, went]);
+    A.sysGate(() => { went += 10; }); ok(document.querySelectorAll("#sysAsk").length === 1 && went === 0, "askNoDouble", went);
+    box.scrollTop = Math.round((box.scrollHeight - box.clientHeight) / 2); box.dispatchEvent(new Event("scroll")); yes.click();
+    ok(yes.disabled && went === 0, "askLockedHalfway", [box.scrollTop, yes.disabled, went]);
+    no.click(); ok(!askEl() && went === 0 && A.R === R0 && M.crystals === 77, "askCancel", [went, M.crystals]);
+    A.sysGate(() => { went++; }); const y2 = askEl().querySelector(".saYes"), b2 = askEl().querySelector(".saTxt");
+    ok(y2.disabled && b2.scrollTop === 0, "askReopenLocked", [y2.disabled, b2.scrollTop]);
+    b2.scrollTop = b2.scrollHeight; b2.dispatchEvent(new Event("scroll")); ok(!y2.disabled, "askUnlockedAtBottom", y2.disabled);
+    b2.scrollTop = 0; b2.dispatchEvent(new Event("scroll")); ok(!y2.disabled, "askStaysUnlocked", y2.disabled);
+    y2.click(); ok(went === 1 && !askEl(), "askConfirm", went);
+  }
   const btn = (txt) => [...document.querySelectorAll("#extractBody button")].find((b) => b.textContent.includes(txt));
   ok(A.sysOn(), "sysOnLocal", A.sysOn());
 

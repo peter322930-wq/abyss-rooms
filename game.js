@@ -687,7 +687,7 @@ function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0");
 // 倒下或放棄＝這局結晶歸零＋帳號裡的結晶也歸零：進場時伺服器先把帳號結晶扣押（server/abyss_api.py 的 hold），撤離才還。
 // 戰鬥中關掉網頁再回來＝扣 1 條命（不然存檔只在沒有怪的時候存，重開就能躲掉死亡）。
 // 系統任務：每關一個（第四關沒有），完成當場發獎。數值在 data.js 的 difficulty.sys 和 sysMode。
-const SYS = { busy: false, pre: null, fight: null };
+const SYS = { busy: false, pre: null, fight: null, /** @type {HTMLElement | null} */ ask: null };
 const SYS_FIGHT = "abyss_sys_fight";
 // 還沒正式上線：只有測試網址 /rogue_sys/ 和本機看得到這個模式。主人說「上線」時把這裡改成 return true
 function sysOn() { return true; }   // 12-09 主人說「直接上正式服」→ 全面開放（之前只認路徑含 rogue_sys 或本機）
@@ -696,11 +696,47 @@ function sysLives(p) { return (Number(p?.revive) || 0) + 1; }
 function sysBossN() { const R = G.R; return R?.sys && R.floor !== 4 ? 1 + GEN.rng(R.seed + R.depth * 7919 + 31).int(DF().bossMax ?? 3) : 1; }
 function sysGem() { return Math.round(DATA.sysMode.gem * G.R.mult * (1 + 0.25 * (G.R.loop ?? 0))); }
 // 開局關卡：選了系統模式 → 先講清楚代價；有伺服器的版本要等伺服器把帳號結晶扣押好（回傳這一局的編號）才真的開始
-async function sysGate(go) {
+function sysGate(go) {
   if (!sysPicked()) { go(); return; }
-  if (SYS.busy) return;
+  if (SYS.busy || SYS.ask?.isConnected) return;
   const V = DATA.difficulty.sys, have = Math.floor(meta.crystals || 0);
-  if (!confirm(_L`【系統模式】\n・每關的守護者 1～${V.bossMax} 隻，血量是終焉的 ${V.bossHp} 倍；結晶是終焉的 4 倍\n・你有 ${V.lives} 條命，只有打倒幽幽之王之後才能撤離\n・倒下或放棄：這一局的結晶歸零，帳號裡現在的 ${have} 顆結晶也全部歸零\n・進場時帳號的結晶會先被扣押，成功撤離才還給你\n・戰鬥中關掉遊戲再回來會扣 1 條命\n\n確定要進去嗎？`)) return;
+  sysAsk(_L`【系統模式】\n・每關的守護者 1～${V.bossMax} 隻，血量是終焉的 ${V.bossHp} 倍；結晶是終焉的 4 倍\n・你有 ${V.lives} 條命，只有打倒幽幽之王之後才能撤離\n・倒下或放棄：這一局的結晶歸零，帳號裡現在的 ${have} 顆結晶也全部歸零\n・進場時帳號的結晶會先被扣押，成功撤離才還給你\n・戰鬥中關掉遊戲再回來會扣 1 條命\n\n確定要進去嗎？`, () => sysGate2(go));
+}
+// 12-12 主人：進場說明要滑到最下面「確定」才能按。以前用瀏覽器內建的 confirm，手機上只露出前幾行、不用看完就能按確定，
+// 而且內建視窗沒辦法管捲動 → 改成遊戲自己的視窗（樣式寫在這裡，測試頁不用另外帶 CSS）。
+// 說明框的高度故意比內容矮（最多內容的 62%、畫面高的 42%），所以不管螢幕多大都一定要往下捲；捲到底之後就算再捲回去也維持可以按。
+// 視窗開著的時候鍵盤不會傳到大廳（不然可以在後面走去換難度）；Esc＝取消，方向鍵／空白鍵／PageDown 可以捲。
+function sysAsk(txt, yes) {
+  const mk = (tag, css, t) => { const e = document.createElement(tag); e.style.cssText = css; if (t != null) e.textContent = t; return e; };
+  const BTN = "flex:1;padding:10px 8px;font:16px Cubic11,sans-serif;border:2px solid #5af0ff;cursor:pointer;touch-action:manipulation;";
+  const ov = mk("div", "position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(4,3,10,.74);touch-action:none"); ov.id = "sysAsk";
+  const card = mk("div", "box-sizing:border-box;width:min(440px,92vw);max-height:96vh;display:flex;flex-direction:column;gap:8px;padding:12px;background:#0d1418;border:3px solid #5af0ff;box-shadow:0 0 0 3px #000,4px 6px 0 rgba(0,0,0,.6);color:#e8f4f4;font:15px Cubic11,sans-serif");
+  const box = mk("div", "overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;white-space:pre-wrap;text-align:left;line-height:1.7;padding:8px 10px;background:#070b0e;border:2px solid #2c5a62", txt); box.className = "saTxt";
+  const hint = mk("div", "text-align:center;font-size:13px;color:#ffd25a", _L("↓ 往下滑到最下面，才能按確定")); hint.className = "saHint";
+  const row = mk("div", "display:flex;gap:10px");
+  const no = /** @type {HTMLButtonElement} */ (mk("button", BTN + "background:#1a2328;color:#cfe;border-color:#4a6a70", _L("取消"))); no.className = "saNo";
+  const ok = /** @type {HTMLButtonElement} */ (mk("button", BTN + "background:#1a2328;color:#fff;opacity:.4;cursor:default", _L("確定進入"))); ok.className = "saYes"; ok.disabled = true;
+  row.append(no, ok); card.append(box, hint, row); ov.append(card); document.body.append(ov); SYS.ask = ov;
+  box.style.maxHeight = Math.max(72, Math.min(Math.round(box.scrollHeight * 0.62), Math.round(innerHeight * 0.42))) + "px";
+  box.scrollTop = 0;
+  const unlock = () => { if (!ok.disabled) return; ok.disabled = false; ok.style.opacity = "1"; ok.style.cursor = "pointer"; ok.style.background = "#0f6a78"; hint.style.visibility = "hidden"; };
+  const check = () => { if (box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 6) unlock(); };
+  const key = (e) => {
+    e.stopImmediatePropagation();
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    const d = e.key === "ArrowDown" || e.key === "s" ? 48 : e.key === "ArrowUp" || e.key === "w" ? -48 : e.key === "PageDown" || e.key === " " ? box.clientHeight * 0.8 : e.key === "PageUp" ? -box.clientHeight * 0.8 : 0;
+    if (d) { e.preventDefault(); box.scrollTop += d; check(); }
+  };
+  const close = () => { removeEventListener("keydown", key, true); ov.remove(); if (SYS.ask === ov) SYS.ask = null; };
+  box.addEventListener("scroll", check, { passive: true });
+  addEventListener("keydown", key, true);
+  for (const ev of ["touchstart", "touchmove", "touchend", "mousedown", "pointerdown"]) ov.addEventListener(ev, (e) => e.stopPropagation());   // 手指按在視窗上不會叫出大廳的搖桿
+  no.onclick = close;
+  ok.onclick = () => { if (ok.disabled) return; close(); yes(); };
+}
+async function sysGate2(go) {
+  if (!sysPicked()) { go(); return; }   // 視窗開著的這段時間難度被換掉了（照理說換不了，保險）
+  if (SYS.busy) return;
   if (ACC.on) {
     if (!ACC.ok) { alert(_L("系統模式要連上進度伺服器才能玩，現在連不到，等一下再試。")); return; }
     SYS.busy = true;

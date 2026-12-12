@@ -1929,3 +1929,9 @@ Object.assign(window.ABYSS_KO, {
   "🙈 遮住": "🙈 가리기",
   "👁 顯示": "👁 표시",
 });
+
+// 2026-12-12 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_KO, {
+  "↓ 往下滑到最下面，才能按確定": "↓ 맨 아래까지 스크롤해야 확인할 수 있어요",
+  "確定進入": "입장 확정",
+});

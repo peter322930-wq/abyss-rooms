@@ -1459,3 +1459,9 @@ Object.assign(window.ABYSS_EN, {
   "🙈 遮住": "🙈 Hide",
   "👁 顯示": "👁 Show",
 });
+
+// 2026-12-12 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "↓ 往下滑到最下面，才能按確定": "↓ Scroll all the way down to confirm",
+  "確定進入": "Enter",
+});
