@@ -46,5 +46,28 @@
   // 切換語言：記住並重新整理（試營運期間切到日文要帶 ?lang=ja 才會生效）
   window.ABYSS_SETLANG = function (x) { try { localStorage.setItem("abyss_lang", x); } catch (e) { } var u = new URL(location.href); u.searchParams.delete("lang"); if (x === "ja" && !JA_READY) u.searchParams.set("lang", "ja"); location.replace(u.toString()); };
   // 大廳的語言按鈕：中文 → English →（日本語）→ 中文
+  // 12-12 主人：一個一個輪流切（每按一次就重新整理）太麻煩 → 點語言按鈕跳出視窗，直接選要哪個語言
+  window.ABYSS_LANGPICK = function () {
+    var old = document.getElementById("langPick"); if (old) { old.remove(); return; }
+    var L = window.ABYSS_LANG, list = [["zh", "繁體中文"], ["zhs", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]];
+    var bg = document.createElement("div"); bg.id = "langPick"; bg.setAttribute("translate", "no");
+    bg.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center";
+    var box = document.createElement("div");
+    box.style.cssText = "background:#141a2e;border:2px solid #5a6a9a;border-radius:10px;padding:16px 18px;min-width:220px;max-width:86vw;display:flex;flex-direction:column;gap:8px;box-shadow:0 6px 24px rgba(0,0,0,.6);font-family:Cubic11,sans-serif";
+    var h = document.createElement("div"); h.textContent = "🌐 Language / 語言"; h.style.cssText = "color:#cfe0ff;font-size:16px;text-align:center;margin-bottom:4px"; box.appendChild(h);
+    list.forEach(function (it) {
+      var b = document.createElement("button"); var on = it[0] === L;
+      b.textContent = (on ? "✔ " : "") + it[1];
+      b.style.cssText = "font:inherit;font-size:17px;padding:10px 14px;border-radius:8px;cursor:pointer;border:2px solid " + (on ? "#7ae8ff" : "#3a4670") + ";background:" + (on ? "#24406a" : "#1e2642") + ";color:#fff";
+      b.onclick = function (e) { e.stopPropagation(); if (on) { bg.remove(); return; } window.ABYSS_SETLANG(it[0]); };
+      box.appendChild(b);
+    });
+    var c = document.createElement("button"); c.textContent = "✕";
+    c.style.cssText = "font:inherit;font-size:15px;padding:6px;border-radius:8px;cursor:pointer;border:1px solid #3a4670;background:transparent;color:#aab";
+    c.onclick = function (e) { e.stopPropagation(); bg.remove(); }; box.appendChild(c);
+    bg.onclick = function (e) { if (e.target === bg) bg.remove(); };
+    box.onclick = function (e) { e.stopPropagation(); };
+    bg.appendChild(box); document.body.appendChild(bg);
+  };
   window.ABYSS_NEXTLANG = function () { var L = window.ABYSS_LANG; return L === "zh" ? "zhs" : L === "zhs" ? "en" : L === "en" ? (JA_READY ? "ja" : "ko") : L === "ja" ? "ko" : "zh"; };   // 繁中 → 简中 → English → 日本語 → 한국어
 })();
