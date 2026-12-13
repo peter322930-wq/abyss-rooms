@@ -223,7 +223,7 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 12-04 新增牧師
 ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000, "gravcannon": 1000, "wallgun": 1000}   # 12-07 加違建槍   # 12-05 加引力干涉炮   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 # 12-13 主人：附魔台第一批（data.js ench 要同步）。價格：第 l 級（0 起）升到 l+1 ＝ round(1000 × 10000^(l/254))，第 1 級 1000、第 255 級 1000 萬
-ENCH = ("sharp", "prot", "quick", "light", "mend")
+ENCH = ("sharp", "prot", "quick", "light", "mend", "smite", "bane", "crit", "fire", "thorns", "multi", "swift", "unbreak")   # 12-13 batch 2
 ENCH_MAX, ENCH_BASE, ENCH_TOP = 255, 1000, 10000000
 def _ench_cost(l):
     return int(math.floor(ENCH_BASE * (ENCH_TOP / ENCH_BASE) ** (l / (ENCH_MAX - 1)) + 0.5))

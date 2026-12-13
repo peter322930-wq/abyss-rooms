@@ -32,7 +32,7 @@ function shoot(dt) {
   if (w.laser && G.P.orbit) { spinStart("beam", w, G.P.aim, (1 + G.P.extraShots) * (fs ? 2 : 1), 1); G.shake = Math.max(G.shake, 3); beep(1400, 0.09, "sawtooth", 0.035, -900); return; }   /* 12-07 環星儀：激光繞身掃一圈 */
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
   if (w.shuriken) { throwShuriken(w, (1 + G.P.extraShots) * (fs ? 2 : 1)); return; }
-  const n = (w.count + G.P.extraShots) * (fs ? 2 : 1), baseA = G.P.aim;
+  const n = (w.count + G.P.extraShots + ((G.P.enMulti ?? 0) > 0 && Math.random() < G.P.enMulti ? 1 : 0)) * (fs ? 2 : 1), baseA = G.P.aim;   // 12-13 附魔「多重射擊」：機率多 1 發
   let six = null; if (w.six) { G.P.sixN = ((G.P.sixN || 0) + 1) % w.six.n; if (G.P.sixN === 0) six = w.six; }   /* 12-07 六響左輪：每 n 發的最後一發是爆炸大子彈 */
   for (let i = 0; i < n; i++) {
     let a = baseA;

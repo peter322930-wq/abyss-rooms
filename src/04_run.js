@@ -1,7 +1,7 @@
 import { G, VH, VW, dist, i18nAny, isTouch, storageWarning } from './00_setup.js';
 import { ACC, accRunStart, meta, readSigned, saveNow, saveSoon, signSave } from './01_save.js';
 import { armApply, armWear } from './04a_armor.js';
-import { enClean, enchApply } from './04b_ench.js';
+import { ENT, enClean, enRun, enchApply } from './04b_ench.js';
 import { sysCanStart, sysMissionNew, sysResume, sysResumeAfter, sysSetup } from './04s_sys.js';
 import { blessExpire, goRoom, relicBan, trialPlan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
@@ -125,7 +125,8 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = daily || modRun || DF().sys ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
-  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin), daily ? {} : armWear(), daily ? {} : enClean(meta.ench))];   /* 12-13 主人：盔甲任何難度都能穿，每日挑戰不能 */
+  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin), daily ? {} : armWear(), daily ? {} : enRun())];   /* 12-13 主人：盔甲任何難度都能穿，每日挑戰不能 */
+  if (ENT.lv && !daily) { G.R.sandbox = 1; setTimeout(() => banner("🛠 測試附魔等級：這一局不結算、不帶回結晶"), 1200); }   // 12-13 測試網址的附魔測試等級（04b_ench）
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin, daily ? {} : g.ar, daily ? {} : g.en); p.armHide = !!g.ah; p.link = g.link; g.p = p; G.PL.push(p); }
   G.P = G.ME = G.PL[0]; G.ME.armHide = !!meta.armHide;   // 12-13 隱藏盔甲外觀（只影響畫面）
   if (DF().sys) sysSetup();   // 12-09 系統模式：3 條命、帳號結晶扣押、這一局的伺服器編號

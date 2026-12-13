@@ -50,6 +50,11 @@ function hurtPlayer(n, src = "mob") {
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
   if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110) && G.bullets.every((b) => b.own === "p" || Math.hypot(b.x - x, b.y - y) > 90)) {   /* 12-04 也避開敵人子彈，不會被傳進彈幕連吃兩下 */ burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: "⟲ 被傳送了！", c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
   armHurt(sh0, src);   // 12-13 盔甲：荊棘反傷、霜晶冰爆
+  if (src === "mob" && (G.P.enThorns ?? 0) > 0) {   // 12-13 附魔「尖刺」：對身邊 120 像素內的敵人造成 基礎傷害×倍數（基礎＝起始武器傷害×傷害倍率）
+    const d = (DATA.weapons[DATA.start.weapon]?.dmg ?? 1) * G.P.dmgMul * G.P.enThorns; let k = 0;
+    for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && Math.hypot(e.x - G.P.x, e.y - G.P.y) < 120 + (e.r ?? 0)) { damageEnemy(e, d, false, "thorns"); k++; }
+    if (k) burst(G.P.x, G.P.y, "#9adf5a", 10);
+  }
   G.P.inv = 1; G.shake = 8; SFX.hurt();
   if (G.R.modRun && n > 0) { const d = Math.max(0, modHp0 - G.P.hp); modFire("hurt", { who: "player", dmg: d }); if (src === "mob") modFire("hitP", { who: "boss", dmg: d }); }   /* 12-03 積木模組；12-05 加「Boss 打中玩家時」 */
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
@@ -71,6 +76,8 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src === true && dmg > 0 && G.P.fork > 0 && !b?.fork && Math.random() < G.P.fork) forkShot(e, dmg, b);   /* 12-07 遺物「裂變晶核」 */
   let ampC = null; if (src === true && dmg > 0 && !b?.item) { const m = hitAmp(e); if (m.k !== 1) { dmg *= m.k; ampC = m.c; } }   /* 12-07 遺物：遠視鏡／貼臉拳套／存錢筒／背水一戰（炸彈道具不吃） */
   if (src === true && dmg > 0) dmg *= armDmgK(G.P);   // 12-13 熔岩魔裔三件：半血以下加傷
+  if (src && dmg > 0) dmg *= e.boss ? (G.P.enSmite ?? 1) : (G.P.enBane ?? 1);   // 12-13 附魔：不死剋星／節肢剋星
+  if (src && (G.P.enFire ?? 0) > 0 && !e.burnImm && Math.random() < G.P.enFire) e.burn = Math.max(e.burn ?? 0, 2.5);   // 12-13 附魔：火焰附加
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
   if (src) freezeOn(e, G.P);   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */

@@ -13,6 +13,15 @@ function enchApply(p, ench) {
   p.rateMul *= 1 + enVal("quick", L("quick"));       // 快速填充
   p.speed *= 1 + enVal("light", L("light"));         // 輕盈
   p.enMend = 1 + enVal("mend", L("mend")); p.shieldDelay /= p.enMend;   // 護盾修補：開始回盾更快、每格回得更快（13_update）
+  // 12-13 第二批
+  p.enSmite = 1 + enVal("smite", L("smite"));        // 不死剋星：打 Boss（06c damageEnemy）
+  p.enBane = 1 + enVal("bane", L("bane"));           // 節肢剋星：打一般怪（06c damageEnemy）
+  p.crit = Math.min(DATA.caps.chance, p.crit + enVal("crit", L("crit")));   // 穿刺：暴擊率，跟遺物共用 50% 上限
+  p.enFire = enVal("fire", L("fire"));               // 火焰附加：打中時這個機率點燃（06c）
+  p.enThorns = enVal("thorns", L("thorns"));         // 尖刺：被怪打中時，對 120 像素內的敵人造成 基礎傷害×這個倍數（06c hurtPlayer）
+  p.enMulti = enVal("multi", L("multi"));            // 多重射擊：每次開槍這個機率多射 1 發（06b fire）
+  p.rollCd *= 1 - enVal("swift", L("swift"));        // 迅捷潛行：翻滾冷卻
+  { const s = Math.floor(enVal("unbreak", L("unbreak")) + 1e-9); p.maxShield += s; p.shield += s; }   // 耐久：每 50 級 +1 格護盾
 }
 // 照現在的結晶，從等級 l 開始最多升 n 級：回傳 { n: 實際能升幾級, cost: 總價 }
 function enPlan(id, n, have = Math.floor(meta.crystals)) {
@@ -25,4 +34,8 @@ function enBuyLocal(id, n) {
   const P = enPlan(id, n); if (!P.n) return 0;
   meta.ench = meta.ench || {}; meta.crystals -= P.cost; meta.ench[id] = enLv(id) + P.n; saveNow(); return P.n;
 }
-export { enBuyLocal, enClean, enCost, enLv, enPlan, enVal, enchApply };
+// 12-13 主人：測試網址沒結晶可以試 → 測試網址（路徑含 rogue_ench／rogue_pfx，或本機）的附魔台多一排「測試等級」：
+// 直接設定下一局的附魔等級、不花結晶；用了測試等級的局標成 sandbox（11_panels endRun：不結算、不給結晶、不碰帳號）。正式網址沒有入口。
+const ENT = { on: /rogue_ench|rogue_pfx/.test(location.pathname) || location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname), lv: null };
+function enRun() { return ENT.lv ? enClean(ENT.lv) : enClean(meta.ench); }
+export { ENT, enBuyLocal, enClean, enCost, enLv, enPlan, enRun, enVal, enchApply };

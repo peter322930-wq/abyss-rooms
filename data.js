@@ -339,6 +339,15 @@ const DATA = {
     quick: { name: "快速填充", icon: "⚡", per: 0.003, desc: "射速／出招速度", fmt: "pct" },
     light: { name: "輕盈", icon: "🪶", per: 0.0015, desc: "移動速度", fmt: "pct" },
     mend: { name: "護盾修補", icon: "💠", per: 0.004, desc: "護盾回復速度", fmt: "pct" },
+    // 12-13 第二批（主人「繼續做剩下的」）：一樣線性、每級一樣多
+    smite: { name: "不死剋星", icon: "💀", per: 0.01, desc: "對 Boss 的傷害", fmt: "pct" },
+    bane: { name: "節肢剋星", icon: "🕷", per: 0.01, desc: "對一般怪物的傷害", fmt: "pct" },
+    crit: { name: "穿刺", icon: "🎯", per: 0.001, desc: "暴擊機率（跟遺物合計最多 50%）", fmt: "pct" },
+    fire: { name: "火焰附加", icon: "🔥", per: 0.003, desc: "打中時讓敵人燃燒的機率", fmt: "pct" },
+    thorns: { name: "尖刺", icon: "🌵", per: 0.02, desc: "被怪打中時，對身邊敵人造成的反擊傷害（以基礎傷害計）", fmt: "x" },
+    multi: { name: "多重射擊", icon: "🏹", per: 0.002, desc: "每次開槍多射 1 發的機率", fmt: "pct" },
+    swift: { name: "迅捷潛行", icon: "💨", per: 0.002, desc: "翻滾冷卻縮短", fmt: "neg" },
+    unbreak: { name: "耐久", icon: "💎", per: 0.02, desc: "護盾上限（每 50 級 +1 格，滿級 +5）", fmt: "int" },
   } },
   meta: (() => {
     const tier = (base, growth, n) => Array.from({ length: n }, (_, i) => Math.round(base * Math.pow(growth, i)));

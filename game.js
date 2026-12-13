@@ -660,7 +660,8 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = daily || modRun || DF().sys ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
-  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin), daily ? {} : armWear(), daily ? {} : enClean(meta.ench))];   /* 12-13 主人：盔甲任何難度都能穿，每日挑戰不能 */
+  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin), daily ? {} : armWear(), daily ? {} : enRun())];   /* 12-13 主人：盔甲任何難度都能穿，每日挑戰不能 */
+  if (ENT.lv && !daily) { G.R.sandbox = 1; setTimeout(() => banner(_L("🛠 測試附魔等級：這一局不結算、不帶回結晶")), 1200); }   // 12-13 測試網址的附魔測試等級（04b_ench）
   if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin, daily ? {} : g.ar, daily ? {} : g.en); p.armHide = !!g.ah; p.link = g.link; g.p = p; G.PL.push(p); }
   G.P = G.ME = G.PL[0]; G.ME.armHide = !!meta.armHide;   // 12-13 隱藏盔甲外觀（只影響畫面）
   if (DF().sys) sysSetup();   // 12-09 系統模式：3 條命、帳號結晶扣押、這一局的伺服器編號
@@ -903,6 +904,15 @@ function enchApply(p, ench) {
   p.rateMul *= 1 + enVal("quick", L("quick"));       // 快速填充
   p.speed *= 1 + enVal("light", L("light"));         // 輕盈
   p.enMend = 1 + enVal("mend", L("mend")); p.shieldDelay /= p.enMend;   // 護盾修補：開始回盾更快、每格回得更快（13_update）
+  // 12-13 第二批
+  p.enSmite = 1 + enVal("smite", L("smite"));        // 不死剋星：打 Boss（06c damageEnemy）
+  p.enBane = 1 + enVal("bane", L("bane"));           // 節肢剋星：打一般怪（06c damageEnemy）
+  p.crit = Math.min(DATA.caps.chance, p.crit + enVal("crit", L("crit")));   // 穿刺：暴擊率，跟遺物共用 50% 上限
+  p.enFire = enVal("fire", L("fire"));               // 火焰附加：打中時這個機率點燃（06c）
+  p.enThorns = enVal("thorns", L("thorns"));         // 尖刺：被怪打中時，對 120 像素內的敵人造成 基礎傷害×這個倍數（06c hurtPlayer）
+  p.enMulti = enVal("multi", L("multi"));            // 多重射擊：每次開槍這個機率多射 1 發（06b fire）
+  p.rollCd *= 1 - enVal("swift", L("swift"));        // 迅捷潛行：翻滾冷卻
+  { const s = Math.floor(enVal("unbreak", L("unbreak")) + 1e-9); p.maxShield += s; p.shield += s; }   // 耐久：每 50 級 +1 格護盾
 }
 // 照現在的結晶，從等級 l 開始最多升 n 級：回傳 { n: 實際能升幾級, cost: 總價 }
 function enPlan(id, n, have = Math.floor(meta.crystals)) {
@@ -915,6 +925,10 @@ function enBuyLocal(id, n) {
   const P = enPlan(id, n); if (!P.n) return 0;
   meta.ench = meta.ench || {}; meta.crystals -= P.cost; meta.ench[id] = enLv(id) + P.n; saveNow(); return P.n;
 }
+// 12-13 主人：測試網址沒結晶可以試 → 測試網址（路徑含 rogue_ench／rogue_pfx，或本機）的附魔台多一排「測試等級」：
+// 直接設定下一局的附魔等級、不花結晶；用了測試等級的局標成 sandbox（11_panels endRun：不結算、不給結晶、不碰帳號）。正式網址沒有入口。
+const ENT = { on: /rogue_ench|rogue_pfx/.test(location.pathname) || location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname), lv: null };
+function enRun() { return ENT.lv ? enClean(ENT.lv) : enClean(meta.ench); }
 // ---------------------------------------------------------------- 12-09 系統模式（主人定的規則）
 // 一開始就解鎖、只能單人、一定是無盡。小怪＝終焉；每關的王 1～3 隻、血量 ×3（幽幽之王固定 1 隻）；結晶＝終焉的 4 倍。
 // 每一輪打完第三關直接進幽幽之境，只有打倒幽幽之王之後的傳送門才能撤離。3 條命（復活升級再往上加）。
@@ -1441,7 +1455,7 @@ function shoot(dt) {
   if (w.laser && G.P.orbit) { spinStart("beam", w, G.P.aim, (1 + G.P.extraShots) * (fs ? 2 : 1), 1); G.shake = Math.max(G.shake, 3); beep(1400, 0.09, "sawtooth", 0.035, -900); return; }   /* 12-07 環星儀：激光繞身掃一圈 */
   if (w.laser) { const n = (1 + G.P.extraShots) * (fs ? 2 : 1); for (let i = 0; i < n; i++) fireLaser(w, G.P.aim + (i - (n - 1) / 2) * 0.07); G.shake = Math.max(G.shake, 3); return; }
   if (w.shuriken) { throwShuriken(w, (1 + G.P.extraShots) * (fs ? 2 : 1)); return; }
-  const n = (w.count + G.P.extraShots) * (fs ? 2 : 1), baseA = G.P.aim;
+  const n = (w.count + G.P.extraShots + ((G.P.enMulti ?? 0) > 0 && Math.random() < G.P.enMulti ? 1 : 0)) * (fs ? 2 : 1), baseA = G.P.aim;   // 12-13 附魔「多重射擊」：機率多 1 發
   let six = null; if (w.six) { G.P.sixN = ((G.P.sixN || 0) + 1) % w.six.n; if (G.P.sixN === 0) six = w.six; }   /* 12-07 六響左輪：每 n 發的最後一發是爆炸大子彈 */
   for (let i = 0; i < n; i++) {
     let a = baseA;
@@ -1877,6 +1891,11 @@ function hurtPlayer(n, src = "mob") {
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
   if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110) && G.bullets.every((b) => b.own === "p" || Math.hypot(b.x - x, b.y - y) > 90)) {   /* 12-04 也避開敵人子彈，不會被傳進彈幕連吃兩下 */ burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: _L("⟲ 被傳送了！"), c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
   armHurt(sh0, src);   // 12-13 盔甲：荊棘反傷、霜晶冰爆
+  if (src === "mob" && (G.P.enThorns ?? 0) > 0) {   // 12-13 附魔「尖刺」：對身邊 120 像素內的敵人造成 基礎傷害×倍數（基礎＝起始武器傷害×傷害倍率）
+    const d = (DATA.weapons[DATA.start.weapon]?.dmg ?? 1) * G.P.dmgMul * G.P.enThorns; let k = 0;
+    for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && Math.hypot(e.x - G.P.x, e.y - G.P.y) < 120 + (e.r ?? 0)) { damageEnemy(e, d, false, "thorns"); k++; }
+    if (k) burst(G.P.x, G.P.y, "#9adf5a", 10);
+  }
   G.P.inv = 1; G.shake = 8; SFX.hurt();
   if (G.R.modRun && n > 0) { const d = Math.max(0, modHp0 - G.P.hp); modFire("hurt", { who: "player", dmg: d }); if (src === "mob") modFire("hitP", { who: "boss", dmg: d }); }   /* 12-03 積木模組；12-05 加「Boss 打中玩家時」 */
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
@@ -1898,6 +1917,8 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src === true && dmg > 0 && G.P.fork > 0 && !b?.fork && Math.random() < G.P.fork) forkShot(e, dmg, b);   /* 12-07 遺物「裂變晶核」 */
   let ampC = null; if (src === true && dmg > 0 && !b?.item) { const m = hitAmp(e); if (m.k !== 1) { dmg *= m.k; ampC = m.c; } }   /* 12-07 遺物：遠視鏡／貼臉拳套／存錢筒／背水一戰（炸彈道具不吃） */
   if (src === true && dmg > 0) dmg *= armDmgK(G.P);   // 12-13 熔岩魔裔三件：半血以下加傷
+  if (src && dmg > 0) dmg *= e.boss ? (G.P.enSmite ?? 1) : (G.P.enBane ?? 1);   // 12-13 附魔：不死剋星／節肢剋星
+  if (src && (G.P.enFire ?? 0) > 0 && !e.burnImm && Math.random() < G.P.enFire) e.burn = Math.max(e.burn ?? 0, 2.5);   // 12-13 附魔：火焰附加
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
   if (src) freezeOn(e, G.P);   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
@@ -6809,7 +6830,12 @@ function artBody() {
 }
 // 12-13 附魔台視窗：每種附魔一列，顯示等級、現在的效果、下一級價格，按鈕 +1／+10／升到買不起
 const ENB = { busy: false };
-function enFmt(id, l) { const v = enVal(id, l) * 100; return "+" + (Math.round(v * 10) / 10) + "%"; }
+function enFmt(id, l) {
+  const f = DATA.ench.list[id].fmt, v = enVal(id, l);
+  if (f === "int") return l === 1 ? _L("每 50 級 +1 格") : _L`+${Math.floor(v + 1e-9)} 格`;   // 12-13 耐久：護盾是整數格
+  if (f === "x") return `×${Math.round(v * 100) / 100}`;   // 12-13 尖刺：基礎傷害的幾倍
+  return (f === "neg" ? "-" : "+") + (Math.round(v * 1000) / 10) + "%";
+}
 function enchBody(note = "") {
   const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = "";
   const msg = document.createElement("div"); msg.style.cssText = "font-size:13px;color:#ffb0b0;min-height:16px;margin:0 0 6px"; msg.textContent = note; b.append(msg);
@@ -6819,8 +6845,16 @@ function enchBody(note = "") {
     if (!ACC.ok) { enchBody(_L("⚠ 連不到進度伺服器，現在不能附魔。")); return; }
     ENB.busy = true; api("buy", { kind: "ench", id, n: P.n }).then(() => { SFX.pick(); ENB.busy = false; hubRefresh(); }).catch((e) => { ENB.busy = false; enchBody("⚠ " + e.message); });
   };
+  if (ENT.on) {   // 12-13 測試網址：直接設定下一局的附魔等級（不花結晶；用了的局不結算）
+    const t = document.createElement("div"); t.style.cssText = "border:2px dashed #9aff7a;border-radius:8px;padding:8px 10px;margin:0 0 10px;font-size:13px;color:#c8f0b0";
+    t.textContent = ENT.lv ? _L("🛠 測試等級開著：下一局用下面每一排右邊的「測試」等級，不結算、不帶回結晶。") : _L("🛠 測試網址專用：每一排可以直接設定測試等級（不花結晶）；用了測試等級的局不結算、不帶回結晶。");
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;margin-top:6px;flex-wrap:wrap";
+    const mk = (txt, fn) => { const x = document.createElement("button"); x.className = "hubBtn"; x.style.cssText = "flex:1;min-width:90px;font-size:13px;padding:5px 6px"; x.textContent = txt; x.onclick = () => { fn(); enchBody(); }; return x; };
+    row.append(mk(_L("全部 255 級"), () => { ENT.lv = Object.fromEntries(Object.keys(DATA.ench.list).map((k) => [k, DATA.ench.max])); }), mk(_L("全部 50 級"), () => { ENT.lv = Object.fromEntries(Object.keys(DATA.ench.list).map((k) => [k, 50])); }), mk(_L("關掉測試等級"), () => { ENT.lv = null; }));
+    t.append(row); b.append(t);
+  }
   for (const [id, E] of Object.entries(DATA.ench.list)) {
-    const l = enLv(id), max = DATA.ench.max, full = l >= max, row = document.createElement("div");
+    const l = ENT.lv ? enLv(id, ENT.lv) : enLv(id), max = DATA.ench.max, full = l >= max, row = document.createElement("div");
     row.style.cssText = "border:1px solid #4a3a6a;border-radius:8px;padding:8px 10px;margin:0 0 8px;background:rgba(60,40,90,0.25)";
     const top = document.createElement("div"); top.style.cssText = "display:flex;justify-content:space-between;gap:8px;align-items:baseline";
     const nm = document.createElement("b"); nm.style.color = "#e0c8ff"; nm.textContent = `${E.icon} ${E.name}`;
@@ -6829,6 +6863,11 @@ function enchBody(note = "") {
     const ef = document.createElement("div"); ef.style.cssText = "font-size:13px;color:#b8b0d0;margin:3px 0 6px";
     ef.textContent = _L`${E.desc}：現在 ${enFmt(id, l)}` + (full ? _L("（已滿級）") : _L`　→ 下一級 ${enFmt(id, l + 1)}（每級 ${enFmt(id, 1)}）`);
     row.append(top, ef);
+    if (ENT.lv) {   // 12-13 測試等級：每一排直接選 0／50／100／255
+      const btns = document.createElement("div"); btns.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+      for (const v of [0, 50, 100, 255]) { const x = document.createElement("button"); x.className = "hubBtn"; x.style.cssText = `flex:1;min-width:60px;font-size:13px;padding:5px 6px;${l === v ? "border-color:#9aff7a;color:#9aff7a" : ""}`; x.textContent = _L`測試 ${v}`; x.onclick = () => { ENT.lv[id] = v; enchBody(); }; btns.append(x); }
+      row.append(btns); b.append(row); continue;
+    }
     if (!full) {
       const btns = document.createElement("div"); btns.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
       const P1 = enPlan(id, 1), P10 = enPlan(id, 10), PA = enPlan(id, max);

@@ -1588,3 +1588,36 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "⚠ 再按一次才會放棄（結晶只留 30%）": "⚠ Press again to give up (keep only 30% Crystals)",
 });
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）18 條
+Object.assign(window.ABYSS_EN, {
+  "每 50 級 +1 格": "+1 slot every 50 levels",
+  "+{0} 格": "+{0} slots",
+  "不死剋星": "Boss Bane",
+  "對 Boss 的傷害": "Damage to Bosses",
+  "節肢剋星": "Arthropod Bane",
+  "對一般怪物的傷害": "Damage to regular monsters",
+  "穿刺": "Piercing",
+  "暴擊機率（跟遺物合計最多 50%）": "Crit chance (max 50% with relics)",
+  "火焰附加": "Fire Bonus",
+  "打中時讓敵人燃燒的機率": "Chance to set enemies burning on hit",
+  "尖刺": "Spikes",
+  "被怪打中時，對身邊敵人造成的反擊傷害（以基礎傷害計）": "Counter damage to nearby enemies when hit (based on base damage)",
+  "多重射擊": "Multishot",
+  "每次開槍多射 1 發的機率": "Chance to fire 1 extra shot each time",
+  "迅捷潛行": "Swift Stealth",
+  "翻滾冷卻縮短": "Dash cooldown reduction",
+  "耐久": "Durability",
+  "護盾上限（每 50 級 +1 格，滿級 +5）": "Max shield (+1 slot every 50 levels, +5 at max)",
+});
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）7 條
+Object.assign(window.ABYSS_EN, {
+  "🛠 測試附魔等級：這一局不結算、不帶回結晶": "🛠 Test enchant level: this run won't count and won't bring back Crystals",
+  "🛠 測試等級開著：下一局用下面每一排右邊的「測試」等級，不結算、不帶回結晶。": "🛠 Test levels are on: next run uses the \"Test\" level on the right of each row below. It won't count and won't bring back Crystals.",
+  "🛠 測試網址專用：每一排可以直接設定測試等級（不花結晶）；用了測試等級的局不結算、不帶回結晶。": "🛠 Test URL only: set test levels directly on each row (no Crystals spent); runs using test levels won't count and won't bring back Crystals.",
+  "全部 255 級": "All 255 levels",
+  "全部 50 級": "All 50 levels",
+  "關掉測試等級": "Turn off test levels",
+  "測試 {0}": "Test {0}",
+});

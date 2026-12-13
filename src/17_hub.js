@@ -4,7 +4,7 @@ import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
 import { merchBag, merchDay, merchGot, merchStock } from './04_run.js';
 import { AR_SLOTS, armCounts, armOwned, armWear, drawArmIcon, drawArmOn } from './04a_armor.js';
-import { enBuyLocal, enCost, enLv, enPlan, enVal } from './04b_ench.js';
+import { ENT, enBuyLocal, enCost, enLv, enPlan, enVal } from './04b_ench.js';
 import { ownedChar } from './08_player.js';
 import { LORE2, lore2Have } from './09_story.js';
 import { ownedSkin, rubies } from './10_skins.js';
@@ -337,7 +337,12 @@ function artBody() {
 }
 // 12-13 附魔台視窗：每種附魔一列，顯示等級、現在的效果、下一級價格，按鈕 +1／+10／升到買不起
 const ENB = { busy: false };
-function enFmt(id, l) { const v = enVal(id, l) * 100; return "+" + (Math.round(v * 10) / 10) + "%"; }
+function enFmt(id, l) {
+  const f = DATA.ench.list[id].fmt, v = enVal(id, l);
+  if (f === "int") return l === 1 ? "每 50 級 +1 格" : `+${Math.floor(v + 1e-9)} 格`;   // 12-13 耐久：護盾是整數格
+  if (f === "x") return `×${Math.round(v * 100) / 100}`;   // 12-13 尖刺：基礎傷害的幾倍
+  return (f === "neg" ? "-" : "+") + (Math.round(v * 1000) / 10) + "%";
+}
 function enchBody(note = "") {
   const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = "";
   const msg = document.createElement("div"); msg.style.cssText = "font-size:13px;color:#ffb0b0;min-height:16px;margin:0 0 6px"; msg.textContent = note; b.append(msg);
@@ -347,8 +352,16 @@ function enchBody(note = "") {
     if (!ACC.ok) { enchBody("⚠ 連不到進度伺服器，現在不能附魔。"); return; }
     ENB.busy = true; api("buy", { kind: "ench", id, n: P.n }).then(() => { SFX.pick(); ENB.busy = false; hubRefresh(); }).catch((e) => { ENB.busy = false; enchBody("⚠ " + e.message); });
   };
+  if (ENT.on) {   // 12-13 測試網址：直接設定下一局的附魔等級（不花結晶；用了的局不結算）
+    const t = document.createElement("div"); t.style.cssText = "border:2px dashed #9aff7a;border-radius:8px;padding:8px 10px;margin:0 0 10px;font-size:13px;color:#c8f0b0";
+    t.textContent = ENT.lv ? "🛠 測試等級開著：下一局用下面每一排右邊的「測試」等級，不結算、不帶回結晶。" : "🛠 測試網址專用：每一排可以直接設定測試等級（不花結晶）；用了測試等級的局不結算、不帶回結晶。";
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;margin-top:6px;flex-wrap:wrap";
+    const mk = (txt, fn) => { const x = document.createElement("button"); x.className = "hubBtn"; x.style.cssText = "flex:1;min-width:90px;font-size:13px;padding:5px 6px"; x.textContent = txt; x.onclick = () => { fn(); enchBody(); }; return x; };
+    row.append(mk("全部 255 級", () => { ENT.lv = Object.fromEntries(Object.keys(DATA.ench.list).map((k) => [k, DATA.ench.max])); }), mk("全部 50 級", () => { ENT.lv = Object.fromEntries(Object.keys(DATA.ench.list).map((k) => [k, 50])); }), mk("關掉測試等級", () => { ENT.lv = null; }));
+    t.append(row); b.append(t);
+  }
   for (const [id, E] of Object.entries(DATA.ench.list)) {
-    const l = enLv(id), max = DATA.ench.max, full = l >= max, row = document.createElement("div");
+    const l = ENT.lv ? enLv(id, ENT.lv) : enLv(id), max = DATA.ench.max, full = l >= max, row = document.createElement("div");
     row.style.cssText = "border:1px solid #4a3a6a;border-radius:8px;padding:8px 10px;margin:0 0 8px;background:rgba(60,40,90,0.25)";
     const top = document.createElement("div"); top.style.cssText = "display:flex;justify-content:space-between;gap:8px;align-items:baseline";
     const nm = document.createElement("b"); nm.style.color = "#e0c8ff"; nm.textContent = `${E.icon} ${E.name}`;
@@ -357,6 +370,11 @@ function enchBody(note = "") {
     const ef = document.createElement("div"); ef.style.cssText = "font-size:13px;color:#b8b0d0;margin:3px 0 6px";
     ef.textContent = `${E.desc}：現在 ${enFmt(id, l)}` + (full ? "（已滿級）" : `　→ 下一級 ${enFmt(id, l + 1)}（每級 ${enFmt(id, 1)}）`);
     row.append(top, ef);
+    if (ENT.lv) {   // 12-13 測試等級：每一排直接選 0／50／100／255
+      const btns = document.createElement("div"); btns.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+      for (const v of [0, 50, 100, 255]) { const x = document.createElement("button"); x.className = "hubBtn"; x.style.cssText = `flex:1;min-width:60px;font-size:13px;padding:5px 6px;${l === v ? "border-color:#9aff7a;color:#9aff7a" : ""}`; x.textContent = `測試 ${v}`; x.onclick = () => { ENT.lv[id] = v; enchBody(); }; btns.append(x); }
+      row.append(btns); b.append(row); continue;
+    }
     if (!full) {
       const btns = document.createElement("div"); btns.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
       const P1 = enPlan(id, 1), P10 = enPlan(id, 10), PA = enPlan(id, max);
