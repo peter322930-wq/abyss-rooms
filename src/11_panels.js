@@ -1,8 +1,8 @@
-import { $, ART, ART_SETS, CTRL, G, LANG, LAY_IDS, applyLayout, cx, icHtml, isTouch, layKey, saveCtrl, spr } from './00_setup.js';
+import { $, ART, ART_SETS, CTRL, G, LANG, LAY_IDS, applyLayout, cx, icHtml, isTouch, layKey, prefGet, prefSet, saveCtrl, spr, stickOnRight } from './00_setup.js';
 import { ACC, COMM_ON, accDo, accRunEnd, accSwitch, acctFmt, api, lv, meta, saveNow } from './01_save.js';
 import { MUS, MY, SFX, musicToggle, myAdd, myClear, myNext, myRestore, setMusicSrc, setMusicVol } from './02_audio.js';
-import { keys, mouse } from './03_input.js';
-import { DF, banner, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, saveRun, setManaOn, startRun, todayState } from './04_run.js';
+import { keys, mouse, releaseAll } from './03_input.js';
+import { DF, banner, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, runSafe, saveRun, setManaOn, startRun, todayState } from './04_run.js';
 import { sysAbandon, sysEnd, sysFloorDone, sysGate, sysOn } from './04s_sys.js';
 import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
 import { move } from './06a_collision.js';
@@ -14,7 +14,6 @@ import { draw } from './14a_draw_world.js';
 import { IS_ITCH, anaClick, apiPost } from './14d_analytics.js';
 import { modEnd } from './16_mods.js';
 import { diffAsk, hubOnState, hubOpen, hubRefresh } from './17_hub.js';
-import { last } from './15_main.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
   G.state = s;
@@ -23,19 +22,19 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") { keys.clear(); mouse.down = false; } for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play") btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
+  } if (s !== "play") releaseAll(); for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play") btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
 // 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", "射擊", "按住連射，自動瞄準最近的敵人"], ["bRoll", "roll", "翻滾", "往前衝一段，翻滾中不會受傷"], ["bSwap", "swap", "換槍", "切換身上的武器"],
   ["bUse", "use", "互動", "撿東西、開寶箱、買東西（能用時會發亮）"], ["bSkill", "skill", "技能", "角色專屬技能，數字是冷卻秒數"]];
-function btnTutMaybe() { const K = isTouch ? "abyss_btntut" : "abyss_keytut"; let seen = false; try { seen = !!localStorage.getItem(K); } catch { } if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
+function btnTutMaybe() { const K = isTouch ? "abyss_btntut" : "abyss_keytut"; const seen = !!prefGet(K); if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
 // 12-11 玩家回報：電腦版第一次進來不知道按鍵在哪（以前只有畫面邊緣一行小字 7 秒）→ 電腦版也跳一整頁按鍵說明（鍵帽樣式），
 // 單人時遊戲暫停；按任何鍵或點一下就關；暫停選單「再看一次按鍵說明」可以重看。
 /** @type {[string[], string, string][]} */
 const KEY_TUT = [[["W", "A", "S", "D"], "移動", "方向鍵也可以"], [["滑鼠"], "瞄準", "子彈往游標的方向飛"], [["左鍵"], "射擊", "按住連射（也可以按住 J）"], [["空白鍵"], "翻滾", "往前衝一段，翻滾中不會受傷"],
   [["Q"], "換武器", "切換身上的兩把武器"], [["E"], "互動", "撿東西、開寶箱、買東西、走傳送門"], [["R"], "角色技能", "有技能的角色才有"], [["M"], "大地圖", "看整層樓的房間"], [["Esc"], "暫停", "暫停畫面可以再看這一頁"]];
 function showKeyTut() {
-  if ($("btnTut")) return; try { localStorage.setItem("abyss_keytut", "1"); } catch { }
+  if ($("btnTut")) return; prefSet("abyss_keytut", "1");
   const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
   keys.clear(); mouse.down = false;
   const ov = document.createElement("div"); ov.id = "btnTut"; ov.className = "keyTut";
@@ -47,9 +46,19 @@ function showKeyTut() {
 }
 function showBtnTut() {
   if (!isTouch) { showKeyTut(); return; }
-  if ($("btnTut")) return; try { localStorage.setItem("abyss_btntut", "1"); } catch { }
+  releaseAll();
+  if ($("btnTut")) return; prefSet("abyss_btntut", "1");
   const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
   const ov = document.createElement("div"); ov.id = "btnTut";
+  const close = (e) => { e?.preventDefault?.(); releaseAll(); ov.remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); if (freeze && G.state === "btntut") G.state = "play"; };
+  setTimeout(() => { ov.addEventListener("pointerdown", close); }, 350);   // 剛跳出來的那一下不算（避免手指還在按鈕上就直接關掉）
+  document.body.append(ov); document.body.classList.add("btntut");
+  layoutBtnTut();
+}
+function layoutBtnTut() {
+  const ov = $("btnTut");
+  if (!ov || !isTouch || ov.classList.contains("keyTut")) return;
+  $("btnTutN")?.remove();
   let rows = "", rings = "", n = 0;
   for (const [id, ic, name, desc] of BTN_TUT) {
     const b = $(id); if (!b || getComputedStyle(b).display === "none") continue; n++;
@@ -58,10 +67,16 @@ function showBtnTut() {
     rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png" alt=""><span><b>${name}</b>${desc}</span></div>`;
   }
   ov.innerHTML = `${rings}<div class="btBox"><h3>按鍵說明</h3><div class="btRow"><span class="btNum">←</span><span>左半邊畫面：手指按住拖曳＝移動</span></div>${rows}<div class="btGo">點任何地方開始</div></div>`;
-  const close = (e) => { e?.preventDefault?.(); ov.remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); if (freeze && G.state === "btntut") G.state = "play"; };
-  setTimeout(() => { ov.addEventListener("pointerdown", close); }, 350);   // 剛跳出來的那一下不算（避免手指還在按鈕上就直接關掉）
-  document.body.append(ov); document.body.classList.add("btntut");
-  const nums = document.createElement("div"); nums.id = "btnTutN"; nums.innerHTML = ov.querySelectorAll(".ringN").length ? [...ov.querySelectorAll(".ringN")].map((x) => x.outerHTML).join("") : ""; ov.querySelectorAll(".ringN").forEach((x) => x.remove()); document.body.append(nums);
+  const right = stickOnRight();
+  ov.classList.toggle("stick-right", right);
+  if (right) {
+    const row = ov.querySelector(".btRow");
+    row.firstElementChild.textContent = "→";
+    row.lastElementChild.textContent = "右半邊畫面：手指按住拖曳＝移動";
+  }
+  const nums = document.createElement("div"); nums.id = "btnTutN";
+  for (const number of ov.querySelectorAll(".ringN")) nums.appendChild(number);
+  document.body.append(nums);
 }
 function openChoice() {
   const r = G.R.rng, ids = []; for (let i = 0; i < 3; i++) { const k = G.R.relicDeck.draw(r, relicExclude(ids)); if (k) ids.push(k); }
@@ -251,7 +266,7 @@ function renderPauseRelics() {
 function showRelicInfo(k, n) { const d = DATA.relics[k]; $("riIcon").innerHTML = icHtml(d.icon); $("riName").textContent = d.name; $("riDesc").textContent = d.desc; $("riCount").textContent = n > 1 ? `你有 ${n} 個（效果會疊加）` : ""; $("relicInfo").hidden = false; }
 function hideRelicInfo() { if ($("relicInfo")) $("relicInfo").hidden = true; }
 if ($("riX")) { $("riX").onclick = hideRelicInfo; $("relicInfo").onclick = (e) => { if (e.target === $("relicInfo")) hideRelicInfo(); }; }
-function togglePause() { hideRelicInfo(); if (G.state === "play") { renderPauseRelics(); setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = G.R?.endless && !G.R?.sys && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = G.R?.sys ? "放棄這一局（系統模式：結晶全部歸零，扣押的也拿不回來）" : NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && G.PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (G.state === "pause") setState("play"); }
+function togglePause() { $("saveQuitError")?.remove(); hideRelicInfo(); if (G.state === "play") { renderPauseRelics(); setState("pause"); if ($("bSaveQuit")) $("bSaveQuit").style.display = NET.role ? "none" : "block"; $("bEndOff").style.display = G.R?.endless && !G.R?.sys && NET.role !== "guest" ? "block" : "none"; $("bQuit").textContent = G.R?.sys ? "放棄這一局（系統模式：結晶全部歸零，扣押的也拿不回來）" : NET.role === "guest" ? "離開房間（這局的結晶拿不到）" : NET.role === "host" && G.PL.length > 1 ? "放棄這一局（全隊結束，結晶只留 30%）" : "放棄這一局（結晶只留 30%）"; } else if (G.state === "pause") setState("play"); }
 // 12-01 終焉難度要花紅寶石解鎖（DATA.difficulty.xxx.lock）；伺服器模式由伺服器扣紅寶石，離線模式記在 meta.diffs
 function diffUnlocked(k) { const v = DATA.difficulty[k]; return !v?.lock || !!meta.diffs?.[k]; }
 // 12-03 主人：手機一摸就直接買、電腦買角色前不能先看 → 所有花結晶／紅寶石的購買：第一下＝預覽＋按鈕變「再按一次購買」，4 秒內再按一次才買（手機電腦都一樣）
@@ -542,13 +557,13 @@ const AUTO_START = true;
 function quickStartMaybe() {
   const qs = new URLSearchParams(location.search), local = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   if (local && qs.get("quick") !== "1") return;   // 本機測試頁不擋
-  let fresh = false; try { fresh = !localStorage.getItem("abyss_acct") && !localStorage.getItem("abyss_quick") && !(meta.runs > 0) && !loadRunSave(); } catch { }
+  let fresh = false; try { fresh = !prefGet("abyss_acct") && !prefGet("abyss_quick") && !(meta.runs > 0) && !loadRunSave(); } catch { }
   if (qs.get("quick") === "1") fresh = true;
   if (!fresh || qs.has("join") || qs.has("nettest") || /rogue_mod/.test(location.pathname) || G.state !== "lobby") return;
   // 12-13 主人選「載完直接進房」：載完沒開局的人還是掉 31 個百分點，業配影片裡創作者也卡在開場 → 全新裝置不再顯示「開始冒險」那一頁，載完直接開第一局
   //   （下面舊的那一頁程式留著，AUTO_START 改 false 就回到舊做法）
   if (AUTO_START) {
-    try { localStorage.setItem("abyss_quick", "1"); } catch { }
+    prefSet("abyss_quick", "1");
     anaClick("quick_auto");
     (async () => {
       if (ACC.on && !ACC.ok && !ACC.err) for (let i = 0; i < 40 && !ACC.ok && !ACC.err; i++) await new Promise((r) => setTimeout(r, 100));   // 等帳號建好（不然第一局的結晶存不進伺服器），最多 4 秒
@@ -561,7 +576,7 @@ function quickStartMaybe() {
   const ov = document.createElement("div"); ov.id = "quickStart";
   ov.innerHTML = `<b>深淵房間</b><small>清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small><button id="qsGo">▶ 開始冒險</button>${isTouch && innerHeight > innerWidth ? `<em>📱 把手機橫過來玩，畫面會大很多</em>` : ""}<a id="qsLobby" href="#">先看主選單</a>`;
   document.body.appendChild(ov);
-  const done = (/** @type {string} */ w) => { try { localStorage.setItem("abyss_quick", "1"); } catch { } ov.classList.add("out"); setTimeout(() => ov.remove(), 260); anaClick(w); };
+  const done = (/** @type {string} */ w) => { prefSet("abyss_quick", "1"); ov.classList.add("out"); setTimeout(() => ov.remove(), 260); anaClick(w); };
   $("qsLobby").onclick = (e) => { e.preventDefault(); done("quick_lobby"); };
   $("qsGo").onclick = async () => {
     const b = /** @type {HTMLButtonElement} */ ($("qsGo")); if (b.disabled) return; b.disabled = true;
@@ -571,7 +586,19 @@ function quickStartMaybe() {
 }
 if ($("bDaily")) $("bDaily").onclick = () => { if (NET.role) { $("diffInfo").textContent = "⚠ 每日挑戰只能一個人玩（離開連線房間再按）。"; return; } if (confirmNew()) startRun(false, true); };   // 12-03 每日挑戰
 if ($("bContinue")) $("bContinue").onclick = () => { if (!resumeRun()) { renderLobby(); } };
-if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const sysWas = !!G.R?.sys, ok = saveRun(); G.R = null; G.PL = []; G.ME = null; G.P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? "💾 已存檔，" : sysWas ? "💾 戰鬥中離開：系統模式回來會扣 1 條命，" : "💾 戰鬥中，保留上一個清完房間的存檔，") + "按「繼續上一局」就能回來。　" + $("lobbyStats").textContent; };
+if ($("bSaveQuit")) $("bSaveQuit").onclick = () => { const sysWas = !!G.R?.sys, ok = saveRun();
+  // 有安全存檔點時，寫入失敗就留在暫停畫面。戰鬥中只有同一局的舊存檔可退回。
+  if (!ok) {
+    const previous = loadRunSave();
+    if (runSafe() || !previous || previous.R.seed !== G.R?.seed || previous.R.sid !== G.R?.sid) {
+      let note = $("saveQuitError");
+      if (!note) { note = document.createElement("small"); note.id = "saveQuitError"; note.setAttribute("role", "alert"); $("bSaveQuit").after(note); }
+      note.textContent = runSafe() ? "存檔失敗，這一局仍在。請允許瀏覽器儲存資料或騰出空間再試。" : "目前沒有可恢復的存檔。請先清完房間再存檔。";
+      note.scrollIntoView({ block: "nearest" });
+      return;
+    }
+  }
+  G.R = null; G.PL = []; G.ME = null; G.P = null; renderLobby(); setState("lobby"); $("lobbyStats").textContent = (ok ? "💾 已存檔，" : sysWas ? "💾 戰鬥中離開：系統模式回來會扣 1 條命，" : "💾 戰鬥中，保留上一個清完房間的存檔，") + "按「繼續上一局」就能回來。　" + $("lobbyStats").textContent; };
 $("bEndless").onclick = () => { if (confirmNew()) sysGate(() => startRun(true)); };
 // 12-01 主人：結算畫面「再來一局」＝同一個模式（一般／無盡）直接再開；多人連線時跟「返回主選單」一樣回到房間
 // 12-02 貪心賭注：結算後一鍵產生戰績卡（手機用系統分享，電腦直接下載）
@@ -610,7 +637,7 @@ onClick("bMpInvite", () => { shareInvite(); });   // 12-04 邀請連結
 onClick("bMp", () => { setState("mp"); mpRender(); mpMsg("建立房間把代碼給朋友，或輸入朋友的代碼加入。電腦和手機都可以一起玩。"); });
 onClick("bMpHost", () => mpHost());
 onClick("bMpJoin", () => mpJoin());
-if ($("mpCode")) { $("mpCode").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") mpJoin(); }); $("mpCode").addEventListener("input", () => { $("mpCode").value = $("mpCode").value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5); }); }
+if ($("mpCode")) { $("mpCode").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") mpJoin(); }); $("mpCode").addEventListener("input", () => { const input = /** @type {HTMLInputElement} */ ($("mpCode")); input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5); }); }
 onClick("bMpStart", () => mpStartRun(false));
 onClick("bMpEndless", () => mpStartRun(true));
 onClick("bMpLeave", () => { if (NET.role) { mpReset(); mpRender(); mpMsg("已離開房間。"); } else { renderLobby(); setState("lobby"); } });
@@ -831,4 +858,4 @@ onClick("bFrBack", () => { renderLobby(); setState("lobby"); });
 onClick("bFrAdd", () => { const n = /** @type {HTMLInputElement} */ ($("frName")).value.trim(); if (!n) { frMsg("請輸入朋友的玩家名稱"); return; } frDo("comm/fadd", n); });
 setTimeout(() => { frPing(); FR.timer = setInterval(frPing, 30000); }, 4000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) frPing(); });
-export { artLabel, buyOk, cxDesc, cxIcon, cxName, die, diffUnlocked, endRun, esc, floorDone, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderDiff, renderJournal, renderLobby, setState, surveyOffer, toastTick, togglePause };
+export { artLabel, buyOk, cxDesc, cxIcon, cxName, die, diffUnlocked, endRun, esc, floorDone, layoutBtnTut, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderDiff, renderJournal, renderLobby, setState, surveyOffer, toastTick, togglePause };

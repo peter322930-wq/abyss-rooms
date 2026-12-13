@@ -1,5 +1,4 @@
 import { artLabel, esc } from './11_panels.js';
-import { last } from './15_main.js';
 // 11-30 共用遊戲狀態：各模組之間會互相改的狀態都放在這裡（玩家 P、這一局 R、目前房間 room、子彈／敵人清單…）
 const G = {};
 // 12-01 中英切換：build.js 會把程式裡每個中文字串自動包成 _L("…")／_L`…`。中文模式原樣回傳；英文模式查 lang/en.js（找不到就顯示中文並記進 I18N_MISS）。
@@ -58,12 +57,37 @@ window.ABYSS_L = _L;   // net.js 等沒有被 build 包到的檔案用
 // NOTE: this stops casual console cheats only - a determined player can still edit the code; real rewards need a server check.
 (function deepFreeze(o) { if (!o || typeof o !== "object" || Object.isFrozen(o)) return; Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); })(DATA);
 const T = 40, RW = GEN.RW, RH = GEN.RH, VW = RW * T, VH = RH * T;
-const cv = document.getElementById("game"); let cx = cv.getContext("2d");
+const cv = /** @type {HTMLCanvasElement} */ (document.getElementById("game")); let cx = cv.getContext("2d");
 // 12-02 手機直立：HUD 畫到遊戲畫面上方的另一張畫布（#hudTop），畫完再切回來（14c_draw_hud.js 的 hudDock）
 const cxMain = cx; function setCx(c) { cx = c || cxMain; }
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+// 設定可以暫存在這個分頁。帳號、結算和中途存檔仍須真正寫入才算成功。
+const tempPrefs = new Map();
+function storageWarning() {
+  if (G.storageWarning) return;
+  G.storageWarning = true;
+  const note = document.createElement("button"); note.id = "storageWarning"; note.type = "button";
+  note.textContent = "⚠ 瀏覽器無法儲存資料，關閉分頁後可能遺失進度。點此關閉";
+  note.onclick = () => note.remove();
+  document.body.appendChild(note);
+}
+function prefGet(key) {
+  if (tempPrefs.has(key)) return tempPrefs.get(key);
+  try { return localStorage.getItem(key); } catch { storageWarning(); return null; }
+}
+function prefSet(key, value) {
+  try { localStorage.setItem(key, value); tempPrefs.delete(key); }
+  catch { tempPrefs.set(key, value); storageWarning(); }
+}
+// 文字中的表情會被 icNode 換成圖片，比對 textContent 會誤認為每一幀都改過。
+const uiText = new WeakMap();
+function updateUiText(el, text) {
+  if (uiText.get(el) === text) return false;
+  uiText.set(el, text); el.textContent = text;
+  return true;
+}
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
 const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
 // 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
@@ -82,7 +106,12 @@ function applyLayout() {
 function stickOnRight() { const p = layNow()?.bFire; return p ? p[0] < 0.5 : !!CTRL.left; }
 function applyCtrl() { applyLayout(); document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); document.documentElement.style.setProperty("--ba", String(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)))); }
 // 12-03 主人：按鈕大小 100%～200% 自由拉；直式手機太窄時自動縮到放得下（不會跑出螢幕外）
-function ctlScale() { const s = Math.max(1, Math.min(2, Number(CTRL.size) || 1)); return Math.round(Math.min(s, Math.max(1, (innerWidth - 12) / 262)) * 100) / 100; }
+function ctlScale() {
+  const requested = clamp(Number(CTRL.size) || 1, 1, 2), wide = innerWidth > innerHeight;
+  // 橫向最上面的換槍鍵佔 159 + 54 px。保留上下邊距，不改玩家儲存的偏好。
+  const fit = Math.min((innerWidth - 12) / (wide ? 301 : 262), (innerHeight - 12) / (wide ? 213 : 186));
+  return Math.min(requested, Math.max(1, Math.floor(fit * 100) / 100));
+}
 addEventListener("resize", () => applyCtrl());
 function saveCtrl() { try { localStorage.setItem("abyss_ctrl", JSON.stringify(CTRL)); } catch { } applyCtrl(); }
 applyCtrl(); try { document.fonts?.load?.("16px Cubic11"); } catch { }   // 先載入像素字型，畫布第一幀就用得到
@@ -106,13 +135,17 @@ for (const [set, def] of Object.entries(ART_SETS)) {
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
     const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height, key }; };
     const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p; };
-    const inAt = at && at.map ? Object.keys(m).filter((p) => at.map[p]) : [];
-    for (const [p, info] of Object.entries(m)) if (!inAt.includes(p)) single(p, info);
+    const inAt = [];
+    for (const [p, info] of Object.entries(m)) {
+      if (at?.map?.[p]) inAt.push(p); else single(p, info);
+    }
     if (!inAt.length) return;
     const pre = early && Array.isArray(W0.__ART0S) && W0.__ART0S.length === (at.sheets || []).length ? W0.__ART0S : null;
     const sheets = pre ? pre.slice() : (at.sheets || []).map((n) => { const im = new Image(); im.src = def.base + n + "?v=" + at.v; return im; });
     let left = sheets.length;
-    const fallback = () => { for (const p of inAt) single(p, m[p]); };
+    let failed = false;
+    const fallback = () => { if (failed) return; failed = true; for (const p of inAt) single(p, m[p]); };
+    if (!left) { fallback(); return; }
     const onOk = () => { if (--left > 0 || !sheets.length) return;
       for (const p of inAt) { const [si, x, y, w, h] = at.map[p], c = document.createElement("canvas"); c.width = w; c.height = h;
         c.getContext("2d").drawImage(sheets[si], x, y, w, h, 0, 0, w, h); put(p, m[p], c); fin(); } };
@@ -185,4 +218,4 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
-export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, LAY_IDS, RH, RW, T, TAU, VH, VW, animF, applyLayout, blit, clamp, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, layKey, saveCtrl, setCx, spr, stickOnRight, tinted, wSpr };
+export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, LAY_IDS, RH, RW, T, TAU, VH, VW, animF, applyLayout, blit, clamp, ctlScale, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, layKey, layNow, prefGet, prefSet, saveCtrl, setCx, spr, stickOnRight, storageWarning, tinted, updateUiText, wSpr };

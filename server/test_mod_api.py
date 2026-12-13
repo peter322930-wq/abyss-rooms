@@ -1,7 +1,11 @@
 # 12-03 積木模組伺服器測試：python -I test_mod_api.py（用暫存資料夾，不碰正式資料）
-import json, os, sys, tempfile
-D = tempfile.mkdtemp()
-os.environ.update(ABYSS_MOD_NOTIFY="0", ABYSS_MOD_REPORTS=os.path.join(D, "rep.jsonl"), ABYSS_MODS=os.path.join(D, "mods"), ABYSS_MOD_CODES=os.path.join(D, "codes.json"), ABYSS_MOD_WANT=os.path.join(D, "want.jsonl"), ABYSS_MOD_SPEC=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plans", "mod_blocks", "agent", "mod_spec.json"))   # 12-04 用遊戲產生的規格檔
+import json, os, sys, tempfile, subprocess
+temp = tempfile.TemporaryDirectory()
+D = temp.name
+# 從當前積木定義產生規格，不依賴未收進 Git 的 plans 資料夾。
+generator = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "mod_spec.js")
+subprocess.run(["node", generator, D], check=True)
+os.environ.update(ABYSS_MOD_NOTIFY="0", ABYSS_MOD_REPORTS=os.path.join(D, "rep.jsonl"), ABYSS_MODS=os.path.join(D, "mods"), ABYSS_MOD_CODES=os.path.join(D, "codes.json"), ABYSS_MOD_WANT=os.path.join(D, "want.jsonl"), ABYSS_MOD_SPEC=os.path.join(D, "mod_spec.json"))   # 12-04 用遊戲產生的規格檔
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mod_api
 json.dump({"ABYS-TEST": {"on": True, "uses": 0, "mods": 0}, "ABYS-GONE": {"on": False}}, open(os.path.join(D, "codes.json"), "w"))
@@ -97,3 +101,5 @@ chk("hitP boss only", mod_api.validate(dict(M, rules=[{"who": "player", "on": {"
 chk("spec fixes choices, drops unknown keys", r0["do"][0]["aim"] == "ring" and "zz" not in r0["do"][0] and "evil" not in r0["on"])
 chk("spec keeps expressions", r0["do"][1]["n"] == {"v": "cA", "k": 1, "b": 2} and r0["do"][1]["kind"] == "fire")
 print("ALL PASS" if ok else "SOME FAILED")
+
+sys.exit(0 if ok else 1)

@@ -1,4 +1,4 @@
-import { CTRL, G, I18N_MISS, RH, RW, T, VH, VW, cv, cx, isTouch } from './00_setup.js';
+import { CTRL, G, I18N_MISS, RH, RW, T, VH, VW, ctlScale, cv, cx, isTouch, layNow } from './00_setup.js';
 import { ACC, accInit, meta } from './01_save.js';
 import { musicTick } from './02_audio.js';
 import { banner, enterFloor, resumeRun, saveRun, startRun, withP } from './04_run.js';
@@ -10,7 +10,7 @@ import { PFX, breakCrate, damageEnemy, hurtPlayer } from './06c_damage.js';
 import { doAct, giveRelic, interact, roll, simOn } from './08_player.js';
 import { achDone, campSetup, codexTick, loreGain, lorePlanFloor, npcTalk, runStats, statsNow } from './09_story.js';
 import { ownedSkin, playFx, renderSkins, rubies } from './10_skins.js';
-import { endRun, floorDone, openPanel, quickStartMaybe, renderAch, renderJournal, renderLobby, setState, toastTick } from './11_panels.js';
+import { endRun, floorDone, layoutBtnTut, openPanel, quickStartMaybe, renderAch, renderJournal, renderLobby, setState, toastTick } from './11_panels.js';
 import { NET, guestTick, hostNet, joinFromUrl, makeSnap, mpHost, mpJoin, mpStartRun } from './12_net.js';
 import { update } from './13_update.js';
 import { draw } from './14a_draw_world.js';
@@ -26,7 +26,7 @@ function resize() {
   // 黑邊不夠的話畫面最多縮小 12% 讓出空間，剩下重疊的部分靠「角色靠近按鈕時按鈕變透明」（14c btnFade）
   let lg = null;
   if (isTouch && innerWidth > innerHeight) {
-    const bw = (230 * (CTRL.size || 1) + 30);   // 12-06 按鍵排開一點 → 右邊多留一些
+    const bw = 230 * ctlScale() + 30;   // 12-06 按鍵排開一點 → 右邊多留一些
     if (innerWidth - VW * s < bw) s = Math.max(s * 0.88, Math.min(s, (innerWidth - bw) / VW));
     const free = innerWidth - VW * s; lg = Math.max(0, Math.round(free - bw)); if (lg > free / 2) lg = Math.round(free / 2);
   }
@@ -34,6 +34,7 @@ function resize() {
   cv.style.width = VW * s + "px"; cv.style.height = VH * s + "px"; cv.style.marginLeft = lg == null ? "" : lg + "px"; cv.style.marginRight = lg == null ? "" : "auto";
   { const wr = document.getElementById("wrap"); if (wr) wr.style.justifyContent = lg == null ? "" : "flex-start"; } cv.width = VW * dpr; cv.height = VH * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingEnabled = false;
   hudLayout(s, dpr);
+  layoutBtnTut();
 }
 // 12-02 手機版面：直立且上方空白夠大 → 角色資訊和小地圖畫到上方的 #hudTop；橫向 → 暫停鈕移到旁邊黑邊（沒有黑邊就放在小地圖左邊），不再擋住上面的門
 function hudLayout(s, dpr) {
@@ -68,22 +69,31 @@ function hudLayout(s, dpr) {
       else { hn.style.left = Math.round(side + 10) + "px"; hn.style.width = Math.round(VW * s - 20) + "px"; hn.style.right = "auto";
         if (tl) { hn.style.top = "auto"; hn.style.bottom = Math.round(innerHeight - ctop - VH * s + 4) + "px"; hn.style.fontSize = Math.max(11, Math.min(14, Math.round(15 * s))) + "px"; } else { hn.style.top = ""; hn.style.bottom = ""; hn.style.fontSize = ""; } }
     } }
-  if (pb) {
+  if (pb && !layNow()?.bPause) {
     if (!isTouch || HL.dock) { pb.style.left = ""; pb.style.right = ""; pb.style.top = ""; pb.style.transform = ""; }
     else if (side >= 52) { pb.style.left = Math.round(side / 2 - 20) + "px"; pb.style.right = "auto"; pb.style.top = "8px"; pb.style.transform = "none"; }
     else { pb.style.left = "auto"; pb.style.right = Math.round(side + (9 * 9 + 20) * s + 8) + "px"; pb.style.top = "6px"; pb.style.transform = "none"; }
   }
 }
 addEventListener("resize", resize); resize();
-let last = performance.now(); const perf = { avg: 16, slow: 0 };
+// 畫面排程和已消耗的時間要分開。掉幀時排程落後，不能把同一段時間再算進下一幀。
+let renderedAt = performance.now(), scheduledAt = renderedAt;
+const perf = { avg: 16, slow: 0 };
+document.addEventListener("visibilitychange", () => {
+  renderedAt = scheduledAt = performance.now();
+  perf.avg = 16; perf.slow = 0;
+});
 // 12-04 發熱與耗電：很多手機螢幕 120Hz，requestAnimationFrame 會每秒叫 120 次 → 最多畫 60 格；
 // 大廳、選單、暫停這些靜態畫面只畫 30 格（連線房主要幫房客跑遊戲，維持 60）
 const FAST_STATES = ["play", "choice", "extract", "netwait", "btntut"];
 function frameGap() { return FAST_STATES.includes(G.state) || NET.role || hubActive() ? 1000 / 60 : 1000 / 30; }
 function frame(now) {
   const gap = frameGap();
-  if (now - last < gap - 3) { requestAnimationFrame(frame); return; }   // 還沒到時間：這次跳過（-3 毫秒容許誤差，60Hz 螢幕每格都會畫）
-  const raw = now - last, dt = Math.min(0.05, raw / 1000); last = Math.max(last + gap, now - gap);   // 固定節奏：144Hz 螢幕也維持約 60 格
+  if (now - scheduledAt < gap - 3) { requestAnimationFrame(frame); return; }
+  const raw = now - renderedAt, dt = Math.min(0.05, raw / 1000);
+  renderedAt = now;
+  scheduledAt += gap;
+  if (now - scheduledAt >= gap) scheduledAt = now;   // 卡頓後捨棄積欠的畫面，仍保留高刷新率的零頭
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
   if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
@@ -155,4 +165,4 @@ if (CRE.on) {
   for (const ev of ["mousedown", "touchstart", "touchmove", "touchend", "pointerdown", "keydown"]) box.addEventListener(ev, (e) => e.stopPropagation());
   setInterval(() => { const show = G.state === "play" && !!G.R && NET.role !== "guest"; btn.style.display = show ? "block" : "none"; if (!show) box.style.display = "none"; }, 300);
 }
-export { last, stage };
+export { stage };

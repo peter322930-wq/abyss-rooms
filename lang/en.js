@@ -1576,3 +1576,10 @@ Object.assign(window.ABYSS_EN, {
 Object.assign(window.ABYSS_EN, {
   "護盾修補": "Shield Repair",
 });
+
+Object.assign(window.ABYSS_EN, {
+  "⚠ 瀏覽器無法儲存資料，關閉分頁後可能遺失進度。點此關閉": "⚠ Browser storage unavailable. Progress may be lost when you close this tab. Tap to dismiss.",
+  "存檔失敗，這一局仍在。請允許瀏覽器儲存資料或騰出空間再試。": "Save failed. Your run is still open. Allow browser storage or free up space and try again.",
+  "目前沒有可恢復的存檔。請先清完房間再存檔。": "No checkpoint to resume yet. Clear the room before saving.",
+  "右半邊畫面：手指按住拖曳＝移動": "Hold and drag on the right half to move"
+});

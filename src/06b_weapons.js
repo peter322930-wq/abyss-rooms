@@ -330,6 +330,7 @@ function knockEnemy(e, power) {
   G.shake = Math.max(G.shake, 3);
 }
 // 11-29 裂空激光: instant beam from the muzzle to the first wall / crate, hits every enemy whose body touches the line
+/** @returns {[number, boolean]} */
 function pDmgBase(w) { const crit = !!G.R?.allCrit || Math.random() < G.P.crit;   /* 12-07 創造模式：每一發都暴擊（測暴擊特效用） */ return [w.dmg * G.P.dmgMul * pBuff() * (crit ? (G.P.critMul ?? 2) : 1), crit]; }
 // 11-30: 回彈彈簧 = the beam reflects off walls (P.bounce times), 貫穿之針 = it goes through inner walls (P.pierce walls),
 // 尋蹤之眼 = it bends toward a nearby enemy, 巨彈模組 = wider. Every enemy is hit at most once per beam.

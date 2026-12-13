@@ -1,4 +1,4 @@
-import { G, VH, VW, dist, i18nAny, isTouch } from './00_setup.js';
+import { G, VH, VW, dist, i18nAny, isTouch, storageWarning } from './00_setup.js';
 import { ACC, accRunStart, meta, readSigned, saveNow, saveSoon, signSave } from './01_save.js';
 import { armApply, armWear } from './04a_armor.js';
 import { enClean, enchApply } from './04b_ench.js';
@@ -52,7 +52,7 @@ function saveRun() {
   const pl = { ...G.ME }; delete pl.inp; delete pl.link; delete pl.rm; delete pl.spins; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
   const r = { ...G.R }; delete r.rng; delete r.relicDeck; delete r.weaponDeck;
   const data = { v: 1, at: Date.now(), R: r, rd: G.R.relicDeck.state(), wd: G.R.weaponDeck.state(), P: pl, room: GEN.key(G.room.x, G.room.y), rooms: [...G.floorMap.values()].map((c) => c.W ? { ...c, W: undefined } : c) };
-  try { localStorage.setItem(RUN_KEY, signSave(data)); return true; } catch { return false; }
+  try { localStorage.setItem(RUN_KEY, signSave(data)); return true; } catch { storageWarning(); return false; }
 }
 function loadRunSave() { const r = readSigned(RUN_KEY); if (r.status === "tampered") { clearRunSave(); G.saveWarn = "⚠ 「繼續上一局」的存檔被手動修改過，已刪除。"; return null; } const s = r.data; return s && s.v === 1 && s.R && s.P && s.rooms ? s : null; }
 function clearRunSave() { try { localStorage.removeItem(RUN_KEY); } catch { } }
@@ -62,7 +62,7 @@ function resumeRun() {
     G.R = Object.assign({}, s.R, makeDecks()); G.R.relicDeck.load(s.rd); G.R.weaponDeck.load(s.wd);
     G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1); DATA.setMode(G.R.diff);
     if (DF().ultra && !G.R.endless && G.R.ultraFree && G.R.mult > 0) { delete G.R.ultraFree; G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 改版前存的究極簡單局：也改成帶回 5 成（模組局 mult＝0 不動）
-    const p = Object.assign(newPlayer(meta.up, 0, ""), s.P); if (s.P.sharp == null) enchApply(p, enClean(meta.ench));   /* 12-13 附魔上線前存的局：補上附魔 */
+    const p = Object.assign(newPlayer(G.R.daily ? {} : meta.up, 0, ""), s.P); if (s.P.sharp == null && !G.R.daily) enchApply(p, enClean(meta.ench));   /* 12-13 附魔上線前存的局：補上附魔 */
     { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance, p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
     p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.fireT = 0.3;
     G.PL = [p]; G.P = G.ME = p; if (G.R.sys) sysResume(p);   // 12-09 系統模式：上次在戰鬥中離開 → 扣 1 條命
@@ -196,4 +196,4 @@ function floorTitle(n, top, name) {
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
 function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0"); } catch { } }
 
-export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, merchBag, merchDay, merchGot, merchStock, nearestPL, resumeRun, saveRun, scale, setManaOn, startRun, threat, todayState, withP };
+export { DF, PCOL, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, merchBag, merchDay, merchGot, merchStock, nearestPL, resumeRun, runSafe, saveRun, scale, setManaOn, startRun, threat, todayState, withP };

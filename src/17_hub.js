@@ -1,4 +1,4 @@
-import { $, G, T, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, setCx, spr } from './00_setup.js';
+import { $, G, T, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, setCx, spr, updateUiText } from './00_setup.js';
 import { ACC, accDo, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
@@ -88,7 +88,7 @@ function hubTick(dt) {
   // 最近的 NPC
   let best = null, bd = 62; for (const n of NPCS) { const d = Math.hypot(n.x - HUB.x, n.y - HUB.y); if (d < bd) { bd = d; best = n; } } HUB.near = best;
   const inP = Math.hypot(PORTAL.x - HUB.x, PORTAL.y + 40 - HUB.y) < 40; if (inP && !HUB.inPortal && !HUB.modal) hubOpen("start"); HUB.inPortal = inP;
-  if (HUB.ui) { const b = HUB.ui.querySelector("#hubUse"); if (b) b.style.display = isTouch && (HUB.near || HUB.inPortal) && !HUB.modal ? "" : "none"; const c = HUB.ui.querySelector("#hubCry"); if (c) { let r = 0; try { r = rubies(); } catch { } const t = `💎 ${Math.floor(meta.crystals)}` + (r ? `　🔴 ${r}` : ""); if (c.textContent !== t) c.textContent = t; } }
+  if (HUB.ui) { const b = HUB.ui.querySelector("#hubUse"); if (b) b.style.display = isTouch && (HUB.near || HUB.inPortal) && !HUB.modal ? "" : "none"; const c = HUB.ui.querySelector("#hubCry"); if (c) { let r = 0; try { r = rubies(); } catch { } const t = `💎 ${Math.floor(meta.crystals)}` + (r ? `　🔴 ${r}` : ""); updateUiText(c, t); } }
   // 粒子：營火火星、螢火蟲、傳送門光點
   if (Math.random() < dt * 14) HUB.parts.push({ x: 400 + (Math.random() - 0.5) * 18, y: 312, vx: (Math.random() - 0.5) * 16, vy: -40 - Math.random() * 40, life: 1 + Math.random(), c: Math.random() < 0.5 ? "#ffb04a" : "#ffe08a", s: 2 });
   if (Math.random() < dt * 10) { const a = Math.random() * TAU; HUB.parts.push({ x: PORTAL.x + Math.cos(a) * 60, y: PORTAL.y + Math.sin(a) * 70, vx: -Math.cos(a) * 40, vy: -Math.sin(a) * 46, life: 1.3, c: Math.random() < 0.5 ? "#c08aff" : "#7ae8ff", s: 2 }); }

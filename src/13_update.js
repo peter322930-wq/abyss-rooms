@@ -1,4 +1,4 @@
-import { $, CTRL, G, RH, RW, T, VH, VW, clamp, dist, isTouch } from './00_setup.js';
+import { $, CTRL, G, RH, RW, T, VH, VW, clamp, dist, isTouch, updateUiText } from './00_setup.js';
 import { saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
 import { keys, mouse, stick, touchBtn } from './03_input.js';
@@ -276,8 +276,14 @@ function updateWorld(dt) {
   for (const t of G.texts) { t.life -= dt; t.y -= 30 * dt; } G.texts = G.texts.filter((t) => t.life > 0);
   if (G.sub) return;   // 12-05 在算別間：畫面抖動、提示字只跟房主自己那間
   G.shake = Math.max(0, G.shake - 40 * dt); if (!G.ftl || G.bannerTxt === G.ftlBn) G.bannerT -= dt; /* 12-06 大關標題播放時，其他橫幅先等它播完 */ G.fade = Math.max(0, G.fade - dt);
-  const hint = nearItem(); $("bUse").classList.toggle("on", !!hint);
-  { const RA = hint && itemRarity(hint), ht = $("hintTxt"); ht.textContent = hint ? (RA ? `【${RA.tag}】` : "") + itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : ""; ht.style.borderColor = RA ? RA.col : ""; }   // 12-06 提示字前面標種類／稀有度
+  updateHint(nearItem());
+}
+let hintColor = "";
+function updateHint(hint) {
+  $("bUse").classList.toggle("on", !!hint);
+  const rarity = hint && itemRarity(hint), el = $("hintTxt"), color = rarity ? rarity.col : "";
+  updateUiText(el, hint ? (rarity ? `【${rarity.tag}】` : "") + itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : "");
+  if (color !== hintColor) { el.style.borderColor = color; hintColor = color; }
 }
 function itemLabel(it) {
   const pr = it.price ? `　💰${it.price}` : "";
@@ -294,4 +300,4 @@ function itemLabel(it) {
   return "";
 }
 
-export { bulletHitPlayer, itemLabel, readLocalInput, update };
+export { bulletHitPlayer, readLocalInput, update, updateHint };

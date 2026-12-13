@@ -1,4 +1,4 @@
-import { $, G, i18nAny } from './00_setup.js';
+import { $, G, i18nAny, storageWarning } from './00_setup.js';
 import { SFX } from './02_audio.js';
 import { armFlush } from './04a_armor.js';
 import { achCheck, loreFlush } from './09_story.js';
@@ -33,7 +33,7 @@ const metaRead = ACC.on ? { data: (() => { try { return JSON.parse(localStorage.
 const meta = Object.assign({ crystals: 0, up: {}, best: 0, runs: 0, wins: 0 }, metaRead.data || {});
 G.saveWarn = metaRead.status === "tampered" ? "⚠ 存檔被手動修改過（檢查碼不符），已重置成新存檔。" : "";
 G.saveT = 0; const saveSoon = () => { G.saveT = 0.8; };
-const saveNow = () => { if (ACC.on) return; try { localStorage.setItem(SAVE_KEY, signSave(meta)); localStorage.setItem(SIG_KEY, "1"); } catch { } };
+const saveNow = () => { if (ACC.on) return; try { localStorage.setItem(SAVE_KEY, signSave(meta)); localStorage.setItem(SIG_KEY, "1"); } catch { storageWarning(); } };
 if (!ACC.on && metaRead.status !== "ok") saveNow();   // sign legacy saves / overwrite an edited one
 // 11-30: upgrade max lowered (revive 20 -> 1): drop extra levels and give their crystals back
 if (!ACC.on) { let back = 0; for (const u of DATA.meta) { const l = Math.floor(+meta.up?.[u.id] || 0); if (l > u.max) { if (u.id === "revive") for (let i = u.max; i < Math.min(l, 20); i++) back += Math.round(80 * Math.pow(1.25, i)); meta.up[u.id] = u.max; } } if (back) { meta.crystals += back; saveNow(); } }
@@ -82,7 +82,7 @@ async function accInit() {
     if (!ACC.acct) {   // first visit: create an account, bringing the old browser-only save along once (the server caps it)
       let mig = null; try { if (!localStorage.getItem(MIGRATED_KEY)) { const o = readSigned(SAVE_KEY); if (o.status === "ok" || o.status === "legacy") mig = o.data; } } catch { }
       const j = await api("new", { migrate: mig }); ACC.acct = j.acct;
-      try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
+      try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { storageWarning(); }
     }
     ACC.ok = true; ACC.err = ""; loreFlush(); achCheck(); endPendingFlush(); refClaim(); armFlush();   /* 12-13 上次沒送到的盔甲掉落 */
   } catch (e) { ACC.ok = false; ACC.err = "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。"; }
@@ -111,23 +111,23 @@ function accRunStart(endless, diff, mana = false, daily = false, merch = false) 
 // 12-04 玩家社區：正式開放（要有伺服器帳號才能發，本機離線模式也顯示入口）
 const COMM_ON = true;
 function accRunEnd(res) {   // -> shows what the server actually booked under the result screen
-  const el = () => $("overSrv"), run = G.R; if ($("bToComm")) $("bToComm").style.display = "none";
+  const run = G.R, el = () => G.R === run ? $("overSrv") : null; if ($("bToComm")) $("bToComm").style.display = "none";
   if (!ACC.on) return;
   if (!ACC.ok || !run?.sid) { if (el()) el().textContent = "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。"; return; }
   const sid = run.sid; run.sid = null;
-  const body = { run: sid, ...res }; endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
-  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.hold ? `　🔓 扣押的 ${j.hold} 結晶已歸還` : "") + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.sysRank ? `　◆ 系統結晶榜第 ${j.sysRank} 名` : "") + (j.syslRank ? `　◆ 系統輪數榜第 ${j.syslRank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
+  const body = { run: sid, ...res }; const saved = endPendingAdd(body);   // 12-02 先存在這台裝置：網路卡住或馬上關網頁，下次打開會自動補送
+  const send = (n) => api("end", body).then((j) => { endPendingDel(sid); achCheck(); if (G.R === run && COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.hold ? `　🔓 扣押的 ${j.hold} 結晶已歸還` : "") + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.sysRank ? `　◆ 系統結晶榜第 ${j.sysRank} 名` : "") + (j.syslRank ? `　◆ 系統輪數榜第 ${j.syslRank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
     .catch((e) => {
       if (e.status && e.status < 500 && e.status !== 429) { endPendingDel(sid); if (el()) el().textContent = "⚠ 結算失敗：" + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
       if (n < 3) { if (el()) el().textContent = "☁ 網路不穩，重新結算中…"; setTimeout(() => send(n + 1), 4000 * (n + 1)); }
-      else if (el()) el().textContent = "⚠ 現在連不到伺服器，結晶先存在這台裝置，下次打開遊戲會自動補存。";
+      else if (el()) el().textContent = saved ? "⚠ 現在連不到伺服器，結晶先存在這台裝置，下次打開遊戲會自動補存。" : "⚠ 這一局沒有連上進度伺服器，結晶沒有存到。";
     });
   send(0);
 }
 // 12-02 結算補送：朋友回報死在幽幽之王結晶沒存到（那局的結算沒送到伺服器）。送出前先記在 localStorage，成功或被明確拒收才刪
 const END_PENDING = "abyss_end_pending";
 function endPendingGet() { try { const a = JSON.parse(localStorage.getItem(END_PENDING) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
-function endPendingAdd(b) { try { const a = endPendingGet().filter((x) => x.run !== b.run); a.push({ ...b, acct: ACC.acct, at: Date.now() }); localStorage.setItem(END_PENDING, JSON.stringify(a.slice(-5))); } catch { } }
+function endPendingAdd(b) { try { const a = endPendingGet().filter((x) => x.run !== b.run); a.push({ ...b, acct: ACC.acct, at: Date.now() }); localStorage.setItem(END_PENDING, JSON.stringify(a.slice(-5))); return true; } catch { storageWarning(); return false; } }
 function endPendingDel(sid) { try { const a = endPendingGet().filter((x) => x.run !== sid); if (a.length) localStorage.setItem(END_PENDING, JSON.stringify(a)); else localStorage.removeItem(END_PENDING); } catch { } }
 function endPendingFlush() {
   const all = [];

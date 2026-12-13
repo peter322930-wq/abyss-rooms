@@ -1,4 +1,4 @@
-import { $, G, T, VH, VW, clamp, dist, i18nAny, icHtml, isTouch } from './00_setup.js';
+import { $, G, T, VH, VW, clamp, dist, i18nAny, icHtml } from './00_setup.js';
 import { ACC, accRunEnd, accRunStart, meta, saveNow, saveSoon } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { PCOL, banner, here, startRun, withP } from './04_run.js';
@@ -12,8 +12,7 @@ import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } 
 import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
 import { nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
-import { bulletHitPlayer, itemLabel, readLocalInput } from './13_update.js';
-import { itemRarity } from './14b_draw_entities.js';
+import { bulletHitPlayer, readLocalInput, updateHint } from './13_update.js';
 import { BC } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
 // The host's browser runs the whole game; guests only send input (move / aim / fire / actions) and draw the snapshots the host
@@ -103,7 +102,7 @@ function joinCode(code, why) {   // 邀請連結／好友邀請共用：打開�
   if (NET.role) mpReset(); setState("mp"); mpRender(); /** @type {HTMLInputElement} */ ($("mpCode")).value = code; if (why) mpMsg(why); mpJoin();
 }
 async function mpJoin() {
-  const code = $("mpCode").value.trim().toUpperCase(); if (code.length < 4) { mpMsg("請輸入房主給你的房間代碼"); return; }
+  const code = /** @type {HTMLInputElement} */ ($("mpCode")).value.trim().toUpperCase(); if (code.length < 4) { mpMsg("請輸入房主給你的房間代碼"); return; }
   mpReset(); NET.role = "guest"; mpRender(); mpMsg("連線中…（第一次可能要 5～10 秒）");
   try {
     NET.closer = await AbyssNet.join(code, {
@@ -462,8 +461,7 @@ function guestTick(dt) {
   NET.wasStale = stale;
   guestMove(G.ME, inp, dt);
   if (!stale) guestHits(dt);
-  const hint = G.state === "play" && !G.ME.down ? nearItem() : null; $("bUse").classList.toggle("on", !!hint);
-  { const RA = hint && itemRarity(hint), ht = $("hintTxt"); ht.textContent = hint ? (RA ? `【${RA.tag}】` : "") + itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : ""; ht.style.borderColor = RA ? RA.col : ""; }
+  updateHint(G.state === "play" && !G.ME.down ? nearItem() : null);
 }
 function mpStartRun(endless) {
   if (NET.role !== "host") return;

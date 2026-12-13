@@ -1,4 +1,4 @@
-import { $, G, LANG, TAU, VH, VW, cx, i18nAny, isTouch, spr } from './00_setup.js';
+import { $, G, LANG, TAU, VH, VW, cx, i18nAny, isTouch, prefGet, prefSet, spr } from './00_setup.js';
 import { alivePL, banner, startRun, withP } from './04_run.js';
 import { addEnemy, goRoom } from './05_rooms.js';
 import { burst, damageEnemy, enemyShot } from './06c_damage.js';
@@ -426,8 +426,8 @@ async function modApi(op, body) {
   const r = await fetch("/api/abyss/" + op, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || "連不到伺服器"); return j;
 }
-function modDev() { let d = localStorage.getItem("abyss_mod_dev"); if (!/^[0-9a-f]{16}$/.test(d || "")) { d = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("abyss_mod_dev", d); } return d; }
-const MODS = { cur: null, curId: "", code: localStorage.getItem("abyss_mod_code") || "", el: null, /** @type {string|null} */ name: null, askedName: false };
+function modDev() { let d = prefGet("abyss_mod_dev"); if (!/^[0-9a-f]{16}$/.test(d || "")) { d = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); prefSet("abyss_mod_dev", d); } return d; }
+const MODS = { cur: null, curId: "", code: prefGet("abyss_mod_code") || "", el: null, /** @type {string|null} */ name: null, askedName: false };
 // ---------------------------------------------------------------- 手機規則卡片編輯器（電腦也能用；拖拉積木版之後用 Blockly 另外做，同一份 JSON）
 function modCss() {
   if (document.getElementById("modCss")) return;
@@ -764,7 +764,7 @@ function modWant() {
 }
 function modCode() {
   const c = (prompt("請輸入封閉測試邀請碼（例：ABYS-7K2M）") || "").trim().toUpperCase(); if (!c) return false;
-  modApi("mod/code", { code: c }).then(() => { MODS.code = c; localStorage.setItem("abyss_mod_code", c); modMsg("✓ 邀請碼正確，可以開始做模組了"); if (!MODS.el || MODS.el.style.display !== "block") modOpen(); }).catch((e) => alert("⚠ " + e.message));
+  modApi("mod/code", { code: c }).then(() => { MODS.code = c; prefSet("abyss_mod_code", c); modMsg("✓ 邀請碼正確，可以開始做模組了"); if (!MODS.el || MODS.el.style.display !== "block") modOpen(); }).catch((e) => alert("⚠ " + e.message));
   return true;
 }
 function modOpen() {
@@ -772,7 +772,7 @@ function modOpen() {
   let restored = false;
   if (!MODS.cur) { const d = modDraftLoad(); if (d) { MODS.cur = d.mod; MODS.curId = d.id; restored = true; } else MODS.cur = JSON.parse(JSON.stringify(MOD_TEMPLATES[0])); }
   modEl().style.display = "block"; modRender(); modWhoLoad();
-  if (!restored && !localStorage.getItem("abyss_mod_tut_hint")) { try { localStorage.setItem("abyss_mod_tut_hint", "1"); } catch { } modMsg("📺 第一次做模組？右上角「教學影片」有 6 段短片，忘了隨時可以回來看"); }
+  if (!restored && !prefGet("abyss_mod_tut_hint")) { try { prefSet("abyss_mod_tut_hint", "1"); } catch { } modMsg("📺 第一次做模組？右上角「教學影片」有 6 段短片，忘了隨時可以回來看"); }
   if (restored) modMsg(`↩ 已恢復上次的草稿「${MODS.cur.name}」${MODS.curId ? `（編號 ${MODS.curId}）` : "（還沒存到伺服器）"}`);
 }
 // 大廳入口（只有封閉測試網址看得到）＋分享連結 ?mod=<id>（沒有邀請碼也能直接試玩，不能進編輯器；分享按鈕第 2 天做）

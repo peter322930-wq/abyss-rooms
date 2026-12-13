@@ -228,8 +228,10 @@ let btnFadeT = 0;
 function btnFade() {
   const now = performance.now(); if (now - btnFadeT < 100) return; btnFadeT = now;
   if (!G.ME || G.state !== "play") return;
-  const r = cv.getBoundingClientRect(), k = r.width / VW, px = r.left + G.ME.x * k, py = r.top + G.ME.y * k;
-  for (const id of ["bFire", "bRoll", "bSwap", "bUse"]) { const b = document.getElementById(id); if (!b) continue; const q = b.getBoundingClientRect(); if (!q.width) continue;
+  const r = cv.getBoundingClientRect(), C = G.cam;
+  const px = r.left + (C?.on ? (G.ME.x - C.x) * C.z : G.ME.x) * r.width / VW;
+  const py = r.top + (C?.on ? (G.ME.y - C.y) * C.z : G.ME.y) * r.height / VH;
+  for (const id of ["bFire", "bRoll", "bSwap", "bUse", "bSkill"]) { const b = document.getElementById(id); if (!b) continue; const q = b.getBoundingClientRect(); if (!q.width) continue;
     const near = px > q.left - 26 && px < q.right + 26 && py > q.top - 40 && py < q.bottom + 22; b.classList.toggle("ghost", near); }
 }
 // 12-13 主人選「門口有箭頭」：業配創作者說不知道怎麼去下一間房 → 前 3 局，房間清完（沒有活著的怪）時，

@@ -259,3 +259,10 @@
 - 價格 enCost(l)=round(1000×10000^(l/254))：第 1 級 1000、第 255 級 1000 萬，一種全滿約 2.8 億。資料 data.js ench；程式 src/04b_ench.js；介面 17_hub enchBody（+1／+10／升到買不起，按兩次才買）。
 - 伺服器 abyss_api.py ENCH／_ench_cost，buy kind=ench 帶 n（買得起幾級升幾級）；meta.ench 存等級。check_server_sync 第 10 項逐級比對價格；伺服器測試 tests/ench_api_test.py。
 - 每日挑戰不帶；連線房客由 hello 帶 en。伺服器 12-13 13:09 已上 VPS（備份 abyss_api.py.bak_20261213_ench）。
+- 12-13 v3.17 附魔台第一批上正式版（publish.mjs）＋GitHub v3.17。
+
+## 12-13 外部修復包（主人從 TG 傳來 Abyss-Rooms-v3.17-Claude.zip，原件在 telegram-bridge\inbox\files\2026-12-13T08-52-29-661Z\）
+- 以 v3.17（262ff11）為基準的補丁。已套用：遊戲 src 16 檔＋語言檔＋index.html＋server/test_mod_api.py（備份 _src_backups\20261213_fixpatch）。重點：主迴圈掉幀時重複計時（30FPS 時遊戲快 1.5 倍）、搖桿拉出半徑反而變慢、按鈕大小在矮螢幕超出畫面、瀏覽器不能存資料時當機、配樂改成第一次觸碰才下載、大廳／提示字每幀重寫 DOM、存檔失敗不再丟掉當局、每日挑戰續玩不補附魔。
+- 沒採用：tools/test_all.js、typecheck.js、browser.js、tests/browser_test.js、package.json（改成 npm 裝 Playwright／TypeScript），types/ 改動與刪 tsc_baseline。
+- 注意：從 git worktree 複製出來會變 CRLF，要轉回 LF 不然 phase3/build 會報 import 格式錯。
+- 測試網址 /intro/rogue_fix/（?v=202612131655）等主人說上線。

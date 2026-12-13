@@ -435,10 +435,10 @@ function feelFx() {
   const now = performance.now(), dt = Math.min(0.1, (now - FEEL.t) / 1000); FEEL.t = now;
   const P = G.ME, F = DATA.feel;
   if (P && G.state === "play") {
-    if (FEEL.hp >= 0 && P.hp < FEEL.hp && !CTRL.feel) { if (CTRL.vib) try { navigator.vibrate?.(35); } catch { } }   /* 打擊感關掉＝跟以前一樣只震手機 */
+    if (FEEL.hp >= 0 && P.hp < FEEL.hp && !CTRL.feel) { if (CTRL.vib && navigator.userActivation?.hasBeenActive !== false) try { navigator.vibrate?.(35); } catch { } }   /* 打擊感關掉＝跟以前一樣只震手機 */
     else if (FEEL.hp >= 0 && P.hp < FEEL.hp) {
       FEEL.red = F.hurt.red; G.shake = Math.max(G.shake, F.hurt.shake); G.hitstop = Math.max(G.hitstop, F.hurt.slow);
-      if (CTRL.vib) try { navigator.vibrate?.(F.hurt.vib); } catch { }
+      if (CTRL.vib && navigator.userActivation?.hasBeenActive !== false) try { navigator.vibrate?.(F.hurt.vib); } catch { }
     }
     FEEL.hp = P.hp;
   } else FEEL.hp = -1;
