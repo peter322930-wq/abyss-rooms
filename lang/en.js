@@ -1465,3 +1465,9 @@ Object.assign(window.ABYSS_EN, {
   "↓ 往下滑到最下面，才能按確定": "↓ Scroll all the way down to confirm",
   "確定進入": "Enter",
 });
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "📱 把手機橫過來玩，畫面會大很多": "📱 Turn your phone sideways to play, the screen gets much bigger",
+  "還沒去過": "Not visited yet",
+});

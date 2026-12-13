@@ -2,7 +2,7 @@ import { $, ART, ART_SETS, CTRL, G, LANG, LAY_IDS, applyLayout, icHtml, isTouch,
 import { ACC, COMM_ON, accDo, accRunEnd, accSwitch, acctFmt, api, lv, meta, saveNow } from './01_save.js';
 import { MUS, MY, SFX, musicToggle, myAdd, myClear, myNext, myRestore, setMusicSrc, setMusicVol } from './02_audio.js';
 import { keys, mouse } from './03_input.js';
-import { DF, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, saveRun, setManaOn, startRun, todayState } from './04_run.js';
+import { DF, banner, clearRunSave, enterFloor, enterGhost, loadRunSave, manaOn, resumeRun, saveRun, setManaOn, startRun, todayState } from './04_run.js';
 import { sysAbandon, sysEnd, sysFloorDone, sysGate, sysOn } from './04s_sys.js';
 import { hasRelic, relicExclude, stageRelic } from './05_rooms.js';
 import { giveRelic, renderChars } from './08_player.js';
@@ -535,12 +535,26 @@ $("bStart").onclick = () => { if (confirmNew()) sysGate(() => startRun(false)); 
 // 12-05 主人：第一次來的玩家跳過大廳。數據：載完的人有 28% 在大廳待十幾秒就走了（按鈕太多、不知道按哪個）。
 //   全新裝置（沒有帳號、沒玩過、沒有接續的局、不是邀請連結）→ 只顯示一顆大大的「開始冒險」，點了直接開第一局；
 //   旁邊小字「先看主選單」可以回大廳。第一局打完回到大廳就跟平常一樣。只出現一次。
+const AUTO_START = true;
 function quickStartMaybe() {
   const qs = new URLSearchParams(location.search), local = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   if (local && qs.get("quick") !== "1") return;   // 本機測試頁不擋
   let fresh = false; try { fresh = !localStorage.getItem("abyss_acct") && !localStorage.getItem("abyss_quick") && !(meta.runs > 0) && !loadRunSave(); } catch { }
   if (qs.get("quick") === "1") fresh = true;
   if (!fresh || qs.has("join") || qs.has("nettest") || /rogue_mod/.test(location.pathname) || G.state !== "lobby") return;
+  // 12-13 主人選「載完直接進房」：載完沒開局的人還是掉 31 個百分點，業配影片裡創作者也卡在開場 → 全新裝置不再顯示「開始冒險」那一頁，載完直接開第一局
+  //   （下面舊的那一頁程式留著，AUTO_START 改 false 就回到舊做法）
+  if (AUTO_START) {
+    try { localStorage.setItem("abyss_quick", "1"); } catch { }
+    anaClick("quick_auto");
+    (async () => {
+      if (ACC.on && !ACC.ok && !ACC.err) for (let i = 0; i < 40 && !ACC.ok && !ACC.err; i++) await new Promise((r) => setTimeout(r, 100));   // 等帳號建好（不然第一局的結晶存不進伺服器），最多 4 秒
+      if (G.state !== "lobby") return;
+      startRun(false);
+      if (isTouch && innerHeight > innerWidth) setTimeout(() => { if (G.state === "play") banner("📱 把手機橫過來玩，畫面會大很多"); }, 1500);
+    })();
+    return;
+  }
   const ov = document.createElement("div"); ov.id = "quickStart";
   ov.innerHTML = `<b>深淵房間</b><small>清房間、撿遺物、打王，然後決定：帶著結晶撤離，還是賭一把往下？</small><button id="qsGo">▶ 開始冒險</button>${isTouch && innerHeight > innerWidth ? `<em>📱 把手機橫過來玩，畫面會大很多</em>` : ""}<a id="qsLobby" href="#">先看主選單</a>`;
   document.body.appendChild(ov);

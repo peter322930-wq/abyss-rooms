@@ -1935,3 +1935,9 @@ Object.assign(window.ABYSS_KO, {
   "↓ 往下滑到最下面，才能按確定": "↓ 맨 아래까지 스크롤해야 확인할 수 있어요",
   "確定進入": "입장 확정",
 });
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_KO, {
+  "📱 把手機橫過來玩，畫面會大很多": "📱 핸드폰을 가로로 돌려서 플레이하면 화면이 훨씬 커져요",
+  "還沒去過": "아직 가본 적 없음",
+});

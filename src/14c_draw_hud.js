@@ -1,4 +1,5 @@
 import { $, CTRL, G, TAU, VH, VW, blit, clamp, cv, cx, fillTextIc, icDraw, icSpr, isTouch, setCx, spr, wSpr } from './00_setup.js';
+import { meta } from './01_save.js';
 import { DF, here, scale, threat } from './04_run.js';
 import { sysHudTxt } from './04s_sys.js';
 import { DOOR, altarOn, locked } from './05_rooms.js';
@@ -230,10 +231,19 @@ function btnFade() {
   for (const id of ["bFire", "bRoll", "bSwap", "bUse"]) { const b = document.getElementById(id); if (!b) continue; const q = b.getBoundingClientRect(); if (!q.width) continue;
     const near = px > q.left - 26 && px < q.right + 26 && py > q.top - 40 && py < q.bottom + 22; b.classList.toggle("ghost", near); }
 }
+// 12-13 主人選「門口有箭頭」：業配創作者說不知道怎麼去下一間房 → 前 3 局，房間清完（沒有活著的怪）時，
+//   每個通往「還沒去過的房間」的門口都畫閃動箭頭；起始房間寫「往這裡出發」，其他房間寫「還沒去過」（只寫在第一個箭頭）
+const GUIDE_RUNS = 3;
 function drawExitGuide() {
   if (G.guideOff === undefined) { let v = false; try { v = localStorage.getItem("abyss_leftstart") === "1"; } catch { } G.guideOff = v; }
-  if (G.guideOff || G.state !== "play" || G.room?.type !== "start" || !G.R || G.R.depth !== 1 || (G.R.t ?? 0) < 1.5) return;
-  const dir = ["e", "n", "s", "w"].find((d) => G.room.doors?.[d]); if (!dir) return;
+  if (G.state !== "play" || !G.R || !G.room || (G.R.t ?? 0) < 1.5) return;
+  const start = G.room.type === "start" && G.R.depth === 1, newbie = !G.R.daily && (meta.runs || 0) <= GUIDE_RUNS;
+  if (!(newbie || (start && !G.guideOff))) return;
+  if (!G.room.cleared || G.enemies.some((e) => !e.dead)) return;
+  const dirs = ["e", "n", "s", "w"].filter((d) => { if (!G.room.doors?.[d]) return false; const [dx, dy] = GEN.DIRS[d]; const o = G.floorMap?.get(GEN.key(G.room.x + dx, G.room.y + dy)); return !!o && !o.visited; });
+  dirs.forEach((d, i) => guideArrow(d, i ? "" : start ? "往這裡出發" : "還沒去過"));
+}
+function guideArrow(dir, label) {
   const D = DOOR[dir], ux = dir === "e" ? 1 : dir === "w" ? -1 : 0, uy = dir === "s" ? 1 : dir === "n" ? -1 : 0;
   const bob = Math.sin(performance.now() / 180) * 6, x = D.x - ux * (78 - bob), y = D.y - uy * (78 - bob);
   cx.save(); cx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 260) ** 2;
@@ -241,8 +251,9 @@ function drawExitGuide() {
   cx.fillStyle = "#0a0c10"; cx.beginPath(); cx.moveTo(26, 0); cx.lineTo(-6, -22); cx.lineTo(-6, -9); cx.lineTo(-24, -9); cx.lineTo(-24, 9); cx.lineTo(-6, 9); cx.lineTo(-6, 22); cx.closePath(); cx.fill();
   cx.fillStyle = "#ffd25a"; cx.beginPath(); cx.moveTo(20, 0); cx.lineTo(-3, -16); cx.lineTo(-3, -6); cx.lineTo(-20, -6); cx.lineTo(-20, 6); cx.lineTo(-3, 6); cx.lineTo(-3, 16); cx.closePath(); cx.fill();
   cx.restore();
+  if (!label) return;
   cx.save(); cx.font = "15px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillStyle = "#000"; const tx = x - ux * 70, ty = y - uy * 50 + (uy === 0 ? -34 : 0);
-  cx.fillText("往這裡出發", tx + 2, ty + 2); cx.fillStyle = "#ffd25a"; cx.fillText("往這裡出發", tx, ty); cx.restore();
+  cx.fillText(label, tx + 2, ty + 2); cx.fillStyle = "#ffd25a"; cx.fillText(label, tx, ty); cx.restore();
 }
 // 12-04 主人：連線時隊友離很遠、房主突然進門 → 看不清自己在哪。① 有人在門口等集合：門口畫閃動的圈＋從自己指向門的箭頭 ② 換房後自己的角色閃一圈「你」
 let coopLast = 0;
