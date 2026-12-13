@@ -724,6 +724,8 @@ def handle(h, path):
                 return h.json_out(400, {"error": "這一局沒有在伺服器登記（可能已經結算過）", "meta": _public(a)})
             took = now - r["t"]
             depth = _int(d.get("depth"), 1, 999)
+            if not r.get("endless") and not r.get("sys"):   # 12-13 修：一般模式最多 3 層（＋隱藏第 4 關），之前沒擋 → 掛機一小時謊報深度可領 10 億
+                depth = min(depth, 4)
             depth_ok = min(depth, took // MIN_FLOOR_S + 1)
             got = _int(d.get("got"), 0, HOLD_MAX if r.get("sys") else RUN_MAX)   # 12-05 主人：每局最多帶回 10 億（排行榜才有得比）；12-09 主人：系統模式不設每局上限（輸了會歸零），照樣受下面依層數算的防作弊上限
             cap = int(run_cap(depth_ok, r["diff"], r["endless"]) * (1.5 if r.get("mana") else 1))   # 12-01 藍量模式結晶 ×1.5

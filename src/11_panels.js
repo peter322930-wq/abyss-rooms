@@ -645,7 +645,7 @@ onClick("bWaitLeave", () => { if (NET.role === "guest") { mpReset(); G.R = null;
 $("bResume").onclick = () => setState("play");
 if ($("bBtnTut")) $("bBtnTut").onclick = () => { setState("play"); setTimeout(showBtnTut, 60); };
 if ($("bKeyTut")) $("bKeyTut").onclick = () => { setState("play"); setTimeout(showKeyTut, 60); };   // 12-11 電腦版   // 12-04 暫停畫面：再看一次按鍵說明
-$("bQuit").onclick = () => { if (NET.role === "guest") { mpReset(); G.R = null; G.PL = []; G.ME = null; renderLobby(); setState("lobby"); return; } endRun(false, false); };
+$("bQuit").onclick = () => { { const q = $("bQuit"); if (NET.role !== "guest" && !(q.dataset.arm && Date.now() - +q.dataset.arm < 4000)) { const old = q.innerHTML; if (!q.dataset.old) q.dataset.old = old; q.dataset.arm = String(Date.now()); q.textContent = "⚠ 再按一次才會放棄（結晶只留 30%）"; q.classList.add("armed"); setTimeout(() => { if (q.classList.contains("armed")) { q.innerHTML = q.dataset.old; q.classList.remove("armed"); q.dataset.arm = ""; } }, 4000); return; } if (q.classList.contains("armed")) { q.innerHTML = q.dataset.old; q.dataset.arm = ""; q.classList.remove("armed"); } }   /* 12-13 修：以前一按就丟 70% 結晶，比照購買按兩下才生效 */ if (NET.role === "guest") { mpReset(); G.R = null; G.PL = []; G.ME = null; renderLobby(); setState("lobby"); return; } endRun(false, false); };
 $("bEndOff").onclick = () => { if (G.R?.endless && !G.R.sys) endRun(false, true); };   // 11-29 owner: leave endless mode any time, crystals kept
 // 11-30 操作設定：點一下就換下一個選項，存在這台裝置
 const CTL_OPTS = [

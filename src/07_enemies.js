@@ -1,4 +1,4 @@
-import { CTRL, G, RH, RW, T, TAU, VH, VW, dist } from './00_setup.js';
+import { CTRL, G, RH, RW, T, TAU, VH, VW, clamp, dist } from './00_setup.js';
 import { beep } from './02_audio.js';
 import { DF, alivePL, banner, scale, withP } from './04_run.js';
 import { armDrop } from './04a_armor.js';
@@ -6,7 +6,7 @@ import { sysGhostDown } from './04s_sys.js';
 import { addEnemy, addTemp, altarOn, floorKind, tombFree } from './05_rooms.js';
 import { hits, los, move, solidAt } from './06a_collision.js';
 import { burst, damageEnemy, enemyShot, explode, ghostLow, hurtPlayer } from './06c_damage.js';
-import { stAdd } from './09_story.js';
+import { lorePlace, stAdd } from './09_story.js';
 // ---------------------------------------------------------------- enemy AI
 // 11-30 資料驅動：AI 參數＝DATA.ai[ai] 預設值，再用敵人自己的 aiCfg 蓋掉（依敵人種類快取，不放在敵人物件上，所以不影響連線同步／存檔）
 const aiCache = new WeakMap();
@@ -229,17 +229,22 @@ function ghostTick(e, dt) {
   if (e.maxShield > 0 && e.shield < e.maxShield) { e.shRegen = (e.shRegen ?? 8) - dt; if (e.shRegen <= 0) { e.shRegen = 8; e.shield = e.maxShield; burst(e.x, e.y, "#7ad0ff", 16); } }
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
-function bossDown() {
-  // 12-09 系統模式一間有 1～3 隻王：每隻倒下都給結晶，全部倒下才算清房（開門、寶箱、傳送門、成長）
+function bossDown(e) {
+  // 12-09 系統模式一間有 1～3 隻王：每隻倒下都給結晶，全部倒下才算清房（開門、傳送門、成長）
+  // 12-13 主人：有幾隻王就要有幾個寶箱 → 前面倒下的王也在倒下的位置掉一個寶箱（以前只有最後一隻掉）
   const bossLeft = G.enemies.filter((q) => q.boss && !q.dead).length;
   if (bossLeft > 0) {
     stAdd("bosses");
+    { let x = clamp(e?.x ?? VW / 2, 2 * T, VW - 2 * T), y = clamp(e?.y ?? VH / 2, 2 * T, VH - 2 * T); if (Math.hypot(x - VW / 2, y - (VH / 2 + 110)) < 70) y -= 80;   /* 別壓在之後的傳送門上 */
+      const tx = Math.floor(x / T), ty = Math.floor(y / T); if (G.room.grid?.[ty]?.[tx] !== 0) { x = VW / 2 - 40 * bossLeft - 40; y = VH / 2; }   /* 倒在障礙物上就改放中間 */
+      G.pickups.push({ kind: "chest", x, y, r: 22 }); }
     const n = Math.round((3 + G.R.floor * 2) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1));
     G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
     banner(`${DATA.bosses[G.R.floor].name} 倒下一隻！還剩 ${bossLeft} 隻`);
     return;
   }
-  G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就 if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);
+  G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就
+  if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);   // 12-13 修：這行以前被上面的註解吃掉，Boss 房的傳說碎片（9、10 號）拿不到
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
   if (CTRL.feel) { const F = DATA.feel.boss; G.shake = Math.max(G.shake, F.shake); G.hitstop = Math.max(G.hitstop, F.stop); G.whiteFx = F.white; }   /* 12-03 打擊感：Boss 倒下大震＋慢動作＋白閃 */

@@ -1583,3 +1583,8 @@ Object.assign(window.ABYSS_EN, {
   "目前沒有可恢復的存檔。請先清完房間再存檔。": "No checkpoint to resume yet. Clear the room before saving.",
   "右半邊畫面：手指按住拖曳＝移動": "Hold and drag on the right half to move"
 });
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "⚠ 再按一次才會放棄（結晶只留 30%）": "⚠ Press again to give up (keep only 30% Crystals)",
+});

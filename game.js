@@ -705,7 +705,7 @@ function enterFloor(depth) {
   if (!G.R.endless && depth === 1) setTimeout(() => banner(_L("💎 打倒這層的守護者後：帶著結晶撤離，還是賭一把繼續深入？")), 3900);   // 12-02 主打「貪心賭注」：第一局就讓玩家知道有這個抉擇
   if (G.R.endless && depth === 10) setTimeout(() => banner(_L("⚠ 從這層開始：每被怪物打中一次，扣 1 金幣和 1 結晶！")), 5400);
   // 12-04 玩家反應「打到 Boss 下一關怎麼重新開始了」：無盡模式打完第三關會回到苔石地窖開始新的一輪，看起來像重來 → 講清楚
-  if (G.R.endless && G.R.loop > 0 && n === 1) setTimeout(() => banner(_L`∞ 第 ${G.R.loop + 1} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強`), 3900);
+  if (G.R.endless && G.R.loop > 0 && n === 1) { const lp = G.R.loop, RR = G.R; setTimeout(() => { if (G.R === RR) banner(_L`∞ 第 ${lp + 1} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強`); }, 3900); }   /* 12-13 修：3.9 秒內存檔離開 → G.R 已清空（正式站錯誤回報 G.R.loop） */
   floorTitle(n, G.R.endless ? _L`∞ 第 ${depth} 層・第 ${G.R.loop + 1} 輪` : _L`第 ${n} 層`, DATA.floors[n].name);   // 12-06 主人：大關名字改成置中的淡入淡出標題
 }
 // 11-30 幽幽之境：只有一間王房，進去就開打
@@ -1886,7 +1886,7 @@ function hurtPlayer(n, src = "mob") {
     if (G.PL.length > 1) {   // co-op: you go down and come back when the room is cleared; the run ends only when everyone is down
       G.P.hp = 0; G.P.down = true; G.P.rollT = 0; G.P.inp.fire = false; burst(G.P.x, G.P.y, G.P.col, 30);
       G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L`${G.P.name} 倒下了`, c: "#ff8a8a", life: 1.6 });
-      if (!alivePL().length) die(); else banner(_L`☠ ${G.P.name} 倒下了！清完這間房就會復活`);
+      if (!G.PL.some((q) => !q.down)) die(); else   /* 12-13 修：分頭探索時 alivePL() 只看同一間，一人倒下會整隊結束 */ banner(_L`☠ ${G.P.name} 倒下了！清完這間房就會復活`);
       return;
     }
     die();
@@ -2008,7 +2008,7 @@ function killEnemy(e) {
   if (e.d.splitInto) for (let i = 0; i < 2; i++) { const s = addEnemy(e.d.splitInto, e.x + (i ? 10 : -10), e.y, Math.random, { instant: true, noElite: true }); s.spawn = 0; }
   if (e.deathBurst) for (let i = 0; i < e.deathBurst; i++) enemyShot(e, i / e.deathBurst * TAU, 160);
   armKill(e);   // 12-13 熔岩魔裔三件：擊殺小爆炸
-  if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (G.R.diff === "doom") stAdd("doomGhost"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon(_L("👑 幽幽之王倒下，拿回了")); } bossDown(); }
+  if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (G.R.diff === "doom") stAdd("doomGhost"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon(_L("👑 幽幽之王倒下，拿回了")); } bossDown(e); }
 }
 function explode(x, y, rad, dmgE, hurtsPlayer) {
   burst(x, y, "#ffb04a", 30); burst(x, y, "@boom", rad > 110 ? 2 : 1); G.shake = Math.max(G.shake, 10); SFX.boom();
@@ -2276,17 +2276,22 @@ function ghostTick(e, dt) {
   if (e.maxShield > 0 && e.shield < e.maxShield) { e.shRegen = (e.shRegen ?? 8) - dt; if (e.shRegen <= 0) { e.shRegen = 8; e.shield = e.maxShield; burst(e.x, e.y, "#7ad0ff", 16); } }
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
-function bossDown() {
-  // 12-09 系統模式一間有 1～3 隻王：每隻倒下都給結晶，全部倒下才算清房（開門、寶箱、傳送門、成長）
+function bossDown(e) {
+  // 12-09 系統模式一間有 1～3 隻王：每隻倒下都給結晶，全部倒下才算清房（開門、傳送門、成長）
+  // 12-13 主人：有幾隻王就要有幾個寶箱 → 前面倒下的王也在倒下的位置掉一個寶箱（以前只有最後一隻掉）
   const bossLeft = G.enemies.filter((q) => q.boss && !q.dead).length;
   if (bossLeft > 0) {
     stAdd("bosses");
+    { let x = clamp(e?.x ?? VW / 2, 2 * T, VW - 2 * T), y = clamp(e?.y ?? VH / 2, 2 * T, VH - 2 * T); if (Math.hypot(x - VW / 2, y - (VH / 2 + 110)) < 70) y -= 80;   /* 別壓在之後的傳送門上 */
+      const tx = Math.floor(x / T), ty = Math.floor(y / T); if (G.room.grid?.[ty]?.[tx] !== 0) { x = VW / 2 - 40 * bossLeft - 40; y = VH / 2; }   /* 倒在障礙物上就改放中間 */
+      G.pickups.push({ kind: "chest", x, y, r: 22 }); }
     const n = Math.round((3 + G.R.floor * 2) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1));
     G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
     banner(_L`${DATA.bosses[G.R.floor].name} 倒下一隻！還剩 ${bossLeft} 隻`);
     return;
   }
-  G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就 if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);
+  G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就
+  if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);   // 12-13 修：這行以前被上面的註解吃掉，Boss 房的傳說碎片（9、10 號）拿不到
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
   if (CTRL.feel) { const F = DATA.feel.boss; G.shake = Math.max(G.shake, F.shake); G.hitstop = Math.max(G.hitstop, F.stop); G.whiteFx = F.white; }   /* 12-03 打擊感：Boss 倒下大震＋慢動作＋白閃 */
@@ -3345,7 +3350,7 @@ onClick("bWaitLeave", () => { if (NET.role === "guest") { mpReset(); G.R = null;
 $("bResume").onclick = () => setState("play");
 if ($("bBtnTut")) $("bBtnTut").onclick = () => { setState("play"); setTimeout(showBtnTut, 60); };
 if ($("bKeyTut")) $("bKeyTut").onclick = () => { setState("play"); setTimeout(showKeyTut, 60); };   // 12-11 電腦版   // 12-04 暫停畫面：再看一次按鍵說明
-$("bQuit").onclick = () => { if (NET.role === "guest") { mpReset(); G.R = null; G.PL = []; G.ME = null; renderLobby(); setState("lobby"); return; } endRun(false, false); };
+$("bQuit").onclick = () => { { const q = $("bQuit"); if (NET.role !== "guest" && !(q.dataset.arm && Date.now() - +q.dataset.arm < 4000)) { const old = q.innerHTML; if (!q.dataset.old) q.dataset.old = old; q.dataset.arm = String(Date.now()); q.textContent = _L("⚠ 再按一次才會放棄（結晶只留 30%）"); q.classList.add("armed"); setTimeout(() => { if (q.classList.contains("armed")) { q.innerHTML = q.dataset.old; q.classList.remove("armed"); q.dataset.arm = ""; } }, 4000); return; } if (q.classList.contains("armed")) { q.innerHTML = q.dataset.old; q.dataset.arm = ""; q.classList.remove("armed"); } }   /* 12-13 修：以前一按就丟 70% 結晶，比照購買按兩下才生效 */ if (NET.role === "guest") { mpReset(); G.R = null; G.PL = []; G.ME = null; renderLobby(); setState("lobby"); return; } endRun(false, false); };
 $("bEndOff").onclick = () => { if (G.R?.endless && !G.R.sys) endRun(false, true); };   // 11-29 owner: leave endless mode any time, crystals kept
 // 11-30 操作設定：點一下就換下一個選項，存在這台裝置
 const CTL_OPTS = [
@@ -3626,6 +3631,7 @@ function hostDrop(link) {
     G.PL = G.PL.filter((q) => q !== g.p); banner(_L`${g.p.name} 離開了`);
     if (NET.pick?.p === g.p) { NET.pick = null; setState("play"); }
     for (const b of G.bullets) if (b.pp === g.p) b.pp = G.ME;
+    if (G.PL.length && !G.PL.some((q) => !q.down) && ["play", "netwait"].includes(G.state)) { die(); return; }   /* 12-13 修：房主倒下時唯一活著的房客斷線 → 卡死 */
   }
   if (["mp", "lobby", "over"].includes(G.state)) hostRoster(); else mpRender();
 }

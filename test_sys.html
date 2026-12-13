@@ -70,6 +70,7 @@ setTimeout(() => { const A = window.__abyss; try {
     const c1 = A.R.crystals; ok(c1 > c0, "eachBossDropsCrystals", [c0, c1]);
     while (bosses().length) kill(bosses()[0]); A.step(1 / 60);
     ok(A.room.cleared && A.pickups.filter((q) => q.kind === "portal").length === 1 && A.pickups.filter((q) => q.kind === "chest").length >= 1, "allDeadOpens", A.pickups.map((q) => q.kind));
+    ok(A.pickups.filter((q) => q.kind === "chest").length === n, "oneChestPerBoss", [n, A.pickups.filter((q) => q.kind === "chest").length]);   // 12-13 主人：有幾隻王就有幾個寶箱
     ok(A.R.crystals > c1, "lastBossDropsToo", A.R.crystals); }
 
   // 3) 傳送門：第 1、2 關直接往下（沒有撤離畫面）；第 3 關直接進幽幽之境；幽幽之境固定 1 隻

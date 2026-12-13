@@ -170,7 +170,7 @@ function enterFloor(depth) {
   if (!G.R.endless && depth === 1) setTimeout(() => banner("💎 打倒這層的守護者後：帶著結晶撤離，還是賭一把繼續深入？"), 3900);   // 12-02 主打「貪心賭注」：第一局就讓玩家知道有這個抉擇
   if (G.R.endless && depth === 10) setTimeout(() => banner("⚠ 從這層開始：每被怪物打中一次，扣 1 金幣和 1 結晶！"), 5400);
   // 12-04 玩家反應「打到 Boss 下一關怎麼重新開始了」：無盡模式打完第三關會回到苔石地窖開始新的一輪，看起來像重來 → 講清楚
-  if (G.R.endless && G.R.loop > 0 && n === 1) setTimeout(() => banner(`∞ 第 ${G.R.loop + 1} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強`), 3900);
+  if (G.R.endless && G.R.loop > 0 && n === 1) { const lp = G.R.loop, RR = G.R; setTimeout(() => { if (G.R === RR) banner(`∞ 第 ${lp + 1} 輪開始！地圖回到第一關，但這不是重來：天賦、武器、結晶都還在，怪物更強`); }, 3900); }   /* 12-13 修：3.9 秒內存檔離開 → G.R 已清空（正式站錯誤回報 G.R.loop） */
   floorTitle(n, G.R.endless ? `∞ 第 ${depth} 層・第 ${G.R.loop + 1} 輪` : `第 ${n} 層`, DATA.floors[n].name);   // 12-06 主人：大關名字改成置中的淡入淡出標題
 }
 // 11-30 幽幽之境：只有一間王房，進去就開打

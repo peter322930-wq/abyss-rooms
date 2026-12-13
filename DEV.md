@@ -266,3 +266,9 @@
 - 沒採用：tools/test_all.js、typecheck.js、browser.js、tests/browser_test.js、package.json（改成 npm 裝 Playwright／TypeScript），types/ 改動與刪 tsc_baseline。
 - 注意：從 git worktree 複製出來會變 CRLF，要轉回 LF 不然 phase3/build 會報 import 格式錯。
 - 測試網址 /intro/rogue_fix/（?v=202612131655）等主人說上線。
+
+## 12-13 全面檢查修正（測試網址 /intro/rogue_audit/，等主人說上線）
+- 伺服器（已直接上線，VPS 備份 abyss_api.py.bak_20261213_endcap）：一般模式結算深度最多算 4 層；之前掛機一小時謊報深度可領 10 億。測試 tests/end_cap_test.py。
+- 遊戲端：多人分頭時一人倒下不再整隊結束（06c）；房主倒下時房客斷線會正常結束（12_net hostDrop）；Boss 房傳說碎片 9、10 號恢復（07 被註解吃掉）；無盡換輪橫幅 G.R 已清空錯誤（04_run）。
+- 手機：選擇卡片 touch-action 改 pan-y（可以捲）；暫停畫面「繼續」排在標題下；「放棄這一局」要按兩下。
+- 還沒修（待決定）：防具 30 秒買 9 件、開局登記失敗不重試、帳號找不到會開新帳號、Android 返回鍵離開遊戲、直拿大廳字太小、iPhone 瀏海、test_skins／test_shop／test_mplag 舊測試頁失敗。- 12-13 主人回報系統模式寶箱數不對：原本整間只在最後一隻王倒下時掉 1 個；改成每隻王倒下都在原地掉 1 個（倒在障礙物上改放中間、避開傳送門）。test_sys.html 加 oneChestPerBoss 檢查。

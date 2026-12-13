@@ -11,7 +11,7 @@ import { burst, ghostCurse, hurtPlayer } from './06c_damage.js';
 import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } from './08_player.js';
 import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
-import { nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
+import { die, nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
 import { bulletHitPlayer, readLocalInput, updateHint } from './13_update.js';
 import { BC } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
@@ -82,6 +82,7 @@ function hostDrop(link) {
     G.PL = G.PL.filter((q) => q !== g.p); banner(`${g.p.name} 離開了`);
     if (NET.pick?.p === g.p) { NET.pick = null; setState("play"); }
     for (const b of G.bullets) if (b.pp === g.p) b.pp = G.ME;
+    if (G.PL.length && !G.PL.some((q) => !q.down) && ["play", "netwait"].includes(G.state)) { die(); return; }   /* 12-13 修：房主倒下時唯一活著的房客斷線 → 卡死 */
   }
   if (["mp", "lobby", "over"].includes(G.state)) hostRoster(); else mpRender();
 }
