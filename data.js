@@ -44,6 +44,31 @@ const DATA = {
   },
   // 12-02 神器：price＝大廳買斷的結晶（伺服器 abyss_api.py ARTIFACTS 要同步），drop＝每清一間普通房掉落的機率
   artifacts: { broom: { price: 1000, drop: 0.004 }, portalgun: { price: 1000, drop: 0.004 }, jetpack: { price: 1000, drop: 0.004 }, gravcannon: { price: 1000, drop: 0.004 }, wallgun: { price: 1000, drop: 0.004 } },   // 12-07 違建槍   // 12-05 引力干涉炮   // 12-04 傳送槍、反重力推進器（伺服器 ARTIFACTS 同步）
+  // 12-13 主人：三套大關盔甲（第一／二／三大關的王倒下時掉落，永久擁有）。每套頭盔／胸甲／褲子三件，大廳「盔甲架」每個部位各選一件（可以混搭），
+  // 同一套穿 2 件、3 件有套裝加成。任何難度都能帶，每日挑戰不能穿（比技術）。floor＝哪一大關掉（伺服器 abyss_api.py ARMOR 要同步）。
+  // （key 叫 gear，因為 armor 已經是護盾數值）drop：每大關第一次打倒王必掉一件還沒有的（first）；之後每次 chance 機率掉一件還沒有的；究極簡單只有 ultra 機率（主人：極低）。系統模式一間有好幾隻王，全倒才判定一次
+  // n＝效果數值：moss（hp 生命、thorns 反傷倍率×傷害倍率、thornR 反傷範圍、spore 孢子半徑／減速秒數、heal 清房回血、still 站著幾秒長苔甲）
+  //            frost（shield 護盾、trail 冰霜軌跡減速秒數、regen 護盾回復快幾成、burstR／burstT／burstCd 護盾破時冰爆半徑／冰凍秒數／冷卻）
+  //            lava（crit 暴擊、low 血量幾成以下加傷、lowDmg 加傷、boom 擊殺爆炸機率／半徑／傷害倍率）
+  gear: {
+    drop: { first: 1, chance: 0.25, ultra: 0.02 },
+    slots: { head: "頭盔", chest: "胸甲", legs: "褲子" },
+    sets: {
+      moss: { floor: 1, name: "苔石守衛", col: "#8ad07a", dark: "#3e6a36", theme: "回血、反擊",
+        head: { name: "苔石面罩", desc: "最大生命 +1" }, chest: { name: "荊棘胸甲", desc: "被怪物打中時，反彈傷害給身邊的敵人" }, legs: { name: "藤蔓護腿", desc: "翻滾結束時留下一團孢子，讓附近敵人變慢" },
+        two: "每清完一間戰鬥房，回 1 顆心", three: "站著不動 1.5 秒長出一層苔甲，擋下一次傷害（每間房一次）" },
+      frost: { floor: 2, name: "霜晶哨兵", col: "#9ae4ff", dark: "#3a6a8a", theme: "護盾、控場",
+        head: { name: "霜晶頭冠", desc: "不會被冰凍，冰地也不會變慢" }, chest: { name: "冰殼胸甲", desc: "護盾上限 +1" }, legs: { name: "寒霜護腿", desc: "翻滾的路線會結霜，踩到的敵人變慢" },
+        two: "護盾回復速度 +30%", three: "護盾被打破時冰爆，周圍敵人冰凍 1.5 秒（8 秒一次）" },
+      lava: { floor: 3, name: "熔岩魔裔", col: "#ff9a4a", dark: "#8a3a1a", theme: "火力、高風險高報酬",
+        head: { name: "炎角頭盔", desc: "暴擊率 +5%" }, chest: { name: "熔心胸甲", desc: "不怕岩漿地板，也不會被點燃" }, legs: { name: "焦土護腿", desc: "翻滾留下火焰軌跡，燒傷踩到的敵人" },
+        two: "所有攻擊都會讓敵人燃燒", three: "血量一半以下時傷害 +25%；擊殺敵人有 15% 機率小爆炸" },
+    },
+    n: { moss: { hp: 1, thorns: 3, thornR: 80, spore: [90, 1.2], heal: 1, still: 1.5 },
+         frost: { shield: 1, trail: 0.8, regen: 0.3, burstR: 170, burstT: 1.5, burstCd: 8 },
+         lava: { crit: 0.05, low: 0.5, lowDmg: 0.25, boom: [0.15, 70, 2.5] },
+         trail: { every: 0.04, life: 2.2, r: 20, max: 90 } },
+  },
   // passive relics (pick 1 of 3 in treasure rooms; shop sells them too)
   relics: {
     // 12-01：同一種遺物的加成改成加法疊加（疊 n 個＝1＋每個×n），用 stack() 換算成「這一個多乘多少」

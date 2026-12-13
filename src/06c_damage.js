@@ -1,6 +1,7 @@
 import { CTRL, G, LANG, RH, RW, T, TAU, clamp, cx, isTouch } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { DF, alivePL, banner, coach, scale, threat, withP } from './04_run.js';
+import { armDmgK, armHurt, armKill } from './04a_armor.js';
 import { sysHit } from './04s_sys.js';
 import { addEnemy } from './05_rooms.js';
 import { hits } from './06a_collision.js';
@@ -31,6 +32,7 @@ function hurtPlayer(n, src = "mob") {
   if (src === "mob") coach("roll", isTouch ? "💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷" : "💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷");   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.jumpT > 0 || G.P.down || !simOn()) return;   /* 12-04 反重力推進器在空中不會被打 */
   G.P.medT = 0;   // 12-05 被打中斷冥想
+  if ((G.P.mossSh ?? 0) > 0 && src !== "dot" && n > 0) { G.P.mossSh = 0; G.P.inv = 0.6; burst(G.P.x, G.P.y, "#8ad07a", 16); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "🌿 苔甲擋下", c: "#a8e07a", life: 0.8 }); SFX.hit(); return; }   // 12-13 苔石守衛三件
   if ((G.P.gold ?? 0) > 0 && src !== "dot" && n > 0) { G.P.gold--; G.P.inv = 0.6; burst(G.P.x, G.P.y, "#ffd25a", 14); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `🛡 金身擋下（剩 ${G.P.gold}）`, c: "#ffd25a", life: 0.8 }); SFX.hit(); return; }   // 12-05 試煉祝福「金身」
   /* 11-30 受傷手機震動：12-03 改成在 14c feelTick 偵測自己掉血時震（房客也會震） */
   // 11-29 owner: endless from floor 10 on - every monster hit also costs 1 coin and 1 of this run's crystals
@@ -40,12 +42,13 @@ function hurtPlayer(n, src = "mob") {
   G.P.shieldT = G.P.shieldDelay; if (n > 0) sysHit(src);   // 12-09 系統任務：打守護者時被打中幾次
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
   // 12-01 每格護盾最多擋 SB 點；12-05 主人：護盾溢流——沒擋完的傷害接著用下一格，護盾全用完才扣血（至少用掉 1 格，跟以前一樣）
-  const modHp0 = G.P.hp;   /* 12-05 積木模組「這一下的傷害」＝實際扣掉的血 */
+  const modHp0 = G.P.hp, sh0 = G.P.shield;   /* 12-05 積木模組「這一下的傷害」＝實際扣掉的血 */
   if (G.P.shield > 0) { let left = n, used = 0; do { G.P.shield--; used++; left = Math.max(0, left - SB); } while (left > 0 && G.P.shield > 0); G.P.hp -= left; if (used > 1 || left > 0) G.texts.push({ x: G.P.x, y: G.P.y - 30, t: left > 0 ? `護盾 ×${used} 擋 ${n - left}，穿透 ${left}` : `護盾 ×${used} 擋下 ${n}`, c: "#7ad0ff", life: 0.7 }); } else { G.P.hp -= n; }
   if (src === "mob" && G.R.floor === 4 && !G.R.stolen && Math.random() < DATA.ghost.steal && G.enemies.some((q) => q.ghost && !q.dead)) stealWeapon(G.P);   // 11-30
   { const MD = DATA.mana.drain; if (src === "mob" && G.R.mana && MD.floors.includes(G.R.floor) && (G.P.mp ?? 0) > 0 && Math.random() < MD.chance) { const d = Math.min(G.P.mp, MD.amount); G.P.mp -= d; G.texts.push({ x: G.P.x, y: G.P.y - 46, t: `💧 MP -${d}`, c: "#7ab8ff", life: 1 }); burst(G.P.x, G.P.y, "#3a7aff", 8); } }   // 12-01 主人：藍量模式第二、三大關被怪打中 15% 扣 MP
   // 12-01 終焉難度：被怪打中會被傳送到房間裡的隨機位置（離怪物遠一點，不會卡牆）
   if (src === "mob" && DF().hitTp && G.P.hp > 0 && Math.random() < DF().hitTp) { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, G.P.r ?? 12, "player") && G.enemies.every((q) => q.dead || Math.hypot(q.x - x, q.y - y) > 110) && G.bullets.every((b) => b.own === "p" || Math.hypot(b.x - x, b.y - y) > 90)) {   /* 12-04 也避開敵人子彈，不會被傳進彈幕連吃兩下 */ burst(G.P.x, G.P.y, "#c050ff", 14); G.P.x = x; G.P.y = y; burst(x, y, "#c050ff", 14); G.texts.push({ x, y: y - 36, t: "⟲ 被傳送了！", c: "#d8a8ff", life: 1 }); stAdd("doomTps"); break; } } }
+  armHurt(sh0, src);   // 12-13 盔甲：荊棘反傷、霜晶冰爆
   G.P.inv = 1; G.shake = 8; SFX.hurt();
   if (G.R.modRun && n > 0) { const d = Math.max(0, modHp0 - G.P.hp); modFire("hurt", { who: "player", dmg: d }); if (src === "mob") modFire("hitP", { who: "boss", dmg: d }); }   /* 12-03 積木模組；12-05 加「Boss 打中玩家時」 */
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
@@ -66,6 +69,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (e.boss && e.inv > 0) return;
   if (src === true && dmg > 0 && G.P.fork > 0 && !b?.fork && Math.random() < G.P.fork) forkShot(e, dmg, b);   /* 12-07 遺物「裂變晶核」 */
   let ampC = null; if (src === true && dmg > 0 && !b?.item) { const m = hitAmp(e); if (m.k !== 1) { dmg *= m.k; ampC = m.c; } }   /* 12-07 遺物：遠視鏡／貼臉拳套／存錢筒／背水一戰（炸彈道具不吃） */
+  if (src === true && dmg > 0) dmg *= armDmgK(G.P);   // 12-13 熔岩魔裔三件：半血以下加傷
   if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
   if (src) freezeOn(e, G.P);   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
@@ -175,6 +179,7 @@ function killEnemy(e) {
   if (Math.random() < G.P.lifesteal) { healP(G.P, 1); G.texts.push({ x: G.P.x, y: G.P.y - 20, t: "+1❤", c: "#ff7a9a", life: 0.8 }); }
   if (e.d.splitInto) for (let i = 0; i < 2; i++) { const s = addEnemy(e.d.splitInto, e.x + (i ? 10 : -10), e.y, Math.random, { instant: true, noElite: true }); s.spawn = 0; }
   if (e.deathBurst) for (let i = 0; i < e.deathBurst; i++) enemyShot(e, i / e.deathBurst * TAU, 160);
+  armKill(e);   // 12-13 熔岩魔裔三件：擊殺小爆炸
   if (e.boss) { if (e.ghost) { stAdd("ghostKills"); if (G.R.diff === "doom") stAdd("doomGhost"); if (!G.R.ghostSteals) stAdd("ghostNoSteal"); if ((e.absorbed ?? []).reduce((s, [, n]) => s + n, 0) >= 10) stAdd("ghostBig"); returnWeapon("👑 幽幽之王倒下，拿回了"); } bossDown(); }
 }
 function explode(x, y, rad, dmgE, hurtsPlayer) {

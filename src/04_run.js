@@ -1,5 +1,6 @@
 import { G, VH, VW, dist, i18nAny, isTouch } from './00_setup.js';
 import { ACC, accRunStart, meta, readSigned, saveNow, saveSoon, signSave } from './01_save.js';
+import { armApply, armWear } from './04a_armor.js';
 import { sysCanStart, sysMissionNew, sysResume, sysResumeAfter, sysSetup } from './04s_sys.js';
 import { blessExpire, goRoom, relicBan, trialPlan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
@@ -21,7 +22,7 @@ function withP(p, fn) { const old = G.P; G.P = p; try { return fn(); } finally {
 function here(p) { return p.rm ? p.rm === G.room : !p.away; }
 function alivePL() { return G.PL.filter((p) => !p.down && here(p)); }
 function nearestPL(o) { let best = null, bd = 1e9; for (const p of G.PL) { if (p.down || !here(p)) continue; const d = dist(o, p); if (d < bd) { bd = d; best = p; } } return best; }
-function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "explorer") {
+function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "explorer", wear = {}) {   // 12-13 wear＝穿的盔甲（04a_armor）
   const L = (id) => Math.min(up?.[id] ?? 0, DATA.meta.find((u) => u.id === id)?.max ?? Infinity);
   const p = { x: VW / 2, y: VH / 2, r: 12, hp: 6, maxHp: 6, shield: 2, maxShield: 2, shieldDelay: 3, shieldT: 0, inv: 0, speed: 190,
     dmgMul: 1, rateMul: 1, extraShots: 0, pierce: 0, bounce: 0, homing: 0, lifesteal: 0, crit: 0.05, burn: 0, sizeMul: 1, magnet: false, coinMul: 1,
@@ -31,6 +32,7 @@ function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "exp
   p.maxHp += L("hp"); p.hp = p.maxHp; p.baseMaxHp = p.maxHp;   // 12-04 依血量加傷用這個（不含天賦、打王成長）
   p.dmgMul *= 1 + 0.08 * L("dmg"); p.coins += 15 * L("coins");   // 12-12 修：12-04 加上面那行註解時把這兩個永久升級一起註解掉了（基礎傷害、開局金幣從那時起所有難度都沒生效）
   p.maxMp = DATA.mana.start + DATA.mana.perUp * L("mana"); p.mp = p.maxMp; p.mpDrop = 0; p.siphon = 0; p.thrift = 0;   // 12-01 藍量模式（沒開也有欄位，不會用到）
+  armApply(p, wear);   // 12-13 三套大關盔甲
   return p;
 }
 function makeDecks() {
@@ -121,9 +123,9 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = daily || modRun || DF().sys ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
-  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin))];
-  if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin); p.link = g.link; g.p = p; G.PL.push(p); }
-  G.P = G.ME = G.PL[0];
+  G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin), daily ? {} : armWear())];   /* 12-13 主人：盔甲任何難度都能穿，每日挑戰不能 */
+  if (NET.role === "host") for (const g of NET.guests) { const p = newPlayer(g.up, G.PL.length, g.name, g.ch, g.skin, daily ? {} : g.ar); p.armHide = !!g.ah; p.link = g.link; g.p = p; G.PL.push(p); }
+  G.P = G.ME = G.PL[0]; G.ME.armHide = !!meta.armHide;   // 12-13 隱藏盔甲外觀（只影響畫面）
   if (DF().sys) sysSetup();   // 12-09 系統模式：3 條命、帳號結晶扣押、這一局的伺服器編號
   if (!modRun) { const S = todayState(); G.R.ds = S.id; G.R.mult *= S.crystals ?? 1; G.R.eliteBonus += S.elite ?? 0; G.R.hpMul *= S.hp ?? 1; G.R.healMul = S.heal ?? 1;   // 12-03 每日深淵狀態
     for (const p of G.PL) { p.dmgMul *= S.dmg ?? 1; p.speed *= S.speed ?? 1; p.coinMul *= S.coin ?? 1; }

@@ -222,6 +222,9 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "sweeps": lambda t, d: t * 4 + 20}   # 12-02 sweeps＝神器•掃帚擊飛次數
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 12-04 新增牧師
 ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000, "gravcannon": 1000, "wallgun": 1000}   # 12-07 加違建槍   # 12-05 加引力干涉炮   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
+ARMOR = {"moss": 1, "frost": 2, "lava": 3}   # 12-13 三套大關盔甲：套裝 -> 哪一大關的王掉（data.js gear.sets.*.floor 要同步）
+ARMOR_SLOTS = ("head", "chest", "legs")
+ARMOR_MIN_S = 10          # 打到第 f 大關的王最少要 f×這麼多秒（究極簡單很快，所以放很寬，只擋寫程式直接送）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
 ULTRA_KEEP = 0.5   # 12-06 究極簡單一般模式結算帶回幾成（data.js difficulty.ultra.keep 同步）
 DIFF_MUL = {"ultra": 0.5, "normal": 1.0, "hard": 1.6, "hell": 2.5, "doom": 4.0, "sys": 16.0}   # 12-09 sys＝系統模式（終焉的 4 倍；data.js difficulty.sys.crystals 要一致）
@@ -306,7 +309,8 @@ def _public(a):
     m.setdefault("stats", {})
     m.setdefault("skins", {}); m.setdefault("skin", "explorer"); m.setdefault("rubySpent", 0); m.setdefault("diffs", {})
     m.setdefault("arts", {}); m.setdefault("carry", ""); m.setdefault("codex", {})   # 12-02 神器、收藏圖鑑
-    out = {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex")}
+    m.setdefault("armor", {}); m.setdefault("wear", {}); m.setdefault("armHide", False)   # 12-13 盔甲：擁有的（"moss.head": 1）、穿著的（{"head": "moss"}）
+    out = {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex", "armor", "wear", "armHide")}
     out["survey"] = 1 if a.get("survey") else 0   # 12-05 填過新手問卷
     out["sysHold"] = sum(int(v.get("hold", 0) or 0) for v in (a.get("runs") or {}).values() if v.get("sys"))   # 12-09 系統模式扣押中的結晶
     out["bestSys"] = int(m.get("bestSys", 0) or 0)
@@ -626,7 +630,41 @@ def handle(h, path):
                 m["carry"] = c if c in ARTIFACTS and (m.get("arts") or {}).get(c) else ""
             if d.get("skin") in SKINS and (SKINS[d["skin"]][0] == 0 or (m.get("skins") or {}).get(d["skin"])):
                 m["skin"] = d["skin"]
+            if "armHide" in d:   # 12-13 隱藏盔甲外觀（效果照樣有）
+                m["armHide"] = bool(d.get("armHide"))
+            if isinstance(d.get("wear"), dict):   # 12-13 盔甲：每個部位只能穿自己擁有的
+                own_ = m.get("armor") or {}
+                m["wear"] = {k: v for k, v in d["wear"].items() if k in ARMOR_SLOTS and v in ARMOR and own_.get("%s.%s" % (v, k))}
             _save()
+            return h.json_out(200, {"ok": True, "meta": _public(a)})
+
+        if op == "armor":   # 12-13 盔甲掉落：王倒下那一刻由遊戲送來（這一局還在跑，或剛結算完 20 局內），伺服器檢查時間和每局件數
+            if _limited(acct, "armor", 30, 3600):
+                return h.json_out(429, {"error": "太頻繁了"})
+            pid = str(d.get("id", "")); st_, _, sl_ = pid.partition(".")
+            if st_ not in ARMOR or sl_ not in ARMOR_SLOTS:
+                return h.json_out(400, {"error": "沒有這件盔甲", "meta": _public(a)})
+            rid = str(d.get("run", ""))[:40]; r = (a.get("runs") or {}).get(rid)
+            if r:
+                took = now - r["t"]
+            else:
+                dn = next((x for x in reversed(a.get("done") or []) if x.get("id") == rid), None)
+                if not dn or int(dn.get("depth", 0)) < ARMOR[st_]:
+                    return h.json_out(400, {"error": "這一局沒有在伺服器登記", "meta": _public(a)})
+                took = int(dn.get("took", 0))
+            if took < ARMOR_MIN_S * ARMOR[st_]:
+                _log("armor_fast", acct, "%s took=%d" % (pid, took))
+                return h.json_out(400, {"error": "這一局太快了，盔甲沒有登記", "meta": _public(a)})
+            got_ = a.setdefault("armorRuns", {}); n_ = got_.get(rid, 0)
+            if n_ >= 9:
+                return h.json_out(400, {"error": "這一局掉太多件了", "meta": _public(a)})
+            own_ = m.setdefault("armor", {})
+            if not own_.get(pid):
+                own_[pid] = 1; got_[rid] = n_ + 1
+                for k_ in list(got_)[:-40]:
+                    del got_[k_]
+                _log("armor", acct, "%s run=%s took=%d" % (pid, rid, took))
+                _save()
             return h.json_out(200, {"ok": True, "meta": _public(a)})
 
         if op == "start":

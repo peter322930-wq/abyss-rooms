@@ -1,5 +1,6 @@
 import { $, G, i18nAny } from './00_setup.js';
 import { SFX } from './02_audio.js';
+import { armFlush } from './04a_armor.js';
 import { achCheck, loreFlush } from './09_story.js';
 import { renderLobby } from './11_panels.js';
 // ---------------------------------------------------------------- save (meta progression, localStorage, debounced like abyssal-walker's autosave)
@@ -83,7 +84,7 @@ async function accInit() {
       const j = await api("new", { migrate: mig }); ACC.acct = j.acct;
       try { localStorage.setItem(ACCT_KEY, j.acct); localStorage.setItem(MIGRATED_KEY, "1"); } catch { }
     }
-    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck(); endPendingFlush(); refClaim();
+    ACC.ok = true; ACC.err = ""; loreFlush(); achCheck(); endPendingFlush(); refClaim(); armFlush();   /* 12-13 上次沒送到的盔甲掉落 */
   } catch (e) { ACC.ok = false; ACC.err = "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。"; }
   if (G.state === "lobby") renderLobby();
 }

@@ -1,5 +1,6 @@
 import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
 import { here, withP } from './04_run.js';
+import { drawArmTrails } from './04a_armor.js';
 import { floorKind, glazeFree, locked, tombFree } from './05_rooms.js';
 import { isDoorTile } from './06a_collision.js';
 import { drawBholes, drawPortals, orbPos } from './06b_weapons.js';
@@ -42,6 +43,7 @@ function draw() {
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
   if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
+  drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
   for (const it of G.pickups) drawItem(it);
   drawPortals();   /* 12-04 傳送槍 */ drawBholes();   /* 12-05 引力干涉炮 */
   drawStoryFx();

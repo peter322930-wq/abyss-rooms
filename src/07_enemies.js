@@ -1,6 +1,7 @@
 import { CTRL, G, RH, RW, T, TAU, VH, VW, dist } from './00_setup.js';
 import { beep } from './02_audio.js';
 import { DF, alivePL, banner, scale, withP } from './04_run.js';
+import { armDrop } from './04a_armor.js';
 import { sysGhostDown } from './04s_sys.js';
 import { addEnemy, addTemp, altarOn, floorKind, tombFree } from './05_rooms.js';
 import { hits, los, move, solidAt } from './06a_collision.js';
@@ -245,6 +246,7 @@ function bossDown() {
   G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
   G.pickups.push({ kind: "portal", x: VW / 2, y: VH / 2 + 110, r: 26 });
   banner(`${DATA.bosses[G.R.floor].name} 被擊倒了！`);
+  armDrop();   // 12-13 三套大關盔甲：一二三關的王倒下時判定掉落（掉了的話橫幅會蓋掉上面那行）
   if (G.R.endless) {   // permanent growth for this run, stacks without limit
     const g = (G.R.growth ?? 0) + 1, EG = DATA.endlessGrowth;   // 12-01 打王成長改加法：第 g 個王後總加成＝1＋0.08g（傷害）、1＋0.03g（射速）
     const hpUp = 1 + Math.floor((G.R.loop ?? 0) / 2), shUp = 1;   // 12-04 主人：後期血量要有用 → 打王生命上限 +1＋輪數的一半（第三關王護盾照舊 +1）

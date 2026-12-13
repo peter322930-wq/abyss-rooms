@@ -4,6 +4,7 @@ import { here } from './04_run.js';
 import { hits, iceAt, los, move, solidAt } from './06a_collision.js';
 import { artHit, breakCrate, burst, damageEnemy, lowHpP } from './06c_damage.js';
 import { stAdd } from './09_story.js';
+import { draw } from './14a_draw_world.js';
 import { modFire } from './16_mods.js';
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
 // 11-30 黏性瞄準：上一個目標還活著、看得到、距離沒超過最近敵人的 1.35 倍，就繼續打它（不會在兩隻怪之間一直換）

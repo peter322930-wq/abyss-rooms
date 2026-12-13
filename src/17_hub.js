@@ -1,8 +1,9 @@
-import { $, G, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, setCx, spr } from './00_setup.js';
+import { $, G, T, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, setCx, spr } from './00_setup.js';
 import { ACC, accDo, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
 import { merchBag, merchDay, merchGot, merchStock } from './04_run.js';
+import { AR_SLOTS, armCounts, armOwned, armWear, drawArmIcon, drawArmOn } from './04a_armor.js';
 import { ownedChar } from './08_player.js';
 import { LORE2, lore2Have } from './09_story.js';
 import { ownedSkin, rubies } from './10_skins.js';
@@ -19,6 +20,7 @@ const NPCS = [
   { id: "art", x: 640, y: 176, spr: 2, name: "古董商 莫格", role: "✦ 神器", col: "#ff6a6a", r: 18 },
   { id: "up", x: 632, y: 356, spr: 4, name: "鍛造師 巴頓", role: "💎 永久升級", col: "#ffd25a", r: 18 },
   { id: "more", x: 290, y: 104, name: "布告欄", role: "📜 更多", col: "#e8dcb0", r: 20, board: true },
+  { id: "armor", x: 530, y: 122, name: "衣櫃", role: "🛡 盔甲", col: "#9ae4ff", r: 22, stand: true },   // 12-13 主人：三套大關盔甲（04a_armor）；主人改成衣櫃
 ];
 // 12-07 主人：流浪商人（不做每日簽到，改成每天換貨；資料在 data.js merchant）。先只在測試網址 /intro/rogue_shop/ 和本機出現，主人說上線再把 MERCH_ON 改成 true
 const MERCH_ON = true;   /* 12-07 主人試過測試網址後說可以 → 正式開放（之前只在 rogue_shop 測試網址和本機開） */
@@ -148,7 +150,7 @@ function hubDraw() {
   // 依 y 排序畫 NPC 和玩家
   const ents = [...NPCS.filter((n) => !n.board).map((n) => ({ y: n.y, f: () => drawNpcHub(n, t) })), { y: HUB.y, f: drawHubPlayer }];
   ents.sort((a, b) => a.y - b.y); for (const e of ents) e.f();
-  for (const n of NPCS) sign(n.x, n.board ? n.y - 22 : n.y - 34, n.role, n.name, n.col);
+  for (const n of NPCS) sign(n.x, n.board ? n.y - 22 : n.stand ? n.y - 56 : n.y - 34, n.role, n.name, n.col);
   for (const p of HUB.parts) { cx.globalAlpha = Math.min(1, p.life) * (p.ff ? 0.5 + 0.5 * Math.sin(t * 6 + p.x) : 1); cx.fillStyle = p.c; cx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } cx.globalAlpha = 1;
   // 暗角＋光
   { const g = cx.createRadialGradient(VW / 2, VH / 2 + 30, 160, VW / 2, VH / 2, 520); g.addColorStop(0, "rgba(5,4,12,0)"); g.addColorStop(1, "rgba(5,4,12,0.72)"); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH);
@@ -156,7 +158,7 @@ function hubDraw() {
   // 互動提示
   if (!HUB.modal) {
     if (MERCH_ON && HUB.near !== SHOP_NPC && !merchSeen()) bubble(SHOP_NPC.x, SHOP_NPC.y - 34 - SIGN_H - 20, "今天有新貨");
-    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.y - 34) - SIGN_H - 20, isTouch ? "按右下角按鈕" : "E 互動");
+    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.stand ? n.y - 56 : n.y - 34) - SIGN_H - 20, isTouch ? "按右下角按鈕" : "E 互動");
     else if (HUB.inPortal) bubble(PORTAL.x, PORTAL.y - 84, isTouch ? "按右下角按鈕出發" : "E 出發");
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(isTouch ? "左半邊拖曳移動・點 NPC 直接走過去" : "WASD 移動・E 互動・也可以直接點 NPC", VW / 2, VH - 10);
   }
@@ -174,6 +176,7 @@ function drawStall(t) {
 }
 function bubble(x, y, s) { cx.font = "12px Cubic11, sans-serif"; const B = 6, b = Math.round(Math.sin(performance.now() / 200)) * OV_U, { xc, yc } = ovalPlate(x, y + b, ovNeed(cx.measureText(s).width / 2, 7, B), B, PLATE_LIGHT, true, ""); cx.fillStyle = "#1a1408"; cx.textAlign = "center"; cx.fillText(s, xc, yc + 4); }
 function drawNpcHub(n, t) {
+  if (n.stand) { drawStand(n, t); return; }   // 12-13 盔甲架
   const sp = spr("story/villager_" + n.spr); cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(n.x, n.y + 18, 12, 4, 0, 0, TAU); cx.fill();
   if (HUB.near === n) glow(n.x, n.y + 6, 40, "255,230,140", 0.18 + 0.06 * Math.sin(t * 5));
   if (sp) blit(sp, n.x, n.y, animF(2, n.x * 0.01), 48, n.x > VW / 2); else { cx.fillStyle = n.col; cx.fillRect(n.x - 8, n.y - 14, 16, 30); }
@@ -182,7 +185,7 @@ function drawHubPlayer() {
   const sk = ownedSkin(meta.skin), pose = HUB.moving ? "walk" : "idle", ps = (sk && sk !== "explorer" && spr(`player/skin_${sk}_${pose}`)) || spr("player/player_" + pose);
   const c = DATA.chars[ownedChar(meta.char)]; cx.strokeStyle = c?.color ?? "#4a8aff"; cx.lineWidth = 2; cx.globalAlpha = 0.6; cx.beginPath(); cx.ellipse(HUB.x, HUB.y + 13, 15, 6, 0, 0, TAU); cx.stroke(); cx.globalAlpha = 1;
   cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(HUB.x, HUB.y + 12, 12, 5, 0, 0, TAU); cx.fill();
-  if (ps) { const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w; blit(ps, HUB.x, HUB.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, animF(HUB.moving ? 10 : 3), dw, HUB.face < 0); }
+  if (ps) { const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w; blit(ps, HUB.x, HUB.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, animF(HUB.moving ? 10 : 3), dw, HUB.face < 0); drawArmOn({ arm: armWear(), armHide: !!meta.armHide }, HUB.x, HUB.y); }   /* 12-13 穿著的盔甲 */
   else { cx.fillStyle = "#4a8aff"; cx.beginPath(); cx.arc(HUB.x, HUB.y, 12, 0, TAU); cx.fill(); }
 }
 
@@ -251,7 +254,7 @@ function modal(title, say) {
   /** @type {any} */ (m.querySelector(".hubHead button")).onclick = hubClose; m.addEventListener("pointerdown", (e) => { if (e.target === m) hubClose(); });
   document.body.appendChild(m); HUB.modal = m; return /** @type {HTMLElement} */ (m.querySelector(".hubBody"));
 }
-function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); else if (k === "shop") shopBody(); }
+function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); else if (k === "shop") shopBody(); else if (k === "armor") armBody(); }
 // 12-06 主人：第一局自動用究極簡單；第二局開始前讓玩家自己選一次難度（只問一次；自己點過難度的人不問）
 function diffAsk() { let picked = false, asked = false; try { picked = localStorage.getItem("abyss_diff_picked") === "1"; asked = localStorage.getItem("abyss_diff_asked") === "1"; } catch { } return !picked && !asked && (meta.runs ?? 0) >= 1 && !G.R?.modRun; }
 function hubOpen(id) {
@@ -263,12 +266,13 @@ function hubOpen(id) {
   else if (id === "art") { modal("✦ 神器商店", "莫格：「這些都是從深淵底下撈上來的……買下來，每局開場都能帶一把。」" + hubEgg("art")); HUB.modal.dataset.k = "art"; artBody(); }
   else if (id === "char") { modal("🎭 選擇職業", "薇拉：「左右滑看看，每個職業都有自己的絕活。」" + hubEgg("char")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
   else if (id === "shop") { try { localStorage.setItem("abyss_merch_seen", merchDay()); } catch { } modal("🧳 流浪商人", "鈴：「路過這裡，今天帶了三樣。買了我就幫你塞進包包，下一局開場直接帶著走。明天我就換別的貨了。」"); HUB.modal.dataset.k = "shop"; anaEv("shop", { a: "open" }); shopBody(); }
+  else if (id === "armor") { modal("🚪 衣櫃", "從前三大關的守護者身上掉下來的盔甲都收在這裡。每個部位挑一件穿，可以混搭；同一套穿 2 件、3 件有套裝效果。任何難度都能穿（每日挑戰除外）。"); HUB.modal.dataset.k = "armor"; armBody(); }   // 12-13
   else if (id === "start") startBody();
   else if (id === "more") { hubClose(); HUB.menu = true; renderLobby(); setState("lobby"); }
 }
 function startBody() {
   const b = modal("🌀 深淵入口", ""), d = DATA.difficulty[meta.diff ?? "normal"] ?? DATA.difficulty.normal, c = DATA.chars[ownedChar(meta.char)];
-  const info = document.createElement("div"); info.className = "hubSay"; info.innerHTML = `難度 <b style="color:${d.color}">${d.name}</b>　職業 <b style="color:${c.color}">${c.icon} ${c.name}</b>` + (meta.carry && meta.arts?.[meta.carry] ? `　✦ 帶著 <b style="color:#ff8a8a">${DATA.weapons[meta.carry].name}</b>` : ""); b.appendChild(info);
+  const info = document.createElement("div"); info.className = "hubSay"; info.innerHTML = `難度 <b style="color:${d.color}">${d.name}</b>　職業 <b style="color:${c.color}">${c.icon} ${c.name}</b>` + (meta.carry && meta.arts?.[meta.carry] ? `　✦ 帶著 <b style="color:#ff8a8a">${DATA.weapons[meta.carry].name}</b>` : "") + (() => { const w = armWear(), n = AR_SLOTS.filter((s) => w[s]).length; return n ? `　🛡 穿著盔甲 ${n} 件` : ""; })(); b.appendChild(info);
   const add = (txt, id, cls = "") => { const src = $(id); if (!src || src.style.display === "none") return; const x = document.createElement("button"); x.className = "hubBtn big " + cls; x.textContent = txt; x.onclick = () => { hubClose(); src.click(); }; b.appendChild(x); };
   { const cont = $("bContinue"); if (cont && cont.style.display !== "none") add(cont.textContent || "▶ 繼續上一局", "bContinue"); }
   add("▶ 開始冒險", "bStart", "go"); add("∞ 無盡模式", "bEndless"); add("📅 今日挑戰（大家同一張地圖）", "bDaily"); add("👥 連線（最多 4 人）", "bMp");
@@ -326,6 +330,55 @@ function artBody() {
   const grid = document.createElement("div"); grid.className = "hubGrid";
   for (const id of ids) { const c = document.createElement("div"); c.className = "artC" + (own(id) ? " own" : "") + (meta.carry === id && own(id) ? " carry" : "") + (id === sel ? " sel" : ""); c.appendChild(cxIcon("a", id, 56)); const nm = document.createElement("b"); nm.textContent = cxName("a", id); const pr = document.createElement("small"); pr.textContent = own(id) ? (meta.carry === id ? "✦ 開場帶著" : "✔ 已擁有") : `💎 ${DATA.artifacts[id].price}`; c.append(nm, pr); c.onclick = () => { HUB.modal.dataset.sel = id; HUB.buyArm = ""; artBody(); }; grid.appendChild(c); }
   b.appendChild(grid);
+}
+// 12-13 主人：衣櫃。普通的木頭衣櫃、兩扇木門，靠上面的牆擺著（走近時只發一點光，不開門）
+function drawStand(n, t) {
+  const x = Math.round(n.x), y = Math.round(n.y), near = HUB.near === n;
+  const L = x - 24, T = y - 54, W = 48, H = 74;
+  if (near) glow(x, y - 16, 50, "255,230,160", 0.16 + 0.05 * Math.sin(t * 5));
+  cx.fillStyle = "rgba(0,0,0,0.35)"; cx.fillRect(L - 2, y + 18, W + 4, 5);                                      // 地上的影子
+  cx.fillStyle = "#2a1a10"; cx.fillRect(L - 3, T - 3, W + 6, H + 3);                                          // 外框
+  cx.fillStyle = "#6a4428"; cx.fillRect(L - 5, T - 7, W + 10, 6); cx.fillStyle = "#8a5a34"; cx.fillRect(L - 5, T - 7, W + 10, 2);   // 頂板
+  for (const s of [0, 1]) {                                                                                     // 兩扇門
+    const dx = L + s * (W / 2);
+    cx.fillStyle = "#7a4e2c"; cx.fillRect(dx, T, W / 2 - 1, H - 8);
+    cx.fillStyle = "#664026"; cx.fillRect(dx + 4, T + 5, W / 2 - 9, 24); cx.fillRect(dx + 4, T + 34, W / 2 - 9, 28);   // 門板凹槽
+    cx.fillStyle = "#8e5e36"; cx.fillRect(dx + 4, T + 5, W / 2 - 9, 2); cx.fillRect(dx + 4, T + 34, W / 2 - 9, 2);
+    cx.fillStyle = "#e0b060"; cx.fillRect(s ? dx + 3 : dx + W / 2 - 6, T + 30, 2, 4);                         // 把手
+  }
+  cx.fillStyle = "#2a1a10"; cx.fillRect(x - 1, T, 2, H - 8);                                                    // 門縫
+  cx.fillStyle = "#5a3820"; cx.fillRect(L - 3, T + H - 8, W + 6, 6);                                           // 底座
+  cx.fillStyle = "#3a2414"; cx.fillRect(L - 1, T + H - 2, 5, 4); cx.fillRect(L + W - 4, T + H - 2, 5, 4);      // 腳
+}function armCanvas(set, slot, own, px = 4) { const c = document.createElement("canvas"); c.width = 12 * px + 2 * px; c.height = 10 * px + 2 * px; c.style.cssText = "image-rendering:pixelated;display:block;margin:2px auto 10px;filter:none;background:none;position:static"; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")); g.imageSmoothingEnabled = false; drawArmIcon(g, set, slot, c.width / 2, c.height / 2 + px, px, !own); return c; }
+function armBody(note = "") {
+  const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = ""; const A = DATA.gear, w = armWear(), cnt = armCounts(w);
+  const msg = document.createElement("div"); msg.style.cssText = "font-size:13px;color:#ffb0b0;min-height:16px;margin:0 0 6px"; msg.textContent = note;
+  { const hid = !!meta.armHide, hb = document.createElement("button"); hb.className = "hubBtn"; hb.style.margin = "0 0 8px"; hb.textContent = hid ? "👁 盔甲外觀：隱藏中（點一下顯示）" : "👁 盔甲外觀：顯示中（點一下隱藏）";   /* 12-13 主人：可以隱藏盔甲樣式，效果照樣有 */
+    const tip = document.createElement("small"); tip.style.cssText = "display:block;color:#9aa0bc;margin:-4px 0 8px"; tip.textContent = "隱藏只是看不到，穿在身上的效果照樣有。";
+    hb.onclick = () => { if (ACC.on) { if (!ACC.ok) { armBody("⚠ 連不到進度伺服器，現在不能換。"); return; } api("set", { armHide: !hid }).then(() => { SFX.pick(); hubRefresh(); }).catch((e) => armBody("⚠ " + e.message)); return; } meta.armHide = !hid; saveNow(); SFX.pick(); hubRefresh(); };
+    b.append(hb, tip); }
+  const save = (nw) => { if (ACC.on) { if (!ACC.ok) { armBody("⚠ 連不到進度伺服器，現在不能換。"); return; } api("set", { wear: nw }).then(() => { SFX.pick(); hubRefresh(); }).catch((e) => armBody("⚠ " + e.message)); return; } meta.wear = nw; saveNow(); SFX.pick(); hubRefresh(); };
+  for (const [sid, S] of Object.entries(A.sets)) {
+    const box = document.createElement("div"); box.style.cssText = `border:2px solid ${S.dark};background:rgba(0,0,0,.25);padding:8px;margin-bottom:8px`;
+    const h = document.createElement("div"); h.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px;flex-wrap:wrap";
+    const own = AR_SLOTS.filter((k) => armOwned(sid, k)).length;
+    h.innerHTML = `<b style="color:${S.col};font-size:17px"></b><small style="color:#9aa0bc"></small>`; /** @type {any} */ (h.querySelector("b")).textContent = `${S.name}（${S.theme}）`; /** @type {any} */ (h.querySelector("small")).textContent = `第 ${S.floor} 大關的守護者掉落・已收集 ${own}/3`;
+    const grid = document.createElement("div"); grid.className = "hubGrid"; grid.style.gridTemplateColumns = "repeat(3,1fr)";
+    for (const k of AR_SLOTS) {
+      const has = armOwned(sid, k), on = w[k] === sid, c = document.createElement("div"); c.className = "artC" + (has ? " own" : "") + (on ? " carry" : ""); if (on) c.style.cssText = `border-color:${S.col};box-shadow:0 0 12px ${S.col}`;
+      c.appendChild(armCanvas(sid, k, has)); const nm = document.createElement("b"); nm.style.color = has ? S.col : "#777"; nm.textContent = has ? S[k].name : `？？？（${A.slots[k]}）`;
+      const ds = document.createElement("small"); ds.style.display = "block"; ds.textContent = has ? S[k].desc : `在第 ${S.floor} 大關打倒守護者有機會掉落`;
+      const st = document.createElement("small"); st.style.cssText = "display:block;margin-top:4px;color:" + (on ? "#7affc8" : "#c9b880"); st.textContent = !has ? "" : on ? `✔ 穿著（點一下脫下）` : `點一下穿上（${A.slots[k]}）`;
+      c.append(nm, ds, st); if (has) c.onclick = () => { const nw = { ...(meta.wear || {}) }; for (const s of AR_SLOTS) if (!w[s]) delete nw[s]; if (on) delete nw[k]; else nw[k] = sid; save(nw); };
+      else c.style.cursor = "default";
+      grid.appendChild(c);
+    }
+    const bon = document.createElement("div"); bon.style.cssText = "font-size:12px;line-height:1.6;margin-top:6px";
+    for (const [need, txt] of [[2, S.two], [3, S.three]]) { const d = document.createElement("div"); const ok = (cnt[sid] ?? 0) >= need; d.style.color = ok ? S.col : "#7a7890"; d.textContent = `${ok ? "✔" : "・"} 穿 ${need} 件：${txt}`; bon.appendChild(d); }
+    box.append(h, grid, bon); b.appendChild(box);
+  }
+  const foot = document.createElement("div"); foot.className = "shopF"; foot.textContent = "每個部位只能穿一件，可以不同套混搭。第一次打倒該大關的守護者一定掉一件，之後每次有機會再掉（究極簡單機率很低）。每日挑戰不會穿盔甲；連線時每個人穿自己的。";
+  b.prepend(msg); b.appendChild(foot);
 }
 function charBody() {
   const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = ""; const ks = Object.keys(DATA.chars), n = ks.length; HUB.ci = (HUB.ci + n) % n;

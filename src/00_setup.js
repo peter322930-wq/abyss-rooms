@@ -1,4 +1,5 @@
-import { artLabel } from './11_panels.js';
+import { artLabel, esc } from './11_panels.js';
+import { last } from './15_main.js';
 // 11-30 共用遊戲狀態：各模組之間會互相改的狀態都放在這裡（玩家 P、這一局 R、目前房間 room、子彈／敵人清單…）
 const G = {};
 // 12-01 中英切換：build.js 會把程式裡每個中文字串自動包成 _L("…")／_L`…`。中文模式原樣回傳；英文模式查 lang/en.js（找不到就顯示中文並記進 I18N_MISS）。
