@@ -251,3 +251,11 @@
 - 12-13 12:30 主人改：盔甲架改成大廳的「衣櫃」（17_hub drawStand 畫木頭衣櫃，走近或打開視窗時門打開、裡面掛著穿的盔甲；名牌往上移）；衣櫃視窗多一個「盔甲外觀：顯示中／隱藏中」開關（meta.armHide，伺服器 set 收 armHide；隱藏只影響畫面，效果照樣有；連線快照隱藏時不送 ar）。測試網址 rogue_armor 已更新（?v=202612131230），伺服器同步上傳。截圖 _shots\wardrobe_*.png。
 
 - 12-13 12:37 主人再改：衣櫃改成普通木衣櫃、兩扇木門不會打開、靠上面的牆擺（NPC 位置 530,122；名牌 y-56）。測試網址 ?v=202612131237。
+- 12-13 v3.16 上正式版（publish.mjs）＋GitHub v3.16。
+- 12-13 12:57 主人：大廳先放一座附魔台看看（17_hub NPC id ench、drawEnchTable，位置 272,250，點了只跳「準備中」說明；附魔功能還沒做）。測試網址 /intro/rogue_ench/（?v=202612131257），等主人看。
+
+## 12-13 附魔台第一批（主人開工；測試網址 /intro/rogue_ench/ ?v=202612131309，等主人說上線）
+- 5 種：鋒利（近戰傷害 +2%/級，06b slash 乘 P.sharp）、保護（被打中完全擋下機率 +0.2%/級，06c hurtPlayer）、快速填充（rateMul +0.3%/級）、輕盈（speed +0.15%/級）、護盾修補（原名經驗修補，主人說要改名；護盾回復速度 +0.4%/級，shieldDelay 和 13_update 回盾間隔除 P.enMend）。線性不遞減，最高 255 級。
+- 價格 enCost(l)=round(1000×10000^(l/254))：第 1 級 1000、第 255 級 1000 萬，一種全滿約 2.8 億。資料 data.js ench；程式 src/04b_ench.js；介面 17_hub enchBody（+1／+10／升到買不起，按兩次才買）。
+- 伺服器 abyss_api.py ENCH／_ench_cost，buy kind=ench 帶 n（買得起幾級升幾級）；meta.ench 存等級。check_server_sync 第 10 項逐級比對價格；伺服器測試 tests/ench_api_test.py。
+- 每日挑戰不帶；連線房客由 hello 帶 en。伺服器 12-13 13:09 已上 VPS（備份 abyss_api.py.bak_20261213_ench）。

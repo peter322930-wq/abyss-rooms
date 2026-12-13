@@ -4,10 +4,11 @@ import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
 import { merchBag, merchDay, merchGot, merchStock } from './04_run.js';
 import { AR_SLOTS, armCounts, armOwned, armWear, drawArmIcon, drawArmOn } from './04a_armor.js';
+import { enBuyLocal, enCost, enLv, enPlan, enVal } from './04b_ench.js';
 import { ownedChar } from './08_player.js';
 import { LORE2, lore2Have } from './09_story.js';
 import { ownedSkin, rubies } from './10_skins.js';
-import { cxDesc, cxIcon, cxName, renderDiff, renderLobby, setState } from './11_panels.js';
+import { buyOk, cxDesc, cxIcon, cxName, renderDiff, renderLobby, setState } from './11_panels.js';
 import { anaEv } from './14d_analytics.js';
 // 12-06 主人：大廳改成可以走動的「大廳廣場」——找 NPC 選難度、職業（左右滑動）、神器商店、永久升級，走進傳送門出發。
 // 先只在測試網址開（/intro/rogue_hub/ 或網址加 ?hub=1），正式版照舊是按鈕大廳。所有買賣都走原本的程式（帳號伺服器照樣檢查）。
@@ -20,6 +21,7 @@ const NPCS = [
   { id: "art", x: 640, y: 176, spr: 2, name: "古董商 莫格", role: "✦ 神器", col: "#ff6a6a", r: 18 },
   { id: "up", x: 632, y: 356, spr: 4, name: "鍛造師 巴頓", role: "💎 永久升級", col: "#ffd25a", r: 18 },
   { id: "more", x: 290, y: 104, name: "布告欄", role: "📜 更多", col: "#e8dcb0", r: 20, board: true },
+  { id: "ench", x: 272, y: 250, name: "附魔台", role: "✨ 附魔", col: "#c89aff", r: 18, ench: true },   // 12-13 主人：先放一座附魔台看看（附魔功能還沒做）
   { id: "armor", x: 530, y: 122, name: "衣櫃", role: "🛡 盔甲", col: "#9ae4ff", r: 22, stand: true },   // 12-13 主人：三套大關盔甲（04a_armor）；主人改成衣櫃
 ];
 // 12-07 主人：流浪商人（不做每日簽到，改成每天換貨；資料在 data.js merchant）。先只在測試網址 /intro/rogue_shop/ 和本機出現，主人說上線再把 MERCH_ON 改成 true
@@ -27,7 +29,7 @@ const MERCH_ON = true;   /* 12-07 主人試過測試網址後說可以 → 正�
 const SHOP_NPC = { id: "shop", x: 524, y: 386, spr: 6, name: "流浪商人 鈴", role: "🧳 今日的貨", col: "#8affc8", r: 18 };
 if (MERCH_ON) NPCS.push(SHOP_NPC);
 const merchSeen = () => { try { return localStorage.getItem("abyss_merch_seen") === merchDay(); } catch { return true; } };
-const SOLID = [{ x: 400, y: 318, r: 30 }, { x: 108, y: 176, r: 16 }, { x: 95, y: 352, r: 14 }, { x: 245, y: 352, r: 14 }, { x: 698, y: 372, r: 18 }, { x: 452, y: 330, r: 12 }];
+const SOLID = [{ x: 400, y: 318, r: 30 }, { x: 108, y: 176, r: 16 }, { x: 95, y: 352, r: 14 }, { x: 245, y: 352, r: 14 }, { x: 698, y: 372, r: 18 }, { x: 452, y: 330, r: 12 }, { x: 272, y: 252, r: 16 }];
 const hubActive = () => HUB.on && !HUB.menu && G.state === "lobby";
 
 // ---------------------------------------------------------------- 背景（地板、牆、地毯）烘一次
@@ -150,7 +152,7 @@ function hubDraw() {
   // 依 y 排序畫 NPC 和玩家
   const ents = [...NPCS.filter((n) => !n.board).map((n) => ({ y: n.y, f: () => drawNpcHub(n, t) })), { y: HUB.y, f: drawHubPlayer }];
   ents.sort((a, b) => a.y - b.y); for (const e of ents) e.f();
-  for (const n of NPCS) sign(n.x, n.board ? n.y - 22 : n.stand ? n.y - 56 : n.y - 34, n.role, n.name, n.col);
+  for (const n of NPCS) sign(n.x, n.board ? n.y - 22 : n.stand ? n.y - 56 : n.ench ? n.y - 40 : n.y - 34, n.role, n.name, n.col);
   for (const p of HUB.parts) { cx.globalAlpha = Math.min(1, p.life) * (p.ff ? 0.5 + 0.5 * Math.sin(t * 6 + p.x) : 1); cx.fillStyle = p.c; cx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } cx.globalAlpha = 1;
   // 暗角＋光
   { const g = cx.createRadialGradient(VW / 2, VH / 2 + 30, 160, VW / 2, VH / 2, 520); g.addColorStop(0, "rgba(5,4,12,0)"); g.addColorStop(1, "rgba(5,4,12,0.72)"); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH);
@@ -158,7 +160,7 @@ function hubDraw() {
   // 互動提示
   if (!HUB.modal) {
     if (MERCH_ON && HUB.near !== SHOP_NPC && !merchSeen()) bubble(SHOP_NPC.x, SHOP_NPC.y - 34 - SIGN_H - 20, "今天有新貨");
-    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.stand ? n.y - 56 : n.y - 34) - SIGN_H - 20, isTouch ? "按右下角按鈕" : "E 互動");
+    const n = HUB.near; if (n) bubble(n.x, (n.board ? n.y - 22 : n.stand ? n.y - 56 : n.ench ? n.y - 40 : n.y - 34) - SIGN_H - 20, isTouch ? "按右下角按鈕" : "E 互動");
     else if (HUB.inPortal) bubble(PORTAL.x, PORTAL.y - 84, isTouch ? "按右下角按鈕出發" : "E 出發");
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(isTouch ? "左半邊拖曳移動・點 NPC 直接走過去" : "WASD 移動・E 互動・也可以直接點 NPC", VW / 2, VH - 10);
   }
@@ -176,7 +178,8 @@ function drawStall(t) {
 }
 function bubble(x, y, s) { cx.font = "12px Cubic11, sans-serif"; const B = 6, b = Math.round(Math.sin(performance.now() / 200)) * OV_U, { xc, yc } = ovalPlate(x, y + b, ovNeed(cx.measureText(s).width / 2, 7, B), B, PLATE_LIGHT, true, ""); cx.fillStyle = "#1a1408"; cx.textAlign = "center"; cx.fillText(s, xc, yc + 4); }
 function drawNpcHub(n, t) {
-  if (n.stand) { drawStand(n, t); return; }   // 12-13 盔甲架
+  if (n.stand) { drawStand(n, t); return; }   // 12-13 衣櫃
+  if (n.ench) { drawEnchTable(n, t); return; }   // 12-13 附魔台
   const sp = spr("story/villager_" + n.spr); cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(n.x, n.y + 18, 12, 4, 0, 0, TAU); cx.fill();
   if (HUB.near === n) glow(n.x, n.y + 6, 40, "255,230,140", 0.18 + 0.06 * Math.sin(t * 5));
   if (sp) blit(sp, n.x, n.y, animF(2, n.x * 0.01), 48, n.x > VW / 2); else { cx.fillStyle = n.col; cx.fillRect(n.x - 8, n.y - 14, 16, 30); }
@@ -254,7 +257,7 @@ function modal(title, say) {
   /** @type {any} */ (m.querySelector(".hubHead button")).onclick = hubClose; m.addEventListener("pointerdown", (e) => { if (e.target === m) hubClose(); });
   document.body.appendChild(m); HUB.modal = m; return /** @type {HTMLElement} */ (m.querySelector(".hubBody"));
 }
-function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); else if (k === "shop") shopBody(); else if (k === "armor") armBody(); }
+function hubRefresh() { if (!HUB.modal) return; const h = HUB.modal.querySelector(".hc"); if (h) h.textContent = `💎 ${Math.floor(meta.crystals)}`; const k = HUB.modal.dataset.k; if (k === "art") artBody(); else if (k === "char") charBody(); else if (k === "shop") shopBody(); else if (k === "armor") armBody(); else if (k === "ench") enchBody(); }
 // 12-06 主人：第一局自動用究極簡單；第二局開始前讓玩家自己選一次難度（只問一次；自己點過難度的人不問）
 function diffAsk() { let picked = false, asked = false; try { picked = localStorage.getItem("abyss_diff_picked") === "1"; asked = localStorage.getItem("abyss_diff_asked") === "1"; } catch { } return !picked && !asked && (meta.runs ?? 0) >= 1 && !G.R?.modRun; }
 function hubOpen(id) {
@@ -267,6 +270,7 @@ function hubOpen(id) {
   else if (id === "char") { modal("🎭 選擇職業", "薇拉：「左右滑看看，每個職業都有自己的絕活。」" + hubEgg("char")); HUB.modal.dataset.k = "char"; HUB.ci = Math.max(0, Object.keys(DATA.chars).indexOf(ownedChar(meta.char))); charBody(); }
   else if (id === "shop") { try { localStorage.setItem("abyss_merch_seen", merchDay()); } catch { } modal("🧳 流浪商人", "鈴：「路過這裡，今天帶了三樣。買了我就幫你塞進包包，下一局開場直接帶著走。明天我就換別的貨了。」"); HUB.modal.dataset.k = "shop"; anaEv("shop", { a: "open" }); shopBody(); }
   else if (id === "armor") { modal("🚪 衣櫃", "從前三大關的守護者身上掉下來的盔甲都收在這裡。每個部位挑一件穿，可以混搭；同一套穿 2 件、3 件有套裝效果。任何難度都能穿（每日挑戰除外）。"); HUB.modal.dataset.k = "armor"; armBody(); }   // 12-13
+  else if (id === "ench") { modal("✨ 附魔台", "書頁上的字在發光。用結晶把附魔一級一級往上升，最高 255 級，每升一級效果都加一樣多；越後面越貴（第 1 級 1000、第 255 級 1000 萬）。附魔永久有效、任何難度都有（每日挑戰除外）。"); HUB.modal.dataset.k = "ench"; enchBody(); }   // 12-13 附魔第一批
   else if (id === "start") startBody();
   else if (id === "more") { hubClose(); HUB.menu = true; renderLobby(); setState("lobby"); }
 }
@@ -331,7 +335,65 @@ function artBody() {
   for (const id of ids) { const c = document.createElement("div"); c.className = "artC" + (own(id) ? " own" : "") + (meta.carry === id && own(id) ? " carry" : "") + (id === sel ? " sel" : ""); c.appendChild(cxIcon("a", id, 56)); const nm = document.createElement("b"); nm.textContent = cxName("a", id); const pr = document.createElement("small"); pr.textContent = own(id) ? (meta.carry === id ? "✦ 開場帶著" : "✔ 已擁有") : `💎 ${DATA.artifacts[id].price}`; c.append(nm, pr); c.onclick = () => { HUB.modal.dataset.sel = id; HUB.buyArm = ""; artBody(); }; grid.appendChild(c); }
   b.appendChild(grid);
 }
-// 12-13 主人：衣櫃。普通的木頭衣櫃、兩扇木門，靠上面的牆擺著（走近時只發一點光，不開門）
+// 12-13 附魔台視窗：每種附魔一列，顯示等級、現在的效果、下一級價格，按鈕 +1／+10／升到買不起
+const ENB = { busy: false };
+function enFmt(id, l) { const v = enVal(id, l) * 100; return "+" + (Math.round(v * 10) / 10) + "%"; }
+function enchBody(note = "") {
+  const b = /** @type {HTMLElement} */ (HUB.modal.querySelector(".hubBody")); b.innerHTML = "";
+  const msg = document.createElement("div"); msg.style.cssText = "font-size:13px;color:#ffb0b0;min-height:16px;margin:0 0 6px"; msg.textContent = note; b.append(msg);
+  const buy = (id, n) => {
+    if (ENB.busy) return; const P = enPlan(id, n); if (!P.n) { enchBody("💎 結晶不夠"); return; }
+    if (!ACC.on) { enBuyLocal(id, n); SFX.pick(); hubRefresh(); return; }
+    if (!ACC.ok) { enchBody("⚠ 連不到進度伺服器，現在不能附魔。"); return; }
+    ENB.busy = true; api("buy", { kind: "ench", id, n: P.n }).then(() => { SFX.pick(); ENB.busy = false; hubRefresh(); }).catch((e) => { ENB.busy = false; enchBody("⚠ " + e.message); });
+  };
+  for (const [id, E] of Object.entries(DATA.ench.list)) {
+    const l = enLv(id), max = DATA.ench.max, full = l >= max, row = document.createElement("div");
+    row.style.cssText = "border:1px solid #4a3a6a;border-radius:8px;padding:8px 10px;margin:0 0 8px;background:rgba(60,40,90,0.25)";
+    const top = document.createElement("div"); top.style.cssText = "display:flex;justify-content:space-between;gap:8px;align-items:baseline";
+    const nm = document.createElement("b"); nm.style.color = "#e0c8ff"; nm.textContent = `${E.icon} ${E.name}`;
+    const lvS = document.createElement("span"); lvS.style.cssText = "color:#c8b8e8;font-size:13px"; lvS.textContent = `Lv ${l} / ${max}`;
+    top.append(nm, lvS);
+    const ef = document.createElement("div"); ef.style.cssText = "font-size:13px;color:#b8b0d0;margin:3px 0 6px";
+    ef.textContent = `${E.desc}：現在 ${enFmt(id, l)}` + (full ? "（已滿級）" : `　→ 下一級 ${enFmt(id, l + 1)}（每級 ${enFmt(id, 1)}）`);
+    row.append(top, ef);
+    if (!full) {
+      const btns = document.createElement("div"); btns.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+      const P1 = enPlan(id, 1), P10 = enPlan(id, 10), PA = enPlan(id, max);
+      const mk = (txt, P, n) => { const x = document.createElement("button"); x.className = "hubBtn"; x.style.cssText = "flex:1;min-width:90px;font-size:13px;padding:5px 6px"; x.textContent = txt; x.disabled = !P.n || ENB.busy; x.onclick = () => { if (!buyOk("ench:" + id + ":" + n, x, `💎${P.cost.toLocaleString()}`)) return; buy(id, n); }; return x; };   /* 跟永久升級一樣按兩次才買 */
+      btns.append(mk(`+1　💎${enCost(l).toLocaleString()}`, P1, 1));
+      if (P10.n > 1) btns.append(mk(`+${P10.n}　💎${P10.cost.toLocaleString()}`, P10, P10.n));
+      if (PA.n > P10.n) btns.append(mk(`升到買不起 +${PA.n}　💎${PA.cost.toLocaleString()}`, PA, PA.n));
+      row.append(btns);
+    }
+    b.append(row);
+  }
+  const ft = document.createElement("small"); ft.style.cssText = "display:block;color:#9aa0bc"; ft.textContent = `💎 現在有 ${Math.floor(meta.crystals).toLocaleString()} 結晶。鋒利只對近戰武器有效；保護是被打中時有機率整下擋掉。`; b.append(ft);
+}// 12-13 主人：大廳附魔台（先放外觀）。黑曜石底座、紅布桌面、上面一本會飄的書，旁邊飄紫色符文
+function drawEnchTable(n, t) {
+  const x = Math.round(n.x), y = Math.round(n.y), near = HUB.near === n;
+  glow(x, y - 14, near ? 46 : 34, "190,130,255", (near ? 0.22 : 0.12) + 0.05 * Math.sin(t * 3));
+  cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(x, y + 16, 22, 5, 0, 0, TAU); cx.fill();
+  cx.fillStyle = "#14101e"; cx.fillRect(x - 20, y - 4, 40, 20);                     // 黑曜石底座
+  cx.fillStyle = "#2a2040"; cx.fillRect(x - 18, y - 2, 36, 16);
+  cx.fillStyle = "#3e3060"; cx.fillRect(x - 14, y + 2, 4, 3); cx.fillRect(x + 6, y + 7, 5, 3); cx.fillRect(x - 4, y + 10, 3, 2);
+  cx.fillStyle = "#7a1e2a"; cx.fillRect(x - 22, y - 10, 44, 8);                     // 紅布桌面
+  cx.fillStyle = "#a83040"; cx.fillRect(x - 22, y - 10, 44, 2);
+  cx.fillStyle = "#3ad0c0"; for (const dx of [-22, 18]) cx.fillRect(x + dx, y - 10, 4, 4);   // 四角的鑽石
+  const by = y - 26 + Math.round(Math.sin(t * 2) * 2), open = 0.6 + 0.4 * Math.sin(t * 1.3);  // 飄浮的書
+  const pw = Math.round(9 * open) + 3;
+  cx.fillStyle = "#5a2a14"; cx.fillRect(x - pw - 1, by - 1, pw * 2 + 2, 10);
+  cx.fillStyle = "#efe2c0"; cx.fillRect(x - pw, by, pw, 8); cx.fillStyle = "#e0d0a8"; cx.fillRect(x, by, pw, 8);
+  cx.fillStyle = "#8a7a60"; for (let i = 0; i < 3; i++) { cx.fillRect(x - pw + 2, by + 2 + i * 2, pw - 4, 1); cx.fillRect(x + 2, by + 2 + i * 2, pw - 4, 1); }
+  cx.fillStyle = "#4a1a0a"; cx.fillRect(x - 1, by - 1, 2, 10);
+  for (let i = 0; i < 4; i++) {                                                         // 往書飄的符文
+    const k = (t * 0.5 + i / 4) % 1, a = i * 1.7 + 0.6;
+    const gx = x + Math.cos(a) * 30 * (1 - k), gy = by + 4 + Math.sin(a) * 18 * (1 - k) - 6 * k;
+    cx.globalAlpha = Math.sin(k * Math.PI) * 0.9; cx.fillStyle = "#d8b0ff";
+    cx.fillRect(Math.round(gx), Math.round(gy), 2, 2); cx.fillRect(Math.round(gx) + (i % 2 ? 2 : -2), Math.round(gy) + 2, 2, 1);
+  }
+  cx.globalAlpha = 1;
+}// 12-13 主人：衣櫃。普通的木頭衣櫃、兩扇木門，靠上面的牆擺著（走近時只發一點光，不開門）
 function drawStand(n, t) {
   const x = Math.round(n.x), y = Math.round(n.y), near = HUB.near === n;
   const L = x - 24, T = y - 54, W = 48, H = 74;

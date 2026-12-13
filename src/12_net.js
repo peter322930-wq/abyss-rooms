@@ -3,6 +3,7 @@ import { ACC, accRunEnd, accRunStart, meta, saveNow, saveSoon } from './01_save.
 import { SFX } from './02_audio.js';
 import { PCOL, banner, here, startRun, withP } from './04_run.js';
 import { armClean, armWear } from './04a_armor.js';
+import { enClean } from './04b_ench.js';
 import { floorKind, inRoom, locked, rmOf, roomsSplit } from './05_rooms.js';
 import { move } from './06a_collision.js';
 import { nearestEnemy } from './06b_weapons.js';
@@ -67,7 +68,7 @@ function hostOnData(link, m) {
     if (g) return;
     if (G.R && !["lobby", "mp", "over"].includes(G.state)) { link.send({ t: "deny", why: "房主正在遊戲中，請等這局結束再加入" }); return; }
     if (NET.guests.length >= 3) { link.send({ t: "deny", why: "房間已滿（最多 4 人）" }); return; }
-    NET.guests.push({ link, nm: cleanName(m.nm), up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", ar: armClean(m.ar), ah: !!m.ah, name: "", eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] }, needG: true, z: !!m.z && ZOK, bd: !!m.bd, bClr: true }); hostRoster(); SFX.pick(); return;
+    NET.guests.push({ link, nm: cleanName(m.nm), up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", ar: armClean(m.ar), ah: !!m.ah, en: enClean(m.en), name: "", eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] }, needG: true, z: !!m.z && ZOK, bd: !!m.bd, bClr: true }); hostRoster(); SFX.pick(); return;
   }
   const p = g?.p; if (!p || !G.R || !G.PL.includes(p)) return;
   if (m.t === "in") { if (m.q && m.q < (p.inQ || 0)) return;   /* 12-05 通道不照順序：晚到的舊輸入不要蓋掉新的 */ const i = p.inp; i.mx = clamp(+m.mx || 0, -1, 1); i.my = clamp(+m.my || 0, -1, 1); i.aim = +m.a || 0; i.hasAim = true; i.fire = !!m.f; if (m.q > (p.inQ || 0)) { p.inQ = m.q | 0; p.inQt = G.R.t; } }
@@ -106,7 +107,7 @@ async function mpJoin() {
   mpReset(); NET.role = "guest"; mpRender(); mpMsg("連線中…（第一次可能要 5～10 秒）");
   try {
     NET.closer = await AbyssNet.join(code, {
-      onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, ch: ownedChar(meta.char), sk: ownedSkin(meta.skin), ar: armWear(), ah: meta.armHide ? 1 : 0, v: 1, nm: ACC.name || "", z: ZOK ? 1 : 0, bd: 1 }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
+      onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, ch: ownedChar(meta.char), sk: ownedSkin(meta.skin), ar: armWear(), ah: meta.armHide ? 1 : 0, en: enClean(meta.ench), v: 1, nm: ACC.name || "", z: ZOK ? 1 : 0, bd: 1 }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
       onData(link, m) { guestOnData(m); },
       onClose() { guestLost("房主離開了，連線中斷"); },
       onError(e) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); },

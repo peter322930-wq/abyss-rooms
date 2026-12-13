@@ -114,7 +114,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   else if (m > 0.2) P.aim = Math.atan2(my, mx);
   P.face = Math.cos(P.aim) >= 0 ? 1 : -1;
   // shield regen
-  if (P.shield < P.maxShield) { P.shieldT -= dt; if (P.shieldT <= 0) { P.shield++; P.shieldT = 1.2 * (P.armRegen ?? 1); } }   /* 12-13 霜晶兩件：回復快 30% */
+  if (P.shield < P.maxShield) { P.shieldT -= dt; if (P.shieldT <= 0) { P.shield++; P.shieldT = 1.2 * (P.armRegen ?? 1) / (P.enMend ?? 1); } }   /* 12-13 附魔「護盾修補」 */   /* 12-13 霜晶兩件：回復快 30% */
   shoot(dt);
   tickOrbs(P, dt);
   tickSpins(P, dt);   /* 12-07 環星儀：近戰迴旋斬／激光繞身掃 */

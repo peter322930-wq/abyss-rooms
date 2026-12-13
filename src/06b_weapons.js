@@ -300,7 +300,7 @@ function slashAll(w) {
   beep(820, 0.06, "sawtooth", 0.03, -500);
 }
 function slash(w, aim, hit, mul, spinArc = 0) {   /* spinArc＞0＝環星儀的迴旋斬：這一小段只掃這麼寬，粒子也少放 */
-  const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), dmg = w.dmg * G.P.dmgMul * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = spinArc ? Math.min(meleeArc(w), spinArc) : meleeArc(w), pStep = spinArc ? 5 : 1;
+  const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), dmg = w.dmg * G.P.dmgMul * (G.P.sharp ?? 1) * pBuff() * mul * (crit ? (G.P.critMul ?? 2) : 1), R2 = meleeR(w), A = spinArc ? Math.min(meleeArc(w), spinArc) : meleeArc(w), pStep = spinArc ? 5 : 1;
   const inArc = (x, y, r = 0) => { const d = Math.hypot(x - G.P.x, y - G.P.y); if (d > R2 + r) return false; let da = Math.atan2(y - G.P.y, x - G.P.x) - aim; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) <= A / 2 + (r / Math.max(d, 1)); };
   for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !hit.has(e) && inArc(e.x, e.y, e.r)) { hit.add(e); if (w.kb) { knockEnemy(e, w.kb); artHit(e, G.P); } else damageEnemy(e, dmg, crit, true, { ignite: false }); }
   // 11-29 owner: bullet-cut reach was too short - separate, larger reach + wider arc, counts bullet radius

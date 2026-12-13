@@ -54,6 +54,13 @@ check("造型價格（skins.js ↔ SKINS）", Object.keys(skinsMine).length ? so
 
 // 9 12-13 盔甲：每套哪一大關掉 data.js armor.sets.*.floor ↔ ARMOR
 check("盔甲掉落大關（gear.sets ↔ ARMOR）", sortKeys(pick(D.gear?.sets, (v) => v.floor)), sortKeys(pyVal("ARMOR")));
+// 10 12-13 附魔台：附魔種類、255 級每一級的價格（伺服器那段用 python 真的算一次）
+{
+  const m = /^ENCH = [\s\S]*?(?=^ARMOR = )/m.exec(py); let srv;
+  if (m) { try { const out = require("child_process").execFileSync("python", ["-I", "-c", "import math,json,sys\nexec(sys.stdin.read())\nprint(json.dumps({'ids':sorted(ENCH),'cost':[_ench_cost(l) for l in range(ENCH_MAX)]}))"], { input: m[0], encoding: "utf8" }); srv = JSON.parse(out); } catch (e) { srv = undefined; } }
+  const E = D.ench, mine = E && { ids: Object.keys(E.list).sort(), cost: Array.from({ length: E.max }, (_, l) => Math.round(E.base * Math.pow(E.top / E.base, l / (E.max - 1)))) };
+  check("附魔種類與每級價格（ench ↔ ENCH／_ench_cost）", mine, srv);
+}
 
 for (const l of ok) console.log("✓ " + l);
 for (const l of na) console.log("？無法判斷 " + l);

@@ -222,6 +222,12 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             "sweeps": lambda t, d: t * 4 + 20}   # 12-02 sweeps＝神器•掃帚擊飛次數
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 12-04 新增牧師
 ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000, "gravcannon": 1000, "wallgun": 1000}   # 12-07 加違建槍   # 12-05 加引力干涉炮   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
+# 12-13 主人：附魔台第一批（data.js ench 要同步）。價格：第 l 級（0 起）升到 l+1 ＝ round(1000 × 10000^(l/254))，第 1 級 1000、第 255 級 1000 萬
+ENCH = ("sharp", "prot", "quick", "light", "mend")
+ENCH_MAX, ENCH_BASE, ENCH_TOP = 255, 1000, 10000000
+def _ench_cost(l):
+    return int(math.floor(ENCH_BASE * (ENCH_TOP / ENCH_BASE) ** (l / (ENCH_MAX - 1)) + 0.5))
+
 ARMOR = {"moss": 1, "frost": 2, "lava": 3}   # 12-13 三套大關盔甲：套裝 -> 哪一大關的王掉（data.js gear.sets.*.floor 要同步）
 ARMOR_SLOTS = ("head", "chest", "legs")
 ARMOR_MIN_S = 10          # 打到第 f 大關的王最少要 f×這麼多秒（究極簡單很快，所以放很寬，只擋寫程式直接送）
@@ -309,8 +315,8 @@ def _public(a):
     m.setdefault("stats", {})
     m.setdefault("skins", {}); m.setdefault("skin", "explorer"); m.setdefault("rubySpent", 0); m.setdefault("diffs", {})
     m.setdefault("arts", {}); m.setdefault("carry", ""); m.setdefault("codex", {})   # 12-02 神器、收藏圖鑑
-    m.setdefault("armor", {}); m.setdefault("wear", {}); m.setdefault("armHide", False)   # 12-13 盔甲：擁有的（"moss.head": 1）、穿著的（{"head": "moss"}）
-    out = {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex", "armor", "wear", "armHide")}
+    m.setdefault("armor", {}); m.setdefault("wear", {}); m.setdefault("armHide", False); m.setdefault("ench", {})   # 12-13 附魔等級 {"sharp": 3}   # 12-13 盔甲：擁有的（"moss.head": 1）、穿著的（{"head": "moss"}）
+    out = {k: m[k] for k in ("crystals", "up", "chars", "char", "diff", "best", "bestEndless", "runs", "wins", "lore", "stats", "skins", "skin", "rubySpent", "diffs", "arts", "carry", "codex", "armor", "wear", "armHide", "ench")}
     out["survey"] = 1 if a.get("survey") else 0   # 12-05 填過新手問卷
     out["sysHold"] = sum(int(v.get("hold", 0) or 0) for v in (a.get("runs") or {}).values() if v.get("sys"))   # 12-09 系統模式扣押中的結晶
     out["bestSys"] = int(m.get("bestSys", 0) or 0)
@@ -495,6 +501,15 @@ def handle(h, path):
                     return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
                 m["crystals"] -= cost
                 m["up"][k] = lv + 1
+            elif kind == "ench" and k in ENCH:   # 12-13 附魔：一次最多升 n 級（買得起幾級就升幾級，至少 1 級）
+                en = m.setdefault("ench", {}); lv = _int(en.get(k), 0, ENCH_MAX); n = _int(d.get("n"), 1, ENCH_MAX); got = 0
+                if lv >= ENCH_MAX:
+                    return h.json_out(400, {"error": "已經滿級了", "meta": _public(a)})
+                while got < n and lv < ENCH_MAX and m["crystals"] >= _ench_cost(lv):
+                    m["crystals"] -= _ench_cost(lv); lv += 1; got += 1
+                if not got:
+                    return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
+                en[k] = lv
             elif kind == "char" and k in CHARS:
                 if not m["chars"].get(k) and CHARS[k]:
                     if m["crystals"] < CHARS[k]:

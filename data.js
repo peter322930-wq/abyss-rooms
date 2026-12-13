@@ -332,6 +332,14 @@ const DATA = {
   ],
   // permanent upgrades bought with crystals in the lobby
   // 11-29 owner: every permanent upgrade goes 20x higher (max level x20); each level costs a bit more than the last
+  // 12-13 主人：麥塊 255 級附魔第一批（大廳附魔台）。每級效果一樣多（線性、不遞減）；價格第 1 級 1000 → 第 255 級 1000 萬結晶（等比，伺服器 abyss_api.py ENCH 要一致）
+  ench: { max: 255, base: 1000, top: 10000000, list: {
+    sharp: { name: "鋒利", icon: "🗡", per: 0.02, desc: "近戰武器傷害", fmt: "pct" },
+    prot: { name: "保護", icon: "🛡", per: 0.002, desc: "被打中時完全擋下的機率", fmt: "pct" },
+    quick: { name: "快速填充", icon: "⚡", per: 0.003, desc: "射速／出招速度", fmt: "pct" },
+    light: { name: "輕盈", icon: "🪶", per: 0.0015, desc: "移動速度", fmt: "pct" },
+    mend: { name: "護盾修補", icon: "💠", per: 0.004, desc: "護盾回復速度", fmt: "pct" },
+  } },
   meta: (() => {
     const tier = (base, growth, n) => Array.from({ length: n }, (_, i) => Math.round(base * Math.pow(growth, i)));
     return [

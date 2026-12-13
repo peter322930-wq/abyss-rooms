@@ -1538,3 +1538,41 @@ Object.assign(window.ABYSS_EN, {
   "👁 盔甲外觀：顯示中（點一下隱藏）": "👁 Armor look: shown (tap to hide)",
   "隱藏只是看不到，穿在身上的效果照樣有。": "Hiding only changes the look; the effects still apply.",
 });
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）4 條
+Object.assign(window.ABYSS_EN, {
+  "附魔台": "Enchanting Table",
+  "✨ 附魔": "✨ Enchant",
+  "✨ 附魔台": "✨ Enchanting Table",
+  "書頁上的字在發光，可是還讀不懂。附魔還在準備中——之後可以在這裡用結晶把附魔一級一級往上升，最高 255 級，每升一級效果都加一樣多。": "The words on the page glow, but you can't read them yet. Enchanting is still in the works — later you'll be able to raise enchant levels here with Crystals, one level at a time, up to 255. Each level adds the same amount.",
+});
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）21 條
+Object.assign(window.ABYSS_EN, {
+  "✨ 保護擋下": "✨ Blocked",
+  "書頁上的字在發光。用結晶把附魔一級一級往上升，最高 255 級，每升一級效果都加一樣多；越後面越貴（第 1 級 1000、第 255 級 1000 萬）。附魔永久有效、任何難度都有（每日挑戰除外）。": "The words on the page glow. Spend Crystals to raise an enchantment one level at a time, up to level 255. Each level adds the same amount; higher levels cost more (level 1 costs 1000, level 255 costs 10 million). Enchantments are permanent and work on any difficulty (except Daily Challenge).",
+  "💎 結晶不夠": "💎 Not enough Crystals",
+  "⚠ 連不到進度伺服器，現在不能附魔。": "⚠ Can't reach the progress server. Enchanting is unavailable right now.",
+  "{0}：現在 {1}": "{0}: now {1}",
+  "（已滿級）": "(max level)",
+  "→ 下一級 {0}（每級 {1}）": "→ Next level {0} (per level {1})",
+  "+1　💎{0}": "+1　💎{0}",
+  "+{0}　💎{1}": "+{0}　💎{1}",
+  "升到買不起 +{0}　💎{1}": "Upgrade to unaffordable +{0}　💎{1}",
+  "💎 現在有 {0} 結晶。鋒利只對近戰武器有效；保護是被打中時有機率整下擋掉。": "💎 You have {0} Crystals. Sharp only works on melee weapons; Protection is the chance to fully block a hit.",
+  "鋒利": "Sharp",
+  "近戰武器傷害": "Melee weapon damage",
+  "保護": "Protection",
+  "被打中時完全擋下的機率": "Chance to fully block a hit",
+  "快速填充": "Quick Reload",
+  "射速／出招速度": "Fire rate / attack speed",
+  "輕盈": "Lightfoot",
+  "移動速度": "Move speed",
+  "經驗修補": "Mending",
+  "護盾回復速度": "Shield regen speed",
+});
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "護盾修補": "Shield Repair",
+});
