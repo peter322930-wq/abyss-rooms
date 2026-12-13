@@ -1621,3 +1621,11 @@ Object.assign(window.ABYSS_EN, {
   "關掉測試等級": "Turn off test levels",
   "測試 {0}": "Test {0}",
 });
+
+// 2026-12-13 tools/auto_translate.js 自動翻譯（DeepSeek）4 條
+Object.assign(window.ABYSS_EN, {
+  "狀態列": "Status Bar",
+  "顯示": "Show",
+  "隱藏（受傷時短暫出現）": "Hide (briefly appears when hurt)",
+  "狀態列不透明度：{0}%（越低越透明）": "Status bar opacity: {0}% (lower is more transparent)",
+});

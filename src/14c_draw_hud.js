@@ -86,15 +86,26 @@ function drawCinema() {
 //  直立（上方有大片空白）：角色資訊框和小地圖畫到遊戲畫面上方的 #hudTop 畫布（HL.dock，15_main.js 的 resize 決定）
 //  橫向：兩塊半透明，玩家／怪物／敵彈靠近就變得更淡；小地圖縮小；樓層與怪物血量那兩行只在進新樓層時顯示 6 秒
 // 12-05 電腦寬螢幕：小地圖畫到右邊黑邊的 #hudSide（HL.side，15_main.js 的 hudLayout 決定）
-const HL = { dock: false, el: null, ctx: null, a: 0.88, mapA: 0.88, boxW: 330, boxH: 140, mapX: 0, mapH: 130, key: "", keyT: 0, used: false, dirty: false,
+const HL = { hk: "", hkT: /** @type {number|undefined} */ (undefined), dock: false, el: null, ctx: null, a: 0.88, mapA: 0.88, boxW: 330, boxH: 140, mapX: 0, mapH: 130, key: "", keyT: 0, used: false, dirty: false,
   side: false, sEl: /** @type {any} */ (null), sCtx: /** @type {any} */ (null), sW: 0, sDirty: false, sw: false };
 const sClear = () => { const c = HL.sCtx; if (!c) return; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, HL.sEl.width, HL.sEl.height); c.restore(); };
 // 12-11 新手問卷「左上角資訊擋畫面，希望可以縮放」→ 操作設定「介面大小：小／中／大」，左上資訊框和小地圖一起縮放（中＝原本大小）
 const hudK = () => ({ s: 0.8, m: 1, l: 1.15 })[CTRL.hud] || 1;
+// 12-13 玩家意見 F107「狀態列能隱藏、縮小或調透明度」→ 操作設定「狀態列不透明度」滑桿（20%～100%）＋「狀態列：顯示／隱藏」
+//  隱藏＝平常看不到，血量／護盾一有變化就亮 2.5 秒再淡掉（不然受傷完全沒提示）
+function boxA() {
+  const base = Math.max(0.2, Math.min(1, Number(CTRL.hudA) || 1));
+  if (!CTRL.hudHide) return base;
+  const k = `${G.P.hp}|${G.P.shield}|${G.P.maxHp}`, now = performance.now();
+  if (k !== HL.hk) { HL.hk = k; HL.hkT = now; }
+  const t = now - (HL.hkT ?? -1e9);
+  return t < 2500 ? base : t < 3000 ? base * (1 - (t - 2500) / 500) : 0;
+}
 function hudBegin(region) {
   if (region === "map" && HL.side && HL.sCtx) { sClear(); HL.sDirty = true; HL.sw = true; setCx(HL.sCtx); return; }
-  if (HL.dock && HL.ctx) { setCx(HL.ctx); return; }
+  if (HL.dock && HL.ctx) { setCx(HL.ctx); if (region === "box") cx.globalAlpha = boxA(); return; }
   if (isTouch) cx.globalAlpha = region === "map" ? HL.mapA : HL.a;
+  if (region === "box") cx.globalAlpha = (isTouch ? HL.a : 1) * boxA();
 }
 function hudEnd() { cx.globalAlpha = 1; if (HL.dock || HL.sw) { HL.sw = false; setCx(null); } }
 function hudFrameStart() { HL.used = false; }

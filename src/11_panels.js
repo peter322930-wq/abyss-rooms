@@ -657,6 +657,7 @@ const CTL_OPTS = [
     { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
   { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["high", "高"], ["low", "省電"]] },
   { lab: "介面大小", key: "hud", opts: [["m", "中"], ["s", "小"], ["l", "大"]] },   /* 12-11 新手問卷：左上角資訊和小地圖擋畫面，希望能縮放 */
+  { lab: "狀態列", key: "hudHide", opts: [[false, "顯示"], [true, "隱藏（受傷時短暫出現）"]] },   /* 12-13 玩家意見 F107 */
   { lab: "對話文字", key: "dlg", opts: [["m", "中"], ["l", "大"], ["s", "小"]] },   /* 12-05 主人：NPC 對話框字的大小 */
   { lab: "鏡頭", key: "cam", opts: [["auto", "自動"], ["follow", "跟隨角色"], ["room", "整間房"]] },   /* 12-05 自動＝手機跟隨、電腦整間房 */
 ];
@@ -666,6 +667,8 @@ function ctlSliders(row) {
     const show = () => { t.textContent = `按鈕大小：${s.value}%`; s.style.setProperty("--p", ((+s.value - 100)) + "%"); }; s.oninput = () => { CTRL.size = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlBsz input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
   if (isTouch) { const w = document.createElement("label"); w.className = "ctlSize ctlAlpha"; const s = document.createElement("input"); s.type = "range"; s.min = "30"; s.max = "100"; s.step = "5"; s.value = String(Math.round(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)) * 100)); const t = document.createElement("span");   /* 12-06 玩家建議：手機按鈕半透明（按下去時會變清楚） */
     const show = () => { t.textContent = `按鈕不透明度：${s.value}%（越低越透明）`; s.style.setProperty("--p", Math.round((+s.value - 30) / 70 * 100) + "%"); }; s.oninput = () => { CTRL.btnA = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlAlpha input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
+  { const w = document.createElement("label"); w.className = "ctlSize ctlHudA"; const s = document.createElement("input"); s.type = "range"; s.min = "20"; s.max = "100"; s.step = "5"; s.value = String(Math.round(Math.max(0.2, Math.min(1, Number(CTRL.hudA) || 1)) * 100)); const t = document.createElement("span");   /* 12-13 玩家意見 F107：左上狀態列透明度 */
+    const show = () => { t.textContent = `狀態列不透明度：${s.value}%（越低越透明）`; s.style.setProperty("--p", Math.round((+s.value - 20) / 80 * 100) + "%"); }; s.oninput = () => { CTRL.hudA = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlHudA input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
 }
 function renderCtl() {
   for (const row of document.querySelectorAll(".ctlRow")) {
