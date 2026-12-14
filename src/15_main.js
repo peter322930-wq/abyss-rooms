@@ -11,7 +11,7 @@ import { doAct, giveRelic, interact, roll, simOn } from './08_player.js';
 import { achDone, campSetup, codexTick, loreGain, lorePlanFloor, npcTalk, runStats, statsNow } from './09_story.js';
 import { ownedSkin, playFx, renderSkins, rubies } from './10_skins.js';
 import { endRun, floorDone, layoutBtnTut, openPanel, quickStartMaybe, renderAch, renderJournal, renderLobby, setState, toastTick } from './11_panels.js';
-import { NET, guestTick, hostNet, joinFromUrl, makeSnap, mpHost, mpJoin, mpStartRun } from './12_net.js';
+import { NET, guestTick, hostNet, joinFromUrl, makeSnap, meOffset, mpHost, mpJoin, mpStartRun } from './12_net.js';
 import { update } from './13_update.js';
 import { draw } from './14a_draw_world.js';
 import { HL, hudFrameEnd, hudFrameStart } from './14c_draw_hud.js';
@@ -87,13 +87,18 @@ document.addEventListener("visibilitychange", () => {
 // 大廳、選單、暫停這些靜態畫面只畫 30 格（連線房主要幫房客跑遊戲，維持 60）
 const FAST_STATES = ["play", "choice", "extract", "netwait", "btntut"];
 function frameGap() { return FAST_STATES.includes(G.state) || NET.role || hubActive() ? 1000 / 60 : 1000 / 30; }
+// 12-14 畫面節奏：以前用「時間到了才畫」限 60 格，144Hz／165Hz 螢幕會變成隔 2 格、隔 3 格交錯畫（13.9ms、20.8ms 輪流）→ 移動看起來一頓一頓。
+//   改成先量螢幕更新率，固定「每 N 次 requestAnimationFrame 畫一次」：144Hz→72 格、165Hz→82 格、120Hz→60 格、90Hz→90 格，間隔永遠一樣長。
+//   遊戲速度不受影響（dt 照樣用實際經過的時間）。
+let rafAt = 0, rafIv = 1000 / 60, rafN = 0;
 function frame(now) {
-  const gap = frameGap();
-  if (now - scheduledAt < gap - 3) { requestAnimationFrame(frame); return; }
+  if (rafAt) { const iv = now - rafAt; if (iv > 2 && iv < 50) rafIv += (iv - rafIv) * 0.05; } rafAt = now;
+  const gap = frameGap(), div = Math.max(1, Math.floor(gap / rafIv + 0.15));
+  if (++rafN < div && now - renderedAt < gap * 1.5) { requestAnimationFrame(frame); return; }
+  rafN = 0;
   const raw = now - renderedAt, dt = Math.min(0.05, raw / 1000);
   renderedAt = now;
-  scheduledAt += gap;
-  if (now - scheduledAt >= gap) scheduledAt = now;   // 卡頓後捨棄積欠的畫面，仍保留高刷新率的零頭
+  scheduledAt = now;
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
   if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
@@ -110,7 +115,7 @@ function tick(dt) {
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) stage("upd", () => guestTick(dt)); }
   else if (simOn() && !(G.mapBig && !NET.role)) {   /* 12-05 單人時大地圖打開＝暫停 */ G.slowK = 1; if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; G.slowK = 0.2; } stage("upd", () => update(dt)); G.slowK = 1; }   /* 12-05 F050：命中停頓只讓怪物和子彈變慢，玩家照常速度（13_update updatePlayer 用 dt / slowK） */
   if (NET.role === "host") stage("net", () => hostNet(dt));
-  stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; draw(); } else if (hubActive()) { hubTick(dt); hubDraw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
+  stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; const o = meOffset(), me = G.ME, ox = o?.ox || 0, oy = o?.oy || 0; me.x += ox; me.y += oy; try { draw(); } finally { me.x -= ox; me.y -= oy; } }   /* 12-14 房客：自己的角色畫在「邏輯位置＋修正偏移」 */ else if (hubActive()) { hubTick(dt); hubDraw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
 }
 renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit(); setTimeout(joinFromUrl, 900); quickStartMaybe();   /* 12-05 第一次來：跳過大廳 */   // 12-04 邀請連結 ?join=代碼
 if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { G, SYS, sysGate, sysOn, goCurse() { const c = [...G.floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...G.floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0; G.room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return G.temps; }, step(dt) { if (G.state === "play") update(dt); if (G.R && G.room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { G.enemies.length = 0; G.room.cleared = true; G.bullets = []; }, setT(t) { G.R.t = t; }, setAuto() { G.usingMouse = false; }, get floorMap() { return G.floorMap; }, get pickups() { return G.pickups; }, get P() { return G.P; }, get R() { return G.R; }, get enemies() { return G.enemies; }, get room() { return G.room; }, startRun, setState, interact, floorDone, get state() { return G.state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return G.PL; }, get ME() { return G.ME; }, get bullets() { return G.bullets; }, playFx, renderSkins, rubies, ownedSkin, get parts() { return G.parts; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return G.drones; }, get lines() { return G.lines; }, snap() { return makeSnap(); }, get ACC() { return ACC; }, i18nMiss() { return [...I18N_MISS]; }, goShop() { const c = [...G.floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; }, modValidate, armDrop, armWear, hurtMe(n, src) { withP(G.ME, () => hurtPlayer(n, src ?? "mob")); }, get atr() { return G.atr; }, hubOpen, roll() { withP(G.ME, roll); } };   /* 12-13 盔甲測試 */   // test hook（12-04 加 modValidate：兩套檢查器比對用）

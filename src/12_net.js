@@ -278,7 +278,7 @@ function guestOnData(m) {
     meta.runs++; saveSoon(); NET.myId = m.you;
     G.R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [], mana: !!m.mn, diff: m.df }; DATA.setMode(m.df); if (DATA.difficulty[m.df]?.ultra) { if (m.endless) G.R.ultraFree = true; else G.R.keepMul = DATA.difficulty[m.df].keep ?? 0.5; }   /* 12-06 房客的究極簡單也帶回 5 成 */ accRunStart(m.endless, m.df, !!m.mn);
     G.PL = []; G.ME = null; G.P = null; G.enemies = []; G.bullets = []; G.pickups = []; G.temps = []; G.lines = []; G.drones = []; G.texts = []; G.parts = []; G.floorMap = null; G.room = null; NET.gridMap = new Map();
-    NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.lastSn = 0; NET.choiceSn = 0; NET.rcv = []; NET.hostFps = 0; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined; NET.bMap = new Map(); NET.bTomb = new Map(); NET.bClrSn = 0;
+    cbClear(); CB.lag = 1; NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.lastSn = 0; NET.choiceSn = 0; NET.rcv = []; NET.hostFps = 0; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined; NET.bMap = new Map(); NET.bTomb = new Map(); NET.bClrSn = 0;
     setState("play"); return;
   }
   if (m.t === "s") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) applySnap(m); return; }
@@ -390,13 +390,31 @@ function histAt(t) {
   for (let i = h.length - 1; i >= 0; i--) if (h[i][0] <= t) { const a = h[i], b = h[i + 1]; if (!b) return [a[1], a[2]]; const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
   return null;
 }
+// 12-14 修正緩衝（學 slither.io）：位置有落差時「邏輯位置」立刻改對（碰撞、中彈都用正確的），
+//   畫面上的角色不跳：把落差反向存進一個環形緩衝，接下來約 0.2 秒按餘弦曲線慢慢吃掉。多次修正直接疊加。
+//   以前是小落差慢慢拉、超過 90 直接瞬移（被擊退時角色會一閃）；現在 400 以內都滑過去。
+const CB_STEP = 0.008, CB_N = 25, CB_W = new Float32Array(CB_N);
+for (let i = 0; i < CB_N; i++) CB_W[i] = 0.5 * (1 - Math.cos(Math.PI * (CB_N - 1 - i) / (CB_N - 1)));
+const CB = { x: new Float32Array(CB_N), y: new Float32Array(CB_N), pos: 0, acc: 0, ox: 0, oy: 0, lag: 1 };
+function cbClear() { CB.x.fill(0); CB.y.fill(0); CB.pos = 0; CB.acc = 0; CB.ox = CB.oy = 0; }
+function cbAdd(dx, dy) {   // 邏輯位置剛剛跳了 (dx, dy)：畫面先抵銷，之後慢慢放掉
+  CB.ox -= dx; CB.oy -= dy;
+  for (let j = 0, k = CB.pos; j < CB_N; j++, k = (k + 1) % CB_N) { CB.x[k] -= dx * CB_W[j]; CB.y[k] -= dy * CB_W[j]; }
+}
+function cbTick(dt) {   // 固定 8ms 一步，跟幀率無關
+  CB.acc += dt; let n = 0;
+  while (CB.acc >= CB_STEP && n++ < CB_N) { CB.acc -= CB_STEP; CB.ox = CB.x[CB.pos]; CB.oy = CB.y[CB.pos]; CB.x[CB.pos] = 0; CB.y[CB.pos] = 0; CB.pos = (CB.pos + 1) % CB_N; }
+  if (n >= CB_N) CB.acc = 0;
+}
+function meOffset() { return NET.role === "guest" ? CB : null; }   // 畫圖時加在自己角色上的偏移（15_main）
 function meFromSnap(p, q, reset) {
-  if (reset || !predictable(p) || !NET.predOn) { p.x = reset ? q.x : p.x; p.y = reset ? q.y : p.y; p.cx = p.cy = 0; NET.hist = []; NET.follow = !reset; return; }
+  if (reset || !predictable(p) || !NET.predOn) { p.x = reset ? q.x : p.x; p.y = reset ? q.y : p.y; p.cx = p.cy = 0; NET.hist = []; NET.follow = !reset; if (reset) cbClear(); return; }
   const sent = NET.qSend.get(q.q); if (sent === undefined) return;
   const h = histAt(sent + (q.qa || 0) / 1000); if (!h) return;
   const ex = q.x - h[0], ey = q.y - h[1], d = Math.hypot(ex, ey);
-  if (d > 90) { p.x += ex; p.y += ey; for (const s of NET.hist) { s[1] += ex; s[2] += ey; } p.cx = p.cy = 0; }
-  else if (d > 1.5) { p.cx = ex; p.cy = ey; } else p.cx = p.cy = 0;
+  if (d <= 1.5) return;
+  p.x += ex; p.y += ey; for (const s of NET.hist) { s[1] += ex; s[2] += ey; }
+  if (d > 400) cbClear(); else cbAdd(ex, ey);   // 太遠（傳送）就直接過去
 }
 function guestMove(me, inp, dt) {
   NET.predOn = predictable(me);
@@ -404,9 +422,9 @@ function guestMove(me, inp, dt) {
     const k = 1 - Math.exp(-dt * 18); me.x += (me.tx - me.x) * k; me.y += (me.ty - me.y) * k; NET.hist = []; me.cx = me.cy = 0; return;
   }
   const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
-  move(me, inp.pmx * me.speed * slowF * dt, inp.pmy * me.speed * slowF * dt, "player");
+  const sp = me.speed * slowF * CB.lag;   // 12-14 快照斷斷續續時自己也慢下來（CB.lag），不要一路猜到很遠再被拉回來
+  move(me, inp.pmx * sp * dt, inp.pmy * sp * dt, "player");
   me.x = clamp(me.x, -2, VW + 2); me.y = clamp(me.y, -2, VH + 2);
-  if (me.cx || me.cy) { const k = 1 - Math.exp(-dt * 12), ax = me.cx * k, ay = me.cy * k; me.x += ax; me.y += ay; me.cx -= ax; me.cy -= ay; for (const s of NET.hist) { s[1] += ax; s[2] += ay; } }
   NET.hist.push([NET.clk, me.x, me.y]); while (NET.hist.length && NET.hist[0][0] < NET.clk - 2) NET.hist.shift();
 }
 // 12-04 房客自己判定中彈（看到閃過就是閃過）：自己的角色碰到敵人子彈／敵人身體 → 告訴房主扣血；送出後 0.4 秒內不重複送（房主那邊也有無敵時間）
@@ -460,6 +478,10 @@ function guestTick(dt) {
   if (stale) { inp.pmx = inp.pmy = 0; G.waitTxt = NET.hostAway ? "房主切到背景了，遊戲暫停中…" : "等待房主的畫面中…（房主可能切到背景，或網路不穩）"; }
   else if (NET.wasStale) G.waitTxt = "";
   NET.wasStale = stale;
+  // 12-14 學 slither.io 的 lag_mult：一陣子沒收到快照 → 自己的移動每 8ms 乘 0.85 慢下來（最低 0.2）；恢復後每 8ms 加 0.05 回到正常
+  { const since = (performance.now() - (NET.lastSnap ?? performance.now())) / 1000, steps = dt / CB_STEP;
+    CB.lag = since > Math.max(0.35, 2 * NET.delay + 0.1) ? Math.max(0.2, CB.lag * Math.pow(0.85, steps)) : Math.min(1, CB.lag + 0.05 * steps); }
+  cbTick(dt);
   guestMove(G.ME, inp, dt);
   if (!stale) guestHits(dt);
   updateHint(G.state === "play" && !G.ME.down ? nearItem() : null);
@@ -472,4 +494,4 @@ function mpStartRun(endless) {
   for (const g of NET.guests) g.link.send({ t: "start", endless: G.R.endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
 }
 
-export { NET, extractWaitTxt, guestTick, hostNet, joinCode, joinFromUrl, makeSnap, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netMiss, netSend, rd, shareInvite };
+export { NET, extractWaitTxt, guestTick, hostNet, joinCode, joinFromUrl, makeSnap, meOffset, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netMiss, netSend, rd, shareInvite };

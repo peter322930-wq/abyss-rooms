@@ -698,6 +698,13 @@ if __name__ == "__main__":
             os.makedirs(IMG_DIR, exist_ok=True)
             open(os.path.join(IMG_DIR, pid + ".png"), "wb").write(raw)
             st = {"news": 1}
+            if len(sys.argv) > 5:   # 12-14 公告附影片：news <名稱> <封面.png> <文字.txt> <影片.mp4>
+                vfn = sys.argv[5]; vext = vfn.rsplit(".", 1)[-1].lower()
+                if vext not in VID_EXT.values() or os.path.getsize(vfn) > VID_MAX_BYTES:
+                    sys.exit("影片要是 mp4/webm/mov、15MB 以內")
+                import shutil
+                shutil.copyfile(vfn, os.path.join(IMG_DIR, pid + "." + vext))
+                st["vid"] = vext
             db().execute("INSERT INTO posts(id, acct, run, at, text, stats) VALUES(?,?,?,?,?,?)", (pid, k, "news:" + pid, int(time.time()), text, json.dumps(st)))
             db().commit()
             _og_page(pid, accs["acct"][k]["name"], text, st)

@@ -3851,7 +3851,7 @@ function guestOnData(m) {
     meta.runs++; saveSoon(); NET.myId = m.you;
     G.R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [], mana: !!m.mn, diff: m.df }; DATA.setMode(m.df); if (DATA.difficulty[m.df]?.ultra) { if (m.endless) G.R.ultraFree = true; else G.R.keepMul = DATA.difficulty[m.df].keep ?? 0.5; }   /* 12-06 房客的究極簡單也帶回 5 成 */ accRunStart(m.endless, m.df, !!m.mn);
     G.PL = []; G.ME = null; G.P = null; G.enemies = []; G.bullets = []; G.pickups = []; G.temps = []; G.lines = []; G.drones = []; G.texts = []; G.parts = []; G.floorMap = null; G.room = null; NET.gridMap = new Map();
-    NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.lastSn = 0; NET.choiceSn = 0; NET.rcv = []; NET.hostFps = 0; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined; NET.bMap = new Map(); NET.bTomb = new Map(); NET.bClrSn = 0;
+    cbClear(); CB.lag = 1; NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.lastSn = 0; NET.choiceSn = 0; NET.rcv = []; NET.hostFps = 0; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined; NET.bMap = new Map(); NET.bTomb = new Map(); NET.bClrSn = 0;
     setState("play"); return;
   }
   if (m.t === "s") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) applySnap(m); return; }
@@ -3963,13 +3963,31 @@ function histAt(t) {
   for (let i = h.length - 1; i >= 0; i--) if (h[i][0] <= t) { const a = h[i], b = h[i + 1]; if (!b) return [a[1], a[2]]; const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
   return null;
 }
+// 12-14 修正緩衝（學 slither.io）：位置有落差時「邏輯位置」立刻改對（碰撞、中彈都用正確的），
+//   畫面上的角色不跳：把落差反向存進一個環形緩衝，接下來約 0.2 秒按餘弦曲線慢慢吃掉。多次修正直接疊加。
+//   以前是小落差慢慢拉、超過 90 直接瞬移（被擊退時角色會一閃）；現在 400 以內都滑過去。
+const CB_STEP = 0.008, CB_N = 25, CB_W = new Float32Array(CB_N);
+for (let i = 0; i < CB_N; i++) CB_W[i] = 0.5 * (1 - Math.cos(Math.PI * (CB_N - 1 - i) / (CB_N - 1)));
+const CB = { x: new Float32Array(CB_N), y: new Float32Array(CB_N), pos: 0, acc: 0, ox: 0, oy: 0, lag: 1 };
+function cbClear() { CB.x.fill(0); CB.y.fill(0); CB.pos = 0; CB.acc = 0; CB.ox = CB.oy = 0; }
+function cbAdd(dx, dy) {   // 邏輯位置剛剛跳了 (dx, dy)：畫面先抵銷，之後慢慢放掉
+  CB.ox -= dx; CB.oy -= dy;
+  for (let j = 0, k = CB.pos; j < CB_N; j++, k = (k + 1) % CB_N) { CB.x[k] -= dx * CB_W[j]; CB.y[k] -= dy * CB_W[j]; }
+}
+function cbTick(dt) {   // 固定 8ms 一步，跟幀率無關
+  CB.acc += dt; let n = 0;
+  while (CB.acc >= CB_STEP && n++ < CB_N) { CB.acc -= CB_STEP; CB.ox = CB.x[CB.pos]; CB.oy = CB.y[CB.pos]; CB.x[CB.pos] = 0; CB.y[CB.pos] = 0; CB.pos = (CB.pos + 1) % CB_N; }
+  if (n >= CB_N) CB.acc = 0;
+}
+function meOffset() { return NET.role === "guest" ? CB : null; }   // 畫圖時加在自己角色上的偏移（15_main）
 function meFromSnap(p, q, reset) {
-  if (reset || !predictable(p) || !NET.predOn) { p.x = reset ? q.x : p.x; p.y = reset ? q.y : p.y; p.cx = p.cy = 0; NET.hist = []; NET.follow = !reset; return; }
+  if (reset || !predictable(p) || !NET.predOn) { p.x = reset ? q.x : p.x; p.y = reset ? q.y : p.y; p.cx = p.cy = 0; NET.hist = []; NET.follow = !reset; if (reset) cbClear(); return; }
   const sent = NET.qSend.get(q.q); if (sent === undefined) return;
   const h = histAt(sent + (q.qa || 0) / 1000); if (!h) return;
   const ex = q.x - h[0], ey = q.y - h[1], d = Math.hypot(ex, ey);
-  if (d > 90) { p.x += ex; p.y += ey; for (const s of NET.hist) { s[1] += ex; s[2] += ey; } p.cx = p.cy = 0; }
-  else if (d > 1.5) { p.cx = ex; p.cy = ey; } else p.cx = p.cy = 0;
+  if (d <= 1.5) return;
+  p.x += ex; p.y += ey; for (const s of NET.hist) { s[1] += ex; s[2] += ey; }
+  if (d > 400) cbClear(); else cbAdd(ex, ey);   // 太遠（傳送）就直接過去
 }
 function guestMove(me, inp, dt) {
   NET.predOn = predictable(me);
@@ -3977,9 +3995,9 @@ function guestMove(me, inp, dt) {
     const k = 1 - Math.exp(-dt * 18); me.x += (me.tx - me.x) * k; me.y += (me.ty - me.y) * k; NET.hist = []; me.cx = me.cy = 0; return;
   }
   const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
-  move(me, inp.pmx * me.speed * slowF * dt, inp.pmy * me.speed * slowF * dt, "player");
+  const sp = me.speed * slowF * CB.lag;   // 12-14 快照斷斷續續時自己也慢下來（CB.lag），不要一路猜到很遠再被拉回來
+  move(me, inp.pmx * sp * dt, inp.pmy * sp * dt, "player");
   me.x = clamp(me.x, -2, VW + 2); me.y = clamp(me.y, -2, VH + 2);
-  if (me.cx || me.cy) { const k = 1 - Math.exp(-dt * 12), ax = me.cx * k, ay = me.cy * k; me.x += ax; me.y += ay; me.cx -= ax; me.cy -= ay; for (const s of NET.hist) { s[1] += ax; s[2] += ay; } }
   NET.hist.push([NET.clk, me.x, me.y]); while (NET.hist.length && NET.hist[0][0] < NET.clk - 2) NET.hist.shift();
 }
 // 12-04 房客自己判定中彈（看到閃過就是閃過）：自己的角色碰到敵人子彈／敵人身體 → 告訴房主扣血；送出後 0.4 秒內不重複送（房主那邊也有無敵時間）
@@ -4033,6 +4051,10 @@ function guestTick(dt) {
   if (stale) { inp.pmx = inp.pmy = 0; G.waitTxt = NET.hostAway ? _L("房主切到背景了，遊戲暫停中…") : _L("等待房主的畫面中…（房主可能切到背景，或網路不穩）"); }
   else if (NET.wasStale) G.waitTxt = "";
   NET.wasStale = stale;
+  // 12-14 學 slither.io 的 lag_mult：一陣子沒收到快照 → 自己的移動每 8ms 乘 0.85 慢下來（最低 0.2）；恢復後每 8ms 加 0.05 回到正常
+  { const since = (performance.now() - (NET.lastSnap ?? performance.now())) / 1000, steps = dt / CB_STEP;
+    CB.lag = since > Math.max(0.35, 2 * NET.delay + 0.1) ? Math.max(0.2, CB.lag * Math.pow(0.85, steps)) : Math.min(1, CB.lag + 0.05 * steps); }
+  cbTick(dt);
   guestMove(G.ME, inp, dt);
   if (!stale) guestHits(dt);
   updateHint(G.state === "play" && !G.ME.down ? nearItem() : null);
@@ -4342,6 +4364,34 @@ function camUpdate() {
   C.x = clamp(C.x, 0, VW - vw); C.y = clamp(C.y, 0, VH - vh); C.on = C.z > 1.001;
 }
 function camApply(c) { const C = G.cam; if (C?.on) { c.scale(C.z, C.z); c.translate(-C.x, -C.y); } }
+// ---------------------------------------------------------------- 12-14 飄字快取（學 agar.io：名字先畫進小畫布，之後每幀只貼圖）
+// 傷害數字、「取得 XX」這些飄字以前每幀每個都重新排版、描黑邊、填字（打怪時同時幾十個）→ 現在同一段字＋顏色＋縮放只畫一次，
+// 之後用 drawImage 貼在「螢幕像素」整數位置上（1:1 不縮放，像素字不會糊）。快取最多 300 張，滿了丟最舊的 100 張。
+const TXC = new Map(), TX_BASE = 17, TX_H = 24;
+const TX_FONT = { ok: false };   // 像 agar.io 一樣：字型還沒載好時畫的字另外標記，載好後自動換新的（不會一直用備用字型）
+function txSprite(t, c, sc) {
+  const key = t + "\u0001" + c + "\u0001" + sc + "\u0001" + (ART.ok[ART.mode] ? ART.done : -1) + (TX_FONT.ok ? "" : "\u0001f");
+  let s = TXC.get(key); if (s) return s;
+  const w = Math.ceil(cx.measureText(t).width + 26), cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.ceil(w * sc)); cv.height = Math.ceil(TX_H * sc);
+  const c2 = cv.getContext("2d"); c2.setTransform(sc, 0, 0, sc, 0, 0); c2.imageSmoothingEnabled = false; c2.font = cx.font; c2.textAlign = "center";
+  setCx(c2); try { c2.fillStyle = "#000"; fillTextIc(t, w / 2 + 1, TX_BASE + 1, 14); c2.fillStyle = c; fillTextIc(t, w / 2, TX_BASE, 14); } finally { setCx(); }
+  if (TXC.size >= 300) { let n = 0; for (const k of TXC.keys()) { TXC.delete(k); if (++n >= 100) break; } }
+  s = { cv, w }; TXC.set(key, s); return s;
+}
+function drawTexts() {
+  if (!G.texts.length) return;
+  if (!TX_FONT.ok) TX_FONT.ok = document.fonts?.check?.("14px Cubic11") ?? true;
+  const m = cx.getTransform();
+  if (Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || Math.abs(m.a - m.d) > 1e-6) {   // 有旋轉／不等比縮放（不會發生，保險）：照舊直接畫
+    for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
+    return;
+  }
+  const sc = Math.round(m.a * 20) / 20, sprites = G.texts.map((t) => txSprite(String(t.t), t.c, sc));
+  cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
+  G.texts.forEach((t, i) => { const s = sprites[i]; cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.drawImage(s.cv, Math.round(m.a * (t.x - s.w / 2) + m.e), Math.round(m.d * (t.y - TX_BASE) + m.f)); });
+  cx.restore();
+}
 // ---------------------------------------------------------------- draw
 function draw() {
   const F = DATA.floors[G.R.floor];
@@ -4413,7 +4463,7 @@ function draw() {
   for (const p of G.parts) { cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
   cx.globalAlpha = 1; pfxDraw();   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
-  for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
+  drawTexts();
   cx.globalAlpha = 1;
   cx.restore();
   if (gfxOn()) gfxGrade();
@@ -7060,13 +7110,18 @@ document.addEventListener("visibilitychange", () => {
 // 大廳、選單、暫停這些靜態畫面只畫 30 格（連線房主要幫房客跑遊戲，維持 60）
 const FAST_STATES = ["play", "choice", "extract", "netwait", "btntut"];
 function frameGap() { return FAST_STATES.includes(G.state) || NET.role || hubActive() ? 1000 / 60 : 1000 / 30; }
+// 12-14 畫面節奏：以前用「時間到了才畫」限 60 格，144Hz／165Hz 螢幕會變成隔 2 格、隔 3 格交錯畫（13.9ms、20.8ms 輪流）→ 移動看起來一頓一頓。
+//   改成先量螢幕更新率，固定「每 N 次 requestAnimationFrame 畫一次」：144Hz→72 格、165Hz→82 格、120Hz→60 格、90Hz→90 格，間隔永遠一樣長。
+//   遊戲速度不受影響（dt 照樣用實際經過的時間）。
+let rafAt = 0, rafIv = 1000 / 60, rafN = 0;
 function frame(now) {
-  const gap = frameGap();
-  if (now - scheduledAt < gap - 3) { requestAnimationFrame(frame); return; }
+  if (rafAt) { const iv = now - rafAt; if (iv > 2 && iv < 50) rafIv += (iv - rafIv) * 0.05; } rafAt = now;
+  const gap = frameGap(), div = Math.max(1, Math.floor(gap / rafIv + 0.15));
+  if (++rafN < div && now - renderedAt < gap * 1.5) { requestAnimationFrame(frame); return; }
+  rafN = 0;
   const raw = now - renderedAt, dt = Math.min(0.05, raw / 1000);
   renderedAt = now;
-  scheduledAt += gap;
-  if (now - scheduledAt >= gap) scheduledAt = now;   // 卡頓後捨棄積欠的畫面，仍保留高刷新率的零頭
+  scheduledAt = now;
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
   if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
@@ -7083,7 +7138,7 @@ function tick(dt) {
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) stage("upd", () => guestTick(dt)); }
   else if (simOn() && !(G.mapBig && !NET.role)) {   /* 12-05 單人時大地圖打開＝暫停 */ G.slowK = 1; if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; G.slowK = 0.2; } stage("upd", () => update(dt)); G.slowK = 1; }   /* 12-05 F050：命中停頓只讓怪物和子彈變慢，玩家照常速度（13_update updatePlayer 用 dt / slowK） */
   if (NET.role === "host") stage("net", () => hostNet(dt));
-  stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; draw(); } else if (hubActive()) { hubTick(dt); hubDraw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
+  stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; const o = meOffset(), me = G.ME, ox = o?.ox || 0, oy = o?.oy || 0; me.x += ox; me.y += oy; try { draw(); } finally { me.x -= ox; me.y -= oy; } }   /* 12-14 房客：自己的角色畫在「邏輯位置＋修正偏移」 */ else if (hubActive()) { hubTick(dt); hubDraw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
 }
 renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit(); setTimeout(joinFromUrl, 900); quickStartMaybe();   /* 12-05 第一次來：跳過大廳 */   // 12-04 邀請連結 ?join=代碼
 if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { G, SYS, sysGate, sysOn, goCurse() { const c = [...G.floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...G.floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0; G.room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return G.temps; }, step(dt) { if (G.state === "play") update(dt); if (G.R && G.room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { G.enemies.length = 0; G.room.cleared = true; G.bullets = []; }, setT(t) { G.R.t = t; }, setAuto() { G.usingMouse = false; }, get floorMap() { return G.floorMap; }, get pickups() { return G.pickups; }, get P() { return G.P; }, get R() { return G.R; }, get enemies() { return G.enemies; }, get room() { return G.room; }, startRun, setState, interact, floorDone, get state() { return G.state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return G.PL; }, get ME() { return G.ME; }, get bullets() { return G.bullets; }, playFx, renderSkins, rubies, ownedSkin, get parts() { return G.parts; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return G.drones; }, get lines() { return G.lines; }, snap() { return makeSnap(); }, get ACC() { return ACC; }, i18nMiss() { return [...I18N_MISS]; }, goShop() { const c = [...G.floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; }, modValidate, armDrop, armWear, hurtMe(n, src) { withP(G.ME, () => hurtPlayer(n, src ?? "mob")); }, get atr() { return G.atr; }, hubOpen, roll() { withP(G.ME, roll); } };   /* 12-13 盔甲測試 */   // test hook（12-04 加 modValidate：兩套檢查器比對用）

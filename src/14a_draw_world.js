@@ -1,4 +1,4 @@
-import { CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
+import { ART, CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
 import { here, withP } from './04_run.js';
 import { drawArmTrails } from './04a_armor.js';
 import { floorKind, glazeFree, locked, tombFree } from './05_rooms.js';
@@ -25,6 +25,34 @@ function camUpdate() {
   C.x = clamp(C.x, 0, VW - vw); C.y = clamp(C.y, 0, VH - vh); C.on = C.z > 1.001;
 }
 function camApply(c) { const C = G.cam; if (C?.on) { c.scale(C.z, C.z); c.translate(-C.x, -C.y); } }
+// ---------------------------------------------------------------- 12-14 飄字快取（學 agar.io：名字先畫進小畫布，之後每幀只貼圖）
+// 傷害數字、「取得 XX」這些飄字以前每幀每個都重新排版、描黑邊、填字（打怪時同時幾十個）→ 現在同一段字＋顏色＋縮放只畫一次，
+// 之後用 drawImage 貼在「螢幕像素」整數位置上（1:1 不縮放，像素字不會糊）。快取最多 300 張，滿了丟最舊的 100 張。
+const TXC = new Map(), TX_BASE = 17, TX_H = 24;
+const TX_FONT = { ok: false };   // 像 agar.io 一樣：字型還沒載好時畫的字另外標記，載好後自動換新的（不會一直用備用字型）
+function txSprite(t, c, sc) {
+  const key = t + "\u0001" + c + "\u0001" + sc + "\u0001" + (ART.ok[ART.mode] ? ART.done : -1) + (TX_FONT.ok ? "" : "\u0001f");
+  let s = TXC.get(key); if (s) return s;
+  const w = Math.ceil(cx.measureText(t).width + 26), cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.ceil(w * sc)); cv.height = Math.ceil(TX_H * sc);
+  const c2 = cv.getContext("2d"); c2.setTransform(sc, 0, 0, sc, 0, 0); c2.imageSmoothingEnabled = false; c2.font = cx.font; c2.textAlign = "center";
+  setCx(c2); try { c2.fillStyle = "#000"; fillTextIc(t, w / 2 + 1, TX_BASE + 1, 14); c2.fillStyle = c; fillTextIc(t, w / 2, TX_BASE, 14); } finally { setCx(); }
+  if (TXC.size >= 300) { let n = 0; for (const k of TXC.keys()) { TXC.delete(k); if (++n >= 100) break; } }
+  s = { cv, w }; TXC.set(key, s); return s;
+}
+function drawTexts() {
+  if (!G.texts.length) return;
+  if (!TX_FONT.ok) TX_FONT.ok = document.fonts?.check?.("14px Cubic11") ?? true;
+  const m = cx.getTransform();
+  if (Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || Math.abs(m.a - m.d) > 1e-6) {   // 有旋轉／不等比縮放（不會發生，保險）：照舊直接畫
+    for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
+    return;
+  }
+  const sc = Math.round(m.a * 20) / 20, sprites = G.texts.map((t) => txSprite(String(t.t), t.c, sc));
+  cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
+  G.texts.forEach((t, i) => { const s = sprites[i]; cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.drawImage(s.cv, Math.round(m.a * (t.x - s.w / 2) + m.e), Math.round(m.d * (t.y - TX_BASE) + m.f)); });
+  cx.restore();
+}
 // ---------------------------------------------------------------- draw
 function draw() {
   const F = DATA.floors[G.R.floor];
@@ -96,7 +124,7 @@ function draw() {
   for (const p of G.parts) { cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
   cx.globalAlpha = 1; pfxDraw();   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
-  for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
+  drawTexts();
   cx.globalAlpha = 1;
   cx.restore();
   if (gfxOn()) gfxGrade();
