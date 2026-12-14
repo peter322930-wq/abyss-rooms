@@ -48,6 +48,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
 .ph .nm { font-size: 16px; color: #fff; cursor: pointer; } .ph .nm.dev::after { content: " ✦ 開發者"; color: var(--gold); font-size: 12px; }
 .ph small { color: #8a9078; font-size: 12px; margin-left: auto; }
 .post img { width: 100%; height: auto; display: block; background: #0b0c10; }
+.post video { width: 100%; height: auto; max-height: 70vh; display: block; background: #000; }
 .pt { padding: 8px 12px 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .ps { padding: 4px 12px 0; font-size: 12px; color: #7affc8; }
 .pa { display: flex; gap: 8px; padding: 8px 12px 10px; flex-wrap: wrap; } .pa .btn { font-size: 14px; padding: 4px 10px; }
@@ -95,9 +96,11 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <h2>📣 發一篇戰績</h2>
     <div class="hint">選一局（只能發最近 20 局、每局一次）：</div>
     <div class="runs" id="runList"></div>
-    <div class="mode"><button class="btn on" id="modeCard">用戰績卡</button><button class="btn" id="modeShot">用自己的截圖</button></div>
+    <div class="mode"><button class="btn on" id="modeCard">用戰績卡</button><button class="btn" id="modeShot">用自己的截圖</button><button class="btn" id="modeVid">🎬 用影片</button></div>
     <div class="rule" id="shotRule" hidden>截圖會直接公開，請只放遊戲畫面。貼文下面一樣會附伺服器記錄的戰績數字。</div>
+    <div class="rule" id="vidRule" hidden>影片最長 60 秒、15 MB 以內（mp4／webm／mov），一天最多 3 支。影片會直接公開，請只放遊戲畫面，背景音樂注意版權。下面的圖是影片封面。</div>
     <input type="file" id="fileShot" accept="image/*" hidden>
+    <input type="file" id="fileVid" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden>
     <canvas id="cardPrev" width="1200" height="675"></canvas>
     <textarea id="postText" maxlength="100" placeholder="想說的話（可不填，最多 100 字）"></textarea>
     <div class="row" style="margin-top:6px"><button class="btn gold" id="postGo">發布</button><button class="btn" id="postCancel">取消</button><small class="hint" id="postCnt">0 / 100</small></div>
@@ -120,7 +123,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     <div id="findCard" hidden><div class="ncard" id="findN"></div><div class="up"><button class="btn gold" id="findAdd">＋ 加好友</button><button class="btn" id="findRep">🚩 檢舉頭像／名片</button><span id="findAdm" hidden><button class="btn" data-u="uhide">隱藏圖</button><button class="btn" data-u="uunhide">恢復圖</button><button class="btn" data-u="urm">刪掉圖</button></span></div></div>
   </details>
 </main>
-<script src="../i18n.js?v=c1206p"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1206p"><\/script><script src="zhs.js?v=c1206p"><\/script><script src="../lang/zhs_page.js?v=c1206p"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1206p"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1206p"><\/script><script src="ja.js?v=c1206p"><\/script>');if(window.ABYSS_LANG==="ko")document.write('<script src="../lang/ko.js?v=c1206p"><\/script><script src="ko.js?v=c1206p"><\/script>');</script><script src="../data.js?v=c1206p"></script><script src="en.js?v=c1206p"></script>
+<script src="../i18n.js?v=c1214v"></script><script>if(window.ABYSS_LANG==="zhs")document.write('<script src="../lang/zhs.js?v=c1214v"><\/script><script src="zhs.js?v=c1214v"><\/script><script src="../lang/zhs_page.js?v=c1214v"><\/script>');if(window.ABYSS_LANG==="en")document.write('<script src="../lang/en.js?v=c1214v"><\/script>');if(window.ABYSS_LANG==="ja")document.write('<script src="../lang/ja.js?v=c1214v"><\/script><script src="ja.js?v=c1214v"><\/script>');if(window.ABYSS_LANG==="ko")document.write('<script src="../lang/ko.js?v=c1214v"><\/script><script src="ko.js?v=c1214v"><\/script>');</script><script src="../data.js?v=c1214v"></script><script src="en.js?v=c1214v"></script>
 <script>
 "use strict";
 (function () {
@@ -219,18 +222,27 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     $("compose").scrollIntoView({ behavior: "smooth" });
   }
   async function pick(r, btn) { S.pick = r; for (const b of $("runList").children) b.classList.toggle("on", b === btn); if (!S.shot) await drawCard($("cardPrev"), r, S.me.name || T("（還沒取名）"), S.me.skin); }
-  function setMode(shot) { $("modeCard").classList.toggle("on", !shot); $("modeShot").classList.toggle("on", shot); $("shotRule").hidden = !shot; if (!shot) { S.shot = null; if (S.pick) drawCard($("cardPrev"), S.pick, S.me.name || T("（還沒取名）"), S.me.skin); } }
-  $("modeCard").onclick = () => setMode(false);
+  // 12-14 模式：card＝戰績卡、shot＝自己的截圖、vid＝影片（S.shot 放封面 PNG、S.vid 放影片 data URL）
+  function setMode(m) { if (m === true) m = "shot"; if (!m) m = "card";
+    $("modeCard").classList.toggle("on", m === "card"); $("modeShot").classList.toggle("on", m === "shot"); $("modeVid").classList.toggle("on", m === "vid");
+    $("shotRule").hidden = m !== "shot"; $("vidRule").hidden = m !== "vid"; if (m !== "vid") S.vid = null;
+    if (m === "card") { S.shot = null; if (S.pick) drawCard($("cardPrev"), S.pick, S.me.name || T("（還沒取名）"), S.me.skin); } }
+  $("modeCard").onclick = () => setMode("card");
   $("modeShot").onclick = () => $("fileShot").click();
-  $("fileShot").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { S.shot = await shotPng(f, $("cardPrev")); setMode(true); } catch (er) { $("postMsg").className = "msg err"; $("postMsg").textContent = "⚠ " + er.message; } };
+  $("modeVid").onclick = () => $("fileVid").click();
+  $("fileShot").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { S.shot = await shotPng(f, $("cardPrev")); setMode("shot"); } catch (er) { $("postMsg").className = "msg err"; $("postMsg").textContent = "⚠ " + er.message; } };
+  $("fileVid").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const msg = $("postMsg"); msg.className = "msg"; msg.textContent = T("讀取影片中…");
+    try { const r = await vidPick(f, $("cardPrev")); S.shot = r.poster; S.vid = r.data; setMode("vid"); msg.textContent = T("✔ 影片 {0} 秒、{1} MB，按「發布」上傳", Math.round(r.dur), (f.size / 1e6).toFixed(1)); }
+    catch (er) { msg.className = "msg err"; msg.textContent = "⚠ " + er.message; } };
   $("postText").addEventListener("input", () => { $("postCnt").textContent = $("postText").value.length + " / 100"; });
   $("postCancel").onclick = () => { $("compose").hidden = true; history.replaceState(null, "", location.pathname); };
   $("postGo").onclick = async () => {
-    const msg = $("postMsg"); if (!S.pick) return; $("postGo").disabled = true; msg.className = "msg"; msg.textContent = T("發布中…");
+    const msg = $("postMsg"); if (!S.pick) return; $("postGo").disabled = true; msg.className = "msg"; msg.textContent = S.vid ? T("影片上傳中…（檔案比較大，請等一下不要關掉）") : T("發布中…");
     try {
       let img = S.shot; if (!img) { await drawCard($("cardPrev"), S.pick, S.me.name || "", S.me.skin); img = $("cardPrev").toDataURL("image/png"); }
-      const j = await api("comm/post", { run: S.pick.id, text: $("postText").value, img, shot: !!S.shot });
-      S.shot = null; setMode(false);
+      const body = { run: S.pick.id, text: $("postText").value, img, shot: !!S.shot }; if (S.vid) body.vid = S.vid;
+      const j = await api("comm/post", body);
+      S.shot = null; S.vid = null; setMode("card");
       msg.className = "msg ok"; msg.textContent = T("✔ 發布了！"); $("postText").value = ""; $("compose").hidden = true; history.replaceState(null, "", location.pathname);
       S.by = ""; S.sort = "new"; setTabs(); await loadFeed(true, j.post.id);
     } catch (e) { msg.className = "msg err"; msg.textContent = "⚠ " + e.message; }
@@ -241,7 +253,7 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
   function setTabs() { for (const b of $("tabs").querySelectorAll("[data-s]")) b.classList.toggle("on", b.dataset.s === S.sort); $("whoBar").hidden = !S.by; $("whoTxt").textContent = S.by ? T("只看「{0}」的貼文", S.by) : ""; }
   for (const b of $("tabs").querySelectorAll("[data-s]")) b.onclick = () => { S.sort = b.dataset.s; setTabs(); loadFeed(true); };
   $("whoClear").onclick = () => { S.by = ""; setTabs(); loadFeed(true); };
-  function statLine(r) { const R = result(r); return (r.shot ? T("📷 玩家截圖・") : "") + T("✔ 伺服器紀錄：{0}・帶回 💎{1}・擊殺 {2}・{3}・{4}", R.t, r.got, r.kills, fmtTook(r.took), diffName(r.diff)); }
+  function statLine(r) { const R = result(r); return (r.vid ? T("🎬 玩家影片・") : r.shot ? T("📷 玩家截圖・") : "") + T("✔ 伺服器紀錄：{0}・帶回 💎{1}・擊殺 {2}・{3}・{4}", R.t, r.got, r.kills, fmtTook(r.took), diffName(r.diff)); }
   function postEl(p, hl) {
     const el = document.createElement("article"); el.className = "post" + (hl ? " hl" : ""); el.id = "p-" + p.id;
     const head = document.createElement("div"); head.className = "ph";
@@ -250,7 +262,8 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     const tm = document.createElement("small"); tm.textContent = ago(p.at); head.append(tm); el.append(head);
     const news = !!(p.stats && p.stats.news);   // 12-06 開發者公告（主人帳號從伺服器發，圖＋說明，不綁戰績）
     if (news) { el.classList.add("news"); const b = document.createElement("div"); b.className = "nbadge"; b.textContent = T("📢 開發者公告"); el.insertBefore(b, head); }
-    const im = document.createElement("img"); im.loading = "lazy"; im.alt = news ? T("開發者公告") : T("戰績卡"); im.src = p.img; el.append(im);
+    if (p.vid) { const v = document.createElement("video"); v.controls = true; v.playsInline = true; v.preload = "none"; v.poster = p.img; v.src = p.vid; el.append(v); }   // 12-14 影片貼文
+    else { const im = document.createElement("img"); im.loading = "lazy"; im.alt = news ? T("開發者公告") : T("戰績卡"); im.src = p.img; el.append(im); }
     if (p.text) { const t = document.createElement("div"); t.className = "pt"; t.textContent = p.text; el.append(t); }
     if (!news) { const s = document.createElement("div"); s.className = "ps"; s.textContent = statLine(p.stats); el.append(s); }
     const act = document.createElement("div"); act.className = "pa";
@@ -314,6 +327,25 @@ input { width: 210px; } textarea { width: 100%; min-height: 70px; resize: vertic
     for (let k = 0; k < 6; k++) { const w = Math.max(200, Math.round(i.width * s)), h = Math.max(120, Math.round(i.height * s)); cv.width = w; cv.height = h;
       const g = cv.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(i, 0, 0, w, h); const u = cv.toDataURL("image/png"); if (u.length * 0.75 < 760000) return u; s *= 0.8; }
     throw new Error(T("這張圖太大了，換一張小一點的"));
+  }
+  // 12-14 影片：檢查大小／長度 → 抓一格當封面（PNG）→ 讀成 data URL。這台瀏覽器播不了的格式（例如部分 iPhone HEVC）直接擋，別人多半也播不了
+  async function vidPick(file, cv) {
+    if (file.size > 15e6) throw new Error(T("影片太大了（最多 15 MB），剪短一點或降低畫質再試"));
+    if (!/\.(mp4|webm|mov)$/i.test(file.name) && !/^video\/(mp4|webm|quicktime)$/.test(file.type)) throw new Error(T("只收 mp4、webm、mov 影片"));
+    const u = URL.createObjectURL(file), v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = u;
+    try {
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error(T("這支影片的格式瀏覽器播不了，請轉成 mp4（H.264）再試"))); setTimeout(() => no(new Error(T("影片讀太久了，換一支試試"))), 20000); });
+      const dur = v.duration; if (!isFinite(dur) || dur > 61) throw new Error(T("影片太長了（最多 60 秒）"));
+      await new Promise((ok) => { v.onseeked = ok; v.currentTime = Math.min(1, dur / 2); setTimeout(ok, 3000); });
+      if (!v.videoWidth) throw new Error(T("這支影片的格式瀏覽器播不了，請轉成 mp4（H.264）再試"));
+      let s = Math.min(1, 1200 / v.videoWidth, 1200 / v.videoHeight), poster = "";
+      for (let k = 0; k < 6 && !poster; k++) { const w = Math.max(200, Math.round(v.videoWidth * s)), h = Math.max(120, Math.round(v.videoHeight * s)); cv.width = w; cv.height = h;
+        const g = cv.getContext("2d"); g.drawImage(v, 0, 0, w, h); const d = cv.toDataURL("image/png"); if (d.length * 0.75 < 760000) poster = d; else s *= 0.8; }
+      if (!poster) throw new Error(T("抓不到影片封面，換一支試試"));
+      const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error(T("讀不到這支影片"))); r.readAsDataURL(file); });
+      const ext = (file.name.match(/\.(mp4|webm|mov)$/i) || [])[1], mime = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" }[(ext || "").toLowerCase()] || file.type;
+      return { poster, dur, data: data.replace(/^data:[^;,]*/, "data:" + mime) };   // 有的瀏覽器給 .mov 的類型是空的，統一改成正確的
+    } finally { URL.revokeObjectURL(u); }
   }
   // ---- 我的名片／名字／找玩家
   function stats(el, s) {

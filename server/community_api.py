@@ -28,6 +28,11 @@ IMG_MAX_BYTES, IMG_MAX_W, IMG_MAX_H = 800_000, 1280, 1280
 ID_RE = re.compile(r"^[a-z0-9]{10}$")
 REPORT_WHY = {"nsfw": "不雅／色情", "ip": "侵權", "hate": "歧視／霸凌", "spam": "廣告／洗版", "cheat": "假戰績", "other": "其他"}
 CONTACT2 = re.compile(r"(line|賴|ig|instagram|fb|facebook|telegram|tg|微信|wechat|qq|dc|discord)\s*(id)?\s*[:：]?\s*[A-Za-z0-9_.@-]{4,}|加我", re.I)   # 12-04 社區另外擋「加我 line xxx」這種
+# 12-14 主人：「讓大家都能發影片」。影片跟著一局戰績發（跟截圖一樣），封面＝瀏覽器從影片抓一格畫成 PNG（走原本的 PNG 檢查）。
+# VPS 只有 20GB 硬碟、1 核 1GB、沒有 ffmpeg → 不轉檔，只檢查格式、大小、長度（mp4/mov 讀 mvhd），全部影片加起來有上限。
+VID_MAX_BYTES, VID_MAX_S, VID_PER_DAY = 15_000_000, 60, 3
+VID_TOTAL_MAX, VID_DISK_MIN = 3_000_000_000, 1_500_000_000   # 全站影片最多 3GB；硬碟剩不到 1.5GB 就先不收
+VID_EXT = {"video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"}
 PNG_OK_CHUNKS = {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"sRGB", b"gAMA", b"pHYs", b"cHRM", b"iCCP", b"sBIT", b"bKGD"}
 
 _con = None
@@ -97,6 +102,61 @@ def _data_png(s):
         return b""
 
 
+def _mp4_secs(raw):
+    """mp4／mov：找 moov 裡的 mvhd 讀長度（秒）；讀不到回 None"""
+    i = raw.find(b"mvhd")
+    if i < 4 or i + 28 > len(raw):
+        return None
+    ver = raw[i + 4]
+    try:
+        if ver == 1:
+            ts, du = struct.unpack(">IQ", raw[i + 24:i + 36])
+        else:
+            ts, du = struct.unpack(">II", raw[i + 16:i + 24])
+    except struct.error:
+        return None
+    return du / ts if ts else None
+
+
+def _data_vid(s):
+    """data:video/...;base64,... → (位元組, 副檔名, 錯誤訊息)"""
+    s = str(s or "")
+    m = re.match(r"^data:(video/[a-z0-9.+-]+)(;[^,]*)?;base64,", s)
+    ext = VID_EXT.get(m.group(1)) if m else None
+    if not ext:
+        return b"", None, "只收 mp4、webm、mov 影片"
+    try:
+        raw = base64.b64decode(s[m.end():], validate=True)
+    except Exception:
+        return b"", None, "影片讀不到，請重新選一次"
+    if len(raw) > VID_MAX_BYTES:
+        return b"", None, "影片太大了（最多 %d MB）" % (VID_MAX_BYTES // 1_000_000)
+    if ext in ("mp4", "mov"):
+        if raw[4:8] != b"ftyp":
+            return b"", None, "這不是 mp4／mov 影片"
+        secs = _mp4_secs(raw)
+        if secs is None or secs > VID_MAX_S + 1:
+            return b"", None, "影片太長了（最多 %d 秒）" % VID_MAX_S
+    elif raw[:4] != b"\x1a\x45\xdf\xa3":
+        return b"", None, "這不是 webm 影片"
+    return raw, ext, ""
+
+
+def _vid_room():
+    """全站影片總量、硬碟剩多少；不夠就回錯誤訊息"""
+    tot = 0
+    try:
+        for e in os.scandir(IMG_DIR):
+            if e.name.rsplit(".", 1)[-1] in ("mp4", "webm", "mov"):
+                tot += e.stat().st_size
+        free = os.statvfs(IMG_DIR).f_bavail * os.statvfs(IMG_DIR).f_frsize if hasattr(os, "statvfs") else 10 ** 12
+    except OSError:
+        free = 10 ** 12
+    if tot + VID_MAX_BYTES > VID_TOTAL_MAX or free < VID_DISK_MIN:
+        return "影片空間暫時滿了，先用截圖或戰績卡發，我們會盡快處理"
+    return ""
+
+
 def uhidden(acct):
     return db().execute("SELECT 1 FROM uhide WHERE acct=?", (acct,)).fetchone() is not None
 
@@ -152,8 +212,9 @@ def _row(r, A, me):
             _og_page(pid, a.get("name") or A._disp_name(acct, None), text, json.loads(stats or "{}"))
         except Exception:
             pass
+    st = json.loads(stats or "{}")
     return {"id": pid, "name": a.get("name") or A._disp_name(acct, None), "skin": (a.get("meta") or {}).get("skin", "explorer"), "at": at, "text": text,
-            "img": IMG_URL + pid + ".png", "stats": json.loads(stats or "{}"), "likes": likes, "liked": liked, "mine": acct == me,
+            "img": IMG_URL + pid + ".png", "vid": (IMG_URL + pid + "." + st["vid"]) if st.get("vid") in ("mp4", "webm", "mov") else "", "stats": st, "likes": likes, "liked": liked, "mine": acct == me,
             "owner": acct in A.DB.get("owners", []), "av": media(acct, a)["av"], "share": IMG_URL + "p_" + pid + ".html"}
 
 
@@ -383,11 +444,28 @@ def handle(h, op, d, ip, A):
             raw = b""
         if not png_ok(raw):
             return h.json_out(400, {"error": "圖片格式不對（太大或尺寸不對），請重新選一次"})
+        vraw, vext = b"", None
+        if d.get("vid"):   # 12-14 影片貼文
+            n = db().execute("SELECT COUNT(*) FROM posts WHERE acct=? AND at>? AND stats LIKE '%\"vid\":%'", (acct, now - 86400)).fetchone()[0]
+            if n >= VID_PER_DAY:
+                return h.json_out(429, {"error": "影片一天最多發 %d 支，明天再來" % VID_PER_DAY})
+            vraw, vext, err = _data_vid(d.get("vid"))
+            if not vext:
+                return h.json_out(400, {"error": err})
+            err = _vid_room()
+            if err:
+                _notify("⚠️ 深淵房間社區：影片空間滿了（上限 %.1f GB 或硬碟剩不到 %.1f GB），玩家發影片被擋" % (VID_TOTAL_MAX / 1e9, VID_DISK_MIN / 1e9))
+                return h.json_out(507, {"error": err})
         rec = dict(rec, shot=bool(d.get("shot")))   # 12-04 用自己的截圖發（戰績數字一樣是伺服器記的）
+        if vext:
+            rec["vid"] = vext
         pid = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
         os.makedirs(IMG_DIR, exist_ok=True)
         with open(os.path.join(IMG_DIR, pid + ".png"), "wb") as f:
             f.write(raw)
+        if vext:
+            with open(os.path.join(IMG_DIR, pid + "." + vext), "wb") as f:
+                f.write(vraw)
         db().execute("INSERT INTO posts(id, acct, run, at, text, stats) VALUES(?,?,?,?,?,?)", (pid, acct, run, now, text, json.dumps(rec, ensure_ascii=False)))
         db().commit()
         try:
@@ -552,7 +630,7 @@ def _delete(pid):
     db().execute("DELETE FROM likes WHERE post=?", (pid,))
     db().execute("DELETE FROM reports WHERE post=?", (pid,))
     db().commit()
-    for fn in (pid + ".png", "p_" + pid + ".html"):
+    for fn in (pid + ".png", "p_" + pid + ".html", pid + ".mp4", pid + ".webm", pid + ".mov"):   # 12-14 影片也一起刪
         try:
             os.remove(os.path.join(IMG_DIR, fn))
         except OSError:

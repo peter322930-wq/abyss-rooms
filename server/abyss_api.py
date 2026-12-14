@@ -374,7 +374,7 @@ def handle(h, path):
     with lock:
         if _limited(ip, "all", 240, 60):
             return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
-    d = h.body(1100000 if op in ("comm/post", "comm/avatar", "comm/banner") else 20000)   # 12-04 發戰績卡要帶一張 PNG
+    d = h.body(21_000_000 if op == "comm/post" else 1100000 if op in ("comm/avatar", "comm/banner") else 20000)   # 12-04 發戰績卡要帶一張 PNG；12-14 可以帶影片（15MB，base64 後約 20MB）
     if not isinstance(d, dict):
         d = {}
     if op.startswith("comm/"):   # 12-04 玩家社區（community_api.py；用這裡的帳號和名字）
