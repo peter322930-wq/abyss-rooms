@@ -1913,5 +1913,45 @@
   "w": 32,
   "h": 32,
   "frames": 4
+ },
+ "player/skin_foxfire_idle.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_foxfire_walk.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 6
+ },
+ "player/skin_foxfire_roll.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_foxfire_hurt.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 2
+ },
+ "player/skin_stardust_idle.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_stardust_walk.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 6
+ },
+ "player/skin_stardust_roll.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_stardust_hurt.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 2
  }
 }

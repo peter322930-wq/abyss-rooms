@@ -156,7 +156,7 @@ for (const [set, def] of Object.entries(ART_SETS)) {
     if (!m || typeof m !== "object") return;
     ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 登記後即可使用，切圖延至首次繪製。
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
-    const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height, key }; };
+    const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, blink: key === "player/skin_foxfire_idle" || key === "player/skin_stardust_idle", w: info.w || img.width / fr, h: info.h || img.height, key }; };
     const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p + "?v=202612181937"; };
     // 一張表只註冊位置。第一次取 img 才切出小圖，之後直接讀快取；
     // 保留現有 blit、著色、圖鑑及自訂武器都依賴的獨立圖片座標。
@@ -250,7 +250,12 @@ function tinted(s, color) {   // solid-color silhouette (hit flash / wind-up bli
 }
 // draw frame `f` of sprite s centred on (x,y) at width `dw` (keeps aspect); flip = mirror horizontally
 function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
-  const dh = dw * s.h / s.w; f = ((f % s.frames) + s.frames) % s.frames;
+  const dh = dw * s.h / s.w;
+  // 第四格是閉眼。只在呼吸動畫結尾短暫顯示，避免每四格就長時間閉眼。
+  if (s.blink) {
+    const t = (performance.now() + (s.key === "player/skin_stardust_idle" ? 1200 : 0)) % 3200;
+    f = t >= 3072 ? 3 : Math.min(2, Math.floor((t % 1600) / 512));
+  } else f = ((f % s.frames) + s.frames) % s.frames;
   cx.save(); cx.translate(x, y); if (flip) cx.scale(-1, 1);
   cx.drawImage(src || s.img, f * s.w, 0, s.w, s.h, -dw / 2, -dh * ay, dw, dh); cx.restore();
 }
@@ -3886,6 +3891,15 @@ function playFx(skin, kind, x, y) {
   const N = skin === "abyss" || skin === "prism" ? 30 : 22;
   for (let i = 0; i < N; i++) { const a = i / N * TAU, sp = 150 + Math.random() * 60; fxPart({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.8, c: pick(i), s: 5 + Math.random() * 2, sh, rot: a }); }
   for (let i = 0; i < 10; i++) fxPart({ x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 20, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, life: 0.6, c: pick(i + 1), s: 3, sh });
+  if (skin === "foxfire" || skin === "stardust") {
+    // 只沿用原有粒子預算，房客從同一個造型事件在本機畫出特效。
+    const red = skin === "foxfire", count = G.particleTier === 0 ? 4 : 8;
+    for (let i = 0; i < count; i++) {
+      const a = (i + .5) * TAU / count, u = Math.cos(a), v = Math.sin(a);
+      fxPart({ x: x + u * 18, y: y + v * 18, vx: u * 50 - v * 72, vy: v * 50 + u * 72 - 12,
+        life: .77, s: 6, c: red ? (i % 2 ? "#ffaf4e" : "#e55236") : "#ffe39a", sh: red ? "maple" : "stardust", rot: a });
+    }
+  }
   if (skin === "lantern") for (let i = 0; i < 18; i++) fxPart({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 40, vx: (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 30, life: 2.2, c: pick(i), s: 3, sh: "firefly" });
   if (skin === "prism") for (let r = 0; r < 5; r++) fxPart({ x, y, vx: 0, vy: 0, life: 0.6 + r * 0.08, c: pick(r), s: 10 + r * 8, sh: "ring", grow: 160 + r * 30 });
   if (skin === "abyss") { fxPart({ x, y, vx: 0, vy: 0, life: 0.9, c: "#9a4ae0", s: 20, sh: "ring", grow: 120 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; fxPart({ x: x + Math.cos(a) * 40, y: y + Math.sin(a) * 40, vx: -Math.sin(a) * 60, vy: Math.cos(a) * 60, life: 1, c: "#ffd25a", s: 6, sh: "rune" }); } }
@@ -3901,6 +3915,24 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
     case "leaf": cx.save(); cx.translate(x, y); cx.rotate((p.rot ?? 0) + p.life * 6); cx.fillRect(-s / 2, -1.5, s, 3); cx.fillRect(-1, -s / 3, 2, s / 1.5); cx.restore(); break;
     case "shard": cx.save(); cx.translate(x, y); cx.rotate(p.rot ?? 0); cx.beginPath(); cx.moveTo(s, 0); cx.lineTo(-s / 2, -2); cx.lineTo(-s / 2, 2); cx.closePath(); cx.fill(); cx.restore(); break;
     case "flame": cx.fillRect(x - s / 2, y - s / 2, s, s); cx.fillStyle = "#fff0a0"; cx.fillRect(x - 1, y - 1, 2, 2); break;
+    case "foxfire": {
+      const u = Math.round(x), v = Math.round(y), side = (p.rot || 0) < Math.PI ? 1 : -1;
+      if (G.bloomK && G.particleTier !== 0 && s >= 5) moonGlow(u, v, 9, "255,120,48", .42);
+      cx.fillRect(u - 2, v - 1, 5, 3); cx.fillRect(u - 1, v - 3, 3, 5);
+      cx.fillRect(u + side, v - 4, 1, 2); cx.fillStyle = "#fff6b6"; cx.fillRect(u, v - 1, 1, 3);
+      break;
+    }
+    case "maple":
+      cx.save(); cx.translate(Math.round(x), Math.round(y)); cx.rotate(p.rot + p.life * 4);
+      cx.fillRect(-1, -4, 2, 6); cx.fillRect(-3, -2, 6, 3); cx.fillRect(-4, -3, 2, 2);
+      cx.fillRect(2, -3, 2, 2); cx.fillRect(-4, 1, 8, 1); cx.fillStyle = "#ffce68"; cx.fillRect(0, 0, 1, 4); cx.restore(); break;
+    case "stardust": {
+      const u = Math.round(x), v = Math.round(y), r = s >= 5 ? 3 : 2;
+      if (G.bloomK && G.particleTier !== 0 && s >= 5) moonGlow(u, v, 8, "132,172,255", .45);
+      cx.fillRect(u - r, v, 2 * r + 1, 1); cx.fillRect(u, v - r - 1, 1, 2 * r + 3);
+      cx.fillRect(u - 1, v - 1, 3, 3); cx.fillStyle = "#fffbea"; cx.fillRect(u, v - 1, 1, 3);
+      if (s >= 5) cx.fillRect(u + 3, v - 3, 1, 1); break;
+    }
     case "smoke": cx.globalAlpha *= 0.55; cx.beginPath(); cx.arc(x, y, s * (1.4 - p.life * 0.4), 0, TAU); cx.fill(); break;
     case "spark": cx.strokeStyle = p.c; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x - (p.vx ?? 0) * 0.05, y - (p.vy ?? 0) * 0.05 + 3); cx.stroke(); break;
     case "firefly": { cx.globalAlpha *= 0.5 + 0.5 * Math.sin(performance.now() / 120 + x); if (G.bloomK) moonGlow(x, y, 8, "200,255,140", .85); cx.fillStyle = "#ffffe8"; cx.fillRect(x - 1, y - 1, 2, 2); break; }
@@ -3909,25 +3941,74 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
     default: cx.fillRect(x - s / 2, y - s / 2, s, s);
   }
 }
+let skinPending = false;
+function showSkinPortrait(k, name) {
+  if ($("skinPortrait") || (k !== "foxfire" && k !== "stardust")) return;
+  const dialog = document.createElement("dialog"), portrait = new Image(), bar = document.createElement("div");
+  dialog.id = "skinPortrait"; dialog.setAttribute("aria-label", name); portrait.alt = name;
+  portrait.src = "art/claude/player/portrait_" + k + ".png?v=202612182132";
+  const label = document.createElement("b"), close = document.createElement("button");
+  label.textContent = name; close.className = "meta"; close.textContent = _L("返回");
+  bar.append(label, close); dialog.append(portrait, bar); document.body.appendChild(dialog);
+  close.onclick = () => dialog.close();
+  dialog.onkeydown = (e) => e.stopPropagation();
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+}
+// 線上購買本身就會穿上，僅等候伺服器確認，避免連點和多送一次 set。
+async function requestSkin(k, own) {
+  if (skinPending) return;
+  if (!ACC.ok) { $("skinInfo").textContent = _L("⚠ 連不到進度伺服器，現在不能購買。"); return; }
+  skinPending = true;
+  for (const b of document.querySelectorAll("#skinList .skin")) /** @type {HTMLButtonElement} */ (b).disabled = true;
+  const acct = ACC.acct;
+  let error = "";
+  try {
+    const j = own ? await api("set", { skin: k }) : await api("buy", { kind: "skin", id: k });
+    if (j.meta?.skin !== k || ownedSkin(k) !== k) throw new Error(_L("伺服器回應不完整"));
+    SFX.pick();
+  } catch (e) { error = "⚠ " + e.message; }
+  finally {
+    skinPending = false;
+    if (G.state === "skins") {
+      renderSkins();
+      if (error && acct === ACC.acct) $("skinInfo").textContent = error;
+    }
+  }
+}
 function renderSkins() {
   const box = $("skinList"); if (!box) return; box.innerHTML = ""; meta.skins = meta.skins || {};
   const cur = ownedSkin(meta.skin);
   $("skinInfo").textContent = _L`💎 結晶 ${meta.crystals}　🔴 紅寶石 ${rubies()}（達成成就獲得）　造型只改外觀和技能特效，不影響數值；連線時隊友也看得到。`;
   for (const [k, S] of Object.entries(SKINS)) {
+    const featured = k === "foxfire" || k === "stardust";
     const own = S.cost === 0 || meta.skins[k], b = document.createElement("button"); b.className = "skin" + (k === cur ? " on" : "") + (S.cur === "r" ? " rare" : "");
-    const img = ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612181937" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
+    b.dataset.skin = k; b.disabled = skinPending; b.setAttribute("aria-pressed", String(k === cur));
+    const img = (ART.ok.claude || featured) ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612182132" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
     const price = S.cur === "r" ? `🔴${S.cost}` : `💎${S.cost}`;
     b.innerHTML = `<div class="pv">${img}</div><b>${S.icon} ${S.name}</b><span>${k === cur ? _L("✔ 穿著中") : own ? _L("點一下換上") : _L`${price} 購買`}</span><small>${S.desc}</small>`;
     b.onclick = () => {
-      if (own) { meta.skin = k; saveNow(); if (ACC.on && ACC.ok) api("set", { skin: k }).catch(() => { }); renderSkins(); SFX.pick(); return; }
+      if (skinPending || !b.isConnected) return;
+      if (own) {
+        if (ACC.on) { void requestSkin(k, true); return; }
+        meta.skin = k; saveNow(); renderSkins(); SFX.pick(); return;
+      }
       const have = S.cur === "r" ? rubies() : meta.crystals;
       if (have < S.cost) { $("skinInfo").textContent = _L`${S.cur === "r" ? _L("紅寶石") : _L("結晶")}不足：${S.name} 要 ${price}（你有 ${have}）`; return; }
       if (!buyOk("sk:" + k, b, price, "skinInfo", _L`${S.icon} ${S.name}：${S.desc}`)) return;   /* 12-03 先預覽再買 */
-      if (ACC.on) { if (!ACC.ok) { $("skinInfo").textContent = _L("⚠ 連不到進度伺服器，現在不能購買。"); return; } api("buy", { kind: "skin", id: k }).then(() => { meta.skin = k; api("set", { skin: k }).catch(() => { }); SFX.pick(); }).catch((e) => { $("skinInfo").textContent = "⚠ " + e.message; }).finally(() => renderSkins()); return; }
+      if (ACC.on) { void requestSkin(k, false); return; }
       if (S.cur === "r") meta.rubySpent = (meta.rubySpent || 0) + S.cost; else meta.crystals -= S.cost;
       meta.skins[k] = true; meta.skin = k; saveNow(); SFX.pick(); renderSkins();
     };
-    box.appendChild(b);
+    if (featured) {
+      const slot = document.createElement("div"), view = document.createElement("button");
+      slot.className = "moonSkin " + (k === "foxfire" ? "fox" : "witch");
+      view.className = "portraitButton"; view.textContent = _L("查看立繪");
+      view.setAttribute("aria-label", S.name + " · " + view.textContent);
+      view.onclick = () => showSkinPortrait(k, S.name);
+      slot.append(b, view); box.insertBefore(slot, box.querySelector(":scope > .skin"));
+    } else box.appendChild(b);
   }
 }
 onClick("bSkins", () => { G.panelFrom = "lobby"; renderSkins(); setState("skins"); }); onClick("bSkinBack", () => { renderLobby(); setState("lobby"); });
@@ -6909,7 +6990,7 @@ function drawPlayerBody() {
       cx.fillStyle = "#0b0c14"; cx.fillText(tag, G.P.x, ty + 1);
       if (G.P === G.ME) { cx.fillStyle = G.P.col; cx.beginPath(); cx.moveTo(G.P.x - 4, ty + 7); cx.lineTo(G.P.x + 4, ty + 7); cx.lineTo(G.P.x, ty + 11); cx.closePath(); cx.fill(); }
       cx.globalAlpha = 1; cx.textBaseline = "alphabetic"; cx.font = "11px Cubic11, sans-serif"; }
-    if (G.P.down) { cx.globalAlpha = 0.45; const ps = spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText(_L("倒下"), G.P.x, G.P.y + 32); return; }
+    if (G.P.down) { cx.globalAlpha = 0.45; const ps = (G.P.skin && spr(`player/skin_${G.P.skin}_hurt`)) || spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText(_L("倒下"), G.P.x, G.P.y + 32); return; }
   }
   if (G.P.inv > 0) {
     // 以腳下的固定亮圈表示無敵，減閃模式下不反覆隱藏玩家。

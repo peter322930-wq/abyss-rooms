@@ -189,7 +189,7 @@ def lore_ok(x):
     return isinstance(x, int) and (0 <= x < LORE_N or x in LORE2)
 # 11-29 outfits (keep in sync with rogue_web/skins.js): id -> (price, "c" crystals | "r" rubies)
 SKINS = {"explorer": (0, "c"), "ranger": (40, "c"), "frost": (60, "c"), "ember": (60, "c"), "ninja": (80, "c"), "engineer": (80, "c"), "astral": (100, "c"),
-         "lantern": (3, "r"), "prism": (5, "r"), "abyss": (8, "r")}
+         "lantern": (3, "r"), "prism": (5, "r"), "abyss": (8, "r"), "foxfire": (5, "r"), "stardust": (5, "r")}
 # rubies = achievements reached (achieve.js, read by the server itself) - rubies already spent
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ACH_FILE = os.environ.get("ABYSS_ACH", "/root/wujie-site/rogue/achieve.js" if os.path.exists("/root/wujie-site/rogue/achieve.js") else os.path.join(_HERE, "..", "achieve.js"))

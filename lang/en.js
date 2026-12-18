@@ -2,6 +2,11 @@
 // 要翻哪些：node tools/i18n_check.js 會列出還沒翻的。名詞統一見 lang/GLOSSARY.md。
 window.ABYSS_EN = Object.assign(window.ABYSS_EN || {}, {
   // ---------------------------------------------------------------- 系統訊息、存檔、伺服器
+  "朱燈狐巫": "Emberlight Fox Maiden",
+  "星砂魔女": "Stardust Witch",
+  "朱燈引路，翻滾拖曳狐火，施展技能時紅楓飛舞。": "Roll to leave a trail of foxfire. Skills scatter crimson maple leaves.",
+  "星圖藏在帽簷下，翻滾灑落星砂，施展技能時群星綻放。": "A star map lines her hat. Rolling scatters stardust and skills burst into stars.",
+  "查看立繪": "View portrait",
   "像素・Claude 版": "Pixel (Claude set)",
   "⚠ 存檔被手動修改過（檢查碼不符），已重置成新存檔。": "⚠ Your save was edited by hand (checksum mismatch) and has been reset.",
   "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。": "⚠ Can't reach the progress server: you can play, but crystals and purchases won't be saved.",

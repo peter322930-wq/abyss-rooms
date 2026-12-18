@@ -13,6 +13,8 @@
     lantern:  { name: "螢火守燈人", cost: 3, cur: "r", icon: "🏮", desc: "提著螢火蟲燈的旅人（紅寶石限定）。技能時放出一群螢火蟲，平常身邊也有微光。", fx: { c: ["#a8d860", "#e8ff90", "#fffff0"], shape: "firefly", aura: "200,255,140" } },
     prism:    { name: "虹彩幻影", cost: 5, cur: "r", icon: "🌈", desc: "會變色的稜鏡裝（紅寶石限定）。技能時擴散彩虹波紋，翻滾拖出彩虹。", fx: { c: ["#ff5a6a", "#ffd25a", "#5ae87a", "#5ab0ff", "#c07aff"], shape: "rainbow", aura: "255,255,255" } },
     abyss:    { name: "深淵王冠", cost: 8, cur: "r", icon: "👑", desc: "黑金王袍與王冠（紅寶石限定）。技能時展開虛空法陣與金色符文，身邊環繞暗紫光。", fx: { c: ["#1a0a2a", "#9a4ae0", "#ffd25a"], shape: "rune", aura: "160,80,255" } },
+    foxfire:  { name: "朱燈狐巫", cost: 5, cur: "r", icon: "🦊", desc: "朱燈引路，翻滾拖曳狐火，施展技能時紅楓飛舞。", fx: { c: ["#ff974a", "#ffceb0", "#f06439", "#ffcd58"], shape: "foxfire", aura: "255,120,52" } },
+    stardust: { name: "星砂魔女", cost: 5, cur: "r", icon: "🌠", desc: "星圖藏在帽簷下，翻滾灑落星砂，施展技能時群星綻放。", fx: { c: ["#8ceaff", "#dba5ff", "#ffbedb", "#ffdf84"], shape: "stardust", aura: "155,122,255" } },
   };
   const freeze = (o) => { Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v); return o; };
   window.ABYSS_SKINS = freeze((window.ABYSS_TR || ((o) => o))(S));   // 12-01 英文模式先翻譯再凍結

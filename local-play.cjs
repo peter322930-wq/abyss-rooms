@@ -26,6 +26,7 @@ const files = new Set([
   'vendor/peerjs.min.js', 'vendor/blockly/blockly_compressed.js',
   'vendor/blockly/msg/en.js', 'vendor/blockly/msg/zh-hant.js',
   'art/moon/garden.webp', 'art/moon/frost.webp', 'art/moon/forge.webp', 'art/moon/dusk.webp',
+  'art/claude/player/portrait_foxfire.png', 'art/claude/player/portrait_stardust.png',
   'art/share.jpg', 'art/claude/atlas.json', 'art/claude/manifest.json'
 ])
 function asset(name) {
