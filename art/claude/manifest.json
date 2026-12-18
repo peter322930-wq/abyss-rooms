@@ -1953,5 +1953,25 @@
   "w": 48,
   "h": 48,
   "frames": 2
+ },
+ "player/skin_lily_idle.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_lily_walk.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 6
+ },
+ "player/skin_lily_roll.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 4
+ },
+ "player/skin_lily_hurt.png": {
+  "w": 48,
+  "h": 48,
+  "frames": 2
  }
 }

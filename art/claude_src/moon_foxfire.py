@@ -43,360 +43,273 @@ class Layer:
                 self.im.paste(INK['#'],(x+a,y+b,x+a+SIDE,y+b+SIDE),mask)
         self.im.alpha_composite(other.im,(x,y))
 
+
 def tail(sway):
     t=Layer()
-    # 尾尖先擺動，尾根固定在腰帶。
-    for y,row in enumerate("""
-...BBWw
-..BwwW
-.BwwWw
-.BwWww
-BwWwwwB..Maa
-BwWwwwwWWbaaoaa
-BwwwwwwBooooooaar
-DBwwwwBoooaaaaaarrR
-.DBwBwwwooaaaaarrRrr
-.BBwwBboaaaarrRRRrRR
-..DDBoaarrrrRRRREER
-...BaooarrRRREEERR
-....barooaaarrrR
-.....iirrrrRRR
-.......iirRR
-.........EE
+    # 尾根留在腰後，只有尾尖跟著步伐上揚。
+    for j,row in enumerate("""
+......www
+....wwwW
+...wwWW
+..wwWWW
+.BwwwWWw
+.BwwwWwwwB.M
+BwBBwwwBbaaar
+BwwBwwBooaaarR
+DBwwBBLoaaaaarrr
+.DBWBooaaaraaarrr
+.DBBLaaaaarrrrrrr
+..baaaaarrrrrrRRR
+...brarrrrRRRRRE
+....iRRRRRRREEE
+......iEEEEEE
 """.strip().splitlines()):
-        for x,color in enumerate(row):
-            if color!='.':
-                dy=round((17-x)*sway/17)
-                t.stamp(2+x,22+y+dy,color)
+        for x,c in enumerate(row):
+            if c!='.':
+                t.stamp(2+x,23+j+round((16-x)*sway/16),c)
     return t
 
 def pony(sway):
     t=Layer()
-    t.stamp(5,5,"""
-....uuvud
-..uhhdddhhd
-.uhdk...khdh
-.hh..kdhHHhHh
-..hddHHhhhdhh
-.udHMhhddkhhdk
-vhHmmhhdkkhdd
-uHhdddkdkhdd
-hhddkdkdhhkd
-hddkkddhhkkh
-ddk.dhhhdkk
-dk.dhHhdkdd
-k.dhHhdkdd
+    t.stamp(8,8,"""
+.....uuud
+...ufhhdddh
+..uhhddk.dd
+.uhdkk..dk
+.uhk..dddk
+uhd..dhhdd
+uhddhhhhh
+uhhhhmhhd
+hhhmhhhd
+dhdhhhd
+dddhhhd
+kddhhd
+.dhhhhd
 """)
-    t.stamp(6,16,"""
-...hHhhddd
-..hHhhdddk
-.uhhhddkk
-.uhhddkk
-dHhddkk
-dhhddk
-hhhddk
-""")
-    t.stamp(5+sway,20,"""
-ddddk
-hdddk..d
-.hhhdkkd
-.dhhhhh
-..ddhhd
-...hdd
-..dh
-""")
-    return t
-
-def ears(twitch):
-    t=Layer()
-    t.stamp(14-twitch,3+twitch,"""
-.uv
-.uhh
-.uhdr
-.dhpir
-.hpsboR
-.hssppaR
-.rspwwpaR
-.rpwwWsbaR
-.RpBwwwwbr
-..EbBBbbR
-""")
-    t.stamp(27+twitch,3+twitch,"""
-.......mu
-......hhu
-.....rhdh
-....arhpH
-...arhssH
-..orbpwwm
-.aabssBwa
-.arbpssBR
-..aRBwBBR
-....rBpR
+    t.stamp(7+sway,18,"""
+.uhhhhhdd
+.uhhhhdd
+uhhhdhd
+uhhddd
+.hhddkd
+.dhhddd
+..dhhhhd
+...ddhhhhd
+.....ddd
 """)
     return t
 
 def head(mood,twitch,sway):
-    # 額髮壓住眼尾，亮點及眼底保留一像素的高光。
     t=Layer()
-    t.add(ears(twitch),edge=False)
-    t.oval('d',12,7,25,17)
-    t.oval('p',16,10,20,15)
-    t.oval('s',18,12,17,13)
-    t.line('p',18,21,20,23,23,24,29,24)
-    t.line('s',24,24,29,24)
-
-    # 兩鬢與後髮
-    t.stamp(12,11,"""
-.hHHhhhd
-uhhhhdhd
-hhddhdhd
-hhdddhhd
-dhdhhhd
-khhddd
-dHhdhd
-kdhhhd
-.kdhhhd
-..dhhhhd
-..dddhhhd
-...hdddddd
-...hHdd
-...hHhd
-....hHhd
-.....hhd
+    # 兩耳之間保留明確分界，俯身時向外偏。
+    t.stamp(14-twitch,3+twitch,"""
+..ud
+.uhhr
+.uhrar
+.hbspaR
+.rpwwpaR
+.rsWwwpaR
+rwWWsppR
+rBwwppR
+""")
+    t.stamp(26+twitch,3+twitch,"""
+.....md
+....rhh
+...arph
+..arpsr
+.arpswr
+arrpWwr
+.rbBwwR
+..rBBR
+""")
+    t.oval('d',13,8,22,15)
+    t.oval('p',16,10,18,13)
+    t.oval('s',18,12,15,11)
+    t.line('p',18,20,21,22,23,22)
+    t.stamp(12,7,"""
+.........uhhhd
+......uhhhhhhhhm
+....uhhHHhhhhhhhm
+...uhHHhhhhddhhhhmM
+..uhHmhMhhhdhhmhHhmM
+.uhhMmmhhhdhhHmmhhhHm
+.hhMhhhhhhdhhhhhhphhm
+hhhhhhhdhpdhhhhhdpshhH
+hhdhhdhhppdhhhdpppsdhh
+hhdhddd...dhhd......hh
+hhdhd......dd.......dh
+hddh.................h
+dddh................dh
+.dhhh...............dh
+..dhhh.............dhd
+..ddhhhd..........dhhd
+...ddhhh..........dhd
+....dhhd.........dhd
+.....dhd.........dd
 ......dd
 """)
-    t.stamp(33,10,"""
-Mmh
-hMMm
-hhMmm
-dhhHm
-.hhhm
-.hdhmh
-..dhmh
-..dhh
-..hHh
-.dhhd
-dhhd
-.hhd
-.hhd
-.hhh
-.hHd
-.dd
-.d
-""")
-    t.stamp(14,6,"""
-.........uuhhd
-......uhhhhdddhm
-....uhhhHHhhddhhhM
-...uhhHHHhhddhhhhmM
-..uhhHMhhhdhhhhhhhmM
-.hhHMMmhhhdhhhmmMmhh
-hhHmhMhhhdhMhMhhhdhh
-hHhhhhhhhdhhhhhhdphhh
-hhhhhhhhdphhhhhhdphhh
-hhddhhhdpphhhdhdp..hh
-dddhhhd...hhdhd....hh
-hdhhhd....hdhd......h
-ddhhd.....dhd
-.hdd.....dd
-.dd
-""")
-    t.stamp(22,14,"""
-.h..hh
-..ddhh
-....dh
-""")
-    t.stamp(17,19,"""
-hp..............pb
-hPp.............PP
-.hpPp...........ps
-..bpp...........p
+    # 兩側頭髮框住臉頰，眼角和笑肌之間留出一行亮色。
+    t.stamp(16,13,"""
+...hhhdpdhhhhdphhd
+..hhdppsphhdpsssdhd
+.dhdpsssphdpssssphd
+.dhpsssssppssssssdh
+.dhpssssspsssssssdh
+.dhpsssssssssssssd
+.dhpsssssssssssssd
+..dpPPpssssssssPPd
+..hdppssssssssssp
+...hhdppsssssssp
+.....ddppsssssp
 """)
     if mood=='squeeze':
-        t.stamp(20,16,"""
-kk............k
-..kk........kk
-...kk......kk
-..kk........kk
-kk............k
+        t.stamp(19,16,"""
+kk...........kk
+..kk.......kk
+....k.....k
+..kk.......kk
+kk...........kk
 """)
-        t.stamp(26,22,"""
-.ii
-iRRi
-iaai
-.ii
-""")
+        t.stamp(25,20,'iii\niri')
     elif mood=='smile':
         t.stamp(19,17,"""
 ..kkk.......kkk
-kkkkkk.....kkkkk
-kk............kk
+.kkkkk.....kkkkk
+k.....k...k.....k
 """)
-        t.stamp(26,22,"""
-i..i
-.ii
-""")
+        t.stamp(25,20,'i..i\n.ii')
     else:
-        t.stamp(18,16,"""
-khkhhp
-.kkkkkk
-.WAWkkp
-.sWoEOs
-.sWoyl
-...lYp
-""")
-        t.stamp(30,15,"""
-..hhk
-.kkkkk
-.WkWk
-sWoEA
-sWoll
-.sYyp
+        # 琥珀虹膜同高，深色睫毛與眼白只佔一列。
+        t.stamp(18,14,"""
+...pssp...pssp
+..kkkkk...kkkk.
+.kkdWkd...dWkkk
+..wdEkO...dEkO
+..wAloo...Aloo
+....yyp....yyp
 """)
         if mood=='wince':
-            t.rect('s',19,17,6,5)
-            t.line('s',20,16,22,16)
-            t.line('k',19,19,21,18,23,18,24,19)
-        t.stamp(26,21,"""
-i..i
-.ii
+            t.rect('s',18,15,7,5)
+            t.line('k',18,18,20,17,22,17,24,18)
+        t.stamp(25,20,'i..i\n.ii')
+    # 山茶、結繩與金鈴
+    t.stamp(9,9,"""
+...raR
+..raarR..gG
+.rrryrrRGg
+.aryYorR
+.rroyrrR
+wRrrRrE
+w.RRrE
+Wr..w
+.wrrw
 """)
-    t.stamp(19,21,"""
-PPp..........PP
-""")
-    # 山茶花、紅白結繩和一對金鈴
-    t.stamp(8,11,"""
-..rWWr
-.Wr..rr
-rr...w
-Ww..wR
-.rwRr
-..wr
-""")
-    t.stamp(10,8,"""
-...rra
-.aarar..gG
-.rrrRrrGg
-.rRyYarR
-..ryyrRR
-.ErRrR
-..RRR
-""")
-    t.stamp(11,14,"""
-.r..W
-.R.Rw
-.y..R
+    t.stamp(11,16,"""
+.r..r
+.y.Wr
 yYl.y
-loOYYl
-.OkylO
-..R.O
+loOyYl
+.k.loO
+....k
 """)
-    t.stamp(11+sway,20,"""
+    t.stamp(10+sway,21,"""
 .Rw
 RrwR
-RrWr
-RrWra
-E..rR
+RrwRr
+Ew.rR
 ...R
 """)
     return t
 
 def robe(kick):
     t=Layer()
-    # 交領、朱袴、腰間的翡翠珠
-    t.poly('R',18,31,23,25,29,25,32,32,30,34,16,34)
-    t.stamp(18,23,"""
-....bippb
-..BDwBBpwDB
-.BWwrBwrrwBw
-rBWWwrrwwWwRr
-BDwwwrwwwwBBB
-.DBwwwwwwBB.
-..EkdkkdkkE
-..loylyolyl
-..dyoyyGyyo
-.dEErkygnrrE
-.BErRkGgkrErR
-.wrRrklokrEraB
-wERRrkyykRrRrb
+    # 領口、腰封與褶裙以同一條垂直中線對位。
+    t.stamp(17,22,"""
+.....ipppi
+...DBwppBwDB
+..BwWwrrwWwBw
+.rBwwwrrwWwwwR
+rRBwwrrwwwwwRrR
+ryRwrRwwwwwRryR
+.RBrrwwwwwBB.R
+..EkkkEyylokE
+..doyyloGngkk
+..kylddEGGgRE
+..rkrrrEkoErr
 """)
-    t.stamp(16+kick,32,"""
-...wRrRrEkGgkrERrb
-..BwErRrkryokrErarB
-.BwrRrRrRkyokRRrrRb
-wBrroyrRRryRrRylrEr
-BEERERrrRErrrREEEED
-""")
-    t.stamp(19,26,"""
-rR
-ayr
-.R
+    t.stamp(14+kick,32,"""
+....BWkErrEkoErrkB
+...BwRkrraRkyRrrRrB
+..BwrRkrraRkyRrrRrRB
+.BwryEraarrRkRryyRryB
+EEERRErrrrrRkRRRREEEE
 """)
     return t
 
 def sleeve(far):
     t=Layer()
     if far:
-        t.stamp(29,26,"""
-.rr
-rayrw
-.RbwwR
-.ywwwrBpsp
-.oBwwrWBpb
-..BwwrWD
-..DwwrwD
-...Bwrw
-...DrwD
-....EE
+        t.stamp(29,25,"""
+.rrr
+ryrwwB
+.RwWwwRBps
+.BwwWwrWBp
+.BwwwBrWB
+..BwBBrwD
+...BBBrwD
+....DBrw
+.....DrR
+......R
 """)
     else:
-        t.stamp(14,26,"""
-.....RrR
-....rwRyl
-...rBwBr
-..BwwWB
-.BwWWwB
-wrwwwB
-rrrwBB
-kERrwD
-pspED
-pbBwr
-..BDr
-..Br
-..r
+        t.stamp(10,25,"""
+........rr
+......wryrR
+.....wWWRr
+....wWWwwB
+...BwWWwBD
+..rwWWwwB
+.rwrwwBBB
+.kERrwBBD
+.pspERwB
+.ppbDwrB
+....Bwr
+....DrR
+.....R
 """)
     return t
 
 def lantern(sway):
     t=Layer()
-    t.stamp(13+sway,30,"""
-..y.
-.kok
-.yoy
-RrarR
-rayar
-ryYor
-.olk
-..r
-..r
+    t.stamp(8+sway,31,"""
+...y
+..oyo
+.EyoyE
+Rraaaar
+raoyoar
+royWYor
+.royor
+..EoE
+...y
+..rRr
 """)
     return t
 
 def foot(lift):
     t=Layer()
-    t.stamp(19,34,"""
-.kkd
-.ddd
-.fdk
-drrr
-RyloE
-hFhkr
-khfddk
-rrRRRE
+    t.stamp(16,35,"""
+..dddk
+..ffdk
+..ffdk
+.rRRrr
+.oyoyk
+.hofddk
+hFfhhdd
+rRRrrrr
 """)
     if lift:
         t.im=t.im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        return t, -4
+        return t, -9
     return t,0
 
 def make_frame(action,index):
@@ -415,7 +328,7 @@ def make_frame(action,index):
         t.add(tail(sway),1,-1)
         t.add(pony(sway),2,6)
         t.add(robe(sway),-1,0)
-        for side in (-3,6):
+        for side in (0,9):
             boot,dx=foot(False)
             t.add(boot,side+dx,-3)
         t.add(head('squeeze' if i in (1,2) else 'look',1,sway),0,6)
@@ -435,17 +348,13 @@ DBBwwwBrrwBb
         dx=[-3,-1,2,3,0,-3][phase] if running else 0
         dy=[0,-1,-1,0,-2,-4][phase] if running else 0
         boot,offset=foot(running and phase==5)
-        t.add(boot,(7 if leg else 0)+dx+offset,dy)
+        t.add(boot,(10 if leg else 0)+dx+offset,dy)
     t.add(robe(-sway if running else 0),0,bounce)
     t.add(sleeve(True),-sway,bounce)
     t.add(sleeve(False),sway*2 if running else 0,bounce-sway)
-    t.add(lantern(sway),0,bounce)
+    t.add(lantern(sway),sway*2 if running else 0,bounce-sway)
     t.add(head(mood,twitch,sway),lean,max(-1,bounce))
-    t.stamp(22,26+bounce,"""
-BWwRrww
-.BrrwwB
-.RrwwBD
-""")
+
     if hurt:
         t.line('y',37,7,40,4)
         t.line('a',39,10,43,9)

@@ -7,6 +7,7 @@ import { buyOk, onClick, renderLobby, setState } from './11_panels.js';
 import { NET } from './12_net.js';
 // ---------------------------------------------------------------- 11-29 outfits (skins.js): look + skill effects only, bought with crystals / rubies
 const SKINS = window.ABYSS_SKINS ?? { explorer: { name: "深淵探索者", cost: 0, cur: "c", icon: "🔵", desc: "", fx: { c: ["#4a8aff", "#7ad0ff", "#e8eeff"], shape: "sq" } } };
+const featuredSkins = new Map([["foxfire", "fox"], ["stardust", "witch"], ["lily", "lily"]]);
 const ownedSkin = (k) => (SKINS[k] && (SKINS[k].cost === 0 || meta.skins?.[k]) ? k : "explorer");
 const rubies = () => Math.max(0, achDone().length - (meta.rubySpent || 0));
 // effects: "skill" = big burst when the character skill is used, "roll" = small trail, "clear" = flourish when a room is cleared.
@@ -21,13 +22,13 @@ function playFx(skin, kind, x, y) {
   const N = skin === "abyss" || skin === "prism" ? 30 : 22;
   for (let i = 0; i < N; i++) { const a = i / N * TAU, sp = 150 + Math.random() * 60; fxPart({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.8, c: pick(i), s: 5 + Math.random() * 2, sh, rot: a }); }
   for (let i = 0; i < 10; i++) fxPart({ x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 20, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, life: 0.6, c: pick(i + 1), s: 3, sh });
-  if (skin === "foxfire" || skin === "stardust") {
+  if (featuredSkins.has(skin)) {
     // 只沿用原有粒子預算，房客從同一個造型事件在本機畫出特效。
-    const red = skin === "foxfire", count = G.particleTier === 0 ? 4 : 8;
+    const red = skin === "foxfire", lily = skin === "lily", count = G.particleTier === 0 ? 4 : 8;
     for (let i = 0; i < count; i++) {
       const a = (i + .5) * TAU / count, u = Math.cos(a), v = Math.sin(a);
       fxPart({ x: x + u * 18, y: y + v * 18, vx: u * 50 - v * 72, vy: v * 50 + u * 72 - 12,
-        life: .77, s: 6, c: red ? (i % 2 ? "#ffaf4e" : "#e55236") : "#ffe39a", sh: red ? "maple" : "stardust", rot: a });
+        life: .77, s: 6, c: lily ? "#fffbee" : red ? (i % 2 ? "#ffaf4e" : "#e55236") : "#ffe39a", sh: lily ? "bell" : red ? "maple" : "stardust", rot: a });
     }
   }
   if (skin === "lantern") for (let i = 0; i < 18; i++) fxPart({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 40, vx: (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 30, life: 2.2, c: pick(i), s: 3, sh: "firefly" });
@@ -45,6 +46,22 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
     case "leaf": cx.save(); cx.translate(x, y); cx.rotate((p.rot ?? 0) + p.life * 6); cx.fillRect(-s / 2, -1.5, s, 3); cx.fillRect(-1, -s / 3, 2, s / 1.5); cx.restore(); break;
     case "shard": cx.save(); cx.translate(x, y); cx.rotate(p.rot ?? 0); cx.beginPath(); cx.moveTo(s, 0); cx.lineTo(-s / 2, -2); cx.lineTo(-s / 2, 2); cx.closePath(); cx.fill(); cx.restore(); break;
     case "flame": cx.fillRect(x - s / 2, y - s / 2, s, s); cx.fillStyle = "#fff0a0"; cx.fillRect(x - 1, y - 1, 2, 2); break;
+    case "lily": {
+      const u = Math.round(x), v = Math.round(y), r = s >= 5 ? 2 : 1;
+      if (G.bloomK && G.particleTier !== 0 && r > 1) moonGlow(u, v, 8, "88,238,199", .38);
+      cx.fillRect(u - r, v - 1, r * 2 + 1, 3);
+      cx.fillRect(u - r + 1, v - 2, r * 2 - 1, 5);
+      cx.fillStyle = "#f5fff1"; cx.fillRect(u - 1, v - 1, 1, 2);
+      break;
+    }
+    case "bell": {
+      const u = Math.round(x), v = Math.round(y);
+      cx.fillStyle = "#87da80"; cx.fillRect(u, v - 4, 1, 3); cx.fillRect(u + 1, v - 4, 2, 1);
+      cx.fillStyle = "#bcf4ce"; cx.fillRect(u - 2, v - 2, 5, 4); cx.fillRect(u - 3, v + 1, 7, 2);
+      cx.fillStyle = "#fffdf1"; cx.fillRect(u - 2, v - 1, 4, 3); cx.fillRect(u - 1, v - 2, 2, 1);
+      cx.fillStyle = "#ffcf59"; cx.fillRect(u, v + 2, 1, 2);
+      break;
+    }
     case "foxfire": {
       const u = Math.round(x), v = Math.round(y), side = (p.rot || 0) < Math.PI ? 1 : -1;
       if (G.bloomK && G.particleTier !== 0 && s >= 5) moonGlow(u, v, 9, "255,120,48", .42);
@@ -73,10 +90,10 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
 }
 let skinPending = false;
 function showSkinPortrait(k, name) {
-  if ($("skinPortrait") || (k !== "foxfire" && k !== "stardust")) return;
+  if ($("skinPortrait") || !featuredSkins.has(k)) return;
   const dialog = document.createElement("dialog"), portrait = new Image(), bar = document.createElement("div");
   dialog.id = "skinPortrait"; dialog.setAttribute("aria-label", name); portrait.alt = name;
-  portrait.src = "art/claude/player/portrait_" + k + ".png?v=202612182132";
+  portrait.src = "art/claude/player/portrait_" + k + ".png?v=202612182203";
   const label = document.createElement("b"), close = document.createElement("button");
   label.textContent = name; close.className = "meta"; close.textContent = "返回";
   bar.append(label, close); dialog.append(portrait, bar); document.body.appendChild(dialog);
@@ -112,10 +129,10 @@ function renderSkins() {
   const cur = ownedSkin(meta.skin);
   $("skinInfo").textContent = `💎 結晶 ${meta.crystals}　🔴 紅寶石 ${rubies()}（達成成就獲得）　造型只改外觀和技能特效，不影響數值；連線時隊友也看得到。`;
   for (const [k, S] of Object.entries(SKINS)) {
-    const featured = k === "foxfire" || k === "stardust";
+    const featured = featuredSkins.get(k);
     const own = S.cost === 0 || meta.skins[k], b = document.createElement("button"); b.className = "skin" + (k === cur ? " on" : "") + (S.cur === "r" ? " rare" : "");
     b.dataset.skin = k; b.disabled = skinPending; b.setAttribute("aria-pressed", String(k === cur));
-    const img = (ART.ok.claude || featured) ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612182132" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
+    const img = (ART.ok.claude || featured) ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612182203" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
     const price = S.cur === "r" ? `🔴${S.cost}` : `💎${S.cost}`;
     b.innerHTML = `<div class="pv">${img}</div><b>${S.icon} ${S.name}</b><span>${k === cur ? "✔ 穿著中" : own ? "點一下換上" : `${price} 購買`}</span><small>${S.desc}</small>`;
     b.onclick = () => {
@@ -133,7 +150,7 @@ function renderSkins() {
     };
     if (featured) {
       const slot = document.createElement("div"), view = document.createElement("button");
-      slot.className = "moonSkin " + (k === "foxfire" ? "fox" : "witch");
+      slot.className = "moonSkin " + featured;
       view.className = "portraitButton"; view.textContent = "查看立繪";
       view.setAttribute("aria-label", S.name + " · " + view.textContent);
       view.onclick = () => showSkinPortrait(k, S.name);

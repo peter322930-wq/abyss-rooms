@@ -6,6 +6,8 @@ window.ABYSS_EN = Object.assign(window.ABYSS_EN || {}, {
   "星砂魔女": "Stardust Witch",
   "朱燈引路，翻滾拖曳狐火，施展技能時紅楓飛舞。": "Roll to leave a trail of foxfire. Skills scatter crimson maple leaves.",
   "星圖藏在帽簷下，翻滾灑落星砂，施展技能時群星綻放。": "A star map lines her hat. Rolling scatters stardust and skills burst into stars.",
+  "鈴蘭藥師": "Lily Apothecary",
+  "翻滾時露珠飛濺，施展技能時白鈴蘭繞身綻放。": "Dew trails her rolls. Skills summon a ring of lily bells.",
   "查看立繪": "View portrait",
   "像素・Claude 版": "Pixel (Claude set)",
   "⚠ 存檔被手動修改過（檢查碼不符），已重置成新存檔。": "⚠ Your save was edited by hand (checksum mismatch) and has been reset.",

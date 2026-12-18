@@ -8,7 +8,7 @@ async function run() {
   if (out) fs.mkdirSync(out,{recursive:true})
   const browser = await launch()
   try {
-    for (const id of ['foxfire','stardust']) {
+    for (const id of ['foxfire','stardust','lily']) {
       const p = await localPage(browser,{viewport:{width:1280,height:768}})
       const errors = [], api = []
       p.on('pageerror',e=>errors.push(e.message))
