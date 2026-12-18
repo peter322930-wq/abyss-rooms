@@ -251,6 +251,58 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
+// Load only the current biome. Retain two decoded plates for low-memory devices.
+// The scene is decoration: no baked enemies, doors, barriers, hazards or projectiles.
+const MOON_SCENES = ["", "garden", "frost", "forge", "dusk"];
+const MOON_BG = new Map();
+function moonPlateReady(stage) {
+  if (!MOON_SCENES[stage]) return false;
+  let im = MOON_BG.get(stage);
+  if (!im) {
+    im = new Image(); im.decoding = "async";
+    im.src = "art/moon/" + MOON_SCENES[stage] + ".webp";
+    if (MOON_BG.size >= 2) MOON_BG.delete(MOON_BG.keys().next().value);
+    MOON_BG.set(stage, im);
+  }
+  return im.complete && im.naturalWidth > 0;
+}
+function drawMoonPlate(ctx, stage, hub = false) {
+  if (!moonPlateReady(stage)) return false;
+  const im = MOON_BG.get(stage), w = im.naturalWidth, h = im.naturalHeight;
+  // Fit the lintel above the first walkable row and keep the lower shoreline behind the threshold.
+  const wall = Math.round(h * .23), edge = Math.round(h * .898), top = hub ? 92 : 74;
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(im, 0, 0, w, wall, 0, 0, VW, top);
+  ctx.drawImage(im, 0, wall, w, edge - wall, 0, top, VW, 440 - top);
+  ctx.drawImage(im, 0, edge, w, h - edge, 0, 440, VW, 40);
+  if (!hub) {
+    // Lightly veil decorative trim that overlaps the playable floor.
+    ctx.fillStyle = "rgba(6,15,24,.25)";
+    ctx.fillRect(40, 40, VW - 80, top - 40);
+    ctx.fillStyle = "rgba(6,15,24,.13)";
+    ctx.fillRect(40, top, 38, 440 - top); ctx.fillRect(VW - 78, top, 38, 440 - top);
+  }
+  ctx.restore(); return true;
+}
+const LAMP_POINTS = [
+  [], [[145,46],[750,332]], [[111,50],[759,368],[314,28],[484,28]], [[70,48],[48,391],[754,391],[145,65],[656,65]], [[125,60],[764,359]]
+];
+function courtLamps(floor, hub = false) {
+  if (!G.bloomK) return;
+  const phase = CTRL.dimFlash ? 0 : performance.now() / 660;
+  const moon = ["", "255,208,93", "134,203,255", "255,113,24", "189,135,255"][floor];
+  const lamp = floor === 4 ? "198,154,255" : floor === 3 ? "255,91,34" : "255,167,50";
+  cx.save(); cx.globalCompositeOperation = "lighter";
+  moonGlow(400, hub ? 42 : 35, 63, moon, .83);
+  moonGlow(400, hub ? 45 : 36, 32, moon, .48);
+  for (const [x,y] of LAMP_POINTS[floor]) {
+    const py = hub && y < 80 ? y * 1.24 : y;
+    moonGlow(x, py, 74, lamp, .56 + .06 * Math.sin(phase + x));
+    moonGlow(x, py, 28, lamp, .79);
+  }
+  cx.restore();
+}
+
 // Moon Court. Device-only preferences never change collision, bullet count or timing.
 function syncVisualSettings() {
   const tier = CTRL.quality === "low" || (CTRL.quality === "auto" && G.autoLow) ? 0 :
@@ -5064,7 +5116,7 @@ function draw() {
   drawTorches();
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) drawAmbient(F);
-  if (G.bloomK) drawRoomLighting(F);
+  if (G.bloomK) { drawRoomLighting(F); if (BGC.plate) courtLamps(G.R.floor); }
   if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
   drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
@@ -5125,11 +5177,14 @@ function draw() {
   drawBigMap();   // 12-05 點小地圖放大
 }
 // 12-02 靜態房間圖層快取：房間、門鎖狀態、木箱有沒有被打破、像素圖載好了沒、畫質、解析度，任何一個變了才重畫
-const BGC = { cv: null, ctx: null, info: null, grid: new Uint8Array(RW * RH), lava: [], torches: [], amb: [] };
+const BGC = { cv: null, ctx: null, info: null, grid: new Uint8Array(RW * RH), lava: [], torches: [], amb: [], plate: false, glints: [] };
+function courtPlateReady() {
+  return typeof moonPlateReady === "function" && !!moonPlateReady(G.R.floor);
+}
 function roomCached(pix) {
   // 連線可能原地改格子，也可能換成內容相同的新陣列。直接比對小型快照，免產生字串與雜湊碰撞。
   const k = BGC.info, r = G.room;
-  if (!k || k.floor !== G.R.floor || k.depth !== G.R.depth || k.x !== r.x || k.y !== r.y ||
+  if (!k || !!k.plateReady !== courtPlateReady() || k.floor !== G.R.floor || k.depth !== G.R.depth || k.x !== r.x || k.y !== r.y ||
       k.locked !== locked() || k.pix !== pix || k.low !== lowVisuals() || k.gfx !== gfxOn() ||
       k.width !== cx.canvas.width || k.height !== cx.canvas.height || k.complete !== (ART.done === ART.total)) return false;
   for (let y = 0, i = 0; y < RH; y++) {
@@ -5140,16 +5195,25 @@ function roomCached(pix) {
 }
 function bakeRoom(F, st, pixFloor) {
   BGC.info = null;
-  const main = cx, W = main.canvas.width, H = main.canvas.height;
+  const main = cx, W = main.canvas.width, H = main.canvas.height, plateReady = courtPlateReady();
   if (!BGC.cv) { BGC.cv = document.createElement("canvas"); BGC.ctx = BGC.cv.getContext("2d"); }
   if (BGC.cv.width !== W || BGC.cv.height !== H) { BGC.cv.width = W; BGC.cv.height = H; }
   const c = BGC.ctx; c.setTransform(W / VW, 0, 0, H / VH, 0, 0); c.imageSmoothingEnabled = false; c.clearRect(0, 0, VW, VH);
   setCx(c);
   try {
     cx.fillStyle = F.floor; cx.fillRect(0, 0, VW, VH);
+    // 背景只進入靜態快取一次。載入前或失敗時保留四組完整地磚和牆面。
+    BGC.plate = false;
+    if (typeof drawMoonPlate === "function") {
+      cx.save();
+      try { BGC.plate = !!drawMoonPlate(cx, G.R.floor); } finally { cx.restore(); }
+    }
     BGC.lava = [];
     for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
       const v = G.room.grid[y][x], px = x * T, py = y * T;
+      if (v === 1 && BGC.plate && (x === 0 || y === 0 || x === RW - 1 || y === RH - 1)) {
+        drawCourtEdge(x, y, px, py); continue;
+      }
       if (v === 5) { BGC.lava.push([x, y]); continue; }   // 岩漿格會動，留給每格即時畫
       if (pixFloor && drawPixTile(st, v, x, y, px, py)) continue;
       if (v === 0) { if ((x + y) % 2) { cx.fillStyle = "rgba(255,255,255,0.025)"; cx.fillRect(px, py, T, T); } if (isDoorTile(x, y)) { cx.fillStyle = locked() ? "#8a2a2a" : F.accent; cx.fillRect(px + 2, py + 2, T - 4, T - 4); } continue; }
@@ -5160,18 +5224,19 @@ function bakeRoom(F, st, pixFloor) {
     }
     for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (G.room.grid[y][x] === 6) drawCover(x, y, x * T, y * T);
     drawRoomDecor(F);
-    if (gfxOn()) gfxBake();
-    if (!lowVisuals()) {   // 四周暗角（以前每格畫一次全畫面的漸層）
+    if (gfxOn() && !BGC.plate) gfxBake();
+    if (!lowVisuals() && !BGC.plate) {   // 四周暗角（以前每格畫一次全畫面的漸層）
       cx.save(); cx.globalCompositeOperation = "multiply";
       const shade = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * .22, VW / 2, VH / 2, Math.max(VW, VH) * .72);
       shade.addColorStop(0, "rgba(255,255,255,.96)"); shade.addColorStop(1, "rgba(28,25,42,.58)"); cx.fillStyle = shade; cx.fillRect(0, 0, VW, VH); cx.restore();
     }
   } finally { setCx(main); }
-  BGC.torches = torchSpots();
+  BGC.torches = BGC.plate ? [] : torchSpots();
+  prepareCourtReflections();
   BGC.amb = []; for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { const v = G.room.grid[y][x]; if (v === 5 || (v === 0 && hashRoom(x, y, 7) < 0.025)) BGC.amb.push([x, y]); }
   // 散圖回退時 floor_0 可能比牆、木箱早載入。等整批結束再重畫一次，不必每張都重畫。
   for (let y = 0; y < RH; y++) BGC.grid.set(G.room.grid[y], y * RW);
-  BGC.info = { floor: G.R.floor, depth: G.R.depth, x: G.room.x, y: G.room.y, locked: locked(), pix: pixFloor,
+  BGC.info = { plateReady, floor: G.R.floor, depth: G.R.depth, x: G.room.x, y: G.room.y, locked: locked(), pix: pixFloor,
     low: lowVisuals(), gfx: gfxOn(), width: W, height: H, complete: ART.done === ART.total };
 }
 // 12-02 火把／玩家的光：先畫好一張光暈圖，之後縮放貼上（以前每盞燈每格都新建一個漸層）
@@ -5185,22 +5250,116 @@ function glowImg() {
 // 12-01 地牢裝飾＋環境動畫＋光影（Codex 初版，Claude 補：每間房不同、火把本體、熔岩氣泡）
 function hashRoom(x, y, salt = 0) { let h = (x * 374761393 + y * 668265263 + G.R.floor * 1442695041 + salt * 1274126177 + ((G.room?.x ?? 0) * 92821 + (G.room?.y ?? 0) * 68917 + (G.R.depth ?? 0) * 7919) * 2654435761) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
 function lowVisuals() { return !!G.lowFx; }   // 和 resize 一致，手動切回高畫質時不受先前自動降畫質影響
-function drawRoomDecor(F) {
-  const floor = G.R.floor;
-  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
-    const v = G.room.grid[y][x], r = hashRoom(x, y);
-    if (v === 1 && r < 0.19) { const px = x * T, py = y * T; cx.strokeStyle = floor === 2 ? "rgba(170,225,255,.28)" : floor === 4 ? "rgba(190,170,255,.28)" : "rgba(12,15,12,.48)"; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(px + 9 + Math.floor(r * 20), py + 5); cx.lineTo(px + 15, py + 13); cx.lineTo(px + 12, py + 20); cx.stroke(); }
-    if (v !== 0 || r > 0.12) continue;
-    const px = x * T, py = y * T;
-    if (floor === 1) { cx.fillStyle = "rgba(86,135,68,.25)"; cx.fillRect(px + 7, py + 8, 10, 4); cx.fillRect(px + 12, py + 5, 7, 3); }
-    else if (floor === 2) { cx.fillStyle = "rgba(160,220,245,.26)"; cx.fillRect(px + 8, py + 8, 3, 2); cx.fillRect(px + 22, py + 18, 2, 2); }
-    else if (floor === 3) { cx.fillStyle = "rgba(255,105,40,.18)"; cx.fillRect(px + 8, py + 10, 7, 3); }
-    else { cx.fillStyle = "rgba(185,165,255,.19)"; cx.fillRect(px + 10, py + 12, 5, 3); }
-    if (r < 0.035) { cx.fillStyle = floor === 2 ? "#9cc9d2" : floor === 4 ? "#b7a6c7" : "#827b67"; cx.fillRect(px + 25, py + 27, 4, 2); cx.fillRect(px + 29, py + 28, 3, 1); }
+// 庭院的輪廓以實際碰撞格為準。上方月門不疊牆，其他三邊只沿落腳處留一條石檻。
+const COURT_COLORS = {
+  1: ["#0b2624", "#2b592f", "#629121", "#b4d440", "#fff0bd", "#ffe38d"],
+  2: ["#0c2039", "#335882", "#6aa8d8", "#c8f3ff", "#f1fffe", "#94e8ff"],
+  3: ["#2a1021", "#782033", "#ad3523", "#ed682e", "#ffbf73", "#ff9846"],
+  4: ["#170f2a", "#4c3069", "#9258a4", "#eba0ec", "#fff0fd", "#ddaeff"]
+};
+function drawCourtEdge(x, y, px, py) {
+  if (!y || (y === RH - 1 && (x === 0 || x === RW - 1))) return;
+  const s = COVER_PAL[G.R.floor] || COVER_PAL[1], horizontal = y === RH - 1;
+  const sx = x ? px : px + T - 4, sy = py;
+  cx.globalAlpha = 0.58;
+  cx.fillStyle = s.out; cx.fillRect(sx, sy, horizontal ? T : 4, horizontal ? 4 : T);
+  cx.fillStyle = s.top;
+  if (horizontal) cx.fillRect(sx + 1, sy + 1, T - 3, 1);
+  else cx.fillRect(sx + (x ? 1 : 2), sy + 1, 1, T - 3);
+  cx.globalAlpha = 1;
+}
+// 稀疏成叢的葉片只長在足下或院牆邊，四季用不同配色。
+function courtSprig(x, y, turn, color, flower) {
+  const box = (dx, dy, w, h, k) => {
+    cx.fillStyle = color[k]; cx.fillRect(x + (turn ? -dx - w : dx), y + dy, w, h);
+  };
+  box(-7, -1, 15, 3, 0); box(-3, 1, 5, 2, 0);
+  box(-3, -2, 7, 3, 1); box(-9, -4, 6, 2, 1); box(-7, -2, 4, 1, 2);
+  box(-10, -5, 4, 1, 3); box(-5, -4, 3, 1, 2); box(-2, -6, 2, 5, 1);
+  box(-3, -8, 2, 5, 2); box(-4, -9, 2, 3, 3); box(1, -4, 3, 3, 1);
+  box(3, -5, 4, 3, 2); box(5, -6, 4, 1, 3); box(5, -2, 3, 1, 2);
+  box(0, -2, 4, 1, 3); box(-4, 0, 3, 1, 2); box(-2, 0, 2, 1, 3);
+  if (flower) {
+    box(2, -9, 1, 7, 2); box(0, -10, 2, 2, 4); box(3, -10, 2, 2, 4);
+    box(2, -12, 1, 2, 4); box(2, -8, 1, 2, 4); box(2, -10, 1, 2, 5);
   }
+}
+function drawRoomDecor(F) {
+  const g = G.room.grid, colors = COURT_COLORS[G.R.floor] || COURT_COLORS[1];
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+    const px = x * T, py = y * T, v = g[y][x], r = hashRoom(x, y, 8);
+    const edge = !x || !y || x === RW - 1 || y === RH - 1;
+    if (v === 1 && edge && !BGC.plate) {
+      if (r < 0.58) courtSprig(px + 13 + (r * 23 | 0), py + 28, r < 0.3, colors, r < 0.16);
+      if (!y && r < 0.45) {
+        for (let i = 0; i < 3; i++) {
+          const len = Math.floor(hashRoom(x, i, 52) * 9) + 3, dx = px + 4 + i * 4;
+          cx.fillStyle = colors[1]; cx.fillRect(dx, 0, 1, 2 * len);
+          for (let k = 0; k < len; k++) {
+            cx.fillStyle = colors[1 + k % 3]; cx.fillRect(dx - (k % 2 ? 3 : 0), 2 * k, 4, 2);
+          }
+        }
+      }
+      continue;
+    }
+    if (v !== 0 || edge) continue;
+    const up = g[y - 1][x], above = y > 1 && (up === 1 || up === 2 || up === 6);
+    if (above && (BGC.plate || !gfxOn())) {
+      cx.fillStyle = "rgba(1,8,17,.42)"; cx.fillRect(px + 2, py, T - 4, 4);
+      cx.fillStyle = "rgba(1,8,17,.24)"; cx.fillRect(px + 4, py + 4, T - 6, 3);
+    }
+    if (above && r < 0.53 && up !== 2) {
+      courtSprig(px + (r < .24 ? 10 : 30), py + 5, r < .24, colors, r < .12);
+    } else if (!BGC.plate && (x === 1 || x === RW - 2 || y === 1 || y === RH - 2) && r < .34) {
+      courtSprig(px + (x === 1 ? 10 : 28), py + 24, x === 1, colors, r < .13);
+    } else if (r < .085) {
+      cx.globalAlpha = .42;
+      for (let j = 0; j < 9; j++) {
+        const k = hashRoom(x, y, 90 + j);
+        cx.fillStyle = colors[k < .6 ? 1 : 2]; cx.fillRect(px + 6 + 2 * j, py + 19 - Math.floor(k * 4), 2, 1 + (j % 2));
+      }
+      cx.globalAlpha = 1;
+    }
+  }
+}
+// 月光在石面積水上形成短短的橫向倒影。位置只在換房或破箱時重新計算。
+function prepareCourtReflections() {
+  BGC.glints = [];
+  const floor = G.R.floor, colors = COURT_COLORS[floor] || COURT_COLORS[1];
+  const add = (x, y, n, c) => {
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (G.room.grid[ty]?.[tx] !== 0 || isDoorTile(tx, ty)) return;
+    BGC.glints.push({ x, y, n, c, phase: hashRoom(x, y, 62) * TAU });
+  };
+  if (BGC.plate) {
+    add(VW / 2, 62, 10, colors[5]);
+    if (floor === 1) { add(111, 243, 8, "#7ed4d1"); add(591, 380, 7, "#8ee6e5"); }
+    if (floor === 2) { add(247, 365, 7, colors[5]); add(588, 381, 7, colors[5]); }
+    if (floor === 3) { add(113, 372, 5, colors[5]); add(695, 374, 5, colors[5]); }
+    if (floor === 4) { add(124, 245, 6, "#8cbcff"); add(591, 386, 7, "#8cbcff"); }
+  } else {
+    for (const [x, y] of BGC.torches) add(x, y + 30, 8, colors[5]);
+  }
+}
+function drawCourtReflections(sec) {
+  const q = CTRL.dimFlash ? 0 : sec;
+  for (const a of BGC.glints) {
+    if (outsideView(a.x, a.y, 35)) continue;
+    cx.fillStyle = a.c;
+    for (let i = 0; i < a.n; i++) {
+      const wave = Math.sin(q * 1.9 + i * 2.3 + a.phase), y = a.y + i * 3;
+      const x = a.x + Math.round(5 * wave) - 5 + (i % 3);
+      if (G.room.grid[Math.floor(y / T)]?.[Math.floor(x / T)] !== 0) continue;
+      cx.globalAlpha = (0.55 + 0.19 * wave) * (1 - i / a.n);
+      cx.fillRect(x, y, 4 + (i * 7 % 10), 1 + (i % 3 === 0 ? 1 : 0));
+      if (!(i % 2)) cx.fillRect(x + 12, y + 1, 3, 1);
+    }
+  }
+  cx.globalAlpha = 1;
 }
 function drawAmbient(F) {
   const sec = performance.now() / 1000, floor = G.R.floor;
+  drawCourtReflections(sec);
   for (const [x, y] of BGC.amb) {   // 12-02 只跑會動的格子（烘焙時挑好）
     if (outsideView(x * T + T / 2, y * T + T / 2, T / 2 + 4)) continue;
     if (G.room.grid[y][x] === 5) { const r5 = hashRoom(x, y, 11), ph = (sec * 0.7 + r5 * 5) % 1, bx = x * T + 8 + Math.floor(r5 * 22), by = y * T + 10 + Math.floor((r5 * 97) % 20);   // 熔岩氣泡：慢慢鼓起、破掉冒一點火星
@@ -5223,12 +5382,22 @@ function torchSpots() {   // 上方那排牆：每 5 格一支（起點每間房
   return L;
 }
 function drawTorches() {
-  const sec = lowVisuals() ? 0 : performance.now() / 1000, flameC = G.R.floor === 2 ? ["#7ad0ff", "#e0fbff"] : G.R.floor === 4 ? ["#b48aff", "#f0e0ff"] : ["#ff8a2a", "#ffe07a"];
+  const sec = lowVisuals() || CTRL.dimFlash ? 0 : performance.now() / 1000;
+  const lamp = G.R.floor === 2 ? "#9aeeff" : G.R.floor === 4 ? "#efb4ff" : "#ffce44";
   for (const [x, y, ph] of BGC.torches) {
-    cx.fillStyle = "#2a1c10"; cx.fillRect(x - 2, y, 4, 10); cx.fillStyle = "#5a3a1c"; cx.fillRect(x - 1, y, 2, 9); cx.fillStyle = "#3a3a44"; cx.fillRect(x - 4, y - 1, 8, 3);   // 木柄＋鐵托
-    const f = Math.sin(sec * 9 + ph) > 0.2 ? 1 : 0, f2 = Math.sin(sec * 13 + ph * 2) > 0 ? 1 : 0;   // 火焰逐格跳動（像素風，不做平滑）
-    cx.fillStyle = flameC[0]; cx.fillRect(x - 3, y - 6 - f, 6, 6 + f); cx.fillRect(x - 2 + f2, y - 9 - f, 3, 3);
-    cx.fillStyle = flameC[1]; cx.fillRect(x - 1, y - 4 - f, 2, 3);
+    const swing = Math.round(Math.sin(sec * 1.7 + ph)), light = Math.sin(sec * 3 + ph) > 0;
+    cx.fillStyle = "#080e18"; cx.fillRect(x - 1, y - 22, 3, 12); cx.fillRect(x - 7, y - 9, 15, 19);
+    cx.fillRect(x - 10, y - 9, 21, 4); cx.fillRect(x - 5, y - 13, 11, 4);
+    cx.fillStyle = "#d7902a"; cx.fillRect(x, y - 22, 1, 10); cx.fillRect(x - 7, y - 10, 15, 1);
+    cx.fillRect(x - 8, y + 8, 17, 2); cx.fillRect(x - 5, y + 11, 11, 1);
+    cx.fillStyle = lamp; cx.fillRect(x - 5, y - 5, 11, 12);
+    cx.fillStyle = light ? "#fffbcc" : "#fff1a0"; cx.fillRect(x - 2, y - 4, 5, 10);
+    cx.fillStyle = "#773c16"; cx.fillRect(x - 4, y - 5, 1, 12); cx.fillRect(x + 4, y - 5, 1, 12);
+    for (let i = -2; i <= 2; i++) {
+      const d = 2 - Math.abs(i); cx.fillRect(x + d, y + i, 1, 1); cx.fillRect(x - d, y + i, 1, 1);
+    }
+    cx.fillStyle = "#d24324"; cx.fillRect(x - 1, y + 12, 3, 4); cx.fillRect(x - 2 + swing, y + 16, 5, 5);
+    cx.fillStyle = "#ffc544"; cx.fillRect(x - 1, y + 15, 3, 1);
   }
 }
 function drawRoomLighting(F) {
@@ -5293,7 +5462,7 @@ function gfxDark() {
   if (LC.width !== W || LC.height !== H) { LC.width = W; LC.height = H; }
   const c = LC.getContext("2d"), sec = performance.now() / 1000, m = lightMask();
   c.globalCompositeOperation = "source-over"; c.clearRect(0, 0, W, H);
-  c.fillStyle = `rgba(${GFX_DARK[fl] || GFX_DARK[1]},${GFX_A[fl] ?? 0.5})`; c.fillRect(0, 0, W, H);
+  c.fillStyle = `rgba(${GFX_DARK[fl] || GFX_DARK[1]},${(GFX_A[fl] ?? 0.5) * (BGC.plate ? .52 : 1)})`; c.fillRect(0, 0, W, H);
   c.globalCompositeOperation = "destination-out";
   const hole = (x, y, r, a = 1) => { c.globalAlpha = a; c.drawImage(m, (x - r) * S, (y - r) * S, r * 2 * S, r * 2 * S); };
   for (const p of G.PL) if (p.hp > 0 && here(p)) hole(p.x, p.y, 250, 1);
@@ -5340,8 +5509,8 @@ function gfxGrade() {
 // 12-04 主人：Boss 房掩體（格子 6）的美術要配合每一關。苔石地窖＝長苔的石塊、冰晶礦坑＝冰晶塊、熔岩神殿＝黑曜石＋熔岩裂紋、
 // 幽幽之境＝刻符文的幽冥石碑。相連的掩體格會接成一整塊（相鄰那邊不畫邊框）。
 const COVER_PAL = {
-  1: { out: "#1a2219", top: "#8aa07c", body: "#5d7354", dark: "#3d4d39", acc: "#5f9a48", acc2: "#9bd872" },
-  2: { out: "#1b3a4e", top: "#eafaff", body: "#a3d8ef", dark: "#62a6c8", acc: "#ffffff", acc2: "#c9f2ff" },
+  1: { out: "#07171b", top: "#839671", body: "#445e4b", dark: "#253d37", acc: "#709022", acc2: "#c8d44d" },
+  2: { out: "#07172e", top: "#bfecff", body: "#569cc6", dark: "#325a81", acc: "#ffffff", acc2: "#c9f2ff" },
   3: { out: "#120807", top: "#4d3632", body: "#2e1f1c", dark: "#1c1210", acc: "#ff6418", acc2: "#ffd25a" },
   4: { out: "#140e22", top: "#73639e", body: "#4a3d70", dark: "#30274c", acc: "#b8a8ff", acc2: "#f2eaff" },
 };
@@ -5357,6 +5526,14 @@ function drawCover(x, y, px, py) {
   R(P.body, ix, iy, iw, ih);
   if (eU) R(P.top, ix, iy, iw, 9);                       // 上面（受光）
   if (eD) R(P.dark, ix, iy + ih - 8, iw, 8);             // 正面下緣（背光）
+  // 切成細小的石面鑿痕，連接處不重複描邊。
+  if (eU) R(P.dark, ix, iy + 9, iw, 1);
+  if (eD) R(P.out, ix, iy + ih - 3, iw, 1);
+  for (let k = 0; k < 28; ++k) {
+    const bx = ix + Math.floor(hashRoom(x, y, 144 + k) * (iw - 5));
+    const by = iy + 1 + Math.floor(hashRoom(x, y, 182 + k) * (ih - 4));
+    R(k % 3 ? "rgba(3,8,24,.15)" : "rgba(243,231,188,.18)", bx, by, 1 + k % 5, 1 + (k % 4 === 0 ? 1 : 0));
+  }
   if (f === 1) {   // 苔石：石磚縫＋上面長苔、往下垂
     R(P.dark, ix, iy + 19, iw, 2); R(P.dark, ix + (r < 0.5 ? 12 : 22), iy + (eU ? 9 : 0), 2, 10); R(P.dark, ix + (r < 0.5 ? 26 : 8), iy + 21, 2, Math.max(0, ih - 29));
     if (eU) for (let k = 0; k < 5; k++) { const mx = ix + 2 + Math.floor(hashRoom(x, y, 40 + k) * (iw - 6)), len = 3 + Math.floor(hashRoom(x, y, 50 + k) * 9); R(P.acc, mx, iy, 4, 4 + len); R(P.acc2, mx, iy, 4, 2); }
@@ -5369,36 +5546,75 @@ function drawCover(x, y, px, py) {
     if (eU) { R(P.acc, ix + 5 + Math.floor(r * 20), iy + 3, 2, 2); R(P.acc2, ix + 14 + Math.floor(r * 14), iy + 5, 1, 1); }
   } else {   // 幽冥石碑：發光符文＋上緣的幽光
     const gx = ix + Math.floor(iw / 2) - 6, gy = iy + (eU ? 13 : 7);
-    cx.globalAlpha = 0.35; R(P.acc, gx - 3, gy - 3, 18, 18); cx.globalAlpha = 1;
+    for (let dy = -9; dy <= 9; ++dy) {
+      const w = 9 - Math.abs(dy);
+      R(P.top, gx + 5 - w, gy + 5 + dy, 2 * w + 1, 1);
+      if (w > 0) R(P.dark, gx + 6 - w, gy + 5 + dy, 2 * w - 1, 1);
+    }
     R(P.acc2, gx + 5, gy, 2, 12); R(P.acc2, gx, gy + 4, 12, 2); if (r < 0.5) { R(P.acc, gx, gy, 2, 4); R(P.acc, gx + 10, gy + 8, 2, 4); } else { R(P.acc, gx + 10, gy, 2, 4); R(P.acc, gx, gy + 8, 2, 4); }
     if (eU) { cx.globalAlpha = 0.5; R(P.acc, ix, iy, iw, 2); cx.globalAlpha = 1; }
   }
-  if (eU) { cx.globalAlpha = 0.18; R("#ffffff", ix, iy, iw, 2); cx.globalAlpha = 1; }
+  if (eU) {
+    R("rgba(255,255,255,.35)", ix, iy, iw, 1);
+    R("rgba(255,255,255,.30)", ix + 2, iy + 7, iw - 4, 1);
+    if (f === 1 && r < .75) courtSprig(ix + 9 + Math.floor(r * 15), iy + 6, r < .28, COURT_COLORS[1], r < .30);
+  }
+  // 鎏金銅箍壓在連續牆面的兩端。
+  for (const side of [-1, 1]) {
+    if (!(side < 0 ? eL : eR)) continue;
+    const bx = side < 0 ? ix + 1 : ix + iw - 5;
+    R(P.out, bx - 1, iy, 6, ih); R(P.dark, bx, iy, 4, ih);
+    R(P.body, bx + 1, iy, 1, ih - 1);
+    for (const by of [iy + 1, iy + ih - 7]) {
+      R(P.out, bx - 2, by - 1, 8, 7); R("#85532b", bx - 1, by, 6, 5);
+      R("#d69951", bx - 1, by, 6, 2); R("#ffeab2", bx, by, 3, 1);
+      R(P.out, bx + 1, by + 2, 2, 2); R("#ffcd68", bx + 1, by + 2, 1, 1);
+    }
+  }
 }
 function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses the classic drawing for this cell
   const put = (k, f = 0) => { let s = spr(k); if (!s) { let n = 0; while (spr(k + "_" + n)) n++; if (!n) return false; s = spr(k + "_" + (f % n)); f = 0; }   /* strip "x.png" or separate "x_0.png, x_1.png..." */ cx.drawImage(s.img, (f % s.frames) * s.w, 0, s.w, s.h, px, py, T, T); return true; };
-  const fl = () => put(st + "floor_" + ((x * 7 + y * 13 + (x * y) % 5) % 4)) || put(st + "floor_0");
-  if (v === 1) { const below = y + 1 < RH ? G.room.grid[y + 1][x] : 1; return put(st + (below === 1 ? "wall_top" : "wall_front")); }
-  fl();
-  if (v === 6) return true;   // 掩體本體在 bakeRoom 最後一輪畫（影子才不會被下一格地板蓋掉）
-  if (v === 0) return isDoorTile(x, y) ? put(st + (locked() ? "door_locked" : "door_open")) || false : true;
-  if (v === 2) { const ok = put(st + "crate"); if (ok) crateMark(px, py); return ok; }
-  if (v === 3) { pitTile(px, py, x, y); return true; }   // 12-05 坑洞：全黑＋碰到地板的邊緣一圈螢光（主人：洞要像洞，不要像掩體）
+
+  if (v === 1) {
+    const border = !x || !y || x === RW - 1 || y === RH - 1;
+    const below = y + 1 < RH ? G.room.grid[y + 1][x] : 1;
+    return put(st + (!border && below !== 1 ? "wall_front" : "wall_top"));
+  }
+  if (v === 0 && isDoorTile(x, y)) {
+    const s = spr(st + (locked() ? "door_locked" : "door_open")); if (!s) return false;
+    // 兩格拼成一個門，四方的開門箭頭一律指向外側。北邊讓出月亮的位置。
+    const side = !x || x === RW - 1, a = (side ? y < RH / 2 : x < RW / 2) ? 1 : -1;
+    const b = (side ? x : y) === 0 ? 1 : -1;
+    cx.save(); cx.translate(px + T / 2, py + T / 2);
+    if (side) cx.transform(0, a, b, 0, 0, 0); else cx.scale(a, b);
+    const h = BGC.plate && !y ? 18 : T;
+    cx.drawImage(s.img, 0, 0, s.w, s.h, -T / 2, h === T ? -T / 2 : 13, T, h);
+    cx.restore(); return true;
+  }
+  if (v === 0 || v === 6) {
+    if (BGC.plate && (y <= 2 || y === RH - 2 || x <= 1 || x === RW - 2)) return true;
+    if (BGC.plate) cx.globalAlpha = 0.105;
+    const ok = put(st + "floor_" + (Math.floor(hashRoom(x, y, 101) * 4) % 4)) || put(st + "floor_0");
+    if (BGC.plate) cx.globalAlpha = 1;
+    return ok;
+  }
+  if (v === 2) return put(st + "crate");   // 木箱板條已含金色 X 和包角
+  if (v === 3) { pitTile(px, py, x, y, put(st + "pit")); return true; }
   if (v === 4) return put("tiles/s2_ice");
-  if (v === 5) { const k = floorKind(px + 20, py + 20); return k === "lava" ? put("tiles/s3_lava", animF(5)) : k === "warn" ? put("tiles/s3_vent_warn", animF(8)) : put("tiles/s3_vent_idle"); }
+  if (v === 5) { const k = floorKind(px + 20, py + 20); return k === "lava" ? put("tiles/s3_lava", animF(5)) : k === "warn" ? put("tiles/s3_vent_warn", CTRL.dimFlash ? 1 : animF(8)) : put("tiles/s3_vent_idle"); }
   return false;
 }
 // 11-29 owner: crates looked too much like walls -> bright gold frame, metal corner studs and a light X strap on top of the art
 // 12-05 坑洞：洞裡全黑；只在「旁邊不是坑洞」的那幾邊畫一圈各關顏色的螢光，相鄰的坑洞連成一個大洞、中間不會有線
 const PIT_GLOW = { 1: "125,255,170", 2: "122,232,255", 3: "255,138,58", 4: "200,138,255" };
-function pitTile(px, py, x, y) {
+function pitTile(px, py, x, y, textured = false) {
   const g = G.room.grid, isPit = (xx, yy) => yy >= 0 && yy < g.length && xx >= 0 && xx < g[0].length && g[yy][xx] === 3, c = PIT_GLOW[G.R?.floor] || PIT_GLOW[1];
-  cx.fillStyle = "#010103"; cx.fillRect(px, py, T, T);
-  const sides = [[!isPit(x, y - 1), px, py, T, 1], [!isPit(x, y + 1), px, py + T - 1, T, 1], [!isPit(x - 1, y), px, py, 1, T], [!isPit(x + 1, y), px + T - 1, py, 1, T]];
+  if (!textured) { cx.fillStyle = "#010103"; cx.fillRect(px, py, T, T); }
+  const sides = [[!isPit(x, y - 1), px, py, T, 1], [!isPit(x, y + 1), px, py + T - 2, T, 1], [!isPit(x - 1, y), px, py, 1, T], [!isPit(x + 1, y), px + T - 2, py, 1, T]];
   for (const [on, sx, sy, w, h] of sides) {
     if (!on) continue;
     const ix = w === 1 ? (sx === px ? 1 : -1) : 0, iy = h === 1 ? (sy === py ? 1 : -1) : 0;
-    for (let k = 0; k < 5; k++) { cx.fillStyle = `rgba(${c},${[0.95, 0.45, 0.22, 0.1, 0.04][k]})`; cx.fillRect(sx + ix * k * 2, sy + iy * k * 2, w === 1 ? 2 : w, h === 1 ? 2 : h); }
+    for (let k = 0; k < 4; k++) { cx.fillStyle = `rgba(${c},${[0.85, 0.37, 0.14, 0.05][k]})`; cx.fillRect(sx + ix * k * 2, sy + iy * k * 2, w === 1 ? 2 : w, h === 1 ? 2 : h); }
   }
 }
 function crateMark(px, py) {
@@ -7323,7 +7539,7 @@ function bkButton() {
 }
 // 12-06 主人：大廳改成可以走動的「大廳廣場」——找 NPC 選難度、職業（左右滑動）、神器商店、永久升級，走進傳送門出發。
 // 先只在測試網址開（/intro/rogue_hub/ 或網址加 ?hub=1），正式版照舊是按鈕大廳。所有買賣都走原本的程式（帳號伺服器照樣檢查）。
-const HUB = { on: false, menu: false, x: VW / 2, y: 410, face: 1, moving: false, modal: /** @type {any} */ (null), near: /** @type {any} */ (null), tgt: /** @type {any} */ (null), inPortal: false, bg: /** @type {any} */ (null), parts: /** @type {any[]} */ ([]), ci: 0, buyArm: "", ui: /** @type {any} */ (null), back: /** @type {any[]} */ ([]) };
+const HUB = { court: false, on: false, menu: false, x: VW / 2, y: 410, face: 1, moving: false, modal: /** @type {any} */ (null), near: /** @type {any} */ (null), tgt: /** @type {any} */ (null), inPortal: false, bg: /** @type {any} */ (null), parts: /** @type {any[]} */ ([]), ci: 0, buyArm: "", ui: /** @type {any} */ (null), back: /** @type {any[]} */ ([]) };
 HUB.on = true; try { if (new URLSearchParams(location.search).has("nohub")) HUB.on = false; } catch { }   // 12-06 主人：大廳廣場上正式版（網址加 ?nohub 可以看舊的按鈕大廳）
 const PORTAL = { x: VW / 2, y: 118 };
 const NPCS = [
@@ -7349,15 +7565,31 @@ function hubBake() {
   const c = document.createElement("canvas"); c.width = VW * 2; c.height = VH * 2; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")); g.scale(2, 2); g.imageSmoothingEnabled = false;
   setCx(g);
   try {
+    const court = drawMoonPlate(g, 1, true);
+    if (!court) {
     for (let ty = 0; ty < 12; ty++) for (let tx = 0; tx < 20; tx++) {
       const wall = ty === 0 || ty === 11 || tx === 0 || tx === 19, h = (tx * 7 + ty * 13) % 11;
       const s = wall ? spr(ty === 0 || ty === 11 || tx === 0 || tx === 19 ? (ty === 1 ? "tiles/s1_wall_front" : "tiles/s1_wall_top") : "") : ty === 1 ? spr("tiles/s1_wall_front") : spr("tiles/s1_floor_" + (h < 7 ? 0 : h < 9 ? 1 : h < 10 ? 2 : 3));
       if (s) blit(s, tx * 40 + 20, ty * 40 + 20, 0, 40);
     }
     for (let tx = 1; tx < 19; tx++) { const s = spr("tiles/s1_wall_front"); if (s) blit(s, tx * 40 + 20, 60, 0, 40); }
+    }
     // 紅地毯：從傳送門一路鋪到入口
     g.fillStyle = "#4a1820"; g.fillRect(366, 150, 68, 290); g.fillStyle = "#7a2430"; g.fillRect(372, 150, 56, 290);
     g.fillStyle = "#c9a45a"; for (let y = 156; y < 440; y += 14) { g.fillRect(376, y, 4, 4); g.fillRect(420, y, 4, 4); }
+    // 嵌銅的窄邊和菱花，隔開通道和互動物。
+    for (const x of [368, 429]) {
+      g.fillStyle = "#d6ac58"; g.fillRect(x, 151, 2, 288);
+      g.fillStyle = "#41211c"; g.fillRect(x + 2, 151, 1, 288);
+    }
+    for (let y = 180; y < 430; y += 48) {
+      g.fillStyle = "#9f4637";
+      for (let i = -7; i <= 7; i++) {
+        const dx = 16 - Math.abs(i) * 2;
+        g.fillRect(399 - dx, y + i * 2, 3, 2); g.fillRect(399 + dx, y + i * 2, 3, 2);
+      }
+      g.fillStyle = "#b66b48"; g.fillRect(397, y - 1, 6, 3); g.fillRect(399, y - 4, 2, 9);
+    }
     // 營火石圈
     g.fillStyle = "#3a3440"; g.beginPath(); g.ellipse(400, 322, 40, 20, 0, 0, TAU); g.fill(); g.fillStyle = "#24202c"; g.beginPath(); g.ellipse(400, 322, 30, 14, 0, 0, TAU); g.fill();
     for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; g.fillStyle = i % 2 ? "#6a6070" : "#5a5262"; g.fillRect(400 + Math.cos(a) * 36 - 5, 322 + Math.sin(a) * 17 - 3, 10, 7); }
@@ -7375,6 +7607,16 @@ function hubBake() {
     // 布告欄
     g.fillStyle = "#5a3a20"; g.fillRect(266, 84, 48, 34); g.fillStyle = "#c8b080"; g.fillRect(270, 88, 40, 26); g.fillStyle = "#8a6a40"; g.fillRect(274, 92, 14, 9); g.fillRect(292, 96, 14, 12); g.fillRect(276, 104, 12, 6);
     g.fillStyle = "#3a2410"; g.fillRect(272, 118, 4, 10); g.fillRect(304, 118, 4, 10);
+    // Brass bindings, inset feet and chipped stone plinths.
+    for (const [x,y,w,h] of [[586,192,112,30],[92,148,32,40],[266,84,48,34],[346,152,108,14],[680,360,36,8],[79,348,32,16],[229,348,32,16]]) {
+      for (const n of [0,1]) {
+        const u = n ? x+w-5 : x+1;
+        g.fillStyle = "#3c271d"; g.fillRect(u,y,4,h);
+        g.fillStyle = "#bf8f48"; g.fillRect(u+1,y+1,2,h-2);
+        g.fillStyle = "#ffe9a5"; g.fillRect(u,y+1,4,2); g.fillRect(u+1,y+h-4,2,1);
+      }
+      g.fillStyle = "#0d1920"; g.fillRect(x+4,y+h-1,w-8,2);
+    }
   } finally { setCx(null); }
   return c;
 }
@@ -7439,10 +7681,12 @@ function sign(x, y, t1, t2, col) {
 function hubDraw() {
   const t = performance.now() / 1000;
   cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH);
-  if (!HUB.bg) HUB.bg = hubBake();
+  const hasPlate = moonPlateReady(1);
+  if (!HUB.bg || HUB.court !== hasPlate) { HUB.bg = hubBake(); HUB.court = hasPlate; }
   if (HUB.bg) cx.drawImage(HUB.bg, 0, 0, VW, VH); else { cx.fillStyle = "#1c1a24"; cx.fillRect(40, 80, VW - 80, VH - 120); }
   // 牆上火把
-  for (const tx of [120, 220, 580, 680]) { const fl = 0.8 + 0.2 * Math.sin(t * 9 + tx); cx.fillStyle = "#3a2a1a"; cx.fillRect(tx - 2, 58, 4, 14); cx.fillStyle = "#ff8a2a"; cx.fillRect(tx - 4, 48 - fl * 4, 8, 10 + fl * 4); cx.fillStyle = "#ffe08a"; cx.fillRect(tx - 2, 52 - fl * 2, 4, 6); }
+  if (HUB.court) courtLamps(1, true);
+  else for (const tx of [120, 220, 580, 680]) { const fl = 0.8 + 0.2 * Math.sin(t * 9 + tx); cx.fillStyle = "#3a2a1a"; cx.fillRect(tx - 2, 58, 4, 14); cx.fillStyle = "#ff8a2a"; cx.fillRect(tx - 4, 48 - fl * 4, 8, 10 + fl * 4); cx.fillStyle = "#ffe08a"; cx.fillRect(tx - 2, 52 - fl * 2, 4, 6); }
   // 傳送門
   { const p = PORTAL; cx.save(); cx.translate(p.x, p.y);
     for (let i = 5; i >= 0; i--) { const k = i / 5, a = t * (1.4 - k * 0.6) + i; cx.strokeStyle = i % 2 ? `rgba(122,232,255,${0.35 + 0.4 * (1 - k)})` : `rgba(192,138,255,${0.4 + 0.4 * (1 - k)})`; cx.lineWidth = 4; cx.beginPath(); cx.ellipse(0, 0, 14 + k * 34, 20 + k * 40, 0, a, a + TAU * 0.75); cx.stroke(); }
@@ -7466,7 +7710,7 @@ function hubDraw() {
   for (const n of NPCS) sign(n.x, n.board ? n.y - 22 : n.stand ? n.y - 56 : n.ench ? n.y - 40 : n.y - 34, n.role, n.name, n.col);
   for (const p of HUB.parts) { cx.globalAlpha = Math.min(1, p.life) * (p.ff ? 0.5 + 0.5 * Math.sin(t * 6 + p.x) : 1); cx.fillStyle = p.c; cx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } cx.globalAlpha = 1;
   // 暗角＋光
-  { const g = cx.createRadialGradient(VW / 2, VH / 2 + 30, 160, VW / 2, VH / 2, 520); g.addColorStop(0, "rgba(5,4,12,0)"); g.addColorStop(1, "rgba(5,4,12,0.72)"); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH);
+  { const g = cx.createRadialGradient(VW / 2, VH / 2 + 30, 160, VW / 2, VH / 2, 520); g.addColorStop(0, "rgba(5,4,12,0)"); g.addColorStop(1, "rgba(5,4,12,0.42)"); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH);
     cx.globalCompositeOperation = "lighter"; glow(PORTAL.x, PORTAL.y, 110, "140,90,255", 0.18 + 0.05 * Math.sin(t * 2)); glow(400, 312, 90, "255,140,60", 0.12); cx.globalCompositeOperation = "source-over"; }
   // 互動提示
   if (!HUB.modal) {
@@ -7908,7 +8152,7 @@ function tick(dt) {
 // 本機多人測試頁自行呼叫 tick()，同時啟動 rAF 會重複推進兩端時鐘，造成不實的延遲和跳格。
 const manualNetTest = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && QS.get("nettest") === "1" && QS.get("manual") === "1";
 renderLobby(); setState("lobby"); if (!manualNetTest) requestAnimationFrame(frame); accInit(); setTimeout(joinFromUrl, 900); quickStartMaybe();   /* 12-05 第一次來：跳過大廳 */   // 12-04 邀請連結 ?join=代碼
-if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { G, SYS, sysGate, sysOn, goCurse() { const c = [...G.floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...G.floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0; G.room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return G.temps; }, step(dt) { if (G.state === "play") update(dt); if (G.R && G.room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { G.enemies.length = 0; G.room.cleared = true; G.bullets = []; }, setT(t) { G.R.t = t; }, setAuto() { G.usingMouse = false; }, get floorMap() { return G.floorMap; }, get pickups() { return G.pickups; }, get P() { return G.P; }, get R() { return G.R; }, get enemies() { return G.enemies; }, get room() { return G.room; }, startRun, setState, interact, floorDone, get state() { return G.state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return G.PL; }, get ME() { return G.ME; }, get bullets() { return G.bullets; }, playFx, renderSkins, rubies, ownedSkin, get parts() { return G.parts; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return G.drones; }, get lines() { return G.lines; }, snap() { return makeSnap(); }, get ACC() { return ACC; }, i18nMiss() { return [...I18N_MISS]; }, goShop() { const c = [...G.floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; }, modValidate, armDrop, armWear, hurtMe(n, src) { withP(G.ME, () => hurtPlayer(n, src ?? "mob")); }, get atr() { return G.atr; }, hubOpen, roll() { withP(G.ME, roll); } };   /* 12-13 盔甲測試 */   // test hook（12-04 加 modValidate：兩套檢查器比對用）
+if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__abyss = { G, SYS, sysGate, sysOn, enterGhost, moonPlateReady, get sprites() { return ART; }, goCurse() { const c = [...G.floorMap.values()].find((q) => q.curse); if (c) goRoom(c, null); return !!c; }, addEnemy(t, x, y, o) { return addEnemy(t, x, y, Math.random, o); }, goTrapRoom() { const c = [...G.floorMap.values()].find((q) => q.type === "normal" && q.grid.some((r) => r.includes(4) || r.includes(5))); if (c) goRoom(c, null); return !!c; }, spawn(type, x, y) { const e = addEnemy(type, x, y, Math.random, { noElite: true }); e.spawn = 0; return e; }, boss() { spawnBoss(); G.enemies[G.enemies.length - 1].spawn = 0; G.room.cleared = false; }, enterFloor(d) { enterFloor(d); }, giveRelic(id) { giveRelic(id, true); }, floorKind(x, y) { return floorKind(x, y); }, get temps() { return G.temps; }, step(dt) { if (G.state === "play") update(dt); if (G.R && G.room) draw(); }, hurt(e, n, src) { damageEnemy(e, n, false, !!src); }, clearRoom() { G.enemies.length = 0; G.room.cleared = true; G.bullets = []; }, setT(t) { G.R.t = t; }, setAuto() { G.usingMouse = false; }, get floorMap() { return G.floorMap; }, get pickups() { return G.pickups; }, get P() { return G.P; }, get R() { return G.R; }, get enemies() { return G.enemies; }, get room() { return G.room; }, startRun, setState, interact, floorDone, get state() { return G.state; }, tick, endRun, doAct, mpHost, mpJoin, mpStartRun, get NET() { return NET; }, get PL() { return G.PL; }, get ME() { return G.ME; }, get bullets() { return G.bullets; }, playFx, renderSkins, rubies, ownedSkin, get parts() { return G.parts; }, lorePlanFloor, loreGain, npcTalk, goRoom, statsNow, achDone, runStats, campSetup, get meta() { return meta; }, renderJournal, renderAch, openPanel, saveRun, resumeRun, breakCrate, get drones() { return G.drones; }, get lines() { return G.lines; }, snap() { return makeSnap(); }, get ACC() { return ACC; }, i18nMiss() { return [...I18N_MISS]; }, goShop() { const c = [...G.floorMap.values()].find((q) => q.type === "shop"); if (c) goRoom(c, null); return !!c; }, modValidate, armDrop, armWear, hurtMe(n, src) { withP(G.ME, () => hurtPlayer(n, src ?? "mob")); }, get atr() { return G.atr; }, hubOpen, roll() { withP(G.ME, roll); } };   /* 12-13 盔甲測試 */   // test hook（12-04 加 modValidate：兩套檢查器比對用）
 // ---------------------------------------------------------------- 12-07 創造模式（主人測特效用，像麥塊的創造模式）
 // 只在特效測試網址（路徑含 rogue_pfx）和本機出現，正式版沒有入口。畫面左邊一顆 🛠 → 面板：換任何武器、生怪／木樁／王、無敵、每發暴擊、
 // 新舊特效切換、補血、金幣、遺物、跳關。用過的局標成 G.R.sandbox，結算時不碰帳號、不給結晶（11_panels endRun）。連線房客不能用。

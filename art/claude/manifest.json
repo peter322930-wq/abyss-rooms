@@ -1,172 +1,172 @@
 {
  "tiles/s1_floor_0.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_floor_1.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_floor_2.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_floor_3.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_wall_top.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_wall_front.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_door_open.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_door_locked.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_crate.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s1_pit.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_floor_0.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_floor_1.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_floor_2.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_floor_3.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_wall_top.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_wall_front.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_door_open.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_door_locked.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_crate.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_pit.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_floor_0.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_floor_1.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_floor_2.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_floor_3.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_wall_top.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_wall_front.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_door_open.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_door_locked.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_crate.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_pit.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s2_ice.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_vent_idle.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s3_vent_warn.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 2
  },
  "tiles/s3_lava.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 4
  },
  "player/player_idle.png": {
@@ -900,53 +900,53 @@
   "frames": 4
  },
  "tiles/s4_floor_0.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_floor_1.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_floor_2.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_floor_3.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_wall_top.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_wall_front.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_door_open.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_door_locked.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_crate.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "tiles/s4_pit.png": {
-  "w": 20,
-  "h": 20,
+  "w": 40,
+  "h": 40,
   "frames": 1
  },
  "bosses/boss4_idle.png": {

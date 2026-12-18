@@ -1,5 +1,5 @@
 import { $, G, T, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, setCx, spr, updateUiText } from './00_setup.js';
-import { moonGlow } from './00a_moon.js';
+import { courtLamps, drawMoonPlate, moonGlow, moonPlateReady } from './00a_moon.js';
 import { ACC, accDo, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
@@ -13,7 +13,7 @@ import { buyOk, cxDesc, cxIcon, cxName, renderDiff, renderLobby, setState } from
 import { anaEv } from './14d_analytics.js';
 // 12-06 主人：大廳改成可以走動的「大廳廣場」——找 NPC 選難度、職業（左右滑動）、神器商店、永久升級，走進傳送門出發。
 // 先只在測試網址開（/intro/rogue_hub/ 或網址加 ?hub=1），正式版照舊是按鈕大廳。所有買賣都走原本的程式（帳號伺服器照樣檢查）。
-const HUB = { on: false, menu: false, x: VW / 2, y: 410, face: 1, moving: false, modal: /** @type {any} */ (null), near: /** @type {any} */ (null), tgt: /** @type {any} */ (null), inPortal: false, bg: /** @type {any} */ (null), parts: /** @type {any[]} */ ([]), ci: 0, buyArm: "", ui: /** @type {any} */ (null), back: /** @type {any[]} */ ([]) };
+const HUB = { court: false, on: false, menu: false, x: VW / 2, y: 410, face: 1, moving: false, modal: /** @type {any} */ (null), near: /** @type {any} */ (null), tgt: /** @type {any} */ (null), inPortal: false, bg: /** @type {any} */ (null), parts: /** @type {any[]} */ ([]), ci: 0, buyArm: "", ui: /** @type {any} */ (null), back: /** @type {any[]} */ ([]) };
 HUB.on = true; try { if (new URLSearchParams(location.search).has("nohub")) HUB.on = false; } catch { }   // 12-06 主人：大廳廣場上正式版（網址加 ?nohub 可以看舊的按鈕大廳）
 const PORTAL = { x: VW / 2, y: 118 };
 const NPCS = [
@@ -39,15 +39,31 @@ function hubBake() {
   const c = document.createElement("canvas"); c.width = VW * 2; c.height = VH * 2; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")); g.scale(2, 2); g.imageSmoothingEnabled = false;
   setCx(g);
   try {
+    const court = drawMoonPlate(g, 1, true);
+    if (!court) {
     for (let ty = 0; ty < 12; ty++) for (let tx = 0; tx < 20; tx++) {
       const wall = ty === 0 || ty === 11 || tx === 0 || tx === 19, h = (tx * 7 + ty * 13) % 11;
       const s = wall ? spr(ty === 0 || ty === 11 || tx === 0 || tx === 19 ? (ty === 1 ? "tiles/s1_wall_front" : "tiles/s1_wall_top") : "") : ty === 1 ? spr("tiles/s1_wall_front") : spr("tiles/s1_floor_" + (h < 7 ? 0 : h < 9 ? 1 : h < 10 ? 2 : 3));
       if (s) blit(s, tx * 40 + 20, ty * 40 + 20, 0, 40);
     }
     for (let tx = 1; tx < 19; tx++) { const s = spr("tiles/s1_wall_front"); if (s) blit(s, tx * 40 + 20, 60, 0, 40); }
+    }
     // 紅地毯：從傳送門一路鋪到入口
     g.fillStyle = "#4a1820"; g.fillRect(366, 150, 68, 290); g.fillStyle = "#7a2430"; g.fillRect(372, 150, 56, 290);
     g.fillStyle = "#c9a45a"; for (let y = 156; y < 440; y += 14) { g.fillRect(376, y, 4, 4); g.fillRect(420, y, 4, 4); }
+    // 嵌銅的窄邊和菱花，隔開通道和互動物。
+    for (const x of [368, 429]) {
+      g.fillStyle = "#d6ac58"; g.fillRect(x, 151, 2, 288);
+      g.fillStyle = "#41211c"; g.fillRect(x + 2, 151, 1, 288);
+    }
+    for (let y = 180; y < 430; y += 48) {
+      g.fillStyle = "#9f4637";
+      for (let i = -7; i <= 7; i++) {
+        const dx = 16 - Math.abs(i) * 2;
+        g.fillRect(399 - dx, y + i * 2, 3, 2); g.fillRect(399 + dx, y + i * 2, 3, 2);
+      }
+      g.fillStyle = "#b66b48"; g.fillRect(397, y - 1, 6, 3); g.fillRect(399, y - 4, 2, 9);
+    }
     // 營火石圈
     g.fillStyle = "#3a3440"; g.beginPath(); g.ellipse(400, 322, 40, 20, 0, 0, TAU); g.fill(); g.fillStyle = "#24202c"; g.beginPath(); g.ellipse(400, 322, 30, 14, 0, 0, TAU); g.fill();
     for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; g.fillStyle = i % 2 ? "#6a6070" : "#5a5262"; g.fillRect(400 + Math.cos(a) * 36 - 5, 322 + Math.sin(a) * 17 - 3, 10, 7); }
@@ -65,6 +81,16 @@ function hubBake() {
     // 布告欄
     g.fillStyle = "#5a3a20"; g.fillRect(266, 84, 48, 34); g.fillStyle = "#c8b080"; g.fillRect(270, 88, 40, 26); g.fillStyle = "#8a6a40"; g.fillRect(274, 92, 14, 9); g.fillRect(292, 96, 14, 12); g.fillRect(276, 104, 12, 6);
     g.fillStyle = "#3a2410"; g.fillRect(272, 118, 4, 10); g.fillRect(304, 118, 4, 10);
+    // Brass bindings, inset feet and chipped stone plinths.
+    for (const [x,y,w,h] of [[586,192,112,30],[92,148,32,40],[266,84,48,34],[346,152,108,14],[680,360,36,8],[79,348,32,16],[229,348,32,16]]) {
+      for (const n of [0,1]) {
+        const u = n ? x+w-5 : x+1;
+        g.fillStyle = "#3c271d"; g.fillRect(u,y,4,h);
+        g.fillStyle = "#bf8f48"; g.fillRect(u+1,y+1,2,h-2);
+        g.fillStyle = "#ffe9a5"; g.fillRect(u,y+1,4,2); g.fillRect(u+1,y+h-4,2,1);
+      }
+      g.fillStyle = "#0d1920"; g.fillRect(x+4,y+h-1,w-8,2);
+    }
   } finally { setCx(null); }
   return c;
 }
@@ -129,10 +155,12 @@ function sign(x, y, t1, t2, col) {
 function hubDraw() {
   const t = performance.now() / 1000;
   cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH);
-  if (!HUB.bg) HUB.bg = hubBake();
+  const hasPlate = moonPlateReady(1);
+  if (!HUB.bg || HUB.court !== hasPlate) { HUB.bg = hubBake(); HUB.court = hasPlate; }
   if (HUB.bg) cx.drawImage(HUB.bg, 0, 0, VW, VH); else { cx.fillStyle = "#1c1a24"; cx.fillRect(40, 80, VW - 80, VH - 120); }
   // 牆上火把
-  for (const tx of [120, 220, 580, 680]) { const fl = 0.8 + 0.2 * Math.sin(t * 9 + tx); cx.fillStyle = "#3a2a1a"; cx.fillRect(tx - 2, 58, 4, 14); cx.fillStyle = "#ff8a2a"; cx.fillRect(tx - 4, 48 - fl * 4, 8, 10 + fl * 4); cx.fillStyle = "#ffe08a"; cx.fillRect(tx - 2, 52 - fl * 2, 4, 6); }
+  if (HUB.court) courtLamps(1, true);
+  else for (const tx of [120, 220, 580, 680]) { const fl = 0.8 + 0.2 * Math.sin(t * 9 + tx); cx.fillStyle = "#3a2a1a"; cx.fillRect(tx - 2, 58, 4, 14); cx.fillStyle = "#ff8a2a"; cx.fillRect(tx - 4, 48 - fl * 4, 8, 10 + fl * 4); cx.fillStyle = "#ffe08a"; cx.fillRect(tx - 2, 52 - fl * 2, 4, 6); }
   // 傳送門
   { const p = PORTAL; cx.save(); cx.translate(p.x, p.y);
     for (let i = 5; i >= 0; i--) { const k = i / 5, a = t * (1.4 - k * 0.6) + i; cx.strokeStyle = i % 2 ? `rgba(122,232,255,${0.35 + 0.4 * (1 - k)})` : `rgba(192,138,255,${0.4 + 0.4 * (1 - k)})`; cx.lineWidth = 4; cx.beginPath(); cx.ellipse(0, 0, 14 + k * 34, 20 + k * 40, 0, a, a + TAU * 0.75); cx.stroke(); }
@@ -156,7 +184,7 @@ function hubDraw() {
   for (const n of NPCS) sign(n.x, n.board ? n.y - 22 : n.stand ? n.y - 56 : n.ench ? n.y - 40 : n.y - 34, n.role, n.name, n.col);
   for (const p of HUB.parts) { cx.globalAlpha = Math.min(1, p.life) * (p.ff ? 0.5 + 0.5 * Math.sin(t * 6 + p.x) : 1); cx.fillStyle = p.c; cx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } cx.globalAlpha = 1;
   // 暗角＋光
-  { const g = cx.createRadialGradient(VW / 2, VH / 2 + 30, 160, VW / 2, VH / 2, 520); g.addColorStop(0, "rgba(5,4,12,0)"); g.addColorStop(1, "rgba(5,4,12,0.72)"); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH);
+  { const g = cx.createRadialGradient(VW / 2, VH / 2 + 30, 160, VW / 2, VH / 2, 520); g.addColorStop(0, "rgba(5,4,12,0)"); g.addColorStop(1, "rgba(5,4,12,0.42)"); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH);
     cx.globalCompositeOperation = "lighter"; glow(PORTAL.x, PORTAL.y, 110, "140,90,255", 0.18 + 0.05 * Math.sin(t * 2)); glow(400, 312, 90, "255,140,60", 0.12); cx.globalCompositeOperation = "source-over"; }
   // 互動提示
   if (!HUB.modal) {

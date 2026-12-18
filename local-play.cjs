@@ -10,7 +10,7 @@ const url = 'http://' + host + ':' + port + '/?api=0&localplay=1'
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon',
+  '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon',
   '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.vtt': 'text/vtt',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8'
 }
@@ -25,6 +25,7 @@ const files = new Set([
   'vendor/CUBIC11_OFL.txt', 'vendor/Galmuri_OFL.txt', 'vendor/PIXELFX_LICENSE.txt',
   'vendor/peerjs.min.js', 'vendor/blockly/blockly_compressed.js',
   'vendor/blockly/msg/en.js', 'vendor/blockly/msg/zh-hant.js',
+  'art/moon/garden.webp', 'art/moon/frost.webp', 'art/moon/forge.webp', 'art/moon/dusk.webp',
   'art/share.jpg', 'art/claude/atlas.json', 'art/claude/manifest.json'
 ])
 function asset(name) {

@@ -1,6 +1,59 @@
-import { CTRL, G, clamp, cx, isTouch } from './00_setup.js';
+import { CTRL, G, VW, clamp, cx, isTouch } from './00_setup.js';
 import { here } from './04_run.js';
 import { outsideView } from './14a_draw_world.js';
+import { stage } from './15_main.js';
+// Load only the current biome. Retain two decoded plates for low-memory devices.
+// The scene is decoration: no baked enemies, doors, barriers, hazards or projectiles.
+const MOON_SCENES = ["", "garden", "frost", "forge", "dusk"];
+const MOON_BG = new Map();
+function moonPlateReady(stage) {
+  if (!MOON_SCENES[stage]) return false;
+  let im = MOON_BG.get(stage);
+  if (!im) {
+    im = new Image(); im.decoding = "async";
+    im.src = "art/moon/" + MOON_SCENES[stage] + ".webp";
+    if (MOON_BG.size >= 2) MOON_BG.delete(MOON_BG.keys().next().value);
+    MOON_BG.set(stage, im);
+  }
+  return im.complete && im.naturalWidth > 0;
+}
+function drawMoonPlate(ctx, stage, hub = false) {
+  if (!moonPlateReady(stage)) return false;
+  const im = MOON_BG.get(stage), w = im.naturalWidth, h = im.naturalHeight;
+  // Fit the lintel above the first walkable row and keep the lower shoreline behind the threshold.
+  const wall = Math.round(h * .23), edge = Math.round(h * .898), top = hub ? 92 : 74;
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(im, 0, 0, w, wall, 0, 0, VW, top);
+  ctx.drawImage(im, 0, wall, w, edge - wall, 0, top, VW, 440 - top);
+  ctx.drawImage(im, 0, edge, w, h - edge, 0, 440, VW, 40);
+  if (!hub) {
+    // Lightly veil decorative trim that overlaps the playable floor.
+    ctx.fillStyle = "rgba(6,15,24,.25)";
+    ctx.fillRect(40, 40, VW - 80, top - 40);
+    ctx.fillStyle = "rgba(6,15,24,.13)";
+    ctx.fillRect(40, top, 38, 440 - top); ctx.fillRect(VW - 78, top, 38, 440 - top);
+  }
+  ctx.restore(); return true;
+}
+const LAMP_POINTS = [
+  [], [[145,46],[750,332]], [[111,50],[759,368],[314,28],[484,28]], [[70,48],[48,391],[754,391],[145,65],[656,65]], [[125,60],[764,359]]
+];
+function courtLamps(floor, hub = false) {
+  if (!G.bloomK) return;
+  const phase = CTRL.dimFlash ? 0 : performance.now() / 660;
+  const moon = ["", "255,208,93", "134,203,255", "255,113,24", "189,135,255"][floor];
+  const lamp = floor === 4 ? "198,154,255" : floor === 3 ? "255,91,34" : "255,167,50";
+  cx.save(); cx.globalCompositeOperation = "lighter";
+  moonGlow(400, hub ? 42 : 35, 63, moon, .83);
+  moonGlow(400, hub ? 45 : 36, 32, moon, .48);
+  for (const [x,y] of LAMP_POINTS[floor]) {
+    const py = hub && y < 80 ? y * 1.24 : y;
+    moonGlow(x, py, 74, lamp, .56 + .06 * Math.sin(phase + x));
+    moonGlow(x, py, 28, lamp, .79);
+  }
+  cx.restore();
+}
+
 // Moon Court. Device-only preferences never change collision, bullet count or timing.
 function syncVisualSettings() {
   const tier = CTRL.quality === "low" || (CTRL.quality === "auto" && G.autoLow) ? 0 :
@@ -52,4 +105,4 @@ function courtLightPass() {
   }
   cx.restore();
 }
-export { courtLightPass, moonGlow, syncVisualSettings };
+export { courtLamps, courtLightPass, drawMoonPlate, moonGlow, moonPlateReady, syncVisualSettings };
