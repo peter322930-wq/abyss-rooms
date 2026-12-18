@@ -1,4 +1,4 @@
-import { ART, CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
+import { ART, CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
 import { here, withP } from './04_run.js';
 import { drawArmTrails } from './04a_armor.js';
 import { floorKind, glazeFree, locked, tombFree } from './05_rooms.js';
@@ -11,6 +11,8 @@ import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entitie
 import { drawBigMap, drawHud } from './14c_draw_hud.js';
 import { anaErr } from './14d_analytics.js';
 import { modDraw } from './16_mods.js';
+import { glow } from './17_hub.js';
+import { frame } from './15_main.js';
 // ---------------------------------------------------------------- 12-05 鏡頭跟隨（玩家：畫面能不能跟著角色動）
 // 手機直拿時房間要縮到符合手機寬度、東西很小 → 放大 1.45 倍、鏡頭跟著自己的角色，碰到房間邊緣就停。
 // 設定「鏡頭」：自動（手機跟隨：直拿 1.45、橫拿 1.3；電腦整間房）／跟隨角色／整間房。畫面外的怪物在邊緣畫箭頭（14c camArrows）。
@@ -48,24 +50,88 @@ function drawTexts() {
     for (const t of G.texts) { cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.fillStyle = "#000"; fillTextIc(t.t, t.x + 1, t.y + 1, 14); cx.fillStyle = t.c; fillTextIc(t.t, t.x, t.y, 14); }
     return;
   }
-  const sc = Math.round(m.a * 20) / 20, sprites = G.texts.map((t) => txSprite(String(t.t), t.c, sc));
+  const sc = Math.round(m.a * 20) / 20;
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
-  G.texts.forEach((t, i) => { const s = sprites[i]; cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.drawImage(s.cv, Math.round(m.a * (t.x - s.w / 2) + m.e), Math.round(m.d * (t.y - TX_BASE) + m.f)); });
+  for (const t of G.texts) {
+    const s = txSprite(String(t.t), t.c, sc);
+    const x = Math.round(m.a * (t.x - s.w / 2) + m.e), y = Math.round(m.d * (t.y - TX_BASE) + m.f);
+    if (x + s.cv.width <= 0 || y + s.cv.height <= 0 || x >= cx.canvas.width || y >= cx.canvas.height) continue;
+    cx.globalAlpha = clamp(t.life * 2, 0, 1); cx.drawImage(s.cv, x, y);
+  }
   cx.restore();
+}
+// 跟隨鏡頭只送出可能落在螢幕內的繪圖指令。使用世界座標，預留震動與像素取整，
+// 不改動碰撞、光源、連線資料或視野外的敵人預警。
+const DRAW_VIEW = { left: 0, top: 0, right: VW, bottom: VH };
+function setDrawBounds(shake) {
+  const c = G.cam, x = c.on ? c.x : 0, y = c.on ? c.y : 0, z = c.on ? c.z : 1;
+  const pad = 2 + (shake > 0 ? shake * 0.5 : 0);
+  DRAW_VIEW.left = x - pad; DRAW_VIEW.top = y - pad;
+  DRAW_VIEW.right = x + VW / z + pad; DRAW_VIEW.bottom = y + VH / z + pad;
+}
+function outsideView(x, y, r) {
+  return x + r < DRAW_VIEW.left || y + r < DRAW_VIEW.top || x - r > DRAW_VIEW.right || y - r > DRAW_VIEW.bottom;
+}
+// 子彈不會翻面或旋轉，可直接指定目標矩形，省下每發 1～2 次 save/translate/restore。
+function bulletSprite(s, img, x, y, frame, w) {
+  const h = w * s.h / s.w;
+  cx.drawImage(img, (frame % s.frames) * s.w, 0, s.w, s.h, x - w / 2, y - h / 2, w, h);
+}
+function drawBullets() {
+  const bullets = G.bullets;
+  cx.globalAlpha = 1;
+  if (!bullets.length) return;
+  const player = spr("fx/bullet_player"), enemy = spr("fx/bullet_enemy"), frost = spr("fx/bullet_frost") || enemy;
+  const frame = animF(10), playerScale = player ? 1.4 * Math.max(1, player.h / player.w) : 1;
+  // 敵彈最後畫。友方透明度仍由整間房的數量決定，不會因為移動鏡頭而閃爍。
+  let mine = 0;
+  for (const b of bullets) if (b.own !== "e" && ++mine > 40) break;
+  if (mine) {
+    cx.globalAlpha = mine > 40 ? 0.5 : mine > 15 ? 0.62 : 0.75;
+    for (const b of bullets) {
+      if (b.own === "e" || outsideView(b.x, b.y, b.r * playerScale)) continue;
+      if (player) {
+        bulletSprite(player, tinted(player, b.color), b.x, b.y, frame, b.r * 2.8);
+        bulletSprite(player, player.img, b.x, b.y, frame, b.r * 1.4);
+      } else { cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
+    }
+  }
+  cx.globalAlpha = 1;
+  const glow = `rgba(255,40,60,${0.22 * (CTRL.dimFlash ? 0.55 : 0.55 + 0.25 * Math.sin(performance.now() / 90))})`;
+  if (!CTRL.contrast) { cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; }
+  for (const b of bullets) {
+    if (b.own !== "e") continue;
+    const s = b.slow ? frost : enemy, rr = b.r * 1.3 + 2;
+    if (outsideView(b.x, b.y, s ? Math.max(rr + 4, b.r * 1.3 * s.h / s.w) : rr + 4)) continue;
+    // 加強辨識時以深淺雙框代替脈動光暈，保留原圖與冰屬性的顏色。
+    if (CTRL.contrast) {
+      cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU);
+      cx.strokeStyle = "#100c1a"; cx.lineWidth = 4; cx.stroke();
+      cx.strokeStyle = b.slow || b.freeze ? "#8affff" : "#fff368"; cx.lineWidth = 1.8; cx.stroke();
+    } else {
+      cx.fillStyle = glow; cx.beginPath(); cx.arc(b.x, b.y, rr + 4, 0, TAU); cx.fill();
+      cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU); cx.stroke();
+    }
+    if (s) bulletSprite(s, s.img, b.x, b.y, frame, b.r * 2.6);
+    else { cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
+    if (CTRL.contrast) {
+      const size = Math.max(2, b.r * 0.7); cx.fillStyle = "#fff"; cx.fillRect(b.x - size / 2, b.y - size / 2, size, size);
+    }
+  }
 }
 // ---------------------------------------------------------------- draw
 function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
   camUpdate(); camApply(cx);
-  { const sm = DATA.feel.shakeMul[CTRL.shake] ?? 1, s = G.shake * sm; if (s > 0) cx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }   /* 12-03 畫面震動設定 強／中／關 */
+  { const sm = DATA.feel.shakeMul[CTRL.shake] ?? 1, s = G.shake * sm; setDrawBounds(s); if (s > 0) cx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }   /* 12-03 畫面震動設定 強／中／關 */
   // 12-02 手機順暢度：地板、牆、木箱、裝飾、四周暗角每間房只畫一次存起來（BGC），之後每格只貼一張圖；會動的岩漿格照常即時畫
   const st = "tiles/s" + G.R.floor + "_", pixFloor = spr(st + "floor_0");
-  const key = roomKey(pixFloor); if (BGC.key !== key) bakeRoom(F, st, pixFloor, key);
+  if (!roomCached(pixFloor)) bakeRoom(F, st, pixFloor);
   cx.drawImage(BGC.cv, 0, 0, VW, VH);
-  for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
+  for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (outsideView(px + T / 2, py + T / 2, T / 2)) continue; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
   for (const t of G.temps) if (t.tx < 0) drawRoomIce(t);   // 12-07 二王：全場結冰／冰封（整間一筆）
-  for (const t of G.temps) { if (t.tx < 0) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } if (t.kind === "pwall") { drawPWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
+  for (const t of G.temps) { if (t.tx < 0 || outsideView(t.tx * T + T / 2, t.ty * T + T / 2, T / 2 + 3)) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } if (t.kind === "pwall") { drawPWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
@@ -81,18 +147,10 @@ function draw() {
   for (const p of G.PL) if (p !== G.ME && here(p)) withP(p, drawPlayer);
   if (G.ME) withP(G.ME, drawPlayer);
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
-  // bullets
-  const bpP = spr("fx/bullet_player"), bpE = spr("fx/bullet_enemy"), bpF = spr("fx/bullet_frost");
-  // 12-06 日本創作者回饋：敵我子彈混成一片看不清 → 先畫自己的子彈（半透明），再把敵人子彈畫在最上面、加暗色外框＋紅色光暈，一眼分得出要躲哪些
-  { let mine = 0; for (const b of G.bullets) if (b.own !== "e") mine++; const ma = mine > 40 ? 0.5 : mine > 15 ? 0.62 : 0.75; cx.globalAlpha = ma;
-    for (const b of G.bullets) { if (b.own === "e") continue; const bs = bpP; if (bs) { blit(bs, b.x, b.y, animF(10), b.r * 2.8, false, tinted(bs, b.color)); blit(bs, b.x, b.y, animF(10), b.r * 1.4); continue; } cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
-    cx.globalAlpha = 1; const pulse = 0.55 + 0.25 * Math.sin(performance.now() / 90);
-    for (const b of G.bullets) { if (b.own !== "e") continue; const rr = b.r * 1.3 + 2;
-      cx.fillStyle = `rgba(255,40,60,${0.22 * pulse})`; cx.beginPath(); cx.arc(b.x, b.y, rr + 4, 0, TAU); cx.fill(); cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU); cx.stroke();
-      const bs = b.slow ? bpF || bpE : bpE; if (bs) { blit(bs, b.x, b.y, animF(10), b.r * 2.6); continue; } cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); } }
+  drawBullets();
   cx.shadowBlur = 0;
   for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
-    if (l.tg) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
+    if (l.tg) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
     else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
       const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; cx.fillStyle = "#143214"; for (let d = 18, k = 0; d < L; d += 26, k++) { const s = k % 2 ? 1 : -1, bx = l.x0 + dx / L * d + nx * s * (l.w / 2 + 3), by = l.y0 + dy / L * d + ny * s * (l.w / 2 + 3); cx.fillRect(Math.round(bx) - 2, Math.round(by) - 2, 5, 5); }   /* 刺 */
       cx.globalAlpha = 1; cx.lineCap = "butt"; }
@@ -121,8 +179,8 @@ function draw() {
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
   for (const l of G.lines) if (!l.w && !l.tg) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
-  for (const p of G.parts) { cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
-  cx.globalAlpha = 1; pfxDraw();   // 12-07 pixelfx 測試版特效（06c_damage.js）
+  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  cx.globalAlpha = CTRL.dimFlash ? 0.55 : 1; pfxDraw(); cx.globalAlpha = 1;   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   drawTexts();
   cx.globalAlpha = 1;
@@ -134,13 +192,21 @@ function draw() {
   drawBigMap();   // 12-05 點小地圖放大
 }
 // 12-02 靜態房間圖層快取：房間、門鎖狀態、木箱有沒有被打破、像素圖載好了沒、畫質、解析度，任何一個變了才重畫
-const BGC = { cv: null, ctx: null, key: "", lava: [], torches: [], amb: [] };
-function roomKey(pix) {
-  const g = G.room.grid; let h = 0;
-  for (let y = 0; y < RH; y++) { const r = g[y]; for (let x = 0; x < RW; x++) h = (Math.imul(h, 31) + r[x]) | 0; }
-  return `${G.R.floor}|${G.R.depth}|${G.room.x},${G.room.y}|${locked() ? 1 : 0}|${h}|${pix ? 1 : 0}|${lowVisuals() ? 1 : 0}${gfxOn() ? "g" : ""}|${cx.canvas.width}x${cx.canvas.height}`;
+const BGC = { cv: null, ctx: null, info: null, grid: new Uint8Array(RW * RH), lava: [], torches: [], amb: [] };
+function roomCached(pix) {
+  // 連線可能原地改格子，也可能換成內容相同的新陣列。直接比對小型快照，免產生字串與雜湊碰撞。
+  const k = BGC.info, r = G.room;
+  if (!k || k.floor !== G.R.floor || k.depth !== G.R.depth || k.x !== r.x || k.y !== r.y ||
+      k.locked !== locked() || k.pix !== pix || k.low !== lowVisuals() || k.gfx !== gfxOn() ||
+      k.width !== cx.canvas.width || k.height !== cx.canvas.height || k.complete !== (ART.done === ART.total)) return false;
+  for (let y = 0, i = 0; y < RH; y++) {
+    const row = r.grid[y];
+    for (let x = 0; x < RW; x++) if (row[x] !== BGC.grid[i++]) return false;
+  }
+  return true;
 }
-function bakeRoom(F, st, pixFloor, key) {
+function bakeRoom(F, st, pixFloor) {
+  BGC.info = null;
   const main = cx, W = main.canvas.width, H = main.canvas.height;
   if (!BGC.cv) { BGC.cv = document.createElement("canvas"); BGC.ctx = BGC.cv.getContext("2d"); }
   if (BGC.cv.width !== W || BGC.cv.height !== H) { BGC.cv.width = W; BGC.cv.height = H; }
@@ -170,7 +236,10 @@ function bakeRoom(F, st, pixFloor, key) {
   } finally { setCx(main); }
   BGC.torches = torchSpots();
   BGC.amb = []; for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) { const v = G.room.grid[y][x]; if (v === 5 || (v === 0 && hashRoom(x, y, 7) < 0.025)) BGC.amb.push([x, y]); }
-  BGC.key = key;
+  // 散圖回退時 floor_0 可能比牆、木箱早載入。等整批結束再重畫一次，不必每張都重畫。
+  for (let y = 0; y < RH; y++) BGC.grid.set(G.room.grid[y], y * RW);
+  BGC.info = { floor: G.R.floor, depth: G.R.depth, x: G.room.x, y: G.room.y, locked: locked(), pix: pixFloor,
+    low: lowVisuals(), gfx: gfxOn(), width: W, height: H, complete: ART.done === ART.total };
 }
 // 12-02 火把／玩家的光：先畫好一張光暈圖，之後縮放貼上（以前每盞燈每格都新建一個漸層）
 let GLOW = null;
@@ -182,7 +251,7 @@ function glowImg() {
 }
 // 12-01 地牢裝飾＋環境動畫＋光影（Codex 初版，Claude 補：每間房不同、火把本體、熔岩氣泡）
 function hashRoom(x, y, salt = 0) { let h = (x * 374761393 + y * 668265263 + G.R.floor * 1442695041 + salt * 1274126177 + ((G.room?.x ?? 0) * 92821 + (G.room?.y ?? 0) * 68917 + (G.R.depth ?? 0) * 7919) * 2654435761) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
-function lowVisuals() { return G.autoLow || (typeof CTRL !== "undefined" && CTRL.quality === "low"); }
+function lowVisuals() { return !!G.lowFx; }   // 和 resize 一致，手動切回高畫質時不受先前自動降畫質影響
 function drawRoomDecor(F) {
   const floor = G.R.floor;
   for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
@@ -200,6 +269,7 @@ function drawRoomDecor(F) {
 function drawAmbient(F) {
   const sec = performance.now() / 1000, floor = G.R.floor;
   for (const [x, y] of BGC.amb) {   // 12-02 只跑會動的格子（烘焙時挑好）
+    if (outsideView(x * T + T / 2, y * T + T / 2, T / 2 + 4)) continue;
     if (G.room.grid[y][x] === 5) { const r5 = hashRoom(x, y, 11), ph = (sec * 0.7 + r5 * 5) % 1, bx = x * T + 8 + Math.floor(r5 * 22), by = y * T + 10 + Math.floor((r5 * 97) % 20);   // 熔岩氣泡：慢慢鼓起、破掉冒一點火星
       if (ph < 0.8) { const s = 1 + Math.floor(ph * 5); cx.fillStyle = "rgba(255,190,80,.85)"; cx.fillRect(bx - (s >> 1), by - (s >> 1), s, s); cx.fillStyle = "rgba(255,240,170,.9)"; cx.fillRect(bx - (s >> 1), by - (s >> 1), 1, 1); }
       else { const k = (ph - 0.8) * 5; cx.fillStyle = `rgba(255,210,110,${1 - k})`; cx.fillRect(bx - 3, by - Math.round(k * 8), 1, 1); cx.fillRect(bx + 2, by - Math.round(k * 10), 1, 1); cx.fillRect(bx, by - Math.round(k * 12), 1, 1); }
@@ -231,11 +301,13 @@ function drawTorches() {
 function drawRoomLighting(F) {
   const sec = performance.now() / 1000;
   // 12-02 四周暗角改在 bakeRoom 畫一次
-  const lights = [];
-  if (G.ME) lights.push([G.ME.x, G.ME.y, 165, .28, .12]);
-  for (const [x, y, phase] of BGC.torches) lights.push([x, y + 4, 100, .16, phase]);
   cx.save(); cx.globalCompositeOperation = "lighter";
-  const gl = glowImg(); for (const [x, y, radius, alpha, phase] of lights) { const flick = .82 + .18 * Math.sin(sec * 8 + phase); cx.globalAlpha = alpha * flick; cx.drawImage(gl, x - radius, y - radius, radius * 2, radius * 2); } cx.globalAlpha = 1;
+  const gl = glowImg();
+  if (G.ME) { cx.globalAlpha = .28 * (.82 + .18 * Math.sin(sec * 8 + .12)); cx.drawImage(gl, G.ME.x - 165, G.ME.y - 165, 330, 330); }
+  for (const [x, y, phase] of BGC.torches) {
+    if (outsideView(x, y + 4, 100)) continue;
+    cx.globalAlpha = .16 * (.82 + .18 * Math.sin(sec * 8 + phase)); cx.drawImage(gl, x - 100, y - 96, 200, 200);
+  }
   cx.restore();
 }
 // ---------------------------------------------------------------- 12-05 畫面升級 A（主人：先搞 A 看看）
@@ -301,16 +373,24 @@ function gfxDark() {
   cx.save(); cx.imageSmoothingEnabled = true; cx.drawImage(LC, 0, 0, VW, VH); cx.restore();
 }
 // 光裡的灰塵：每間房 36 顆，慢慢飄；靠近光（玩家、火把）才看得到
-const DUST = { room: null, list: [] };
+const DUST = { room: null, list: [], lights: [] };
 function gfxDust() {
   if (DUST.room !== G.room) { DUST.room = G.room; DUST.list = []; for (let i = 0; i < 36; i++) DUST.list.push({ x: Math.random() * VW, y: Math.random() * VH, vx: (Math.random() - 0.5) * 6, vy: -2 - Math.random() * 5, ph: Math.random() * TAU, s: Math.random() < 0.3 ? 2 : 1 }); }
   const sec = performance.now() / 1000, dt = 1 / 60, fl = G.R.floor, col = fl === 3 ? "255,170,90" : fl === 2 ? "200,235,255" : fl === 4 ? "215,195,255" : "235,230,200";
-  const lights = []; for (const p of G.PL) if (p.hp > 0 && here(p)) lights.push([p.x, p.y, 250]); for (const [x, y] of BGC.torches) lights.push([x, y, 150]);
+  const lights = DUST.lights; lights.length = 0;
+  for (const p of G.PL) if (p.hp > 0 && here(p)) lights.push(p.x, p.y, 1 / (250 * 250));
+  for (const [x, y] of BGC.torches) lights.push(x, y, 1 / (150 * 150));
   for (const d of DUST.list) {
     d.x += (d.vx + Math.sin(sec * 0.7 + d.ph) * 4) * dt; d.y += d.vy * dt;
     if (d.y < -4) { d.y = VH + 4; d.x = Math.random() * VW; } if (d.x < -4) d.x = VW + 4; if (d.x > VW + 4) d.x = -4;
-    let b = 0; for (const [lx, ly, lr] of lights) { const k = 1 - Math.hypot(d.x - lx, d.y - ly) / lr; if (k > b) b = k; }
-    if (b <= 0) continue;
+    if (outsideView(d.x, d.y, d.s)) continue;
+    let nearest = 1;
+    for (let i = 0; i < lights.length; i += 3) {
+      const dx = d.x - lights[i], dy = d.y - lights[i + 1];
+      nearest = Math.min(nearest, (dx * dx + dy * dy) * lights[i + 2]);
+    }
+    if (nearest >= 1) continue;
+    const b = 1 - Math.sqrt(nearest);
     cx.fillStyle = `rgba(${col},${(0.25 + 0.35 * Math.sin(sec * 1.3 + d.ph) ** 2) * b})`; cx.fillRect(Math.round(d.x), Math.round(d.y), d.s, d.s);
   }
 }
@@ -397,9 +477,9 @@ function crateMark(px, py) {
 // 12-07 二王的冰：整間結冰（glaze 留幾塊沒結冰的島、tomb 只留房間中央）和可以打碎的冰牆
 function iceTileSpr() { const tk = "tiles/s2_ice"; let ts = spr(tk), tf = animF(5); if (!ts && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } return ts ? [ts, tf % ts.frames] : null; }
 function drawRoomIce(t) {
-  const tomb = t.kind === "tomb", warn = t.warn > 0, pu = 0.5 + 0.5 * Math.sin(performance.now() / 70), is = warn ? null : iceTileSpr(), g = G.room.grid;
+  const tomb = t.kind === "tomb", warn = t.warn > 0, pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 70), is = warn ? null : iceTileSpr(), g = G.room.grid;
   cx.globalAlpha = warn ? 1 : Math.min(1, t.life * 2.5);
-  for (let y = 1; y < RH - 1; y++) for (let x = 1; x < RW - 1; x++) { const v = g[y][x]; if (v === 1 || v === 2 || v === 3 || v === 6 || (tomb ? tombFree(t, x, y) : glazeFree(t, x, y))) continue; const px = x * T, py = y * T;
+  for (let y = 1; y < RH - 1; y++) for (let x = 1; x < RW - 1; x++) { const v = g[y][x]; if (v === 1 || v === 2 || v === 3 || v === 6 || outsideView(x * T + T / 2, y * T + T / 2, T / 2) || (tomb ? tombFree(t, x, y) : glazeFree(t, x, y))) continue; const px = x * T, py = y * T;
     if (warn) { cx.fillStyle = tomb ? `rgba(120,170,255,${0.10 + 0.14 * pu})` : `rgba(180,230,255,${0.08 + 0.12 * pu})`; cx.fillRect(px + 2, py + 2, T - 4, T - 4); cx.strokeStyle = `rgba(200,240,255,${0.35 + 0.4 * pu})`; cx.lineWidth = 1; cx.strokeRect(px + 4.5, py + 4.5, T - 9, T - 9); continue; }
     if (is) cx.drawImage(is[0].img, is[1] * is[0].w, 0, is[0].w, is[0].h, px, py, T, T); else { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); }
     if (tomb) { cx.fillStyle = "rgba(30,70,190,0.34)"; cx.fillRect(px, py, T, T); } }
@@ -472,11 +552,15 @@ function feelFx() {
   } else FEEL.hp = -1;
   FEEL.red = Math.max(0, FEEL.red - dt * 1.6);
   let red = FEEL.red;
-  if (CTRL.feel && P && G.state === "play" && P.hp > 0 && P.hp / P.maxHp <= F.low.pct) red = Math.max(red, F.low.red * (0.5 + 0.5 * Math.sin(now / 1000 * TAU * F.low.beat)));
+  if (CTRL.feel && P && G.state === "play" && P.hp > 0 && P.hp / P.maxHp <= F.low.pct) red = Math.max(red, F.low.red * (CTRL.dimFlash ? 0.75 : 0.5 + 0.5 * Math.sin(now / 1000 * TAU * F.low.beat)));
+  if (CTRL.dimFlash) red *= 0.4;
   if (red > 0.01) {
     if (G.lowFx) { const w = 14; cx.fillStyle = `rgba(255,30,40,${red})`; cx.fillRect(0, 0, VW, w); cx.fillRect(0, VH - w, VW, w); cx.fillRect(0, 0, w, VH); cx.fillRect(VW - w, 0, w, VH); }
     else { const g = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.62); g.addColorStop(0, "rgba(255,30,40,0)"); g.addColorStop(1, `rgba(255,30,40,${red})`); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH); }
   }
-  if (G.whiteFx > 0) { cx.fillStyle = `rgba(255,255,255,${G.whiteFx})`; cx.fillRect(0, 0, VW, VH); G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2); }
+  if (G.whiteFx > 0) {
+    if (!CTRL.dimFlash) { cx.fillStyle = `rgba(255,255,255,${G.whiteFx})`; cx.fillRect(0, 0, VW, VH); }
+    G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2);
+  }
 }
 export { camApply, draw, drawLoreItem, fireflies };

@@ -1,1 +1,5 @@
 *.pid
+node_modules/
+_build_backups/
+__pycache__/
+*.pyc

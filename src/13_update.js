@@ -6,11 +6,11 @@ import { DF, alivePL, banner, coach, here, nearestPL, saveRun, withP } from './0
 import { armName, armPlayerTick, armRoomClear, armTrailTick } from './04a_armor.js';
 import { sysPortalTxt, sysTick } from './04s_sys.js';
 import { addEnemy, addTemp, blessOn, floorKind, gatherTo, goRoom, hasRelic, inRoom, locked, relicExclude, rerollCost, rmOf, roomsSplit, soloMove, spawnWave, stageRelic, trialAccept, trialCleared } from './05_rooms.js';
-import { hits, iceAt, move, solidAt, unstick } from './06a_collision.js';
+import { distSq, hitCircle, hits, iceAt, move, solidAt, unstick } from './06a_collision.js';
 import { bholeTick, jumpTick, makeBhole, makePortal, makeWall, nearestEnemy, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins } from './06b_weapons.js';
 import { artHit, breakCrate, burst, damageEnemy, explode, ghostCurse, healP, hurtPlayer } from './06c_damage.js';
 import { updateEnemy } from './07_enemies.js';
-import { nearItem, petHit, petHurt, petTick, simOn } from './08_player.js';
+import { nearItem, petHit, petHurt, petTick, simOn, validPickup } from './08_player.js';
 import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
 import { NET } from './12_net.js';
@@ -21,8 +21,21 @@ import { modFire, modTick } from './16_mods.js';
 // 房客判定中彈 → 傳 hit 給房主（12_net hostOnData）→ 房主用 bulletHitPlayer／接觸傷害照常扣血。陷阱、爆炸、雷射、熔岩還是房主判定。
 function remoteHit(q) { return NET.role === "host" && !!q.link && q !== G.ME; }
 function bulletHitPlayer(q, b) {
-  G.P = q; if (b.slow && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0) G.P.slowT = 1.6; if (b.freeze && !G.P.frostImmune && G.P.inv <= 0 && G.P.rollT <= 0 && (G.P.freezeImmT ?? 0) <= 0) { G.P.frozenT = b.freeze; G.P.freezeImmT = b.freeze + DATA.status.freezeImmune; G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "🧊 冰凍！", c: "#cfefff", life: 0.9 }); } if (b.curse && G.P.inv <= 0 && G.P.rollT <= 0) G.P.curseT = 3; const landed = G.P.inv <= 0 && G.P.rollT <= 0; hurtPlayer(b.dmg); if (landed && b.src) ghostCurse(G.P, G.enemies.find((q) => q.id === b.src)); if (landed && b.vamp) { const s = G.enemies.find((q) => q.id === b.src && !q.dead); if (s) s.hp = Math.min(s.maxHp, s.hp + s.maxHp * b.vamp); } if (landed && b.burnE && !G.P.lavaImmune) { if (!(G.P.burnT > 0)) G.P.burnTick = 1.1; G.P.burnT = Math.max(G.P.burnT ?? 0, b.burnE); } b.life = 0;
-  G.P = G.ME;
+  b.life = 0;
+  if (!withP(q, () => hurtPlayer(b.dmg)) || q.down || q.hp <= 0) return;
+  if (b.slow && !q.frostImmune) q.slowT = Math.max(q.slowT ?? 0, 1.6);
+  if (b.freeze && !q.frostImmune && (q.freezeImmT ?? 0) <= 0) {
+    q.frozenT = b.freeze; q.freezeImmT = b.freeze + DATA.status.freezeImmune;
+    G.texts.push({ x: q.x, y: q.y - 30, t: "🧊 冰凍！", c: "#cfefff", life: 0.9 });
+  }
+  if (b.curse) q.curseT = 3;
+  const source = b.src && G.enemies.find(e => e.id === b.src);
+  if (b.src) ghostCurse(q, source);
+  if (b.vamp && source && !source.dead) source.hp = Math.min(source.maxHp, source.hp + source.maxHp * b.vamp);
+  if (b.burnE && !q.lavaImmune) {
+    if (!(q.burnT > 0)) q.burnTick = 1.1;
+    q.burnT = Math.max(q.burnT ?? 0, b.burnE);
+  }
 }
 // ---------------------------------------------------------------- update
 function update(dt) {
@@ -35,14 +48,14 @@ function update(dt) {
   if (G.state !== "play") { const i = G.ME.inp; i.mx = 0; i.my = 0; i.fire = false; G.ME.inv = Math.max(G.ME.inv || 0, 0.3); }
   if (NET.pick?.p) NET.pick.p.inv = Math.max(NET.pick.p.inv || 0, 0.3);
   // 12-05 主人：連線時改回「戰鬥房一個人進去全隊被拉進去」；沒在打仗時各自探索非戰鬥房（房主這邊一間一間算）
-  const subs = new Map(); if (G.PL.length > 1) for (const p of G.PL) { const c = rmOf(p); if (c !== G.room) { if (!subs.has(c)) subs.set(c, []); subs.get(c).push(p); } }
+  const subs = G.PL.length > 1 ? new Map() : null; if (subs) for (const p of G.PL) { const c = rmOf(p); if (c !== G.room) { if (!subs.has(c)) subs.set(c, []); subs.get(c).push(p); } }
   for (const p of G.PL) { if (p.down || !here(p)) continue; G.P = p; if (updatePlayer(p, dt / (G.slowK || 1)) === "room") { G.P = G.ME; return; } if (!simOn()) { G.P = G.ME; return; } }
   G.P = G.ME;
   G.doorCall = 0;
   roomFx(dt);
   updateWorld(dt);
   G.P = G.ME;
-  if (!G.R || !G.ME) return;
+  if (!G.R || !G.ME || !subs) return;
   for (const [c, ps] of subs) { if (c === G.room) continue;
     const gather = inRoom(c, () => {
       for (const p of ps) { if (p.down || p.rm !== c) continue; G.P = p; if (updatePlayer(p, dt) === "room") break; }
@@ -130,6 +143,17 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
       G.fade = 0.25; goRoom(next, dir); return "room"; }
   }
 }
+// 依原順序移除過期項目。命中時可能新增裂變彈／觸發模組，等整輪結束才整理。
+function compactLive(list) {
+  let write = 0;
+  for (let read = 0; read < list.length; read++) {
+    const obj = list[read];
+    if (!(obj.life > 0)) continue;
+    if (write !== read) list[write] = obj;
+    write++;
+  }
+  if (write !== list.length) list.length = write;
+}
 function updateWorld(dt) {
   // enemies (each one chases / shoots at the nearest standing player)
   for (const e of G.enemies) if (!e.dead) try {   // 12-03 單隻怪出錯：記錄錯誤；一般怪連錯 3 次就移除（不給獎勵），Boss 只跳過這一格
@@ -146,7 +170,7 @@ function updateWorld(dt) {
       if (!e.dead && !e.boss) { const d = dist(e, p) || 1; move(e, (e.x - p.x) / d * RM.push, (e.y - p.y) / d * RM.push, "walk"); }
       p.mp = Math.min(p.maxMp, (p.mp ?? 0) + RM.mp);
     }
-    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; const landed = p.inv <= 0 && p.rollT <= 0; hurtPlayer(e.d.touch); if (landed) ghostCurse(p, e); });   // 12-03 衝撞後短暫不吃接觸傷害
+    if (!e.dead && e.spawn <= 0 && e.d.touch && !e.bh) for (const p of alivePL()) if (!remoteHit(p) && dist(e, p) < e.r + p.r - 2 + (e.reach ?? 0) && !(G.R.mana && (p.ramUntil ?? 0) > G.R.t)) withP(p, () => { if (hurtPlayer(e.d.touch) && !p.down) { if (e.curse) p.curseT = 3; ghostCurse(p, e); } });   // 12-03 衝撞後短暫不吃接觸傷害
   } catch (err) { anaErr("enemy:" + (e.type || "?"), err); e.errN = (e.errN || 0) + 1; if (!e.boss && e.errN >= 3) e.dead = true; }
   G.P = G.ME;
   // 12-03 主人：藍量模式房間藍晶——戰鬥房打超過 crystal.every 秒，有人 MP 偏低就在房裡長出一顆藍晶（每房最多 max 顆）
@@ -160,7 +184,10 @@ function updateWorld(dt) {
   }
   // keep enemies from stacking
   for (let i = 0; i < G.enemies.length; i++) for (let j = i + 1; j < G.enemies.length; j++) {
-    const a = G.enemies[i], b = G.enemies[j]; if (a.dead || b.dead) continue; const d = dist(a, b), mn = a.r + b.r;
+    const a = G.enemies[i], b = G.enemies[j]; if (a.dead || b.dead) continue;
+    const mn = a.r + b.r;
+    if (Math.abs(a.x - b.x) >= mn || Math.abs(a.y - b.y) >= mn) continue;
+    const d = dist(a, b);
     if (d > 0 && d < mn) { const push = (mn - d) / 2, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d; if (!a.boss) move(a, -ux * push, -uy * push, "walk"); if (!b.boss) move(b, ux * push, uy * push, "walk"); }
   }
   G.enemies = G.enemies.filter((e) => !e.dead);
@@ -181,14 +208,24 @@ function updateWorld(dt) {
   if (G.room.cleared && !G.enemies.length) for (const p of G.PL) if (p.down && here(p) && (p.downT = (p.downT ?? 0) + dt) > 1.5) { p.down = false; p.downT = 0; p.hp = Math.ceil(p.maxHp / 2); p.inv = 2; G.texts.push({ x: p.x, y: p.y - 30, t: `✚ ${p.name} 復活`, c: "#7affc8", life: 1.6 }); SFX.pick(); }
   // bullets
   const sprout = (b) => { if (!b.seed || G.room.cleared || Math.random() >= b.seedP) return; const sc = G.enemies.filter((q) => !q.dead && q.type === b.seed).length; if (sc >= DATA.status.sproutCap || G.enemies.length >= 14 || hits(b.x, b.y, 9, "walk")) return; const s = addEnemy(b.seed, b.x, b.y, Math.random, { noElite: true }); s.spawn = 0.5; burst(b.x, b.y, "#7ad45a", 8); };   // 11-30
-  for (const b of G.bullets) {
+  const shots = G.bullets;
+  for (const b of shots) {
+    // bossDown 在迴圈中清空敵彈時，舊迭代器仍指向原陣列。已清掉的子彈不能再命中或發芽。
+    if (b.own === "e" && shots !== G.bullets) continue;
     const bdt = b.own === "e" && blessOn("sands") ? dt * DATA.trial.sands : dt;   // 12-05 時之沙：敵人子彈變慢（射程不變）
     b.life -= bdt; G.P = b.pp ?? G.ME; if (b.life <= 0 && b.own === "e") { sprout(b); continue; }
     if (b.portal && b.life <= 0) { makePortal(b.x, b.y, b.pp); continue; }   /* 12-04 傳送槍：飛到盡頭開門 */
     if (b.bhole && b.life <= 0) { makeBhole(b.x, b.y, b.pp); continue; }   /* 12-05 引力干涉炮：飛到盡頭開黑洞 */
     if (b.wall && b.life <= 0) { makeWall(b.x, b.y); continue; }   /* 12-07 違建槍：飛到盡頭蓋牆 */
     if (b.orb) orbStep(b, bdt);   /* 12-07 遺物「環星儀」：繞著玩家轉（下面照常算撞牆、打怪）；12-09 幽幽之王吸收後它的子彈也會繞著它轉 */
-    if (b.homing && b.own === "p" && !b.orb) { let t = null, bd = 260; for (const e of G.enemies) { const d = dist(b, e); if (d < bd && !b.hit.has(e)) { bd = d; t = e; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
+    if (b.homing && b.own === "p" && !b.orb) {
+      let t = null, bestSq = 260 * 260;
+      for (const e of G.enemies) {
+        if (e.dead || e.spawn > 0) continue;
+        const d2 = distSq(b, e);
+        if (d2 < bestSq && !b.hit.has(e)) { bestSq = d2; t = e; }
+      }
+      if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
     const nx = b.x + b.vx * bdt, ny = b.y + b.vy * bdt;
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
     if (b.homing && b.own === "e" && !b.orb) { let t = null, bd = 900; for (const q of G.PL) { if (q.down || !here(q)) continue; const d = dist(b, q); if (d < bd) { bd = d; t = q; } } if (t) { const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = want - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -b.homing * dt, b.homing * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }   // 11-30 幽幽之王的追蹤彈
@@ -206,8 +243,8 @@ function updateWorld(dt) {
     b.x = nx; b.y = ny;
     if (b.own === "p") {
       for (const e of G.enemies) {
-        if (e.dead || e.spawn > 0 || b.hit.has(e)) continue;
-        if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
+        if (e.dead || e.spawn > 0) continue;
+        if (hitCircle(e, b, e.r + b.r) && !b.hit.has(e)) {
           b.hit.add(e);
           if (b.bhole) { b.life = 0; artHit(e, G.P); makeBhole(b.x, b.y, b.pp); break; }   /* 12-05 引力干涉炮：打到敵人開黑洞，不受傷 */
           if (b.wall) { b.life = 0; artHit(e, G.P); makeWall(b.x, b.y); break; }   /* 12-07 違建槍：打到敵人就蓋在牠那一格（牆好了會把牠推開），不受傷 */
@@ -222,14 +259,15 @@ function updateWorld(dt) {
           if (b.pierce-- <= 0) { b.life = 0; break; }
         }
       }
-    } else if (!petHit(b)) for (const q of G.PL) { if (q.down || remoteHit(q) || !here(q)) continue; if (Math.hypot(q.x - b.x, q.y - b.y) < q.r + b.r - 3) { bulletHitPlayer(q, b); break; } }
+    } else if (!petHit(b)) for (const q of G.PL) { if (q.down || remoteHit(q) || !here(q)) continue; if (hitCircle(q, b, q.r + b.r - 3)) { bulletHitPlayer(q, b); break; } }
   }
   G.P = G.ME;
-  G.bullets = G.bullets.filter((b) => b.life > 0);
+  compactLive(G.bullets);
   if (G.bullets.length > 600) { let over = G.bullets.length - 600; G.bullets = G.bullets.filter((b) => !(over > 0 && b.own === "p" && over-- > 0)); }   // 12-03 防手機卡：玩家子彈太多時刪最舊的
   // pickups
   for (const it of G.pickups) {
-  if (it.kind === "safe") { it.t -= dt; if (it.t <= -0.3) it.gone = true; continue; }
+    if (!validPickup(it)) continue;
+    if (it.kind === "safe") { it.t -= dt; if (it.t <= -0.3) it.gone = true; continue; }
     if (it.kind === "nuke") { it.t -= dt; if (it.t <= 0) { it.gone = true; G.shake = 20; burst(VW / 2, VH / 2, "#ff5a3a", 60); SFX.boom(); const zones = G.pickups.filter((q) => q.kind === "safe"); for (const p of alivePL()) if (!zones.some((z) => Math.hypot(p.x - z.x, p.y - z.y) < z.r)) withP(p, () => { p.inv = 0; hurtPlayer(2); }); } continue; }
     if (it.kind === "fuse") {
       it.t -= dt; if (it.t > 0) continue; it.gone = true;
@@ -240,7 +278,7 @@ function updateWorld(dt) {
       continue;
     }
     if (it.kind === "ebomb") { it.t -= dt; if (it.t <= 0) { it.gone = true; G.shake = Math.max(G.shake, 7); burst(it.x, it.y, "#ff8a3a", 26); burst(it.x, it.y, "#ffd25a", 10); SFX.boom();
-      for (const p of alivePL()) if (Math.hypot(p.x - it.x, p.y - it.y) < it.r + p.r) withP(p, () => { const hit = p.rollT <= 0; hurtPlayer(it.dmg); if (hit && it.burn && !p.lavaImmune) { if (!(p.burnT > 0)) p.burnTick = 1.1; p.burnT = Math.max(p.burnT ?? 0, it.burn); G.texts.push({ x: p.x, y: p.y - 34, t: "🔥 灼燒！翻滾可以滅火", c: "#ff8a3a", life: 1.2 }); } });
+      for (const p of alivePL()) if (Math.hypot(p.x - it.x, p.y - it.y) < it.r + p.r) withP(p, () => { if (hurtPlayer(it.dmg) && !p.down && it.burn && !p.lavaImmune) { if (!(p.burnT > 0)) p.burnTick = 1.1; p.burnT = Math.max(p.burnT ?? 0, it.burn); G.texts.push({ x: p.x, y: p.y - 34, t: "🔥 灼燒！翻滾可以滅火", c: "#ff8a3a", life: 1.2 }); } });
       for (let ty = Math.floor((it.y - it.r) / T); ty <= Math.floor((it.y + it.r) / T); ty++) for (let tx = Math.floor((it.x - it.r) / T); tx <= Math.floor((it.x + it.r) / T); tx++) if (G.room.grid[ty]?.[tx] === 2) breakCrate(tx, ty); } continue; }   // 11-30 怪物的延遲炸彈
     if (it.kind === "warn") { it.t -= dt; if (it.t <= 0) { it.gone = true; if (it.lava) for (const p of alivePL()) if (!p.lavaImmune && p.rollT <= 0 && Math.hypot(p.x - it.x, p.y - it.y) < it.r + p.r) p.burnT = Math.max(p.burnT ?? 0, 2.5); if (it.lava) { const tx = Math.floor(it.x / T), ty = Math.floor(it.y / T); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) addTemp(tx + dx, ty + dy, "lava", 0, 2.5); } explode(it.x, it.y, it.r, 0, it.lava ? "lava" : true); } continue; }
     G.P = nearestPL(it) ?? G.ME; if (G.P.down) continue;
@@ -269,11 +307,11 @@ function updateWorld(dt) {
   if (!G.sub) modTick(dt);   // 12-03 積木模組
   if (!G.R || !G.ME) return;   /* 12-04 測試發現：模組局打完 modEnd 會把 G.R／G.ME 清掉，這一格後面的程式不能再跑（以前會噴 TypeError） */
   if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way
-  G.room.items = G.pickups = G.pickups.filter((it) => !it.gone);
+  G.room.items = G.pickups = G.pickups.filter(validPickup);
   // fx
   for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
-  G.parts = G.parts.filter((p) => p.life > 0); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
-  for (const t of G.texts) { t.life -= dt; t.y -= 30 * dt; } G.texts = G.texts.filter((t) => t.life > 0);
+  compactLive(G.parts); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
+  for (const t of G.texts) { t.life -= dt; t.y -= 30 * dt; } compactLive(G.texts);
   if (G.sub) return;   // 12-05 在算別間：畫面抖動、提示字只跟房主自己那間
   G.shake = Math.max(0, G.shake - 40 * dt); if (!G.ftl || G.bannerTxt === G.ftlBn) G.bannerT -= dt; /* 12-06 大關標題播放時，其他橫幅先等它播完 */ G.fade = Math.max(0, G.fade - dt);
   updateHint(nearItem());
@@ -300,4 +338,4 @@ function itemLabel(it) {
   return "";
 }
 
-export { bulletHitPlayer, readLocalInput, update, updateHint };
+export { bulletHitPlayer, compactLive, readLocalInput, update, updateHint };

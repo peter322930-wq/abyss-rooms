@@ -20,9 +20,9 @@ function updateEnemy(e, dt) {
   if (!e.boss && (e.bz || e.hasteT > 0)) { const extra = dt * (e.bz ? 0.7 : 0.4); e.stT -= extra; if (e.shT !== undefined) e.shT -= extra; }
   // 12-01 終焉難度：不定時瞬移到你附近（前 0.4 秒先冒紫光提示）
   if (e.doomTp && e.spawn <= 0 && !(e.frozenT > 0)) { e.doomTpT -= dt; if (e.doomTpT <= 0.4 && !e.doomTpWarn) { e.doomTpWarn = 1; burst(e.x, e.y, "#c050ff", 8); } if (e.doomTpT <= 0) { const D = DF(); e.doomTpT = D.tpEvery[0] + Math.random() * (D.tpEvery[1] - D.tpEvery[0]); e.doomTpWarn = 0; for (let k = 0; k < 12; k++) { const a = Math.random() * TAU, rr = 90 + Math.random() * 90, x = G.P.x + Math.cos(a) * rr, y = G.P.y + Math.sin(a) * rr; if (x > T && x < VW - T && y > T && y < VH - T && !hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#c050ff", 12); e.x = x; e.y = y; burst(x, y, "#c050ff", 12); break; } } } }
-  if (e.blink && e.spawn <= 0 && !e.frozenT) { e.blinkT -= dt; if (e.blinkT <= 0.4 && !e.blinkWarn) { e.blinkWarn = 1; burst(e.x, e.y, "#d8a8ff", 6); } if (e.blinkT <= 0) { e.blinkT = 3.5 + Math.random(); e.blinkWarn = 0; const a = Math.atan2(e.y - G.P.y, e.x - G.P.x) + Math.PI, x = G.P.x + Math.cos(a) * 70, y = G.P.y + Math.sin(a) * 70; if (!hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#d8a8ff", 12); e.x = x; e.y = y; burst(x, y, "#d8a8ff", 12); } } }
-  if (e.d.support && e.spawn <= 0) supportTick(e, dt);
-  if (!e.boss && floorKind(e.x, e.y) === "lava" && !e.d.fireproof) e.burn = Math.max(e.burn, 1);   // non-fire monsters get burnt by lava too
+  if (e.blink && e.spawn <= 0 && !(e.frozenT > 0)) { e.blinkT -= dt; if (e.blinkT <= 0.4 && !e.blinkWarn) { e.blinkWarn = 1; burst(e.x, e.y, "#d8a8ff", 6); } if (e.blinkT <= 0) { e.blinkT = 3.5 + Math.random(); e.blinkWarn = 0; const a = Math.atan2(e.y - G.P.y, e.x - G.P.x) + Math.PI, x = G.P.x + Math.cos(a) * 70, y = G.P.y + Math.sin(a) * 70; if (!hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#d8a8ff", 12); e.x = x; e.y = y; burst(x, y, "#d8a8ff", 12); } } }
+  if (e.d.support && !(e.frozenT > 0) && !e.bh && !(e.kbT > 0)) supportTick(e, dt);
+  if (!e.boss && floorKind(e.x, e.y) === "lava" && !e.d.fireproof && !e.burnImm) e.burn = Math.max(e.burn, 1);   // non-fire monsters get burnt by lava too
   if (e.burn > 0) { e.burn -= dt; e.burnT -= dt; if (e.burnT <= 0) { e.burnT = 0.5; damageEnemy(e, 1.2 * Math.max(1, G.P.burn) * (G.P.burnMul ?? 1), false, false); G.parts.push({ x: e.x, y: e.y - e.r, vx: 0, vy: -40, life: 0.4, c: "#ff8a2a", s: 3 }); } if (e.dead) return; }
   if (e.regen) e.hp = Math.min(e.maxHp, e.hp + e.regen * dt);
   const toP = Math.atan2(G.P.y - e.y, G.P.x - e.x), dP = dist(e, G.P), mode = e.d.ghost ? "ghost" : "walk";
@@ -198,7 +198,7 @@ function vineStrike(e, V) {
   G.lines.push({ x0: Math.round(e.x), y0: Math.round(e.y), x1: Math.round(e.x + cA * L), y1: Math.round(e.y + sA * L), life: 0.35, c: "#3f9a3a", w: V.w, v: 1 }); G.shake = Math.max(G.shake, 7); beep(150, 0.12, "sawtooth", 0.05, -70);
   for (let d = e.r; d < L; d += 36) burst(e.x + cA * d, e.y + sA * d, "#6ad45a", 3);
   for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA; if (t < 0 || t > L + p.r || Math.abs(px * sA - py * cA) > V.w + p.r) continue;
-    const landed = p.inv <= 0 && p.rollT <= 0 && !(p.jumpT > 0); withP(p, () => hurtPlayer(1));
+    const landed = withP(p, () => hurtPlayer(1));
     if (landed && !p.down) { const dd = Math.hypot(px, py) || 1; let d = Math.min(V.yank, Math.max(0, dd - e.r - p.r - 8)); while (d > 0) { const s = Math.min(10, d); if (move(p, -px / dd * s, -py / dd * s, "player")) break; d -= s; } burst(p.x, p.y, "#3f9a3a", 10); } }   // 抽中會被往王身上拖一段（分小步走，不會穿牆）
 }
 // 12-07 二王冰牆：第 0 排擋在玩家和王中間（跟王→玩家的方向垂直），第 1 排放在玩家側邊；不蓋在人和怪身上，總數有上限

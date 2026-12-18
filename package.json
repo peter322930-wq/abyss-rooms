@@ -1,0 +1,14 @@
+{
+  "name": "abyss-rooms",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build.js",
+    "test": "node tools/test_all.js",
+    "test:browser": "node tools/run_pages.js"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0",
+    "playwright-core": "1.56.1",
+    "typescript": "5.9.3"
+  }
+}

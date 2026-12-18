@@ -27,7 +27,7 @@ function setState(s) {
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", "射擊", "按住連射，自動瞄準最近的敵人"], ["bRoll", "roll", "翻滾", "往前衝一段，翻滾中不會受傷"], ["bSwap", "swap", "換槍", "切換身上的武器"],
   ["bUse", "use", "互動", "撿東西、開寶箱、買東西（能用時會發亮）"], ["bSkill", "skill", "技能", "角色專屬技能，數字是冷卻秒數"]];
-function btnTutMaybe() { const K = isTouch ? "abyss_btntut" : "abyss_keytut"; const seen = !!prefGet(K); if (!seen) setTimeout(() => { if (G.state === "play") showBtnTut(); }, 500); }
+function btnTutMaybe() { const K = isTouch ? "abyss_btntut" : "abyss_keytut"; const run = G.R; if (!prefGet(K)) setTimeout(() => { if (G.R === run && G.state === "play" && !prefGet(K)) showBtnTut(); }, 500); }
 // 12-11 玩家回報：電腦版第一次進來不知道按鍵在哪（以前只有畫面邊緣一行小字 7 秒）→ 電腦版也跳一整頁按鍵說明（鍵帽樣式），
 // 單人時遊戲暫停；按任何鍵或點一下就關；暫停選單「再看一次按鍵說明」可以重看。
 /** @type {[string[], string, string][]} */
@@ -84,7 +84,7 @@ function openChoice() {
   // 11-30 防呆：萬一一張天賦都抽不到，改給金幣＋結晶，不開空的選擇畫面（沒按鈕可按會整個卡住）
   if (!ids.length) { const c = 20 + 5 * G.R.depth, k = Math.round(3 * G.R.mult); for (const q of G.PL) q.coins += c; G.R.crystals += k; G.texts.push({ x: G.P.x, y: G.P.y - 36, t: `寶箱裡沒有新天賦，改拿 +${c}💰 +${k}💎`, c: "#ffd25a", life: 1.8 }); SFX.pick(); return; }
   if (NET.role === "host" && G.P !== G.ME && G.P.link) {   // a guest opened the chest: they choose, everyone waits
-    NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids, sn: NET.snapN }); return;   // 12-03 其他人不用停下來等（上方小字提示）
+    NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids, sn: NET.snapN, rn: NET.round }); return;   // 12-03 其他人不用停下來等（上方小字提示）
   }
   const box = $("choiceCards"); box.innerHTML = "";
   for (const id of ids) { const d = DATA.relics[id], b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { giveRelic(id); setState("play"); }; box.appendChild(b); }

@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0c14">
 <!-- 12-05 載入加速：網頁一到就開始抓美術（manifest／atlas 和大圖），不用等 game.js 下載完；遊戲在 00_setup 接手。版本號跟著 game.js?v= 一起換 -->
-<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612141528".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&at.sheets)window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
+<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612181630".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&Array.isArray(at.sheets))window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
+<link rel="preload" as="script" href="game.js?v=202612181630">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png">
@@ -410,7 +411,17 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <style>#quickStart{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 40%,#1a1630 0%,#06070e 70%);color:#e8e2c8;font-family:Cubic11,"Microsoft JhengHei","PingFang TC",sans-serif;transition:opacity .25s}#quickStart.out{opacity:0;pointer-events:none}#quickStart b{font-size:46px;letter-spacing:6px;color:#ffd25a;text-shadow:0 3px 0 #6a3d10}#quickStart small{font-size:15px;color:#cfd3c0;max-width:360px;line-height:1.6}#quickStart button{font-family:inherit;font-size:26px;padding:18px 44px 22px;border:0;border-radius:4px;background:#4a6ad8;color:#fff;box-shadow:0 5px 0 #2a3a88,0 0 0 3px #0b0c14;cursor:pointer;animation:qsPulse 1.6s ease-in-out infinite}#quickStart button:disabled{animation:none;opacity:.8}@keyframes qsPulse{50%{transform:scale(1.05)}}#quickStart em{font-style:normal;font-size:13px;color:#ffd25a}#quickStart a{font-size:13px;color:#8a88a8;text-decoration:underline}</style>
 <style>/* 12-05 永久升級新手引導 */.upgGo{display:block;margin:8px auto 2px;font-family:inherit;font-size:16px;padding:10px 18px;border:0;border-radius:4px;background:#ffd25a;color:#2a1a00;box-shadow:0 4px 0 #8a5a10;cursor:pointer;animation:upgPulse 1.4s ease-in-out infinite}@keyframes upgPulse{50%{transform:scale(1.05);box-shadow:0 4px 0 #8a5a10,0 0 18px #ffd25a}}#shopBox.canBuy>summary{color:#ffd25a;animation:upgGlow 1.6s ease-in-out infinite}#shopBox .canTag{font-size:.8em;color:#ffd25a}#bUpg.canBuy{animation:upgGlow 1.6s ease-in-out infinite;border-color:#ffd25a!important}@keyframes upgGlow{50%{text-shadow:0 0 10px #ffd25a;filter:brightness(1.3)}}</style>
 <div id="boot"><b>深淵房間</b><small>ABYSS ROOMS</small><i></i><em>地城生成中…　Loading…</em></div>
-<script>setTimeout(function(){var b=document.getElementById("boot");if(b)b.remove();},30000);</script>
+<script>
+/* 資源逾時時提供重試，保留目前的遊戲網址與語言。 */
+setTimeout(function () {
+  var boot = document.getElementById("boot");
+  if (!boot || boot.classList.contains("out")) return;
+  var msg = boot.querySelector("em"), btn = document.createElement("button");
+  msg.textContent = "載入時間較久，可以繼續等待或重試。";
+  btn.type = "button"; btn.className = "meta"; btn.textContent = "重新載入 / Reload";
+  btn.onclick = function () { location.reload(); }; boot.appendChild(btn);
+}, 30000);
+</script>
 <div id="wrap"><canvas id="game"></canvas></div><canvas id="hudTop" style="position:fixed;display:none;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"></canvas><!-- 12-02 手機直立：角色資訊＋小地圖放在遊戲畫面上方 -->
 <div id="hint"><span id="hintTxt"></span></div>
 <div id="coach"></div>
@@ -494,14 +505,33 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button><button class="meta btab" id="bBoardS" style="display:none">◆ 系統・結晶</button><button class="meta btab" id="bBoardL" style="display:none">◆ 系統・輪數</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="玩家名稱（全服唯一）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存名稱</button></div><small id="boardMsg"></small><small class="boardRule">名稱全服唯一（排行榜和玩家社區共用）・第一次取名後 7 天能改一次</small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612141528"></script>
-<script>/* 12-04 載入加速：英文模式才在開頭載 lang/en.js；中文玩家等網頁載完 2 秒後在背景載（連線時翻譯英文房主的訊息要用） *//* 12-05 日文模式開頭載 lang/ja.js（英文也背景載，翻英文房主的訊息用）；其他語言碰到日文房主的訊息才載 ja.js（ABYSS_LOADJA） */window.ABYSS_LOADJA=function(){if(window.__jaL)return;window.__jaL=1;var s=document.createElement("script");s.src="lang/ja.js?v=202612141528";document.head.appendChild(s);};if(window.ABYSS_LANG==="ja"){window.__jaL=1;document.write('<script src="lang/ja.js?v=202612141528"><\/script>');}window.ABYSS_LOADKO=function(){if(window.__koL)return;window.__koL=1;var s=document.createElement("script");s.src="lang/ko.js?v=202612141528";document.head.appendChild(s);};if(window.ABYSS_LANG==="ko"){window.__koL=1;document.write('<script src="lang/ko.js?v=202612141528"><\/script>');}/* 12-06 韓文 */if(window.ABYSS_LANG==="zhs")document.write('<script src="lang/zhs.js?v=202612141528"><\/script>');/* 12-05 簡體中文 */if(window.ABYSS_LANG==="en")document.write('<script src="lang/en.js?v=202612141528"><\/script>');else addEventListener("load",function(){setTimeout(function(){var s=document.createElement("script");s.src="lang/en.js?v=202612141528";document.head.appendChild(s);},2000);});</script>
-<script src="data.js?v=202612141528"></script>
-<script src="lore.js?v=202612141528"></script>
-<script src="achieve.js?v=202612141528"></script>
-<script src="skins.js?v=202612141528"></script>
-<script src="gen.js?v=202612141528"></script>
-<script src="net.js?v=202612141528"></script>
-<script src="game.js?v=202612141528"></script>
+<script src="i18n.js?v=202612181630"></script>
+<script>
+/* 本機語言先於資料表執行，其餘字典留到連線再載。斷線失敗後可重試。 */
+(function () {
+  var lang = window.ABYSS_LANG, pending = {}, retry = {};
+  function late(code) {
+    if (window["ABYSS_" + code.toUpperCase()] || pending[code] || Date.now() < retry[code]) return;
+    var s = document.createElement("script");
+    pending[code] = true;
+    s.src = "lang/" + code + ".js?v=202612181630";
+    s.onerror = function () { pending[code] = false; retry[code] = Date.now() + 10000; s.remove(); };
+    document.head.appendChild(s);
+  }
+  window.ABYSS_LOADEN = function () { late("en"); };
+  window.ABYSS_LOADJA = function () { late("ja"); };
+  window.ABYSS_LOADKO = function () { late("ko"); };
+  if (["en", "zhs", "ja", "ko"].indexOf(lang) >= 0) {
+    document.write('<script src="lang/' + lang + '.js?v=202612181630"><\/script>');
+  }
+})();
+</script>
+<script src="data.js?v=202612181630"></script>
+<script src="lore.js?v=202612181630"></script>
+<script src="achieve.js?v=202612181630"></script>
+<script src="skins.js?v=202612181630"></script>
+<script src="gen.js?v=202612181630"></script>
+<script src="net.js?v=202612181630"></script>
+<script src="game.js?v=202612181630"></script>
 </body>
 </html>

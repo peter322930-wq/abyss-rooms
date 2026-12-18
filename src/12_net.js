@@ -18,16 +18,38 @@ import { BC } from './16b_mod_blockly.js';
 // The host's browser runs the whole game; guests only send input (move / aim / fire / actions) and draw the snapshots the host
 // sends 15 times a second. Up to 4 players. Everyone keeps their own permanent upgrades and gets the crystals of the run.
 const NET = { kfx: [], role: null, link: null, guests: [], code: "", myName: "", myId: "", closer: null, sendT: 0, inT: 0, eid: 1, fx: [], sfx: [], wait: "", waitFor: "", pick: null, gridSig: "", snapN: 0, alive: false,
-  txN: 0, clk: 0, hclk: 0, off: undefined, ex: 0, exd: 0, curHt: undefined, delay: 0.1, eKnown: new Map(), hist: [], qSend: new Map(), inQ: 0,
-  iv: 0, ivDown: 0, lastSn: 0, choiceSn: 0, curRm: "",
+  txN: 0, clk: 0, hclk: 0, off: undefined, ex: 0, exd: 0, curHt: undefined, viewHt: undefined, delay: 0.1, eKnown: new Map(), hist: [], qSend: new Map(), inQ: 0,
+  iv: 0, ivDown: 0, lastSn: 0, choiceSn: 0, curRm: "", round: 0, earlySnap: null, mapSn: 0,
   fps: 60, rtt: 0, hostFps: 0, pgT: 0, rcv: /** @type {number[][]} */ ([]) };   // 12-05 連線狀態小字（延遲、漏掉的快照、房主／本機 FPS）
 // 最近 10 秒漏掉幾份快照（晚到的不算漏）：期待收到的編號範圍 − 實際收到的份數
 function netMiss() { const r = NET.rcv; if (r.length < 2) return 0; let lo = Infinity, hi = 0; const got = new Set(); for (const [, sn] of r) { lo = Math.min(lo, sn); hi = Math.max(hi, sn); got.add(sn); } return Math.max(0, hi - lo + 1 - got.size); }   // 12-05 快照頻率、通道不照順序用的快照編號   // 12-04 卡頓優化用（見下面 guestTick）
 for (const k of Object.keys(SFX)) { const f = SFX[k]; SFX[k] = (...a) => { if (NET.role === "host" && NET.sfx.length < 24 && !NET.sfx.includes(k)) NET.sfx.push(k); return f(...a); }; }
-function netSend(o) { NET.link?.send(o); }
-function netBroadcast(o) { for (const g of NET.guests) g.link.send(o); }
+function netSend(o) { if (NET.round && o.t !== "po" && o.t !== "pg") o.rn = NET.round; NET.link?.send(o); }
+function netBroadcast(o) { if (NET.round) o.rn = NET.round; for (const g of NET.guests) g.link.send(o); }
 function mpMsg(t) { $("mpInfo").textContent = t; }
-function mpReset() { try { NET.closer?.close(); } catch { } Object.assign(NET, { role: null, link: null, guests: [], code: "", closer: null, pick: null, wait: "", waitFor: "", alive: false }); }
+// 先撤銷舊連線的回呼再 close。即使 PeerJS 仍在載入，或 close 同步觸發 onClose，也不會清掉下一間房。
+let mpGeneration = 0;
+function mpReset() {
+  const closer = NET.closer;
+  mpGeneration++;
+  Object.assign(NET, { role: null, link: null, guests: [], code: "", closer: null, pick: null, wait: "", waitFor: "", alive: false,
+    roster: [], myId: "", myName: "", round: 0, earlySnap: null, rtt: 0, pgT: 0, fx: [], sfx: [], kfx: [] });
+  try { closer?.close(); } catch { }
+}
+async function mpConnect(open, callbacks) {
+  /** @type {any} */ (window).ABYSS_LOADEN?.();
+  const generation = mpGeneration, guarded = {};
+  for (const [event, callback] of Object.entries(callbacks)) {
+    guarded[event] = (...args) => { if (generation === mpGeneration) callback(...args); };
+  }
+  try {
+    const closer = await open(guarded);
+    if (generation === mpGeneration) NET.closer = closer;
+    else closer.close();
+  } catch (e) {
+    if (generation === mpGeneration) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); }
+  }
+}
 function mpRender() {
   const host = NET.role === "host", guest = NET.role === "guest";
   $("mpStart").style.display = host ? "flex" : "none"; $("mpJoinBox").style.display = NET.role ? "none" : "flex"; $("bMpHost").style.display = NET.role ? "none" : "block";
@@ -48,15 +70,13 @@ function hostRoster() {
 }
 async function mpHost() {
   mpReset(); NET.role = "host"; NET.myName = cleanName(ACC.name) || "P1"; mpRender(); mpMsg("正在建立房間…");
-  try {
-    NET.closer = await AbyssNet.host({
-      onOpen(code) { NET.code = code; NET.alive = true; mpMsg("把房間代碼告訴朋友，他們在「加入房間」輸入就能進來（最多 4 人）。人到齊再按開始。"); mpRender(); },
-      onConn() { },
-      onData: hostOnData,
-      onClose(link) { hostDrop(link); },
-      onError(e) { mpMsg("⚠ " + e.message); if (!NET.code) { mpReset(); mpRender(); } },
-    });
-  } catch (e) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); }
+  return mpConnect(cb => AbyssNet.host(cb), {
+    onOpen(code) { NET.code = code; NET.alive = true; mpMsg("把房間代碼告訴朋友，他們在「加入房間」輸入就能進來（最多 4 人）。人到齊再按開始。"); mpRender(); },
+    onConn() { },
+    onData: hostOnData,
+    onClose(link) { hostDrop(link); },
+    onError(e) { mpMsg("⚠ " + e.message); if (!NET.code) { mpReset(); mpRender(); } },
+  });
 }
 function hostOnData(link, m) {
   if (!m || typeof m !== "object") return;
@@ -67,12 +87,25 @@ function hostOnData(link, m) {
     if (g) return;
     if (G.R && !["lobby", "mp", "over"].includes(G.state)) { link.send({ t: "deny", why: "房主正在遊戲中，請等這局結束再加入" }); return; }
     if (NET.guests.length >= 3) { link.send({ t: "deny", why: "房間已滿（最多 4 人）" }); return; }
-    NET.guests.push({ link, nm: cleanName(m.nm), up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", ar: armClean(m.ar), ah: !!m.ah, en: enClean(m.en), name: "", eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] }, needG: true, z: !!m.z && ZOK, bd: !!m.bd, bClr: true }); hostRoster(); SFX.pick(); return;
+    NET.guests.push({ link, nm: cleanName(m.nm), up: sanitizeUp(m.up), ch: DATA.chars[m.ch] ? m.ch : "rookie", skin: SKINS[m.sk] ? m.sk : "explorer", ar: armClean(m.ar), ah: !!m.ah, en: enClean(m.en ?? {}), name: "", eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] }, needG: true, z: !!m.z && ZOK, bd: !!m.bd, bClr: true }); hostRoster(); SFX.pick(); return;
   }
+  if (m.rn && m.rn !== NET.round) return;
   const p = g?.p; if (!p || !G.R || !G.PL.includes(p)) return;
-  if (m.t === "in") { if (m.q && m.q < (p.inQ || 0)) return;   /* 12-05 通道不照順序：晚到的舊輸入不要蓋掉新的 */ const i = p.inp; i.mx = clamp(+m.mx || 0, -1, 1); i.my = clamp(+m.my || 0, -1, 1); i.aim = +m.a || 0; i.hasAim = true; i.fire = !!m.f; if (m.q > (p.inQ || 0)) { p.inQ = m.q | 0; p.inQt = G.R.t; } }
+  if (m.t === "in") {
+    if (m.q && m.q <= (p.inQ || 0)) return;  // 晚到的舊輸入不要蓋掉新的
+    g.lastInput = performance.now();
+    const i = p.inp;
+    i.mx = clamp(+m.mx || 0, -1, 1); i.my = clamp(+m.my || 0, -1, 1);
+    i.aim = Number.isFinite(m.a) ? m.a : 0; i.hasAim = true; i.fire = !!m.f;
+    if (m.q > (p.inQ || 0)) { p.inQ = m.q | 0; p.inQt = G.R.t; }
+  }
   else if (m.t === "hit") hostGuestHit(p, m);   // 12-04 房客自己判定中彈
-  else if (m.t === "act" && ["roll", "swap", "use", "skill"].includes(m.a)) inRoom(rmOf(p), () => withP(p, { roll, swap: swapWeapon, use: interact, skill: useSkill }[m.a]));   // 12-05 在別間的房客：在他那間做動作
+  else if (m.t === "act" && ["roll", "swap", "use", "skill"].includes(m.a)) {
+    // 翻滾和方向鍵可能同幀送出，無序通道下動作自帶方向，舊客戶端仍沿用上一筆輸入。
+    const directed = m.a === "roll" && Number.isFinite(m.dx) && Number.isFinite(m.dy) && Math.abs(Math.hypot(m.dx, m.dy) - 1) <= 0.0001;
+    const act = directed ? () => roll({ mx: m.dx, my: m.dy }) : { roll, swap: swapWeapon, use: interact, skill: useSkill }[m.a];
+    inRoom(rmOf(p), () => withP(p, act));
+  }
   else if (m.t === "pick" && NET.pick && NET.pick.p === p && NET.pick.ids.includes(m.id)) { NET.pick = null; G.waitTxt = ""; withP(p, () => giveRelic(m.id)); if (G.state === "netwait") setState("play"); }
 }
 function hostDrop(link) {
@@ -80,7 +113,7 @@ function hostDrop(link) {
   NET.guests = NET.guests.filter((q) => q !== g);
   if (g.p && G.R && G.PL.includes(g.p)) {
     G.PL = G.PL.filter((q) => q !== g.p); banner(`${g.p.name} 離開了`);
-    if (NET.pick?.p === g.p) { NET.pick = null; setState("play"); }
+    if (NET.pick?.p === g.p) { NET.pick = null; G.waitTxt = ""; if (G.state === "netwait") setState("play"); }
     for (const b of G.bullets) if (b.pp === g.p) b.pp = G.ME;
     if (G.PL.length && !G.PL.some((q) => !q.down) && ["play", "netwait"].includes(G.state)) { die(); return; }   /* 12-13 修：房主倒下時唯一活著的房客斷線 → 卡死 */
   }
@@ -105,14 +138,12 @@ function joinCode(code, why) {   // 邀請連結／好友邀請共用：打開�
 async function mpJoin() {
   const code = /** @type {HTMLInputElement} */ ($("mpCode")).value.trim().toUpperCase(); if (code.length < 4) { mpMsg("請輸入房主給你的房間代碼"); return; }
   mpReset(); NET.role = "guest"; mpRender(); mpMsg("連線中…（第一次可能要 5～10 秒）");
-  try {
-    NET.closer = await AbyssNet.join(code, {
-      onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, ch: ownedChar(meta.char), sk: ownedSkin(meta.skin), ar: armWear(), ah: meta.armHide ? 1 : 0, en: enClean(meta.ench), v: 1, nm: ACC.name || "", z: ZOK ? 1 : 0, bd: 1 }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
-      onData(link, m) { guestOnData(m); },
-      onClose() { guestLost("房主離開了，連線中斷"); },
-      onError(e) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); },
-    });
-  } catch (e) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); }
+  return mpConnect(cb => AbyssNet.join(code, cb), {
+    onConn(link) { NET.link = link; NET.alive = true; link.send({ t: "hello", up: meta.up, ch: ownedChar(meta.char), sk: ownedSkin(meta.skin), ar: armWear(), ah: meta.armHide ? 1 : 0, en: enClean(meta.ench), v: 1, nm: ACC.name || "", z: ZOK ? 1 : 0, bd: 1 }); mpMsg("已加入房間 " + code + "，等房主按開始…"); },
+    onData(link, m) { guestOnData(m); },
+    onClose() { guestLost("房主離開了，連線中斷"); },
+    onError(e) { mpMsg("⚠ " + e.message); mpReset(); mpRender(); },
+  });
 }
 function guestLost(why) {
   if (NET.role !== "guest") return;
@@ -131,18 +162,20 @@ function extractWaitTxt() {
 }
 function makeSnap(sub = false, noB = false) {   // 12-06 noB＝不打包子彈（房客都看得懂 Bd 時，子彈改成每位房客各自送「新的／變向的」）   // 12-05 sub＝做「別間」的快照（給在別的房間的房客；房主那間才算編號、等待字）
   const split = roomsSplit();
-  NET.lastSig = GEN.key(G.room.x, G.room.y) + ":" + G.room.grid.reduce((s, row) => s + row.filter((v) => v === 2).length, 0) + ":" + G.R.depth;
+  let crates = 0;
+  for (const row of G.room.grid) for (const tile of row) if (tile === 2) crates++;
+  NET.lastSig = crates;
   // 12-03 誰在做選擇（房客畫面上方小字提示，不再蓋住畫面）
   const [wt, wf] = NET.pick ? [`等待 ${NET.pick.p.name} 選遺物…`, NET.pick.p.id] : G.state === "choice" ? [`等待 ${G.ME?.name ?? "P1"} 選遺物…`, G.ME?.id ?? ""] : G.state === "extract" ? [extractWaitTxt(), G.ME?.id ?? ""] : ["", ""];
   if (NET.pick && !sub) G.waitTxt = wt;
   let wt2 = wt, wf2 = wf; if (!wt && G.doorW) { wt2 = `${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`; wf2 = G.doorW.p.id; }   /* 12-04 出門集合 */
   const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, dw: G.doorCall || 0,
     R: { f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0, bl: G.R.bless?.id ?? 0, bu: G.R.bless?.until ?? 0, tw: G.room.trial ? G.room.tw ?? 0 : 0 },
-    rm: GEN.key(G.room.x, G.room.y),
+    rm: GEN.key(G.room.x, G.room.y), rr: G.room.rerollN || undefined, rn: NET.round || undefined,
     P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, hl: p.healUntil > performance.now() ? Math.round(p.healUntil - performance.now()) : 0, gd: p.gold || undefined, md: p.medOn ? 1 : 0, jd: p.jumpDur || 0, mx: rd(p.mx || 0), my: rd(p.my || 0), a: rd(p.aim), w: p.weapons, wi: p.wi, co: p.coins, rl: p.relics, bt: rd(p.buffT), sl: rd(p.slowT), fr: rd(p.frozenT || 0), bn: rd(p.burnT || 0), gb: p.grabId || 0, fi: p.frostImmune ? 1 : 0, rc: rd(p.rollCdT), rcd: p.rollCd, dn: p.down ? 1 : 0, mp: rd(p.mp ?? 0), mmp: p.maxMp ?? 0, cs: rd(p.curseT || 0), cf: rd(p.confT || 0), rk: split ? GEN.key(rmOf(p).x, rmOf(p).y) : undefined, sn: p.swingN || 0, sx: p.sixN || 0, ch: p.char, sk: rd(p.skillT || 0), sc: rd(p.skillCd || 0), pt: p.pet ? [rd(p.pet.x), rd(p.pet.y), Math.ceil(p.pet.hp), p.pet.maxHp] : 0, ob: p.orbT > 0 ? [rd(p.orbT), p.orbN, p.orbRad, p.orbRr || 10] : 0, sp: rd(p.speed || 0), ar: p.arm && !p.armHide && (p.arm.head || p.arm.chest || p.arm.legs) ? [p.arm.head || "", p.arm.chest || "", p.arm.legs || ""] : 0, ms2: p.mossSh > 0 ? 1 : 0, q: p.inQ || 0, qa: p.inQ ? Math.round((G.R.t - (p.inQt ?? G.R.t)) * 1000) : 0 })),
     E: G.enemies.map((e) => packE(e)),
     I: G.pickups.map((it) => ({ k: it.kind, x: Math.round(it.x), y: Math.round(it.y), r: it.r, id: it.id, pr: it.price, t: it.t, lv: it.lava, n: it.n, t0: it.t0, sx: it.sx, sy: it.sy, u: it.used ? 1 : undefined, h: it.hold ? Math.round(it.hold * 10) / 10 : undefined })),
-    Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines, At: sub ? [] : G.atr.map((a) => [Math.round(a.x), Math.round(a.y), a.k, rd(a.life), a.r]),
+    Dr: G.drones.map((d) => [Math.round(d.x), Math.round(d.y), rd(d.life)]), Tm: G.temps, L: G.lines, At: G.atr.map((a) => [Math.round(a.x), Math.round(a.y), a.k, rd(a.life), a.r]),
     bn: G.bannerT > 0 ? [G.bannerTxt, rd(G.bannerT)] : 0, sh: rd(G.shake), fd: rd(G.fade), wx: rd(G.whiteFx ?? 0), Pt: (G.portals || []).map((q) => [Math.round(q.x), Math.round(q.y), rd(q.t)]), Bh: (G.bholes || []).map((q) => [Math.round(q.x), Math.round(q.y), rd(q.t), rd(q.life)]) };   /* 12-05 黑洞同步給房客 */   /* 12-04 傳送門同步給房客 */
   if (!noB) Object.assign(s, packB());
   for (const t of G.texts) if (!t._sn) t._sn = ++NET.txN;
@@ -214,7 +247,7 @@ function applyBd(s) {
   }
   for (const [id, r] of M) if (now - r.at > 6000) M.delete(id);   // 保險：6 秒沒消息的子彈拿掉（正常 2.5 秒內一定會重對）
   if (T.size > 4000) { let k = T.size - 3000; for (const id of T.keys()) { if (k-- <= 0) break; T.delete(id); } }
-  G.bullets = [...M.values()].map((r) => r.b);
+  G.bullets = Array.from(M.values(), r => r.b);
 }
 const SNAP_IV = 1 / 20;   // 每秒 20 份快照（以前 15）
 // 12-06 主人：手機當房主上傳太慢 → 快照壓縮後再送（瀏覽器內建 deflate，快照是重複很多的 JSON，通常剩 1/4～1/6）。
@@ -227,15 +260,17 @@ function sendSnap(g, s) {   // 回傳「大約送了多少字」（壓縮的用�
   if (!g.z) return +g.link.send(s) || 0;
   const str = JSON.stringify(s); if (str.length < 1500) return +g.link.send(s) || 0;
   g.zBusy = (g.zBusy || 0) + 1;
-  zip(str).then((u) => { const d = b64(u); g.zr = d.length / str.length; g.link.send({ t: "z", d }); }).catch(() => { g.z = false; try { g.link.send(s); } catch { } }).finally(() => { g.zBusy--; });
+  const current = () => (s.rn || 0) === NET.round && NET.guests.includes(g);
+  zip(str).then((u) => { if (!current()) return; const d = b64(u); g.zr = d.length / str.length; g.link.send({ t: "z", d }); }).catch(() => { if (!current()) return; g.z = false; try { g.link.send(s); } catch { } }).finally(() => { g.zBusy--; });
   return Math.round(str.length * (g.zr || 0.3));
 }
 const NET_BUSY = 48 * 1024;   // 這位房客的連線還有超過 48KB 沒送出去 → 這次先跳過，不要越積越多（越積越卡的主因）
-function hostNet(dt) {
+function hostNet(dt, away = false) {
   NET.hclk += dt;
   if (NET.role !== "host" || !G.R || !G.room || !NET.guests.length || ["lobby", "mp", "over"].includes(G.state)) return;
   NET.pgT = (NET.pgT ?? 0) - dt; if (NET.pgT <= 0) { NET.pgT = 2; const c = performance.now(); for (const g of NET.guests) g.link.send({ t: "pg", c }); }   // 12-05 每 2 秒量一次延遲
-  NET.sendT -= dt; if (NET.sendT > 0) return; NET.sendT = NET.iv || SNAP_IV; let maxLen = 0;
+  NET.sendT -= dt; if (!away && NET.sendT > 0) return; NET.sendT = away ? 0 : NET.iv || SNAP_IV; let maxLen = 0;
+  const now = performance.now();
   const allBd = NET.guests.every((g) => g.bd), base = makeSnap(false, allBd), baseSig = NET.lastSig, full = NET.snapN % 60 === 1, main = G.room;
   const subSnap = new Map();   // 12-05 分頭探索：在別間的房客收那間的快照（同一間只做一次）
   const fx = NET.fx, sfx = NET.sfx, kf = NET.kfx; NET.fx = []; NET.sfx = []; NET.kfx = [];
@@ -243,46 +278,89 @@ function hostNet(dt) {
     const gc = g.p && G.PL.includes(g.p) ? rmOf(g.p) : main, isSub = gc !== main;
     if (isSub && !subSnap.has(gc)) subSnap.set(gc, inRoom(gc, () => [makeSnap(true, allBd), NET.lastSig, G.texts, G.bullets]));
     const [gs, gsig, gtexts, gbul] = isSub ? subSnap.get(gc) : [base, baseSig, G.texts, G.bullets];
-    if (gsig !== g.gridSig) { g.gridSig = gsig; g.needG = true; g.eSent?.clear(); g.bClr = true; }
+    // 打破箱子只更新地圖，不重傳整間的敵人種類和彈幕。實際換房才重設差量表。
+    if (g.room !== gc) { g.room = gc; g.needG = true; g.eSent.clear(); g.bClr = true; g.pend = { fx: [], sfx: [], kf: [] }; }
+    if (gsig !== g.gridSig) { g.gridSig = gsig; g.needG = true; }
+    // 房客斷網或被手機凍結時，不要無限重放最後一次方向或開火。
+    if (g.p && g.lastInput != null && now - g.lastInput > 1200) {
+      g.p.inp.mx = g.p.inp.my = 0; g.p.inp.fire = false; g.lastInput = null;
+    }
     const pd = g.pend; pd.fx.push(...fx.filter((f) => (f.rm ?? main) === gc).map((f) => f.slice())); pd.sfx.push(...sfx.filter((k) => !pd.sfx.includes(k))); pd.kf.push(...kf.filter((f) => (f.rm ?? main) === gc).map((f) => f.slice()));
     if (pd.fx.length > 60) pd.fx.splice(0, pd.fx.length - 60); if (pd.sfx.length > 24) pd.sfx.splice(0, pd.sfx.length - 24); if (pd.kf.length > 30) pd.kf.splice(0, pd.kf.length - 30);
     // 12-06 主人回報（房主用手機網路、兩個房客都延遲 800ms+）：門檻原本固定 48KB，上傳慢時要排將近 1 秒才會跳過 →
     //   改成「上一份還有 3 成以上沒送出去就跳過」（門檻＝上一份大小 ×0.3，2KB～48KB），排隊最多約 1.3 份；本機模擬上傳 80KB/s：畫面落後 911→約 380ms（test_mpbw.html），房客看到的畫面不會越來越舊
-    if ((g.link.busy?.() || 0) > clamp((g.lastLen || 0) * 0.3, 2048, NET_BUSY) || (g.z && (g.zBusy || 0) >= 2)) {   /* 12-06 壓縮還沒做完的也算塞住：要在組這份快照「之前」跳過，不然只送一次的怪物種類／地圖會被丟掉 */ g.skipN = (g.skipN || 0) + 1; maxLen = Math.max(maxLen, 30000); continue; }   // 塞住了 → 也一起降頻
+    if (!away && ((g.link.busy?.() || 0) > clamp((g.lastLen || 0) * 0.3, 2048, NET_BUSY) || (g.z && (g.zBusy || 0) >= 2))) {   /* 12-06 壓縮還沒做完的也算塞住：要在組這份快照「之前」跳過，不然只送一次的怪物種類／地圖會被丟掉 */ g.skipN = (g.skipN || 0) + 1; maxLen = Math.max(maxLen, 30000); continue; }   // 塞住了 → 也一起降頻
     if (full) g.eSent.clear();
-    /** @type {any} */ const s = { ...gs, aw: 0, fx: pd.fx, sfx: pd.sfx, kf: pd.kf, sn: NET.snapN, ht: Math.round(NET.hclk * 1000), iv: Math.round((NET.iv || SNAP_IV) * 1000), hf: Math.round(NET.fps || 0) };
+    /** @type {any} */ const s = { ...gs, aw: away ? 1 : 0, fx: pd.fx, sfx: pd.sfx, kf: pd.kf, sn: NET.snapN, ht: Math.round(NET.hclk * 1000), iv: Math.round((NET.iv || SNAP_IV) * 1000), hf: Math.round(NET.fps || 0) };
     if (g.bd) { s.Bd = bulletDelta(g, gbul); delete s.B; delete s.BC; }   // 12-06 子彈只送新的／變向的＋消失的編號
     const ES = {}; let es = 0; if (!isSub) for (const e of G.enemies) if (!g.eSent.has(e.id)) { ES[e.id] = eStatic(e); g.eSent.add(e.id); es++; }
     if (es) s.ES = ES;
     const X = []; for (const t of gtexts) if (t._sn > g.txN) X.push([Math.round(t.x), Math.round(t.y), t.t, t.c, rd(t.life)]);
     g.txN = NET.txN; if (X.length) s.X = X.slice(-40);
     if (g.needG || NET.snapN % 90 === 0) { g.needG = false; s.G = gc.grid; s.M = [...G.floorMap.values()].map((c) => [c.x, c.y, c.type, c.seen ? 1 : 0, c.visited ? 1 : 0, c.curse ? 1 : 0, c.trial && (c.tw ?? 0) < 5 ? 1 : 0]); }
-    g.lastLen = sendSnap(g, s); maxLen = Math.max(maxLen, g.lastLen); g.pend = { fx: [], sfx: [], kf: [] };
+    g.lastLen = away ? +g.link.send(s) || 0 : sendSnap(g, s); maxLen = Math.max(maxLen, g.lastLen); g.pend = { fx: [], sfx: [], kf: [] };
   }
+  if (away) return;
   // 12-05 快照很大（彈幕多）時降低頻率：每秒 20 → 15 → 10 份，房主上傳量不會爆（4 人時房主要送 3 份）；房客的補畫面會跟著調延後量
   const want = maxLen > 24000 ? 1 / 10 : maxLen > 13000 ? 1 / 15 : SNAP_IV;
   NET.iv = want > (NET.iv || SNAP_IV) ? want : (NET.ivDown = (NET.ivDown || 0) + 1) >= 20 ? (NET.ivDown = 0, want) : (NET.iv || SNAP_IV);   // 變慢立刻、變快要連續 20 次都小才回去（不要來回跳）
   if (want >= (NET.iv || SNAP_IV)) NET.ivDown = 0;
 }
-// 12-04 房主切到背景：瀏覽器會把遊戲暫停，先跟房客說一聲（房客畫面顯示「房主切到背景了」）
-document.addEventListener("visibilitychange", () => { if (NET.role === "host" && document.hidden && G.R && G.room) { try { const s = { ...makeSnap(), aw: 1, fx: [], sfx: [], kf: [], sn: NET.snapN, ht: Math.round(NET.hclk * 1000) }; for (const g of NET.guests) g.link.send(s); } catch { } } });
+// 背景通知也按每位房客所在房間組包，保留各自的子彈差量表。頁面即將凍結，不等非同步壓縮。
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden || !G.R) return;
+  try {
+    if (NET.role === "host") hostNet(0, true);
+    else if (NET.role === "guest") {
+      netSend({ t: "in", q: ++NET.inQ, mx: 0, my: 0, a: G.ME?.aim || 0, f: 0 });
+      NET.inT = 0; NET.inSig = "";
+    }
+  } catch { }
+});
 // ---- guest side
+// 結算只接受本機會用的換行、粗體及小字。房主升級提示屬於房主的進度，房客另算自己的。
+function guestSummary(body) {
+  const summary = String(body ?? "").split('<div class="nextWhy">', 1)[0];
+  return String(i18nAny(summary)).replace(/<(?!(?:br|\/?b|\/?small)>)/g, "&lt;");
+}
 function guestOnData(m) {
   if (!m || typeof m !== "object") return;
-  if (m.t === "z") { if (typeof m.d === "string" && m.d.length < 4e6) unzip(m.d).then((t) => { let o; try { o = JSON.parse(t); } catch { return; } if (o && typeof o === "object" && o.t !== "z") guestOnData(o); }).catch(() => { }); return; }   // 12-06 壓縮的快照
-  if (m.t === "roster") { NET.roster = m.names; NET.myName = (Array.isArray(m.pn) && m.pn[m.me]) || "P" + (m.me + 1); mpRender(); return; }
+  if (m.t === "z") {
+    const generation = mpGeneration;
+    if (typeof m.d === "string" && m.d.length < 4e6) unzip(m.d).then((t) => {
+      if (generation !== mpGeneration) return;
+      const s = JSON.parse(t);
+      if (s?.t === "s") guestOnData(s);
+    }).catch(() => {});
+    return;
+  }
+  // 同一房間再開一局時快照編號會歸零。新房主帶局號，舊版沒帶的訊息保留原有處理。
+  if (m.rn && m.t !== "start" && m.rn !== NET.round) {
+    if (m.t === "s" && m.rn > NET.round && m.M && m.G && (!NET.earlySnap || m.rn > NET.earlySnap.rn)) NET.earlySnap = m;
+    return;
+  }
+  if (m.t === "roster") {
+    if (!Array.isArray(m.names) || !Number.isInteger(m.me) || m.me < 1 || m.me > 3) return;
+    NET.roster = m.names.slice(0, 4).map(n => String(n).replace(/[<>&]/g, "").slice(0, 48));
+    NET.myName = (Array.isArray(m.pn) && cleanName(m.pn[m.me])) || "P" + (m.me + 1); mpRender(); return;
+  }
   if (m.t === "pg") { netSend({ t: "po", c: m.c }); return; }   // 12-05 連線狀態
   if (m.t === "po") { if (typeof m.c === "number") { const r = performance.now() - m.c; if (r >= 0 && r < 10000) NET.rtt = NET.rtt ? NET.rtt * 0.6 + r * 0.4 : r; } return; }
   if (m.t === "deny") { mpMsg("⚠ " + m.why); mpReset(); mpRender(); return; }
   if (m.t === "start") {
+    if (m.rn && m.rn <= NET.round) return;
+    NET.round = m.rn || 0;
+    const early = NET.earlySnap;
+    NET.earlySnap = null; NET.mapSn = 0; NET.hostAway = false; NET.wasStale = false; NET.inT = 0; NET.inSig = ""; NET.hitCd = 0;
     meta.runs++; saveSoon(); NET.myId = m.you;
     G.R = { endless: !!m.endless, floor: 1, depth: 1, loop: 0, mult: 1, crystals: 0, t: 0, kills: 0, mods: [], mana: !!m.mn, diff: m.df }; DATA.setMode(m.df); if (DATA.difficulty[m.df]?.ultra) { if (m.endless) G.R.ultraFree = true; else G.R.keepMul = DATA.difficulty[m.df].keep ?? 0.5; }   /* 12-06 房客的究極簡單也帶回 5 成 */ accRunStart(m.endless, m.df, !!m.mn);
     G.PL = []; G.ME = null; G.P = null; G.enemies = []; G.bullets = []; G.pickups = []; G.temps = []; G.lines = []; G.drones = []; G.texts = []; G.parts = []; G.floorMap = null; G.room = null; NET.gridMap = new Map();
     cbClear(); CB.lag = 1; NET.hist = []; NET.qSend = new Map(); NET.eKnown = new Map(); NET.lastRm = undefined; NET.lastSn = 0; NET.choiceSn = 0; NET.rcv = []; NET.hostFps = 0; NET.off = undefined; NET.ex = 0; NET.exd = 0; NET.curHt = undefined; NET.bMap = new Map(); NET.bTomb = new Map(); NET.bClrSn = 0;
-    setState("play"); return;
+    setState("play"); if (early && early.rn === NET.round) applySnap(early); return;
   }
   if (m.t === "s") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) applySnap(m); return; }
   if (m.t === "choice") {
+    if (!G.R || G.R.statsDone || !Array.isArray(m.ids)) return;
     NET.choiceSn = m.sn | 0;   // 12-05 比這張更早送出的快照不能把選單關掉（通道不照順序）
     const box = $("choiceCards"); box.innerHTML = "";
     for (const id of m.ids) { const d = DATA.relics[id]; if (!d) continue; const b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { netSend({ t: "pick", id }); setState("play"); }; box.appendChild(b); }
@@ -290,19 +368,20 @@ function guestOnData(m) {
   }
   if (m.t === "lore") { if (Number.isInteger(m.id)) loreGain(m.id, false); return; }
   if (m.t === "over") {
+    if (!G.R || G.R.statsDone) return;
     const st = {}; for (const k of ST_KEYS) if (+m.st?.[k] > 0 && k !== "talkXh") st[k] = +m.st[k];   // the run as the host counted it + my own chats
     if (G.R?.st?.talkXh) st.talkXh = G.R.st.talkXh; if (G.R?.st?.gmask) st.gmask = G.R.st.gmask; st.time = Math.round(G.R?.t || 0); if (G.R) G.R.statsDone = true;
     codexMerge();   // 12-02 客人自己的收藏圖鑑
     if (!ACC.on) statsMerge(st);
     if (!ACC.on) { meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + Math.min(m.got, DATA.crystalCap.run)); if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
-    $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = i18nAny(m.body) + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
+    $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = guestSummary(m.body) + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
     $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
     achCheck(); surveyOffer(!!m.win, !!m.info?.extracted); return;   // 12-05 新手問卷（房客也有）
   }
 }
-function applyMap(s) { const old = G.floorMap; G.floorMap = new Map(); for (const [x, y, type, seen, visited, curse, trial] of s.M) { const k = GEN.key(x, y), c = old?.get(k) && old.get(k).type === type && G.R.depth === NET.mapDepth ? old.get(k) : { x, y, type }; c.seen = !!seen; c.visited = !!visited; c.curse = !!curse; c.trial = !!trial; c.tw = trial ? 0 : 5; G.floorMap.set(k, c); } NET.mapDepth = G.R.depth; }
+function applyMap(s) { const old = G.floorMap; G.floorMap = new Map(); for (const [x, y, type, seen, visited, curse, trial] of s.M) { const k = GEN.key(x, y), c = old?.get(k) && old.get(k).type === type && G.R.depth === NET.mapDepth ? old.get(k) : { x, y, type }; c.seen = !!seen; c.visited = !!visited; c.curse = !!curse; c.trial = !!trial; c.tw = trial ? 0 : 5; G.floorMap.set(k, c); } NET.mapDepth = G.R.depth; NET.mapSn = s.sn || 0; }
 function setEStatic(e, st) { const [ty, b, n, c, el] = st; Object.assign(e, { type: ty, boss: !!b, name: i18nAny(n), elite: el || undefined, d: b ? { name: i18nAny(n), color: c } : DATA.enemies[ty] }); }
 function snapEvents(s) {   // 一次性的東西（飄字、特效、音效）：快照晚到也照樣播
   for (const [x, y, t, c, life] of s.X ?? []) G.texts.push({ x, y, t: i18nAny(t), c, life });   // 12-01 房主的語言 → 自己的語言；12-04 只送新的字，飄字自己算
@@ -315,10 +394,14 @@ function snapEvents(s) {   // 一次性的東西（飄字、特效、音效）�
 //   怪物種類（ES）、飄字特效音效、這一層的地圖（M）和這間房的格子（G）——這些只在某一份快照裡送一次，不收會卡住
 function staleSnap(s) {
   if (s.ES) for (const id in s.ES) { const k = Number.isNaN(+id) ? id : +id; if (!NET.eKnown.has(k)) { const e = { id: k, x: 0, y: 0, ang: 0 }; setEStatic(e, s.ES[id]); NET.eKnown.set(k, e); } }
-  let mapNew = false;
-  if (s.M && s.R.d === G.R.depth && (!G.floorMap || NET.mapDepth !== s.R.d)) { applyMap(s); mapNew = true; }
-  if (s.G && G.floorMap && s.rm === NET.curRm && s.R.d === G.R.depth) { const r = G.floorMap.get(s.rm); if (r && (mapNew || !r.grid)) { r.grid = s.G; G.room = r; } }
-  if (s.Bd) applyBd(s);   // 12-06 舊快照也要收：新子彈／消失的子彈（編號比較新舊）
+  if (s.R.d !== G.R.depth) return;
+  if (s.M && (!G.floorMap || NET.mapDepth !== s.R.d || s.sn > NET.mapSn)) applyMap(s);
+  if (s.rm !== NET.curRm) return;
+  if (s.G && G.floorMap && NET.mapDepth === s.R.d) {
+    const r = G.floorMap.get(s.rm);
+    if (r && (!r.grid || s.sn > (r.gridSn || 0))) { r.grid = s.G; r.gridSn = s.sn; G.room = r; }
+  }
+  if (s.Bd) applyBd(s);
   snapEvents(s);
 }
 function applySnap(s) {
@@ -329,13 +412,15 @@ function applySnap(s) {
   Object.assign(G.R, { floor: s.R.f, depth: s.R.d, loop: s.R.l, endless: !!s.R.e, mult: s.R.m, crystals: s.R.c, t: s.R.t, kills: s.R.k, diff: s.R.df, curseWave: s.R.cw, stolen: s.R.so ? { id: s.R.so } : null, mana: !!s.R.mn, bless: s.R.bl ? { id: s.R.bl, until: s.R.bu } : null, trialW: s.R.tw ?? 0 });
   NET.curRm = s.rm;
   if (s.M) applyMap(s);
-  if (!G.floorMap) { staleSnap(s); return; }
-  const rk = s.rm + ":" + s.R.d, newRoom = NET.lastRm !== rk; NET.lastRm = rk;   /* 12-04 換房：位置直接跳過去（不要從遠處滑過整個畫面），自己的角色閃一圈 */
-  if (newRoom) G.meMark = 1.6;
-  G.room = G.floorMap.get(s.rm) ?? G.room; if (!G.room) { staleSnap(s); return; }
-  if (s.G) G.room.grid = s.G;
-  if (!G.room.grid) { staleSnap(s); return; }
-  G.room.cleared = !s.lk; NET.lk = !!s.lk;
+  if (!G.floorMap || NET.mapDepth !== s.R.d) { staleSnap(s); return; }
+  const room = G.floorMap.get(s.rm);
+  if (!room || (!s.G && !room.grid)) { staleSnap(s); return; }
+  const rk = s.rm + ":" + s.R.d, newRoom = NET.lastRm !== rk; NET.lastRm = rk;
+  if (newRoom) { NET.viewHt = undefined; G.meMark = 1.6; G.parts = []; G.texts = []; }
+  G.room = room;
+  if (s.G) { room.grid = s.G; room.gridSn = s.sn; }
+  room.rerollN = s.rr || 0;
+  room.cleared = !s.lk; NET.lk = !!s.lk;
   // players (keep objects so the position can be smoothed)
   // 12-04 補畫面的時間軸用「房主送出時的時間」（s.ht），不是到達時間 → 網路忽快忽慢不會讓動作一頓一頓。
   //   off＝自己時鐘減房主時鐘的最小值（＝最快那次的網路延遲），ex／exd＝比最快多慢了多少、忽快忽慢多少 → 畫面延後量 delay
@@ -373,7 +458,14 @@ function applySnap(s) {
 // ---- 12-04 卡頓優化（房客端）
 // 1) 補畫面：別的玩家和怪物不再「追」最新位置，而是記下最近幾份快照，畫「稍早一點」的時間點、在兩份快照之間內插 → 動作連續不抖。
 //    延後多少看快照實際到達的間隔（網路越不穩延越多，0.06～0.25 秒）。
-function pushSample(o, x, y) { if (!o.sm) o.sm = []; o.sm.push([NET.curHt ?? NET.clk, x, y]); if (o.sm.length > 6) o.sm.shift(); }
+function pushSample(o, x, y) { if (!o.sm) o.sm = []; o.sm.push([NET.curHt ?? NET.clk, x, y]); if (o.sm.length > 10) o.sm.shift(); }
+// 最高延遲 300 ms，在 20 Hz 要留至少 7 份樣本。調整延遲或基準時鐘時，平滑追上新時間，避免倒退、跳格。
+function guestViewTime(dt) {
+  const target = NET.clk - (NET.off ?? 0) - NET.delay;
+  if (NET.viewHt == null || Math.abs(target - NET.viewHt) > 0.5) NET.viewHt = target;
+  else NET.viewHt += clamp(target - NET.viewHt, dt * 0.85, dt * 1.15);
+  return NET.viewHt;
+}
 function sampleAt(o, t) {
   const s = o.sm; if (!s?.length) return null;
   if (t <= s[0][0]) return [s[0][1], s[0][2]];
@@ -447,13 +539,13 @@ function hostGuestHit(p, m) {
   } else if (m.k === "t") {
     const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch && !q.bh); if (!e || dist(e, p) > e.r + p.r + 140) return;
     if (G.R.mana && (p.ramUntil ?? 0) > G.R.t) return;
-    withP(p, () => { if (e.curse && p.inv <= 0 && p.rollT <= 0) p.curseT = 3; const landed = p.inv <= 0 && p.rollT <= 0; hurtPlayer(e.d.touch); if (landed) ghostCurse(p, e); });
+    withP(p, () => { if (hurtPlayer(e.d.touch) && !p.down) { if (e.curse) p.curseT = 3; ghostCurse(p, e); } });
   }
 }
 function guestTick(dt) {
   G.R.t += dt; NET.clk += dt;
   NET.pgT -= dt; if (NET.pgT <= 0) { NET.pgT = 2; netSend({ t: "pg", c: performance.now() }); }   // 12-05 每 2 秒量一次延遲
-  const rt = NET.clk - (NET.off ?? 0) - NET.delay;   // 換算成房主的時間
+  const rt = guestViewTime(dt);
   for (const p of G.PL) if (p !== G.ME) { const v = sampleAt(p, rt); if (v) { p.x = v[0]; p.y = v[1]; } }
   for (const e of G.enemies) { const v = sampleAt(e, rt); if (v) { e.x = v[0]; e.y = v[1]; } }
   for (const b of G.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
@@ -465,7 +557,8 @@ function guestTick(dt) {
   // input -> host (aim is worked out here so mouse / auto-aim feel the same as playing alone)
   const inp = readLocalInput(G.ME);
   if (!inp.hasAim) { G.P = G.ME; const tgt = nearestEnemy(); inp.aim = tgt ? Math.atan2(tgt.y - G.ME.y, tgt.x - G.ME.x) : Math.hypot(inp.mx, inp.my) > 0.2 ? Math.atan2(inp.my, inp.mx) : G.ME.aim; }
-  if (G.state !== "play") { inp.mx = inp.my = 0; inp.fire = false; }
+  const stale = performance.now() - (NET.lastSnap ?? performance.now()) > 1200;
+  if (G.state !== "play" || stale || document.hidden) { inp.mx = inp.my = 0; inp.fire = false; }
   NET.inT -= dt;
   // 12-04 本機預測用「送出去的那個值」（四捨五入到 0.1），房主和自己算的才會一樣；輸入固定每 0.05 秒送一次（有變化最快 1/30 秒），每次編號
   inp.pmx = rd(inp.mx); inp.pmy = rd(inp.my);
@@ -474,8 +567,7 @@ function guestTick(dt) {
     NET.inQ++; netSend({ t: "in", q: NET.inQ, mx: inp.pmx, my: inp.pmy, a: Math.round(inp.aim * 100) / 100, f: inp.fire ? 1 : 0 }); NET.inSig = sig; NET.inT = 1 / 30;
     NET.qSend.set(NET.inQ, NET.clk); if (NET.qSend.size > 120) NET.qSend.delete(NET.inQ - 120);
   }
-  const stale = performance.now() - (NET.lastSnap ?? performance.now()) > 1200;   /* 12-04 房主切到背景／網路斷了：快照停了 → 不再自己移動、顯示提示 */
-  if (stale) { inp.pmx = inp.pmy = 0; G.waitTxt = NET.hostAway ? "房主切到背景了，遊戲暫停中…" : "等待房主的畫面中…（房主可能切到背景，或網路不穩）"; }
+  if (stale) { G.waitTxt = NET.hostAway ? "房主切到背景了，遊戲暫停中…" : "等待房主的畫面中…（房主可能切到背景，或網路不穩）"; }
   else if (NET.wasStale) G.waitTxt = "";
   NET.wasStale = stale;
   // 12-14 學 slither.io 的 lag_mult：一陣子沒收到快照 → 自己的移動每 8ms 乘 0.85 慢下來（最低 0.2）；恢復後每 8ms 加 0.05 回到正常
@@ -489,9 +581,9 @@ function guestTick(dt) {
 function mpStartRun(endless) {
   if (NET.role !== "host") return;
   startRun(endless);
-  NET.gridSig = ""; NET.snapN = 0; NET.sendT = 0; NET.iv = SNAP_IV; NET.ivDown = 0;
-  for (const g of NET.guests) { g.eSent = new Set(); g.needG = true; g.bK = null; g.bClr = true; g.txN = NET.txN; g.pend = { fx: [], sfx: [], kf: [] }; }
-  for (const g of NET.guests) g.link.send({ t: "start", endless: G.R.endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
+  NET.pick = null; G.waitTxt = ""; NET.round++; NET.gridSig = ""; NET.snapN = 0; NET.sendT = 0; NET.iv = SNAP_IV; NET.ivDown = 0;
+  for (const g of NET.guests) { g.eSent = new Set(); g.lastInput = null; g.room = null; g.needG = true; g.bK = null; g.bClr = true; g.txN = NET.txN; g.pend = { fx: [], sfx: [], kf: [] }; }
+  for (const g of NET.guests) g.link.send({ t: "start", rn: NET.round, endless: G.R.endless, df: G.R.diff, mn: G.R.mana ? 1 : 0, you: g.p.id });
 }
 
 export { NET, extractWaitTxt, guestTick, hostNet, joinCode, joinFromUrl, makeSnap, meOffset, mpHost, mpJoin, mpMsg, mpRender, mpReset, mpStartRun, netBroadcast, netMiss, netSend, rd, shareInvite };

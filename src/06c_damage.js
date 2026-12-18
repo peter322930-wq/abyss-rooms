@@ -4,7 +4,7 @@ import { DF, alivePL, banner, coach, scale, threat, withP } from './04_run.js';
 import { armDmgK, armHurt, armKill } from './04a_armor.js';
 import { sysHit } from './04s_sys.js';
 import { addEnemy } from './05_rooms.js';
-import { hits } from './06a_collision.js';
+import { distSq, hitCircle, hits } from './06a_collision.js';
 import { bossDown } from './07_enemies.js';
 import { simOn } from './08_player.js';
 import { lorePlace, stAdd } from './09_story.js';
@@ -12,7 +12,8 @@ import { die } from './11_panels.js';
 import { NET } from './12_net.js';
 import { modFire } from './16_mods.js';
 function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
-  if (DF().bulletCap && G.bullets.length > DF().bulletCap) return;   // 12-09 系統模式：三隻王一起出招，畫面上的子彈太多就先不放（防手機卡）
+  const diff = DF();
+  if (diff.bulletCap && G.bullets.length > diff.bulletCap) return;   // 12-09 系統模式：三隻王一起出招，畫面上的子彈太多就先不放（防手機卡）
   if (e.ghost) {   // 11-30 幽幽之王：吸收的天賦套在每一發子彈上；子彈太多就不放（防卡）
     if (G.bullets.length > DATA.ghost.bulletCap) return;
     if (e.extraShots && !fx.extra) for (let k = 1; k <= e.extraShots; k++) enemyShot(e, a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.14, speed, dmg, r, color, { ...fx, extra: true });
@@ -20,7 +21,9 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
     fx = { ...fx, phase: e.phaseShots, bounce: e.bounceN, homing: e.homingE, vamp: e.vamp, burnE: e.burnE, src: e.id, orbE: e.orbitE };
   }
   if (e.modPow) dmg = Math.max(1, Math.round(dmg * e.modPow));   // 12-03 積木模組「攻擊力 ×」
-  G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), vy: Math.sin(a) * speed * G.R.bulletMul * scale().bullet * DF().bullet * (e.hasteT > 0 ? 1.2 : 1), r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: new Set(), pierce: 0, bounce: fx.bounce || 0 });
+  // 兩軸共用這次射擊的倍率，保持乘法順序。敵彈不記穿透命中名單，反彈成玩家子彈時才會建立。
+  const scaleK = scale().bullet, haste = e.hasteT > 0 ? 1.2 : 1;
+  G.bullets.push({ phase: !!fx.phase, homing: fx.homing || 0, vamp: fx.vamp || 0, burnE: fx.burnE || 0, src: fx.src, slow: fx.slow ?? 0, freeze: fx.freeze || 0, seed: fx.seed, seedP: fx.seedP ?? 0, life2: fx.life, x: e.x, y: e.y, curse: e.curse ? 1 : 0, vx: Math.cos(a) * speed * G.R.bulletMul * scaleK * diff.bullet * haste, vy: Math.sin(a) * speed * G.R.bulletMul * scaleK * diff.bullet * haste, r, dmg, own: "e", life: fx.life ?? 4, color: fx.freeze ? "#eafcff" : fx.slow ? "#9adfff" : color, hit: null, pierce: 0, bounce: fx.bounce || 0 });
   if (fx.orbE) {   // 12-09 幽幽之王吸收了環星儀：子彈不往前飛，改成繞著它轉（跟著它移動；撞牆照樣消失，吸了回彈就反過來轉，吸了尋蹤半徑會貼向玩家）
     const b = G.bullets[G.bullets.length - 1], O = DATA.ghost.orbit, v = Math.hypot(b.vx, b.vy) || speed, R = clamp(v * O.rK, O.rMin, O.rMax);
     b.orb = { a, r: e.r ?? 18, R, w: clamp(v / R, O.wMin, O.wMax), lap: 0, eid: e.id, v };
@@ -59,8 +62,11 @@ function hurtPlayer(n, src = "mob") {
   if (G.R.modRun && n > 0) { const d = Math.max(0, modHp0 - G.P.hp); modFire("hurt", { who: "player", dmg: d }); if (src === "mob") modFire("hitP", { who: "boss", dmg: d }); }   /* 12-03 積木模組；12-05 加「Boss 打中玩家時」 */
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
   if (G.P.hp <= 0) {
-    if (G.P.phoenix) { G.P.phoenix = 0; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; burst(G.P.x, G.P.y, "#ff8a3a", 40); burst(G.P.x, G.P.y, "#ffd25a", 24); G.shake = Math.max(G.shake, 10); banner(`🪶 ${G.PL.length > 1 ? G.P.name + " 的" : ""}不死鳥之羽：浴火重生！`); return; }   // 12-05 試煉祝福（只生效一次）
-    if (G.P.revive > 0) { G.P.revive = Number(G.P.revive) - 1; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; banner(`✚ 復活！（還剩 ${G.P.revive} 次）`); for (const e of G.enemies) if (!e.boss) e.hp -= 30; return; }
+    if (G.P.phoenix) { G.P.phoenix = 0; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; burst(G.P.x, G.P.y, "#ff8a3a", 40); burst(G.P.x, G.P.y, "#ffd25a", 24); G.shake = Math.max(G.shake, 10); banner(`🪶 ${G.PL.length > 1 ? G.P.name + " 的" : ""}不死鳥之羽：浴火重生！`); return true; }   // 12-05 試煉祝福（只生效一次）
+    if (G.P.revive > 0) { G.P.revive = Number(G.P.revive) - 1; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; banner(`✚ 復活！（還剩 ${G.P.revive} 次）`); for (const e of G.enemies.slice()) if (!e.boss && !e.dead) {
+        e.hp -= 30; if (e.hp <= 0) killEnemy(e);
+      }
+      return true; }
     if (G.PL.length > 1) {   // co-op: you go down and come back when the room is cleared; the run ends only when everyone is down
       G.P.hp = 0; G.P.down = true; G.P.rollT = 0; G.P.inp.fire = false; burst(G.P.x, G.P.y, G.P.col, 30);
       G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `${G.P.name} 倒下了`, c: "#ff8a8a", life: 1.6 });
@@ -69,6 +75,7 @@ function hurtPlayer(n, src = "mob") {
     }
     die();
   }
+  return true;   // 傷害判定通過，才套用這次攻擊的附加效果
 }
 function damageEnemy(e, dmg, crit, src, b) {
   if (e.dead || e.spawn > 0) return;
@@ -78,7 +85,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src === true && dmg > 0) dmg *= armDmgK(G.P);   // 12-13 熔岩魔裔三件：半血以下加傷
   if (src && dmg > 0) dmg *= e.boss ? (G.P.enSmite ?? 1) : (G.P.enBane ?? 1);   // 12-13 附魔：不死剋星／節肢剋星
   if (src && (G.P.enFire ?? 0) > 0 && !e.burnImm && Math.random() < G.P.enFire) e.burn = Math.max(e.burn ?? 0, 2.5);   // 12-13 附魔：火焰附加
-  if (src && b?.chill && !e.frostImm) e.slowT = b.chill;
+  if (src && b?.chill && !e.frostImm) e.slowT = Math.max(e.slowT ?? 0, b.chill);
   if (src) freezeOn(e, G.P);   // 11-30: each extra 寒霜之心 freezes 30% longer
   let shAbs = 0; if (e.maxShield > 0) e.shRegen = 8;   /* 12-04 護盾：被打中就重新計時（以前不管有沒有被打，每 8 秒直接補滿） */
   if (e.shield > 0) { const a = Math.min(e.shield, dmg); e.shield -= a; dmg -= a; shAbs = a; if (e.shield <= 0) { burst(e.x, e.y, "#7ad0ff", 14); G.texts.push({ x: e.x, y: e.y - e.r - 10, t: "護盾破了！", c: "#7ad0ff", life: 0.8 }); } }
@@ -95,7 +102,7 @@ function damageEnemy(e, dmg, crit, src, b) {
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
 }
-function freezeOn(e, p) { if (p?.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +p.freezeHit) - 1); e.frozenT = (e.boss ? 0.3 : 0.8) * fk; e.freezeCd = e.boss ? 3 : 1.6; } }
+function freezeOn(e, p) { if (p?.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { const fk = 1 + 0.3 * (Math.max(1, +p.freezeHit) - 1); e.frozenT = Math.max(e.frozenT ?? 0, (e.boss ? 0.3 : 0.8) * fk); e.freezeCd = e.boss ? 3 : 1.6; } }
 // 12-11 主人：不會造成傷害的神器（掃帚、傳送槍、違建槍、引力干涉炮、反重力推進器落地）碰到敵人時，也吃寒霜之心的冰凍和餘燼核心的燃燒
 // （不扣血、不觸發其他命中效果；冰凍冷卻跟一般命中共用）。p＝用神器的那個玩家
 function artHit(e, p) {
@@ -138,7 +145,7 @@ function healP(p, n) {
 }
 function forkShot(e, dmg, b) {
   const F = DATA.fork, P = G.P, sz = 5 * Math.min(1.6, P.sizeMul || 1);
-  const near = G.enemies.filter((q) => q !== e && !q.dead && !(q.spawn > 0) && Math.hypot(q.x - e.x, q.y - e.y) < F.reach).sort((a, c) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(c.x - e.x, c.y - e.y));
+  const near = G.enemies.filter((q) => q !== e && !q.dead && !(q.spawn > 0) && hitCircle(q, e, F.reach)).sort((a, c) => distSq(a, e) - distSq(c, e));
   const base = b && (b.vx || b.vy) ? Math.atan2(b.vy, b.vx) : Math.atan2(e.y - P.y, e.x - P.x);
   for (let i = 0; i < F.n; i++) {
     const t = near[i], a = t ? Math.atan2(t.y - e.y, t.x - e.x) : base + (i % 2 ? -1 : 1) * (0.9 + 0.5 * Math.floor(i / 2)), off = (e.r ?? 12) + sz + 3;
@@ -192,7 +199,7 @@ function killEnemy(e) {
 }
 function explode(x, y, rad, dmgE, hurtsPlayer) {
   burst(x, y, "#ffb04a", 30); burst(x, y, "@boom", rad > 110 ? 2 : 1); G.shake = Math.max(G.shake, 10); SFX.boom();
-  for (const t of G.temps) if (t.kind === "icewall" && t.warn <= 0 && Math.hypot(t.tx * T + 20 - x, t.ty * T + 20 - y) < rad + 20) { t.life = 0; burst(t.tx * T + 20, t.ty * T + 20, "#bfefff", 10); }   // 12-07 爆炸直接炸碎二王的冰牆
+  for (const t of G.temps) if (t.kind === "icewall" && t.warn <= 0 && t.life > 0 && Math.hypot(t.tx * T + 20 - x, t.ty * T + 20 - y) < rad + 20) { t.life = 0; burst(t.tx * T + 20, t.ty * T + 20, "#bfefff", 10); }   // 12-07 爆炸直接炸碎二王的冰牆
   if (dmgE > 0) for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - x, e.y - y) < rad + e.r) damageEnemy(e, dmgE, false, true);
   if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2, hurtsPlayer === "lava" ? "env" : "mob"));
   // crates in the blast break

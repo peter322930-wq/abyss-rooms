@@ -23,14 +23,14 @@ function goRoom(c, fromDir) {
 function placeAtDoor(q, fromDir, off = 0) {
   if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
   else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
-  q.rollT = 0;
+  q.rollT = 0; q.armRolled = 0; q.armTrT = 0; q.armStill = 0;
   if (blessOn("gold") && NET.role !== "guest") q.gold = DATA.trial.gold;   // 12-05 金身：每間房補滿
   if (q.pet) placePet(q);
 }
 // ---------------------------------------------------------------- 12-05 主人：連線分頭探索
 // 戰鬥房（還沒清完）有人走進去 → 全隊一起被拉進去（goRoom）；沒在打仗時，走進非戰鬥房（商店、寶箱房、清完的房間）各走各的，
 // 每個人的畫面跟著自己。房主的瀏覽器一次算好幾間：G.room＝房主自己那間，別間的子彈／特效先收在 room.W，輪到算那間時換進來。
-const W_KEYS = ["bullets", "enemies", "portals", "bholes", "temps", "lines", "drones", "parts", "texts"];
+const W_KEYS = ["bullets", "enemies", "portals", "bholes", "temps", "lines", "drones", "atr", "parts", "texts"];
 function rmOf(p) { return p.rm || G.room; }
 function wStash() { const c = G.room; c.items = G.pickups; const W = {}; for (const k of W_KEYS) W[k] = G[k] || []; c.W = W; }
 function wLoad(c) { G.room = c; G.pickups = c.items || (c.items = []); const W = c.W || {}; for (const k of W_KEYS) G[k] = W[k] || []; c.W = null; }
@@ -163,7 +163,6 @@ function stockShop(c, re) {
   if (G.R.mana && (c.potBought ?? 0) < DATA.mana.potion.max && r() < DATA.mana.potion.chance) { const PO = DATA.mana.potion; c.items.push({ kind: "mppot", x: VW / 2, y: VH / 2 - 105, r: 14, price: Math.round(PO.base * Math.pow(PO.perFloor, (G.R.endless ? G.R.depth : G.R.floor) - 1) * (G.R.endless ? Math.pow(PO.perLoop, G.R.loop) : 1)) }); }
   if (!re) c.items.push({ kind: "reroll", x: VW / 2, y: VH / 2 + 110, r: 18 });   // 11-29 owner: refresh the shop for 5 coins + 5 crystals
 }
-const REROLL = { coins: 5, crystals: 5 };
 // 12-01 主人：同一家商店每刷新一次，下次費用翻倍（5→10→20…）
 function rerollCost(room = G.room) { const R2 = DATA.reroll, m = Math.pow(R2.growth, room?.rerollN ?? 0); return { coins: Math.round(R2.coins * m), crystals: Math.round(R2.crystals * m) }; }
 function rerollShop(it) {
@@ -263,4 +262,4 @@ function trialAccept(it) {   // 站滿法陣：開始困難波
   c.tw = 3; c.cleared = false; spawnWave(c, DATA.trial.hardWave);
   burst(it.x, it.y, "#ff5a3a", 40); G.shake = Math.max(G.shake, 8); SFX.door(); banner("⚔ 試煉開始！門已鎖上，打倒所有菁英");
 }
-export { DOOR, REROLL, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, gatherTo, glazeFree, goRoom, hasRelic, inRoom, locked, relicBan, relicExclude, rerollCost, rerollShop, rmOf, roomsSplit, soloMove, spawnBoss, spawnWave, stageRelic, tombFree, trialAccept, trialCleared, trialPlan };
+export { DOOR, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, gatherTo, glazeFree, goRoom, hasRelic, inRoom, locked, relicBan, relicExclude, rerollCost, rerollShop, rmOf, roomsSplit, soloMove, spawnBoss, spawnWave, stageRelic, tombFree, trialAccept, trialCleared, trialPlan };

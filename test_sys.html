@@ -57,21 +57,41 @@ setTimeout(() => { const A = window.__abyss; try {
   for (let i = 0; i < 30; i++) A.step(1 / 60);   // 畫面（含下方系統列）不出錯
 
   // 2) 每關 1～3 隻王：各層隻數在範圍內、整體看得到 >1 隻；血量是終焉同層的 3 倍；每隻都掉結晶、全倒才出傳送門
+  // 固定這段樓層種子。687 的前三層依序為 2、3、1 隻王，第 1 層任務恰好也發寶箱。
+  // 保留任務，分別驗證擊殺當下的掉落、下一次 sysTick 的任務獎勵，及後續不重複發獎。
+  A.R.seed = 687; A.R.rng = GEN.rng(A.R.seed);
+  const chestCount = () => A.pickups.filter((q) => q.kind === "chest").length;
   const counts = [];
-  for (let d = 1; d <= 9; d++) { if (d % 3 === 0 && d > 3) continue; A.enterFloor(d); A.goRoom(bossRoom(), null); counts.push(bosses().length); }
-  ok(counts.every((n) => n >= 1 && n <= V.bossMax) && counts.some((n) => n > 1), "bossCounts", counts);
-  let dMulti = 0; for (let d = 1; d <= 30 && !dMulti; d++) { if (d % 3 === 0) continue; A.enterFloor(d); A.goRoom(bossRoom(), null); if (bosses().length >= 2) dMulti = d; }
-  ok(dMulti > 0, "foundMultiBossFloor", dMulti);
+  for (const d of [1, 2, 3, 4, 5, 7, 8]) { A.enterFloor(d); A.goRoom(bossRoom(), null); counts.push(bosses().length); }
+  ok(counts.every((n) => n >= 1 && n <= V.bossMax) && new Set(counts).size === V.bossMax, "bossCounts", counts);
+  A.enterFloor(1); A.goRoom(bossRoom(), null);
+  ok(bosses().length === 2 && A.R.sysM?.id === "bossFast" && A.R.sysM.rw === "chest", "foundMultiBossFloor", [bosses().length, A.R.sysM?.id, A.R.sysM?.rw]);
   { const n = bosses().length, c0 = A.R.crystals, hp = bosses()[0].maxHp; A.step(1 / 60);
     const hp1 = (() => { const R = A.R, keep = R.diff, s = R.sys; R.diff = "doom"; R.sys = 0; A.boss(); const e = A.enemies[A.enemies.length - 1]; const v = e.maxHp; e.dead = true; A.enemies.splice(A.enemies.indexOf(e), 1); R.diff = keep; R.sys = s; A.room.cleared = false; return v; })();
     ok(Math.abs(hp / hp1 - V.bossHp) < 0.01, "bossHpX3", [hp, hp1]);
     kill(bosses()[0]); A.step(1 / 60);
     ok(!A.room.cleared && !A.pickups.some((q) => q.kind === "portal") && bosses().length === n - 1, "firstKillKeepsDoorShut", [A.room.cleared, bosses().length]);
     const c1 = A.R.crystals; ok(c1 > c0, "eachBossDropsCrystals", [c0, c1]);
-    while (bosses().length) kill(bosses()[0]); A.step(1 / 60);
-    ok(A.room.cleared && A.pickups.filter((q) => q.kind === "portal").length === 1 && A.pickups.filter((q) => q.kind === "chest").length >= 1, "allDeadOpens", A.pickups.map((q) => q.kind));
-    ok(A.pickups.filter((q) => q.kind === "chest").length === n, "oneChestPerBoss", [n, A.pickups.filter((q) => q.kind === "chest").length]);   // 12-13 主人：有幾隻王就有幾個寶箱
+    ok(chestCount() === 1 && A.R.sysM.st === 0, "firstBossChest", [chestCount(), A.R.sysM.st]);
+    bosses().forEach(kill);
+    ok(chestCount() === n && A.R.sysM.st === 0, "oneChestPerBoss", [n, chestCount()]);
+    A.step(1 / 60);
+    ok(A.room.cleared && A.pickups.filter((q) => q.kind === "portal").length === 1, "allDeadOpens", A.pickups.map((q) => q.kind));
+    ok(A.R.sysM.st === 1 && chestCount() === n + 1, "combinedChest", [A.R.sysM.st, chestCount()]);
+    for (let i = 0; i < 5; i++) A.step(1 / 60);
+    ok(chestCount() === n + 1, "chestNoRepeat", chestCount());
     ok(A.R.crystals > c1, "lastBossDropsToo", A.R.crystals); }
+  // 不含任務時，逐隻打倒並在每次更新後確認掉落與傳送門時機。
+  for (const d of [1, 2, 3]) {
+    A.enterFloor(d); A.goRoom(bossRoom(), null); A.R.sysM = null;
+    const wave = bosses();
+    wave.forEach((boss, i) => {
+      kill(boss); A.step(1 / 60);
+      const portals = A.pickups.filter((q) => q.kind === "portal").length, last = i + 1 === wave.length;
+      ok(chestCount() === i + 1 && portals === Number(last) && A.room.cleared === last,
+        "bossDrops_" + d + "_" + (i + 1), [chestCount(), portals, A.room.cleared]);
+    });
+  }
 
   // 3) 傳送門：第 1、2 關直接往下（沒有撤離畫面）；第 3 關直接進幽幽之境；幽幽之境固定 1 隻
   A.enterFloor(1); A.clearRoom(); A.floorDone(); ok(A.state === "play", "noExtractOnFloor1", A.state); A.step(1 / 60); ok(A.R.depth === 2 && A.R.floor === 2, "floor1To2", [A.R.depth, A.R.floor]);
@@ -117,8 +137,8 @@ setTimeout(() => { const A = window.__abyss; try {
     A.goRoom(bossRoom(), null); A.R.sysM = { id: "bossHits", rw: "heal", n: 0, k0: 0, e0: 0, hits: 0, t0: -1, st: 0, seen: 0 }; A.step(1 / 60); P().revive = 9; P().maxHp = 50;
     for (let i = 0; i < 30 && A.R.sysM.st === 0; i++) { P().inv = 0; P().rollT = 0; P().hp = 50; A.bullets.push({ x: P().x, y: P().y, vx: 0, vy: 0, r: 6, dmg: 1, own: "e", life: 1, color: "#fff", hit: new Set(), pierce: 0, bounce: 0 }); A.step(1 / 60); }
     ok(A.R.sysM.st === 2, "missionBossHitsFail", A.R.sysM);
-    A.R.sysM = { id: "bossFast", rw: "chest", n: 999, k0: 0, e0: 0, hits: 0, t0: -1, st: 0, seen: 0 }; A.step(1 / 60); const ch0 = A.pickups.filter((q) => q.kind === "chest").length; while (bosses().length) kill(bosses()[0]); A.step(1 / 60);
-    ok(A.R.sysM.st === 1 && A.pickups.filter((q) => q.kind === "chest").length >= ch0 + 2, "missionBossFastChest", [A.R.sysM.st, ch0, A.pickups.filter((q) => q.kind === "chest").length]); }
+    A.R.sysM = { id: "bossFast", rw: "chest", n: 999, k0: 0, e0: 0, hits: 0, t0: -1, st: 0, seen: 0 }; A.step(1 / 60); const ch0 = chestCount(), nBoss = bosses().length; bosses().forEach(kill); A.step(1 / 60);
+    ok(A.R.sysM.st === 1 && nBoss > 0 && chestCount() === ch0 + nBoss + 1, "missionBossFastChest", [A.R.sysM.st, ch0, nBoss, chestCount()]); }
   for (let i = 0; i < 20; i++) A.step(1 / 60);
 
   // 9) 放棄（暫停選單的放棄＝倒下）：歸零

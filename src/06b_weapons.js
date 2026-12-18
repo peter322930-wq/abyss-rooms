@@ -1,17 +1,29 @@
 import { CTRL, G, RH, RW, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { here } from './04_run.js';
-import { hits, iceAt, los, move, solidAt } from './06a_collision.js';
+import { distSq, hitCircle, hits, iceAt, los, move, solidAt } from './06a_collision.js';
 import { artHit, breakCrate, burst, damageEnemy, lowHpP } from './06c_damage.js';
 import { stAdd } from './09_story.js';
+import { compactLive } from './13_update.js';
 import { draw } from './14a_draw_world.js';
 import { modFire } from './16_mods.js';
 function weapon() { return DATA.weapons[G.P.weapons[G.P.wi]]; }
 // 11-30 黏性瞄準：上一個目標還活著、看得到、距離沒超過最近敵人的 1.35 倍，就繼續打它（不會在兩隻怪之間一直換）
 const aimLock = new WeakMap();
-function nearestEnemy() { let best = null, bd = 1e9; for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const d = dist(G.P, e); if (d < bd && los(G.P, e)) { bd = d; best = e; } }
-  if (best) { const k = aimLock.get(G.P); if (k && k !== best && !k.dead && !(k.spawn > 0) && G.enemies.includes(k) && dist(G.P, k) < bd * 1.35 && los(G.P, k)) best = k; aimLock.set(G.P, best); return best; }
-  if (!best) for (const e of G.enemies) { if (e.dead || e.spawn > 0) continue; const d = dist(G.P, e); if (d < bd) { bd = d; best = e; } } return best; }
+function nearestEnemy() {
+  let best = null, nearest = null, visibleDist = 1e9, nearDist = 1e9;
+  for (const e of G.enemies) {
+    if (e.dead || e.spawn > 0) continue;
+    const d = dist(G.P, e);
+    if (d < nearDist) { nearDist = d; nearest = e; }
+    if (d < visibleDist && los(G.P, e)) { visibleDist = d; best = e; }
+  }
+  if (!best) return nearest;
+  const k = aimLock.get(G.P);
+  if (k && k !== best && !k.dead && !(k.spawn > 0) && G.enemies.includes(k) && dist(G.P, k) < visibleDist * 1.35 && los(G.P, k)) best = k;
+  aimLock.set(G.P, best);
+  return best;
+}
 function shoot(dt) {
   G.P.fireT -= dt;
   const want = !!G.P.inp.fire;
@@ -75,7 +87,7 @@ function ghostOrbStep(b, dt) {
   if (!c) { const a = o.a + Math.sign(o.w || 1) * Math.PI / 2; b.vx = Math.cos(a) * o.v; b.vy = Math.sin(a) * o.v; b.orb = null; return; }
   o.a += o.w * dt;
   let R = o.R, v = o.v;
-  if (b.homing) { let best = null; for (const q of G.PL) { if (q.down) continue; const dq = dist(c, q); if (best === null || dq < best) best = dq; } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
+  if (b.homing) { let best = null; for (const q of G.PL) { if (q.down || !here(q)) continue; const dq = dist(c, q); if (best === null || dq < best) best = dq; } if (best !== null) { R = clamp(best, 30, o.R * 2.2); v = 60 + 50 * b.homing; } }
   o.r += clamp(R - o.r, -v * dt, v * dt);
   b.vx = (c.x + Math.cos(o.a) * o.r - b.x) / d; b.vy = (c.y + Math.sin(o.a) * o.r - b.y) / d;
 }
@@ -101,13 +113,22 @@ function tickSpins(p, dt) {   // global P === p here (called from updatePlayer)
   p.spins = L.filter((s) => s.t < dur);
 }
 // 激光繞身掃：這一小段掃過的扇形（角度 a 往回 da）裡的敵人各中一次；牆會擋（有貫穿之針就不擋，Boss 房掩體照擋）
+function beamPathOpen(p, e, d) {
+  for (let step = 8; step < d; step += 8) {
+    const tx = Math.floor((p.x + (e.x - p.x) * step / d) / T);
+    const ty = Math.floor((p.y + (e.y - p.y) * step / d) / T);
+    if (p.pierce > 0 ? G.room.grid[ty]?.[tx] === 6 : solidAt(tx, ty, "bullet")) return false;
+  }
+  return true;
+}
 function beamSweep(w, a, da, hit, draw) {
   const P = G.P, len = DATA.orbit.beamLen * areaK(), width = w.width * (P.beamMul ?? 1) * (P.sizeMul || 1), c = Math.cos(a), s = Math.sin(a);
   for (const e of [...G.enemies]) {
     if (e.dead || e.spawn > 0 || hit.has(e)) continue; const d = dist(P, e); if (d > len + e.r) continue;
     let q = Math.atan2(e.y - P.y, e.x - P.x) - (a - da / 2); q = Math.atan2(Math.sin(q), Math.cos(q));
     if (Math.abs(q) > da / 2 + (e.r + width / 2) / Math.max(d, 1)) continue;
-    if (!(P.pierce > 0) && !los(P, e)) continue;
+    // 穿透仍受王房掩體阻擋。掃到的目標和畫出的光束共用相同的擋牆條件。
+    if (!beamPathOpen(P, e, d)) continue;
     hit.add(e); const pd = pDmgBase(w); damageEnemy(e, +pd[0] * (P.beamDmg ?? 1), !!pd[1], true, { ignite: false });
   }
   if (!draw) return;
@@ -166,10 +187,10 @@ function fireWall(w) {
 function wallFall(t, why) { t.life = 0; t.warn = 0; t.gone = true; const x = t.tx * T + 20, y = t.ty * T + 20; burst(x, y, "#e88464", 12); burst(x, y, "#c8c0b0", 6); if (why) G.texts.push({ x, y: y - 26, t: why, c: "#ffcf6a", life: 0.8 }); }
 function makeWall(x, y) {
   const W = DATA.weapons.wallgun.wall, tx = Math.floor(x / T), ty = Math.floor(y / T), gx = tx * T + 20, gy = ty * T + 20;
-  const old = G.temps.find((t) => t.kind === "pwall" && t.tx === tx && t.ty === ty);
+  const old = G.temps.find((t) => t.kind === "pwall" && t.tx === tx && t.ty === ty && !t.gone && t.life > 0);
   if (old) { old.life = W.life; old.hp = old.hp0; burst(gx, gy, "#ffcf6a", 6); G.texts.push({ x: gx, y: gy - 26, t: "補強", c: "#ffcf6a", life: 0.6 }); beep(200, 0.06, "square", 0.03, 40); return; }   /* 打在自己蓋的牆上＝補強回全新（12-07 實測：原本是拆掉，按住連射會蓋了又拆一直閃） */
   const v = G.room.grid[ty]?.[tx];
-  if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2 || v === undefined || v === 1 || v === 2 || v === 3 || v === 6 || G.temps.some((t) => t.kind === "icewall" && t.tx === tx && t.ty === ty)) { G.texts.push({ x: gx, y: gy - 20, t: "這裡不能蓋", c: "#aaa", life: 0.7 }); return; }
+  if (tx < 1 || ty < 1 || tx > RW - 2 || ty > RH - 2 || v === undefined || v === 1 || v === 2 || v === 3 || v === 6 || G.temps.some((t) => t.kind === "icewall" && t.tx === tx && t.ty === ty && t.life > 0)) { G.texts.push({ x: gx, y: gy - 20, t: "這裡不能蓋", c: "#aaa", life: 0.7 }); return; }
   const mine = G.temps.filter((t) => t.kind === "pwall" && !t.gone); while (mine.length >= W.max) wallFall(mine.shift(), "");
   G.temps = G.temps.filter((t) => !(t.tx === tx && t.ty === ty)); G.temps.push({ tx, ty, kind: "pwall", warn: W.warn, life: W.life, hp: W.hp, hp0: W.hp });
   burst(gx, gy, "#e88464", 14); G.texts.push({ x: gx, y: gy - 26, t: DATA.weapons.wallgun.note, c: "#ff5a4a", life: 1.1 }); beep(120, 0.12, "square", 0.05, -30);
@@ -312,7 +333,7 @@ function slash(w, aim, hit, mul, spinArc = 0) {   /* spinArc＞0＝環星儀的�
     cut++; G.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.15, c: w.color, s: 4 });
     if (refl > 0) {
       const sp = Math.max(260, Math.hypot(b.vx, b.vy) * 1.3), a = aim + (Math.random() - 0.5) * 0.25;
-      Object.assign(b, { own: "p", vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, dmg: Math.max(w.dmg * G.P.dmgMul * 0.6, (b.dmg ?? 1) * 6) * (1 + 0.5 * (refl - 1)), crit: false, pierce: G.P.pierce, bounce: G.P.bounce, chain: 0, ignite: false, chill: 0, homing: 0.8 + G.P.homing, blast: 0, color: "#bff8ff", hit: new Set(), pp: G.P, slow: false, curse: 0 });
+      Object.assign(b, { own: "p", orb: null, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, dmg: Math.max(w.dmg * G.P.dmgMul * 0.6, (b.dmg ?? 1) * 6) * (1 + 0.5 * (refl - 1)), crit: false, pierce: G.P.pierce, bounce: G.P.bounce, chain: 0, ignite: false, chill: 0, homing: 0.8 + G.P.homing, blast: 0, color: "#bff8ff", hit: new Set(), pp: G.P, slow: false, curse: 0 });
     } else b.life = 0;
   }
   for (let ty = Math.floor((G.P.y - R2) / T); ty <= Math.floor((G.P.y + R2) / T); ty++) for (let tx = Math.floor((G.P.x - R2) / T); tx <= Math.floor((G.P.x + R2) / T); tx++) if (G.room.grid[ty]?.[tx] === 2 && inArc(tx * T + 20, ty * T + 20)) breakCrate(tx, ty);
@@ -348,7 +369,7 @@ function fireLaser(w, a) {
         if (!inWall && G.room.grid[ty]?.[tx] === 2) { const k = tx + "," + ty; G.room.crateHp[k] = (G.room.crateHp[k] ?? 6) - w.dmg * G.P.dmgMul; if (G.room.crateHp[k] <= 0) breakCrate(tx, ty); }
         if (!inWall) { const iw = iceAt(tx, ty); if (iw && iw.kind === "icewall") { iw.hp -= w.dmg * G.P.dmgMul; if (iw.hp <= 0) { iw.life = 0; burst(tx * T + 20, ty * T + 20, "#bfefff", 12); } } }   // 12-07 雷射也打得碎二王的冰牆
         const inner = tx > 0 && ty > 0 && tx < Wd - 1 && ty < H - 1 && G.room.grid[ty]?.[tx] !== 6;   // 12-04 貫穿之針穿不過 Boss 房掩體
-        if (inWall || (inner && walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; continue; }
+        if (inner && (inWall || walls > 0)) { if (!inWall) { walls--; inWall = true; } L += step; continue; }
         stop = "wall"; break;
       }
       inWall = false; L += step;
@@ -395,7 +416,7 @@ function tickDrones(dt) {
     }
     d.zapT -= dt; if (d.zapT > 0) continue; d.zapT = w.zap;
     // 貫穿之針 = +1 target each; 回彈彈簧 = every zap jumps on to 1 more enemy each (70%, then 80% per jump)
-    const near = G.enemies.filter((e) => !e.dead && e.spawn <= 0 && dist(d, e) < zapR).sort((a, b) => dist(d, a) - dist(d, b)).slice(0, w.zapN + G.P.pierce), jumps = Math.floor(G.P.bounce / 2), done = new Set(near);
+    const near = G.enemies.filter((e) => !e.dead && e.spawn <= 0 && hitCircle(d, e, zapR)).sort((a, b) => distSq(d, a) - distSq(d, b)).slice(0, w.zapN + G.P.pierce), jumps = Math.floor(G.P.bounce / 2), done = new Set(near);
     for (const e of near) {
       G.lines.push({ x0: Math.round(d.x), y0: Math.round(d.y), x1: Math.round(e.x), y1: Math.round(e.y), life: 0.25, c: "#bff4ff" }); const [dm, cr] = pDmgBase(w); damageEnemy(e, dm, cr, true, { ignite: false }); burst(e.x, e.y, "#bff4ff", 6);
       let from = e, jd = dm * 0.7;
@@ -403,7 +424,7 @@ function tickDrones(dt) {
     }
     if (near.length) beep(1800, 0.05, "square", 0.025, -1200);
   }
-  G.P = G.ME; G.drones = G.drones.filter((d) => d.life > 0);
+  G.P = G.ME; compactLive(G.drones);
 }
 // 11-29 光球法杖: orbs circle the player for w.dur s (positions come from R.t so guests draw them without extra data)
 function castOrbs(w, fs) {
@@ -421,10 +442,18 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
   if (p.homing > 0) for (const e of G.enemies) { if (e.dead || e.spawn > 0 || e.boss) continue; const d = dist(p, e); if (d > p.orbRad + 40 && d < p.orbRad + 70 * p.homing) { const a = Math.atan2(p.y - e.y, p.x - e.x), v = 22 * p.homing * dt, nx = e.x + Math.cos(a) * v, ny = e.y + Math.sin(a) * v; if (!solidAt(Math.floor(nx / T), Math.floor(ny / T))) { e.x = nx; e.y = ny; } } }
   for (let i = 0; i < p.orbN; i++) {
     const o = orbPos(p, i);
-    for (const e of [...G.enemies]) { if (e.dead || e.spawn > 0 || Math.hypot(e.x - o.x, e.y - o.y) > e.r + rr) continue; if ((p.orbHit[e.id] ?? 0) > G.R.t) continue; p.orbHit[e.id] = G.R.t + hitCd; const [dm, cr] = pDmgBase(w); damageEnemy(e, dm * (p.orbDmg ?? 1), cr, true, { ignite: false }); }
-    for (const b of G.bullets) if (b.own === "e" && b.life > 0 && Math.hypot(b.x - o.x, b.y - o.y) < rr + (b.r || 6)) {   // orbs also block bullets
+    // 同一顆光球只掃開始時的怪，擊殺後分裂出來的留到下一顆，省去每顆複製整份陣列。
+    for (let j = 0, n = G.enemies.length; j < n; j++) {
+      const e = G.enemies[j];
+      if (e.dead || e.spawn > 0 || (p.orbHit[e.id] ?? 0) > G.R.t) continue;
+      const reach = e.r + rr;
+      if (Math.abs(e.x - o.x) > reach || Math.abs(e.y - o.y) > reach || dist(e, o) > reach) continue;
+      p.orbHit[e.id] = G.R.t + hitCd;
+      const [dm, cr] = pDmgBase(w); damageEnemy(e, dm * (p.orbDmg ?? 1), cr, true, { ignite: false });
+    }
+    for (const b of G.bullets) if (b.own === "e" && b.life > 0 && hitCircle(b, o, rr + (b.r || 6))) {   // orbs also block bullets
       G.parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.15, c: w.color, s: 4 });
-      if (refl > 0) { const a = Math.atan2(b.y - p.y, b.x - p.x), sp = Math.max(260, Math.hypot(b.vx, b.vy) * 1.3); Object.assign(b, { own: "p", vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, dmg: Math.max(w.dmg * p.dmgMul * 0.4, (b.dmg ?? 1) * 4) * (1 + 0.5 * (refl - 1)), crit: false, pierce: p.pierce, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.8 + p.homing, blast: 0, color: "#fff7b0", hit: new Set(), pp: p, slow: false, curse: 0 }); }   // 回彈彈簧: bounce it back out
+      if (refl > 0) { const a = Math.atan2(b.y - p.y, b.x - p.x), sp = Math.max(260, Math.hypot(b.vx, b.vy) * 1.3); Object.assign(b, { own: "p", orb: null, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, dmg: Math.max(w.dmg * p.dmgMul * 0.4, (b.dmg ?? 1) * 4) * (1 + 0.5 * (refl - 1)), crit: false, pierce: p.pierce, bounce: 0, chain: 0, ignite: false, chill: 0, homing: 0.8 + p.homing, blast: 0, color: "#fff7b0", hit: new Set(), pp: p, slow: false, curse: 0 }); }   // 回彈彈簧: bounce it back out
       else b.life = 0;
     }
   }

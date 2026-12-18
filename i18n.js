@@ -29,9 +29,9 @@
   window.ABYSS_TR = function (root) {
     var L = window.ABYSS_LANG, EN = L === "en" ? window.ABYSS_EN : L === "ja" ? window.ABYSS_JA : L === "ko" ? window.ABYSS_KO : L === "zhs" ? window.ABYSS_ZHS : null;
     if (!EN) return root;
-    var seen = [];
+    var seen = new WeakSet();
     (function walk(o) {
-      if (!o || typeof o !== "object" || seen.indexOf(o) >= 0 || Object.isFrozen(o)) return; seen.push(o);
+      if (!o || typeof o !== "object" || seen.has(o) || Object.isFrozen(o)) return; seen.add(o);
       for (var k in o) {
         if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
         var dsc = Object.getOwnPropertyDescriptor(o, k);
@@ -44,7 +44,7 @@
     return root;
   };
   // 切換語言：記住並重新整理（試營運期間切到日文要帶 ?lang=ja 才會生效）
-  window.ABYSS_SETLANG = function (x) { try { localStorage.setItem("abyss_lang", x); } catch (e) { } var u = new URL(location.href); u.searchParams.delete("lang"); if (x === "ja" && !JA_READY) u.searchParams.set("lang", "ja"); location.replace(u.toString()); };
+  window.ABYSS_SETLANG = function (x) { if (!ok(x)) return; var saved = false; try { localStorage.setItem("abyss_lang", x); saved = localStorage.getItem("abyss_lang") === x; } catch (e) { } var u = new URL(location.href); u.searchParams.delete("lang"); if (!saved || (x === "ja" && !JA_READY)) u.searchParams.set("lang", "ja"); location.replace(u.toString()); };
   // 大廳的語言按鈕：中文 → English →（日本語）→ 中文
   // 12-12 主人：一個一個輪流切（每按一次就重新整理）太麻煩 → 點語言按鈕跳出視窗，直接選要哪個語言
   window.ABYSS_LANGPICK = function () {

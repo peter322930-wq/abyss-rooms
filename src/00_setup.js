@@ -28,11 +28,17 @@ function i18nAny(s) {
   const W = /** @type {any} */ (window), kana = I18N_KANA.test(s), hg = !kana && I18N_HANGUL.test(s), src = kana ? "ja" : hg ? "ko" : I18N_CJK.test(s) ? "zh" : "en";
   if (src === LANG) return s;   // 已經是自己的語言
   if (kana && !W.ABYSS_JA) { W.ABYSS_LOADJA?.(); return s; } if (hg && !W.ABYSS_KO) { W.ABYSS_LOADKO?.(); return s; }
+  // 傷害數字沒有翻譯，連線彈幕中不要為每一個新數字掃描數千個詞條。
+  if (!I18N_CJK.test(s) && !kana && !hg && !/[a-z]/i.test(s)) return s;
+  if (src === "en" && !W.ABYSS_EN) { W.ABYSS_LOADEN?.(); return s; }
+  if (I18N_PAT && (I18N_PAT.en !== W.ABYSS_EN || I18N_PAT.ja !== W.ABYSS_JA || I18N_PAT.ko !== W.ABYSS_KO || I18N_PAT.zhs !== W.ABYSS_ZHS)) {
+    I18N_PAT = null; I18N_ANY.clear();
+  }
   if (I18N_ANY.has(s)) return I18N_ANY.get(s);
-  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {}, ko: W.ABYSS_KO || {}, zhs: W.ABYSS_ZHS || {} }, n = Object.keys(D.en).length * 100003 + Object.keys(D.ja).length + Object.keys(D.zhs).length * 7 + Object.keys(D.ko).length * 13;
-  if (I18N_PAT && I18N_PAT.n !== n) { I18N_PAT = null; I18N_ANY.clear(); }   // 12-04 字典是背景晚載的：字典變了就重建
-  if (!I18N_PAT) {   // 第一次用到才建：每種來源語言一份 [regex, placeholder 順序, 中文原文 key]
-    I18N_PAT = { n, rev: { en: new Map(), ja: new Map(), ko: new Map(), zhs: new Map() }, pat: { zh: [], en: [], ja: [], ko: [] } };
+  const D = { en: W.ABYSS_EN || {}, ja: W.ABYSS_JA || {}, ko: W.ABYSS_KO || {}, zhs: W.ABYSS_ZHS || {} };
+  if (!I18N_PAT) {
+    I18N_PAT = { en: W.ABYSS_EN, ja: W.ABYSS_JA, ko: W.ABYSS_KO, zhs: W.ABYSS_ZHS,
+      rev: { en: new Map(), ja: new Map(), ko: new Map(), zhs: new Map() }, pat: { zh: [], en: [], ja: [], ko: [] } };
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), zhSeen = new Set();
     const mk = (from, k) => { const order = []; const re = new RegExp("^" + esc(from).replace(/\\\{(\d+)\\\}/g, (m, i) => { order.push(+i); return "([\\s\\S]*?)"; }) + "$"); return [re, order, k]; };
     for (const L of ["en", "ja", "ko"]) for (const [k, v] of Object.entries(D[L])) {
@@ -89,17 +95,26 @@ function updateUiText(el, text) {
   return true;
 }
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", hudA: 1, hudHide: false, btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", contrast: false, dimFlash: matchMedia("(prefers-reduced-motion: reduce)").matches, shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", hudA: 1, hudHide: false, btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
 // 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
 const LAY_IDS = ["bFire", "bRoll", "bSwap", "bUse", "bSkill", "bPause"];
 function layKey() { return innerWidth >= innerHeight ? "l" : "p"; }
-function layNow() { const L = CTRL.lay && CTRL.lay[layKey()]; return L && Object.keys(L).length ? L : null; }
+function layNow() { const L = CTRL.lay && CTRL.lay[layKey()];
+  if (!L || typeof L !== "object") return null;
+  for (const id of LAY_IDS) {
+    const p = L[id];
+    if (p && (!Array.isArray(p) || p.length !== 2 || !p.every((v) => Number.isFinite(v) && v >= 0 && v <= 1))) return null;
+  }
+  return LAY_IDS.some(id => L[id]) ? L : null; }
 function applyLayout() {
   const L = layNow();
   for (const id of LAY_IDS) {
     const b = $(id); if (!b) continue; const p = L && L[id], s = b.style;
     if (!p) { s.left = s.top = s.right = s.bottom = s.translate = ""; if (id === "bPause") s.transform = ""; continue; }
-    s.left = (p[0] * 100).toFixed(2) + "%"; s.top = (p[1] * 100).toFixed(2) + "%"; s.right = s.bottom = "auto"; s.translate = "-50% -50%"; if (id === "bPause") s.transform = "none";
+    // 同一份配置換到較窄的螢幕，仍要能按到整顆按鈕；不改動存下來的比例。
+    const half = id === "bPause" ? 21 : Math.ceil(({ bFire: 46, bRoll: 31, bSwap: 27, bUse: 31, bSkill: 29 }[id] || 31) * ctlScale());
+    const safe = (v, a, z) => "clamp(max(" + half + "px, " + half + "px + env(safe-area-inset-" + a + ")), " + (v * 100).toFixed(2) + "%, calc(100% - " + half + "px - env(safe-area-inset-" + z + ")))";
+    s.left = safe(p[0], "left", "right"); s.top = safe(p[1], "top", "bottom"); s.right = s.bottom = "auto"; s.translate = "-50% -50%"; if (id === "bPause") s.transform = "none";
   }
 }
 /** 搖桿在哪一邊：有自訂配置就看射擊鈕在哪邊（射擊在左＝搖桿在右），沒有就看左手模式 */
@@ -113,7 +128,7 @@ function ctlScale() {
   return Math.min(requested, Math.max(1, Math.floor(fit * 100) / 100));
 }
 addEventListener("resize", () => applyCtrl());
-function saveCtrl() { try { localStorage.setItem("abyss_ctrl", JSON.stringify(CTRL)); } catch { } applyCtrl(); }
+function saveCtrl() { prefSet("abyss_ctrl", JSON.stringify(CTRL)); applyCtrl(); }
 applyCtrl(); try { document.fonts?.load?.("16px Cubic11"); } catch { }   // 先載入像素字型，畫布第一幀就用得到
 
 // ---------------------------------------------------------------- 11-29 pixel art v2 (Grok sprites in art/v2/, manifest.json).
@@ -130,31 +145,45 @@ for (const [set, def] of Object.entries(ART_SETS)) {
   // 12-05 index.html 開頭的小腳本已經先開始抓 manifest／atlas 和大圖（window.__ART0／__ART0S），這裡直接接手，不用等遊戲程式下載完才開始
   const W0 = /** @type {any} */ (window), early = !QS.get("artbase2") && W0.__ART0;
   (early ? early.then((/** @type {any[]} */ a) => a && a[0] ? a : Promise.all([getJ("manifest.json"), getJ("atlas.json")])) : Promise.all([getJ("manifest.json"), getJ("atlas.json")])).then(([m, at]) => {
-    if (!m) return;
-    ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 12-03 量載入時間 setTimeout(() => icNode(document.body), 0);   // 12-01 已經在畫面上的文字也換成像素圖示
+    if (!m || typeof m !== "object") return;
+    ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 登記後即可使用，切圖延至首次繪製。
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
     const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height, key }; };
     const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p; };
-    const inAt = [];
+    // 一張表只註冊位置。第一次取 img 才切出小圖，之後直接讀快取；
+    // 保留現有 blit、著色、圖鑑及自訂武器都依賴的獨立圖片座標。
+    const files = Array.isArray(at?.sheets) ? at.sheets : [];
+    const groups = files.map(() => []);
     for (const [p, info] of Object.entries(m)) {
-      if (at?.map?.[p]) inAt.push(p); else single(p, info);
+      const rect = at?.map?.[p];
+      if (Array.isArray(rect) && Number.isInteger(rect[0]) && groups[rect[0]]) groups[rect[0]].push(p);
+      else single(p, info);
     }
-    if (!inAt.length) return;
-    const pre = early && Array.isArray(W0.__ART0S) && W0.__ART0S.length === (at.sheets || []).length ? W0.__ART0S : null;
-    const sheets = pre ? pre.slice() : (at.sheets || []).map((n) => { const im = new Image(); im.src = def.base + n + "?v=" + at.v; return im; });
-    let left = sheets.length;
-    let failed = false;
-    const fallback = () => { if (failed) return; failed = true; for (const p of inAt) single(p, m[p]); };
-    if (!left) { fallback(); return; }
-    const onOk = () => { if (--left > 0 || !sheets.length) return;
-      for (const p of inAt) { const [si, x, y, w, h] = at.map[p], c = document.createElement("canvas"); c.width = w; c.height = h;
-        c.getContext("2d").drawImage(sheets[si], x, y, w, h, 0, 0, w, h); put(p, m[p], c); fin(); } };
-    for (const sh of sheets) {
-      if (sh.complete && sh.naturalWidth) { onOk(); continue; }   // 開頭先抓的大圖可能已經載好了（onload 不會再觸發）
-      if (pre && sh.complete && !sh.naturalWidth && sh.src) { sheets.length = 0; fallback(); break; }   // 開頭先抓的已經失敗了
-      sh.onerror = () => { sheets.length = 0; fallback(); };   // 大圖載不到就全部改回單張
-      sh.onload = onOk;
-    }
+    const pre = early && Array.isArray(W0.__ART0S) && W0.__ART0S.length === files.length ? W0.__ART0S : null;
+    files.forEach((name, i) => {
+      const paths = groups[i]; if (!paths.length) return;
+      const sh = pre ? pre[i] : new Image();
+      const settle = () => {
+        sh.onload = sh.onerror = null;
+        for (const p of paths) {
+          const [, x, y, w, h] = at.map[p], info = m[p];
+          if (![x, y, w, h].every(Number.isInteger) || x < 0 || y < 0 || w <= 0 || h <= 0 ||
+              x + w > sh.naturalWidth || y + h > sh.naturalHeight) { single(p, info); continue; }
+          const key = p.replace(/\.png$/i, ""), frames = info.frames || Math.max(1, Math.round(w / (info.w || h)));
+          const sprite = { key, frames, w: info.w || w / frames, h: info.h || h,
+            get img() {
+              const c = document.createElement("canvas"); c.width = w; c.height = h;
+              c.getContext("2d").drawImage(sh, x, y, w, h, 0, 0, w, h);
+              Object.defineProperty(sprite, "img", { value: c, enumerable: true });
+              return c;
+            }
+          };
+          ART.S[set][key] = sprite; fin();
+        }
+      };
+      if (!pre) sh.src = def.base + name + "?v=" + at.v;
+      if (sh.complete) settle(); else sh.onload = sh.onerror = settle;
+    });
   });
 }
 const spr = (k) => ART.S[ART.mode]?.[k] ?? null;
@@ -208,6 +237,7 @@ function tinted(s, color) {   // solid-color silhouette (hit flash / wind-up bli
   const key = (s.key || s.img.src) + color;   /* 12-04 atlas 切出來的圖是 canvas，沒有 src */ let c = tintCache.get(key); if (c) return c;
   c = document.createElement("canvas"); c.width = s.img.width; c.height = s.img.height; const g = c.getContext("2d");
   g.drawImage(s.img, 0, 0); g.globalCompositeOperation = "source-atop"; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+  if (tintCache.size >= 192) tintCache.delete(tintCache.keys().next().value);
   tintCache.set(key, c); return c;
 }
 // draw frame `f` of sprite s centred on (x,y) at width `dw` (keeps aspect); flip = mirror horizontally

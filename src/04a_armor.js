@@ -1,5 +1,5 @@
 import { G, TAU, VH, VW, cx } from './00_setup.js';
-import { ACC, api, meta, saveNow } from './01_save.js';
+import { ACC, api, meta, saveNow, startingRuns } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { DF, alivePL, banner } from './04_run.js';
 import { burst, damageEnemy, explode, healP } from './06c_damage.js';
@@ -37,7 +37,7 @@ function armApply(p, wear) {
 function armName(id) { const [s, k] = String(id).split("."), S = DATA.gear.sets[s]; return S && S[k] ? `${S.name}・${S[k].name}` : id; }
 // ---------------------------------------------------------------- 掉落（07_enemies bossDown：這間的王全倒時叫一次；只有房主／單人在算）
 function armDrop() {
-  const R = G.R; if (!R || R.modRun || NET.role === "guest" || !(R.floor >= 1 && R.floor <= 3)) return;
+  const R = G.R; if (!R || R.modRun || R.sandbox || NET.role === "guest" || !(R.floor >= 1 && R.floor <= 3)) return;
   const A = DATA.gear, set = Object.keys(A.sets).find((k) => A.sets[k].floor === R.floor); if (!set) return;
   const miss = AR_SLOTS.filter((s) => !armOwned(set, s)); if (!miss.length) return;
   const ch = DF().ultra ? A.drop.ultra : miss.length === 3 ? A.drop.first : A.drop.chance;
@@ -51,22 +51,26 @@ function armDrop() {
   anaEv("armor", { a: "drop", id, d: R.diff });
 }
 const ARM_PEND = "abyss_armor_pending";
-function armPend() { try { const a = JSON.parse(localStorage.getItem(ARM_PEND) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
+function armPend() { try { const a = JSON.parse(localStorage.getItem(ARM_PEND) || "[]"); return Array.isArray(a) ? a.filter((b) => b?.id && b.run) : []; } catch { return []; } }
 function armPendSet(a) { try { if (a.length) localStorage.setItem(ARM_PEND, JSON.stringify(a.slice(-12))); else localStorage.removeItem(ARM_PEND); } catch { } }
 function armGrant(id) {
   meta.armor = { ...(meta.armor || {}), [id]: 1 };
   if (!ACC.on) { saveNow(); return; }
   const run = G.R, body = { id, run: run?.sid || "", acct: ACC.acct };
-  if (!body.run) { const t = setInterval(() => { if (run?.sid) { clearInterval(t); armSend({ ...body, run: run.sid }); } }, 1000); setTimeout(() => clearInterval(t), 20000); return; }   // 開局登記還沒回來：等一下再送
+  if (!body.run) {
+    startingRuns.get(run?.startKey)?.armor.add(id);
+    return;
+  }
   armSend(body);
 }
 // 送到伺服器：先記在這台裝置，成功或被明確拒收才刪（網路斷掉下次打開大廳再補送）
 function armSend(b) {
-  armPendSet([...armPend().filter((x) => !(x.id === b.id && x.run === b.run)), b]);
-  api("armor", { id: b.id, run: b.run }).then(() => armPendSet(armPend().filter((x) => !(x.id === b.id && x.run === b.run))))
-    .catch((e) => { if (e.status && e.status < 500 && e.status !== 429) armPendSet(armPend().filter((x) => !(x.id === b.id && x.run === b.run))); });
+  armPendSet([...armPend().filter((x) => !(x.acct === b.acct && x.id === b.id && x.run === b.run)), b]);
+  if (!ACC.ok || b.acct !== ACC.acct) return;
+  api("armor", { id: b.id, run: b.run }).then(() => armPendSet(armPend().filter((x) => !(x.acct === b.acct && x.id === b.id && x.run === b.run))))
+    .catch((e) => { if (e.status && e.status < 500 && e.status !== 429 && e.status !== 408) armPendSet(armPend().filter((x) => !(x.acct === b.acct && x.id === b.id && x.run === b.run))); });
 }
-function armFlush() { if (!ACC.on || !ACC.ok) return; for (const b of armPend()) if (b.acct === ACC.acct) armSend(b); else armPendSet(armPend().filter((x) => x !== b)); }
+function armFlush() { if (!ACC.on || !ACC.ok) return; for (const b of armPend()) if (b.acct === ACC.acct) armSend(b); }
 // ---------------------------------------------------------------- 戰鬥中的效果（13_update／06c_damage 叫）
 // 地上的痕跡 G.atr：{ x, y, k: "f" 冰霜／"l" 火焰／"s" 孢子, life, r }（房主算效果、快照同步給房客畫）
 G.atr = [];
@@ -85,7 +89,7 @@ function armPlayerTick(P, dt) {
 function armTrailTick(dt) {
   if (!G.atr.length) return; const N = DATA.gear.n;
   for (const a of G.atr) {
-    a.life -= dt; if (NET.role === "guest") continue;
+    a.life -= dt; if (a.life <= 0 || NET.role === "guest") continue;
     a.cd = (a.cd ?? 0) - dt; if (a.cd > 0) continue; a.cd = 0.2;
     for (const e of G.enemies) if (!e.dead && !(e.spawn > 0) && Math.hypot(e.x - a.x, e.y - a.y) < a.r + (e.r ?? 12)) {
       if (a.k === "l") { if (!e.burnImm) e.burn = Math.max(e.burn ?? 0, 2.5); }
@@ -101,7 +105,7 @@ function armHurt(sh0, src) {
     G.lines.push({ x0: P.x, y0: P.y, x1: e.x, y1: e.y, life: 0.15, c: "#9adf7a" }); damageEnemy(e, P.thorns * (P.dmgMul || 1), false, false); }
   if (P.armBurst && sh0 > 0 && P.shield <= 0 && (P.armBurstT ?? -1) <= G.R.t) {
     P.armBurstT = G.R.t + N.frost.burstCd;
-    for (const e of G.enemies) if (!e.dead && !e.frostImm && Math.hypot(e.x - P.x, e.y - P.y) < N.frost.burstR + (e.r ?? 12)) e.frozenT = Math.max(e.frozenT ?? 0, e.boss ? 0.5 : N.frost.burstT);
+    for (const e of G.enemies) if (!e.dead && !(e.spawn > 0) && !e.frostImm && Math.hypot(e.x - P.x, e.y - P.y) < N.frost.burstR + (e.r ?? 12)) e.frozenT = Math.max(e.frozenT ?? 0, e.boss ? 0.5 : N.frost.burstT);
     burst(P.x, P.y, "#cfefff", 36); burst(P.x, P.y, "#7ad0ff", 20); G.shake = Math.max(G.shake, 6); G.texts.push({ x: P.x, y: P.y - 40, t: "❄ 冰爆！", c: "#cfefff", life: 1 });
   }
 }
@@ -147,7 +151,8 @@ function drawArmItem(it) {
 }
 // 玩家身上穿的（14b 畫完角色之後疊上去；hub＝大廳廣場的小人）
 function drawArmOn(p, x, y) {
-  const w = p?.arm; if (!w || p.armHide || !(w.head || w.chest || w.legs)) return;   // 12-13 主人：可以隱藏盔甲外觀（效果照樣有） cx.save(); cx.globalAlpha = 0.95;
+  const w = p?.arm; if (!w || p.armHide || !(w.head || w.chest || w.legs)) return;   // 12-13 主人：可以隱藏盔甲外觀（效果照樣有）
+  cx.save(); cx.globalAlpha *= 0.95;
   if (w.legs) drawArmIcon(cx, w.legs, "legs", x, y + 8, 1);
   if (w.chest) drawArmIcon(cx, w.chest, "chest", x, y - 2, 1);
   if (w.head) drawArmIcon(cx, w.head, "head", x, y - 15, 1);
@@ -163,4 +168,4 @@ function drawArmTrails() {
   }
   cx.restore();
 }
-export { AR_SLOTS, armApply, armClean, armCounts, armDmgK, armDrop, armFlush, armHurt, armKill, armName, armOwned, armPlayerTick, armRoomClear, armTrailTick, armWear, drawArmIcon, drawArmItem, drawArmOn, drawArmTrails };
+export { AR_SLOTS, armApply, armClean, armCounts, armDmgK, armDrop, armFlush, armHurt, armKill, armName, armOwned, armPlayerTick, armRoomClear, armSend, armTrailTick, armWear, drawArmIcon, drawArmItem, drawArmOn, drawArmTrails };

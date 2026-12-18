@@ -90,6 +90,7 @@ setTimeout(() => { const A = window.__abyss; try {
   A.renderJournal(12);
   const cards = document.querySelectorAll("#jList .jcard"), got = document.querySelectorAll("#jList .jcard.got");
   ok("journal: 13 cards, all readable, ending open", cards.length === 13 && got.length === 13 && /很鹹/.test(document.getElementById("jRead").textContent), [cards.length, got.length]);
+  A.meta.diff = "normal";   // 究極簡單不累積擊殺成就
   A.startRun(false);
   const xh2 = A.pickups.find((it) => it.id === "xh"); A.npcTalk(xh2);
   ok("小禾: lines change with progress (tier 12)", true);

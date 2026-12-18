@@ -1,5 +1,6 @@
 import { $, CTRL, G, TAU, VH, VW, blit, clamp, cv, cx, fillTextIc, icDraw, icSpr, isTouch, setCx, spr, wSpr } from './00_setup.js';
 import { meta } from './01_save.js';
+import { releaseAll, typingTarget } from './03_input.js';
 import { DF, here, scale, threat } from './04_run.js';
 import { sysHudTxt } from './04s_sys.js';
 import { DOOR, altarOn, locked } from './05_rooms.js';
@@ -345,16 +346,29 @@ function drawBigMap() {
   }
   c.font = "20px Cubic11, sans-serif"; c.fillStyle = "#ffd25a"; c.fillText(`🗺 ${DATA.floors[G.R.floor].name}　第 ${G.R.depth} 層`, W / 2, 46);
   c.font = "13px Cubic11, sans-serif"; c.fillStyle = "#9a96b8"; c.fillText("白色＝你在這裡　☠ Boss　★ 寶箱　$ 商店　! 詛咒房", W / 2, H - 46); c.fillText("點任何地方關閉", W / 2, H - 24);
-}addEventListener("pointerdown", (e) => {
+}
+// 點開大地圖就解除原本的移動與連射。地圖覆蓋中，鍵盤和觸控都不應直接觸發戰鬥動作。
+function openBigMap() { releaseAll(); G.mapBig = true; }
+addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
   if (G.mapBig) { G.mapBig = false; e.preventDefault(); e.stopPropagation(); return; }
-  if (!G.R || !G.floorMap || G.state !== "play" || !HL.mapRect) return;
+  if (!G.R || !G.floorMap || G.state !== "play" || !HL.mapRect || $("btnTut")) return;
+  if (e.target instanceof Element && e.target.closest(".btn,button,input,select,textarea,.panel")) return;
   if (isTouch && !HL.dock && G.room && !G.room.cleared && G.enemies.some((q) => !q.dead)) return;   // 12-11 新手問卷：打怪時一直誤點到右上角小地圖（會開大地圖＋暫停）→ 手機上地圖在遊戲畫面裡時，戰鬥中點小地圖不開、觸控照常給操作；清完房間再點就會開
   if (HL.side && isTouch) return;   // 12-05 手機橫向小地圖在左邊黑邊＝拇指移動的地方 → 不攔截觸控，免得一按就開大地圖
   const sd = HL.side && HL.sEl, el = sd ? HL.sEl : HL.dock && HL.el ? HL.el : cv, r = el.getBoundingClientRect(); if (!r.width) return;
   const k = (sd ? HL.sW : VW) / r.width, ux = (e.clientX - r.left) * k + (sd ? VW - HL.sW : 0), uy = (e.clientY - r.top) * k, [x, y, w, h] = HL.mapRect;   // 12-05 側邊小地圖也能點開
-  if (ux >= x && ux <= x + w && uy >= y && uy <= y + h) { G.mapBig = true; e.preventDefault(); e.stopPropagation(); }
+  if (ux >= x && ux <= x + w && uy >= y && uy <= y + h) { openBigMap(); e.preventDefault(); e.stopPropagation(); }
 }, true);
-addEventListener("keydown", (e) => { if ((e.key === "m" || e.key === "M") && G.R && (G.state === "play" || G.mapBig)) G.mapBig = !G.mapBig; else if (e.key === "Escape" && G.mapBig) { G.mapBig = false; e.stopPropagation(); } }, true);
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || typingTarget(e.target) || $("btnTut")) return;
+  if ((e.code === "KeyM" || e.key === "m" || e.key === "M") && G.R && (G.state === "play" || G.mapBig)) {
+    if (!e.repeat) { if (G.mapBig) G.mapBig = false; else openBigMap(); }
+    e.preventDefault(); e.stopPropagation();
+  } else if (e.key === "Escape" && G.mapBig) {
+    G.mapBig = false; e.preventDefault(); e.stopPropagation();
+  }
+}, true);
 // 12-05 主人：NPC 對話像劇情遊戲——畫面下方一條對話框，左上角名牌，文字一個字一個字打出來，打完右下角 ▼ 閃
 function drawNpcDialog() {
   const S = G.npcSay, now = performance.now(); if (!S || now > S.until) { if (S) G.npcSay = null; return; }

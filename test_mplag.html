@@ -33,6 +33,8 @@ async function run() {
   // 量快照大小
   const sizes = []; const L = h.NET.guests[0].link, send0 = L.send; L.send = (o) => { if (o.t === "s" || o.t === "z") sizes.push(JSON.stringify(o).length); return send0(o); };
   await frames(20);
+  // 第一次的按鍵說明會攔截第一個按鍵。先關掉，保留完整的移動驗證。
+  for (const w of [H(), Gw()]) w.document.getElementById("btnTut")?.dispatchEvent(new w.PointerEvent("pointerdown"));
   // 1) 本機預測：按下 D 之後 3 格（0.1 秒）內自己的角色就要動
   const x0 = g.ME.x; key(Gw(), "KeyD", true); await frames(3);
   ok("guest moves at once (prediction)", g.ME.x > x0 + 10, { x0: Math.round(x0), x3: Math.round(g.ME.x) });

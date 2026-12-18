@@ -33,6 +33,7 @@ const ticker = setInterval(() => {
     stats.frames++; for (let i = 0; i < 3; i++) A.step(1 / 30);
     const P = A.P, R = A.R; if (!P) return;
     P.inv = 5;   // invincible bot
+    if (A.state === "btntut") { document.getElementById("btnTut")?.dispatchEvent(new PointerEvent("pointerdown")); return; }
     if (A.state === "choice") { document.querySelector("#choiceCards button")?.click(); stats.choices++; return; }
     if (A.state === "extract") { const b = document.querySelectorAll("#extractBody button"); b[b.length - 1]?.click(); return; }
     if (A.state === "over") { stats.result = document.getElementById("overTitle").textContent; finish(); return; }

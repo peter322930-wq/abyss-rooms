@@ -170,4 +170,4 @@ if (CRE.on) {
   for (const ev of ["mousedown", "touchstart", "touchmove", "touchend", "pointerdown", "keydown"]) box.addEventListener(ev, (e) => e.stopPropagation());
   setInterval(() => { const show = G.state === "play" && !!G.R && NET.role !== "guest"; btn.style.display = show ? "block" : "none"; if (!show) box.style.display = "none"; }, 300);
 }
-export { stage };
+export { frame, stage };

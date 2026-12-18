@@ -1,10 +1,12 @@
-import { G, T, TAU, VH, VW, animF, blit, cx, dist, icDraw, icSpr, spr, tinted, wSpr } from './00_setup.js';
+import { CTRL, G, T, TAU, VH, VW, animF, blit, cx, dist, icDraw, icSpr, spr, tinted, wSpr } from './00_setup.js';
 import { drawArmItem, drawArmOn } from './04a_armor.js';
-import { REROLL, rerollCost } from './05_rooms.js';
+import { rerollCost } from './05_rooms.js';
 import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { lowHpP } from './06c_damage.js';
+import { simOn, validPickup } from './08_player.js';
 import { npcLines } from './09_story.js';
 import { SKINS } from './10_skins.js';
+import { NET } from './12_net.js';
 import { drawLoreItem, fireflies } from './14a_draw_world.js';
 function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
 function drawNpc(it) {
@@ -60,13 +62,20 @@ function itemRarity(it) {
   if (it.kind === "relic") return RARE_RELICS.includes(it.id) ? { tag: "遺物・稀有", col: "#5ab0ff" } : { tag: "遺物", col: "#ffd25a" };
   return null;
 }
+// 金幣散落時逐格共用圖示規格，避免每件物品都重建八個陣列。
+const ITEM_SPRITES = {
+  coin: { key: "items/coin", width: 20 }, crystal: { key: "items/crystal", width: 22 },
+  heartsmall: { key: "items/heart_small", width: 22 }, heart: { key: "items/heart_big", width: 32 },
+  chest: { key: "items/chest_closed", width: 46 }, portal: { key: "items/portal", width: 0 },
+  weapon: { key: "weapons/", width: 0 }, relic: { key: "relics/", width: 32 },
+};
 function drawItem(it) {
-  if ((it.kind === "relic" && !DATA.relics[it.id]) || (it.kind === "weapon" && !DATA.weapons[it.id])) { it.gone = true; return; }   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
+  if (!validPickup(it)) return;   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
   if (it.kind === "lore") { drawLoreItem(it); return; }
   if (it.kind === "armor") { drawArmItem(it); return; }   // 12-13 盔甲
   if (it.kind === "npc") { drawNpc(it); return; }  if (it.kind === "bombitem" || it.kind === "magnetitem") { const bob = Math.sin(performance.now() / 200) * 2; cx.fillStyle = it.kind === "bombitem" ? "rgba(255,120,60,0.25)" : "rgba(120,200,255,0.25)"; cx.beginPath(); cx.arc(it.x, it.y, 15, 0, TAU); cx.fill(); cx.font = "20px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "bombitem" ? "💣" : "🧲", it.x, it.y + 7 + bob); return; }
-  if (it.kind === "fuse") { const blink = Math.floor(it.t * 8) % 2; cx.fillStyle = `rgba(255,60,40,${0.12 + 0.12 * blink})`; cx.strokeStyle = "rgba(255,80,60,0.9)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "24px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("💣", it.x, it.y + 8); cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#fff"; cx.fillText(Math.max(0, it.t).toFixed(1), it.x, it.y - 18); return; }
-  if (it.kind === "reroll") { const RC = rerollCost(), ok = G.P.coins >= RC.coins && G.R.crystals >= RC.crystals, t = performance.now() / 600; cx.fillStyle = "rgba(122,232,255,0.15)"; cx.strokeStyle = ok ? "#7ae8ff" : "#888"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, t, t + TAU * 0.8); cx.stroke(); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.font = "18px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText("🔄", it.x, it.y + 6); cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = ok ? "#7ae8ff" : "#ff6a6a"; cx.fillText(`💰${REROLL.coins} 💎${REROLL.crystals}`, it.x, it.y + 36); return; }
+  if (it.kind === "fuse") { const blink = CTRL.dimFlash ? 1 : Math.floor(it.t * 8) % 2; cx.fillStyle = `rgba(255,60,40,${0.12 + 0.12 * blink})`; cx.strokeStyle = "rgba(255,80,60,0.9)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "24px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("💣", it.x, it.y + 8); cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#fff"; cx.fillText(Math.max(0, it.t).toFixed(1), it.x, it.y - 18); return; }
+  if (it.kind === "reroll") { const RC = rerollCost(), ok = G.P.coins >= RC.coins && G.R.crystals >= RC.crystals, t = performance.now() / 600; cx.fillStyle = "rgba(122,232,255,0.15)"; cx.strokeStyle = ok ? "#7ae8ff" : "#888"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, t, t + TAU * 0.8); cx.stroke(); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.font = "18px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText("🔄", it.x, it.y + 6); cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = ok ? "#7ae8ff" : "#ff6a6a"; cx.fillText(`💰${RC.coins} 💎${RC.crystals}`, it.x, it.y + 36); return; }
   if (it.kind === "safe") { cx.fillStyle = "rgba(90,255,140,0.22)"; cx.strokeStyle = "rgba(120,255,160,0.95)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#c8ffd8"; cx.fillText("安全", it.x, it.y + 4); return; }
   if (it.kind === "nuke") { cx.fillStyle = `rgba(255,40,30,${0.08 + 0.18 * (1 - Math.max(0, it.t) / 2.2) + 0.06 * Math.sin(performance.now() / 70)})`; cx.fillRect(0, 0, VW, VH); cx.font = "26px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(`☢ ${Math.max(0, it.t).toFixed(1)}`, VW / 2, 60); return; }
   const bob = Math.sin(performance.now() / 300 + it.x) * 3;
@@ -103,15 +112,16 @@ function drawItem(it) {
     cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#ffe14a"; cx.fillText(B.name, it.x, it.y + 40);
     cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#fff4cc"; cx.fillText(B.desc.length > 14 ? B.desc.slice(0, 14) + "…" : B.desc, it.x, it.y + 55);
     return; }
-  const isp = { coin: ["items/coin", 20, 0], crystal: ["items/crystal", 22, bob], heartsmall: ["items/heart_small", 22, bob], heart: ["items/heart_big", 32, bob], chest: ["items/chest_closed", 46, bob], portal: ["items/portal", it.r * 2.4, 0], weapon: ["weapons/" + it.id, 0, bob], relic: ["relics/" + it.id, 32, bob] }[it.kind];
-  const is = isp && spr(isp[0]);
+  const isp = ITEM_SPRITES[it.kind];
+  const is = isp && spr(it.kind === "weapon" || it.kind === "relic" ? isp.key + it.id : isp.key);
   if (is) {
+    const dy = it.kind === "coin" || it.kind === "portal" ? 0 : bob;
     const RA = itemRarity(it);   // 12-06 日本創作者回饋：物品種類和稀有度一眼看不出 → 地上加稀有度顏色光圈＋上方小標籤
     if (RA) { const t = performance.now() / 500; cx.fillStyle = RA.col + "2e"; cx.beginPath(); cx.ellipse(it.x, it.y + 14, 22, 9, 0, 0, TAU); cx.fill(); cx.strokeStyle = RA.col; cx.lineWidth = 2; cx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 3); cx.beginPath(); cx.ellipse(it.x, it.y + 14, 22, 9, 0, t, t + TAU * 0.8); cx.stroke(); cx.globalAlpha = 1;
-      cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; const w = cx.measureText(RA.tag).width + 8, ty = it.y - 30 + isp[2]; cx.fillStyle = "rgba(8,8,16,0.78)"; cx.fillRect(Math.round(it.x - w / 2), ty - 10, Math.round(w), 14); cx.fillStyle = RA.col; cx.fillRect(Math.round(it.x - w / 2), ty + 3, Math.round(w), 1); cx.fillText(RA.tag, it.x, ty + 1); }
+      cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; const w = cx.measureText(RA.tag).width + 8, ty = it.y - 30 + dy; cx.fillStyle = "rgba(8,8,16,0.78)"; cx.fillRect(Math.round(it.x - w / 2), ty - 10, Math.round(w), 14); cx.fillStyle = RA.col; cx.fillRect(Math.round(it.x - w / 2), ty + 3, Math.round(w), 1); cx.fillText(RA.tag, it.x, ty + 1); }
     if (it.kind === "relic") { cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); }
     if (it.kind === "weapon") { cx.shadowColor = DATA.weapons[it.id].color; cx.shadowBlur = 12; }
-    blit(is, it.x, it.y + isp[2], animF(8, it.x), isp[1] || is.w * 2);
+    blit(is, it.x, it.y + dy, animF(8, it.x), it.kind === "portal" ? it.r * 2.4 : isp.width || is.w * 2);
     cx.shadowBlur = 0;
     if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText("💰" + it.price, it.x, it.y + 34); }
     return;
@@ -120,7 +130,7 @@ function drawItem(it) {
   if (it.kind === "crystal") { cx.fillStyle = "#7ae8ff"; cx.beginPath(); cx.moveTo(it.x, it.y - 10 + bob); cx.lineTo(it.x + 7, it.y + bob); cx.lineTo(it.x, it.y + 10 + bob); cx.lineTo(it.x - 7, it.y + bob); cx.fill(); return; }
   if (it.kind === "heartsmall" || it.kind === "heart") { cx.font = (it.kind === "heart" ? 26 : 18) + "px sans-serif"; cx.textAlign = "center"; cx.fillText("❤", it.x, it.y + 7 + bob); }
   if (it.kind === "ebomb") {   // 11-30 怪物的延遲炸彈：地上紅圈慢慢填滿＋炸彈從怪物身上拋過來
-    const t0 = it.t0 || 1.2, f = Math.max(0, Math.min(1, 1 - it.t / t0)), fl = Math.floor(performance.now() / (it.t < 0.4 ? 50 : 110)) % 2;
+    const t0 = it.t0 || 1.2, f = Math.max(0, Math.min(1, 1 - it.t / t0)), fl = CTRL.dimFlash || Math.floor(performance.now() / (it.t < 0.4 ? 50 : 110)) % 2;
     cx.fillStyle = `rgba(255,${fl ? 70 : 110},40,${0.1 + 0.18 * f})`; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill();
     cx.fillStyle = `rgba(255,90,40,${0.22 + 0.2 * f})`; cx.beginPath(); cx.arc(it.x, it.y, it.r * f, 0, TAU); cx.fill();
     cx.strokeStyle = "rgba(255,120,60,0.95)"; cx.lineWidth = 2; cx.setLineDash([6, 4]); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.stroke(); cx.setLineDash([]);
@@ -134,9 +144,15 @@ function drawItem(it) {
   if (it.kind === "portal") { const t = performance.now() / 400; for (let i = 0; i < 3; i++) { cx.strokeStyle = `hsla(${200 + i * 40},90%,65%,0.8)`; cx.lineWidth = 4; cx.beginPath(); cx.ellipse(it.x, it.y, it.r - i * 7 + Math.sin(t + i) * 3, (it.r - i * 7) * 0.6, t * 0.3, 0, TAU); cx.stroke(); } }
   if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText("💰" + it.price, it.x, it.y + 34); }
 }
+// 暫停、單人地圖與結算仍會重繪，這些畫面不一定更新粒子的壽命。
+function canEmitAmbient() {
+  if (G.parts.length >= (G.lowFx ? 160 : 420)) return false;
+  if (NET.role === "guest") return G.state !== "over";
+  return simOn() && (!G.mapBig || !!NET.role);
+}
 function drawEnemy(e) {
   if (e.spawn > 0) { cx.strokeStyle = "rgba(255,90,140,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r * (1.6 - e.spawn), 0, TAU); cx.stroke(); return; }
-  const blink = (e.st === "wind" || e.st === "fuse" || e.st === "aim") && Math.floor(performance.now() / 80) % 2;
+  const blink = (e.st === "wind" || e.st === "fuse" || e.st === "aim") && (CTRL.dimFlash || Math.floor(performance.now() / 80) % 2);
   const es = e.boss ? spr(`bosses/boss${G.R.floor}_${e.st === "move" || e.st === "idle" ? "idle" : "attack"}`) || spr(`bosses/boss${G.R.floor}_idle`) : spr("enemies/" + e.type);
   if (es) {
     const pop = e.pop > 0 ? 1 + e.pop : 1; if (e.pop > 0) e.pop = Math.max(0, e.pop - 0.05);   /* 12-03 被打到縮放彈跳 */
@@ -144,12 +160,12 @@ function drawEnemy(e) {
     if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = 16; }
     if (e.d.ghost) cx.globalAlpha = 0.85;
     if (e.st === "grab") cx.globalAlpha = 0.55;   // 11-30 纏住玩家時半透明，看得到底下的玩家
-    blit(es, e.x, e.y, animF(e.boss ? 5 : 7, e.t * 3), dw, G.P.x < e.x, e.flash > 0 ? tinted(es, "#ffffff") : blink ? tinted(es, "#ff5a5a") : null, 0.58);
+    blit(es, e.x, e.y, animF(e.boss ? 5 : 7, e.t * 3), dw, G.P.x < e.x, e.flash > 0 && !CTRL.dimFlash ? tinted(es, "#ffffff") : blink ? tinted(es, "#ff5a5a") : null, 0.58);
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   } else {
   cx.save(); cx.translate(e.x, e.y);
   if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = 16; }
-  let col = e.flash > 0 ? "#ffffff" : e.d.color;
+  let col = e.flash > 0 && !CTRL.dimFlash ? "#ffffff" : e.d.color;
   if (blink) col = "#ff5a5a";
   cx.fillStyle = col;
   if (e.d.ghost) cx.globalAlpha = 0.75;
@@ -168,7 +184,7 @@ function drawEnemy(e) {
   }
   if (e.frozenT > 0) { cx.fillStyle = "rgba(170,230,255,0.55)"; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.fill(); cx.strokeStyle = "#e8faff"; cx.lineWidth = 2; cx.stroke(); }
   else if (e.slowT > 0) { cx.strokeStyle = "rgba(154,223,255,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.stroke(); }
-  if (e.burn > 0 && Math.random() < 0.4) G.parts.push({ x: e.x + (Math.random() - 0.5) * e.r, y: e.y - e.r * 0.5, vx: 0, vy: -50, life: 0.3, c: "#ff8a2a", s: 3 });
+  if (e.burn > 0 && canEmitAmbient() && Math.random() < 0.4) G.parts.push({ x: e.x + (Math.random() - 0.5) * e.r, y: e.y - e.r * 0.5, vx: 0, vy: -50, life: 0.3, c: "#ff8a2a", s: 3 });
   if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
   if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
   if (!e.boss && e.hp < e.maxHp) { cx.fillStyle = "#000"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32, 4); cx.fillStyle = e.elite ? "#ffd25a" : "#ff5a5a"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32 * e.hp / e.maxHp, 4); }
@@ -245,11 +261,17 @@ function drawPlayerBody() {
       cx.globalAlpha = 1; cx.textBaseline = "alphabetic"; cx.font = "11px Cubic11, sans-serif"; }
     if (G.P.down) { cx.globalAlpha = 0.45; const ps = spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText("倒下", G.P.x, G.P.y + 32); return; }
   }
-  if (G.P.inv > 0 && Math.floor(performance.now() / 70) % 2) return;
+  if (G.P.inv > 0) {
+    // 以腳下的固定亮圈表示無敵，減閃模式下不反覆隱藏玩家。
+    if (CTRL.dimFlash) {
+      cx.strokeStyle = "#a5efff"; cx.lineWidth = 2; cx.beginPath();
+      cx.ellipse(G.P.x, G.P.y + 12, 18, 7, 0, 0, TAU); cx.stroke();
+    } else if (Math.floor(performance.now() / 70) % 2) return;
+  }
   const w = weapon();
   const moving = G.P.mx || G.P.my, pose = G.P.rollT > 0 ? "roll" : G.P.inv > 0 && spr("player/player_hurt") ? "hurt" : moving ? "walk" : "idle";
   const ps = (G.P.skin && G.P.skin !== "explorer" && spr(`player/skin_${G.P.skin}_${pose}`)) || spr("player/player_" + pose);
-  { const au = SKINS[G.P.skin]?.fx?.aura; if (au) { const t = performance.now() / 1000, g = cx.createRadialGradient(G.P.x, G.P.y, 4, G.P.x, G.P.y, 34); g.addColorStop(0, `rgba(${au},${0.18 + 0.06 * Math.sin(t * 3)})`); g.addColorStop(1, `rgba(${au},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(G.P.x, G.P.y, 34, 0, TAU); cx.fill(); if (G.P.skin === "lantern" && Math.random() < 0.08) G.parts.push({ x: G.P.x + (Math.random() - 0.5) * 30, y: G.P.y - 6, vx: (Math.random() - 0.5) * 20, vy: -15, life: 1.2, c: "#e8ff90", s: 3, sh: "firefly" }); } }
+  { const au = SKINS[G.P.skin]?.fx?.aura; if (au) { const t = performance.now() / 1000, g = cx.createRadialGradient(G.P.x, G.P.y, 4, G.P.x, G.P.y, 34); g.addColorStop(0, `rgba(${au},${0.18 + 0.06 * Math.sin(t * 3)})`); g.addColorStop(1, `rgba(${au},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(G.P.x, G.P.y, 34, 0, TAU); cx.fill(); if (G.P.skin === "lantern" && canEmitAmbient() && Math.random() < 0.08) G.parts.push({ x: G.P.x + (Math.random() - 0.5) * 30, y: G.P.y - 6, vx: (Math.random() - 0.5) * 20, vy: -15, life: 1.2, c: "#e8ff90", s: 3, sh: "firefly" }); } }
   if (ps) {
     const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w;   // 11-30: 48x48 detailed skins are drawn 1:1
     cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 12, 5, 0, 0, TAU); cx.fill();

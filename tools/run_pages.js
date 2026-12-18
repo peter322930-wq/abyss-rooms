@@ -1,28 +1,28 @@
-// 跑所有 test_*.html（無頭 Edge），印出每頁 <pre id="out"> 的結果摘要。
-// node tools/run_pages.js [關鍵字]   例：node tools/run_pages.js mp
-const { spawn } = require('child_process')
-const fs = require('fs')
-const path = require('path')
-const R = path.join(__dirname, '..')
-const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(p => fs.existsSync(p))
+// 專項測試。四個 test_shot*.html 是截圖工具，沒有自動判定結果。
+const fs = require('node:fs')
+const path = require('node:path')
+const { launch, runPage } = require('./browser')
 const kw = process.argv[2] || ''
-const pages = fs.readdirSync(R).filter(f => /^test_.*\.html$/.test(f) && f.includes(kw) && f !== 'test_bot.html')
-const run = f => new Promise(res => {
-  const url = 'file:///' + path.join(R, f).replace(/\\/g, '/')
-  const p = spawn(edge, ['--headless=new', '--disable-gpu', '--allow-file-access-from-files', '--virtual-time-budget=' + (/endless|ime/.test(f) ? 400000 : 120000), `--user-data-dir=${path.join(process.env.TEMP, 'abyss_pages_' + f)}`, '--dump-dom', url])
-  let out = ''; p.stdout.on('data', d => { out += d })
-  const t = setTimeout(() => p.kill(), 300000)
-  p.on('close', () => { clearTimeout(t); const m = /<pre id="out">([\s\S]*?)<\/pre>/.exec(out); res([f, m ? m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>') : '（沒有 #out 輸出）']) })
-})
-;(async () => {
-  const results = []
-  for (let i = 0; i < pages.length; i += 4) results.push(...await Promise.all(pages.slice(i, i + 4).map(run)))
-  let bad = 0
-  for (const [f, o] of results) {
-    const s = o.trim()
-    const looksBad = /^running|^ERROR|"FAIL|FAIL |"(nErrors|errorsCount)":\s*[1-9]|"errors":\s*\[\s*"|失敗|✗/.test(s)
-    if (looksBad) bad++
-    console.log(`${looksBad ? '✗' : '✓'} ${f.padEnd(24)} ${(process.env.FULL ? s : s.replace(/\s+/g, ' ').slice(0, 220))}`)
+const pages = fs.readdirSync(path.resolve(__dirname, '..'))
+  .filter(f => /^test_.*\.html$/.test(f) && !/^test_shot/.test(f) && f.includes(kw) && (kw || f !== 'test_bot.html'))
+async function main() {
+  if (!pages.length) throw new Error('找不到相符的測試頁')
+  const browser = await launch()
+  let failures = 0
+  async function check(f) {
+    try {
+      const s = await runPage(browser, f, /endless/.test(f) ? 400000 : /bot/.test(f) ? 200000 : 45000)
+      const j = JSON.parse(s.replace(/^(?:ALL PASS|FAILED)\s+/, ""))
+      const idleBot = /^test_bot/.test(f) && (!j.frames || !j.rooms || !j.kills)
+      const bad = idleBot || s.startsWith("FAILED") || j.err || j.fail || j.fails?.length || j.nErrors || j.errorsCount || j.errors?.length || j.errorsSeen?.length || /FAIL[ "\b]|失敗|✗/.test(s)
+      if (bad) failures++
+      console.log((bad ? '✗ ' : '✓ ') + f + ' ' + (process.env.FULL || bad ? s : s.replace(/\s+/g, ' ').slice(0, 220)))
+    } catch (e) { failures++; console.error('✗ ' + f + ' ' + e.message) }
   }
-  console.log(bad ? `${bad} 頁看起來有問題（要人工看）` : '全部看起來正常')
-})()
+  try {
+    for (let i = 0; i < pages.length; i += 2) await Promise.all(pages.slice(i, i + 2).map(check))
+  } finally { await browser.close() }
+  console.log(pages.length + ' pages, ' + failures + ' flagged')
+  if (failures) process.exitCode = 1
+}
+main().catch(e => { console.error(e); process.exitCode = 1 })

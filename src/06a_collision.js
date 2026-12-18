@@ -4,7 +4,7 @@ import { locked } from './05_rooms.js';
 function tileAt(x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return 1; return G.room.grid[ty][tx]; }
 function isDoorTile(tx, ty) { return (ty === 0 || ty === RH - 1) && (tx === 9 || tx === 10) || (tx === 0 || tx === RW - 1) && (ty === 5 || ty === 6); }
 // 12-07 二王的冰牆：放在 G.temps 裡（kind "icewall"，預警結束才變實心），連線會跟著暫時地板一起同步給房客
-function iceAt(tx, ty) { const ts = G.temps; if (!ts) return null; for (let i = 0; i < ts.length; i++) { const t = ts[i]; if ((t.kind === "icewall" || t.kind === "pwall") && t.tx === tx && t.ty === ty && t.warn <= 0) return t; } return null; }
+function iceAt(tx, ty) { const ts = G.temps; if (!ts) return null; for (let i = 0; i < ts.length; i++) { const t = ts[i]; if (t.tx === tx && t.ty === ty && (t.kind === "icewall" || t.kind === "pwall") && t.warn <= 0 && t.life > 0 && !t.gone) return t; } return null; }
 function solidAt(tx, ty, mode) {
   if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return mode !== "player";   // the player may step into the doorway edge
   const v = G.room.grid[ty][tx];
@@ -58,7 +58,19 @@ function move(o, dx, dy, mode) {
   if (!hits(o.x + dx, o.y, o.r, mode)) o.x += dx; else hitW = true;
   if (!hits(o.x, o.y + dy, o.r, mode)) o.y += dy; else hitW = true;
   return hitW;
-}function los(a, b) { const n = Math.ceil(dist(a, b) / 16); for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; const v = tileAt(x, y); if (v === 1 || v === 2 || v === 6) return false; } return true; }
+}
+// 彈幕密集時先排除落在碰撞圓外接方形之外的物件。邊界照原本的 Math.hypot 和嚴格小於判定。
+function hitCircle(a, b, radius) {
+  const dx = a.x - b.x;
+  if (Math.abs(dx) >= radius) return false;
+  const dy = a.y - b.y;
+  return Math.abs(dy) < radius && Math.hypot(dx, dy) < radius;
+}
+function distSq(a, b) {
+  const dx = a.x - b.x, dy = a.y - b.y;
+  return dx * dx + dy * dy;
+}
+function los(a, b) { const n = Math.ceil(dist(a, b) / 16); for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; const v = tileAt(x, y); if (v === 1 || v === 2 || v === 6) return false; } return true; }
 
 // ---------------------------------------------------------------- combat
-export { hits, iceAt, isDoorTile, los, move, solidAt, unstick };
+export { distSq, hitCircle, hits, iceAt, isDoorTile, los, move, solidAt, unstick };

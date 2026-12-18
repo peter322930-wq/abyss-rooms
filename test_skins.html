@@ -28,12 +28,12 @@ setTimeout(() => { const A = window.__abyss; try {
   A.setState("skins"); A.renderSkins();
   const cards = [...document.querySelectorAll("#skinList .skin")];
   ok("panel lists all outfits", cards.length === 10, cards.length);
-  cards[1].click();   // ranger 40 crystals
+  cards[1].click(); ok("preview before buying", A.meta.crystals === 100 && !A.meta.skins.ranger); cards[1].click();   // ranger 40 crystals
   ok("buy with crystals", A.meta.skins.ranger && A.meta.skin === "ranger" && A.meta.crystals === 60, [A.meta.crystals, A.meta.skin]);
   const rb = A.rubies(); [...document.querySelectorAll("#skinList .skin")][9].click();   // abyss 8 rubies
   ok("ruby outfit refused without rubies", rb >= 8 ? A.meta.skins.abyss : !A.meta.skins.abyss && /紅寶石不足/.test(document.getElementById("skinInfo").textContent), [rb, document.getElementById("skinInfo").textContent]);
   A.meta.stats = { kills: 20000, dmg: 2e8, time: 40000, bosses: 60, elites: 60, chests: 30, crates: 300, coins: 2000, relics: 200, buys: 40, curse: 10 };
-  const rb2 = A.rubies(); [...document.querySelectorAll("#skinList .skin")][7].click();   // lantern 3 rubies
+  const rb2 = A.rubies(), lantern = document.querySelectorAll("#skinList .skin")[7]; lantern.click(); lantern.click();   // lantern 3 rubies
   ok("ruby outfit bought, rubies go down", A.meta.skins.lantern && A.rubies() === rb2 - 3, [rb2, A.rubies()]);
   A.startRun(false); A.setAuto(); A.clearRoom();
   ok("run uses the outfit", A.P.skin === "lantern", A.P.skin);
@@ -42,7 +42,7 @@ setTimeout(() => { const A = window.__abyss; try {
   ok("skill effect: outfit particles", shaped >= 10, shaped);
   A.NET.role = "host"; A.NET.kfx.length = 0; A.playFx("lantern", "skill", 100, 100); A.playFx("lantern", "roll", 100, 100); A.NET.role = null;
   ok("effect queued for co-op guests", A.NET.kfx.some((k) => k[0] === "lantern" && k[1] === "skill"));
-  const snap = A.snap(); ok("snapshot carries the outfit", snap.P[0].kn === "lantern" && Array.isArray(snap.kf));
+  const snap = A.snap(); ok("snapshot carries the outfit", snap.P[0].kn === "lantern" && A.NET.kfx.some(([id, fx]) => id === "lantern" && fx === "roll"));
   ok("roll trail", A.NET.kfx.some((k) => k[1] === "roll")); A.NET.kfx.length = 0; A.P.rollCdT = 0; A.doAct("roll");
   for (let i = 0; i < 40; i++) A.step(1 / 30);
   ok("draws without errors", !(out.errors || []).length, out.errors);

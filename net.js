@@ -40,7 +40,7 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
   let peerjsP = null;
   function loadPeerJS() {
     if (window.Peer) return Promise.resolve();
-    if (!peerjsP) peerjsP = new Promise((ok, bad) => { const s = document.createElement("script"); s.src = "vendor/peerjs.min.js"; s.onload = ok; s.onerror = () => bad(new Error(netT("載入 PeerJS 失敗"))); document.head.appendChild(s); });
+    if (!peerjsP) peerjsP = new Promise((ok, bad) => { const s = document.createElement("script"); s.src = "vendor/peerjs.min.js"; s.onload = ok; s.onerror = () => { peerjsP = null; s.remove(); bad(new Error(netT("載入 PeerJS 失敗"))); }; document.head.appendChild(s); });
     return peerjsP;
   }
   const newCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)]; return s; };
@@ -52,10 +52,10 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
       const m = ev.data; if (m.to !== "host") return;
       if (m.kind === "hello") {
         // 12-06 測試用 &netbw=KB/s：模擬房主上傳很慢（手機網路）。所有房客共用同一條上傳＝一個排隊；busy() 回報還沒送出去的位元組
-        const post = (x) => bc.postMessage({ to: m.from, from: "host", kind: "data", o: x });
+        const post = (x) => { if (links.get(m.from) === link) bc.postMessage({ to: m.from, from: "host", kind: "data", o: x }); };
         const bwSend = (x) => { if (!BW) return post(x); bwDrain(); bwQ += JSON.stringify(x).length; setTimeout(() => post(x), bwQ / BW * 1000); };
         const link = { id: m.from, asm: mkAsm(), send: (o) => packSend(bwSend, o), busy: () => { if (!BW) return 0; bwDrain(); return bwQ; }, close: () => { bc.postMessage({ to: m.from, from: "host", kind: "bye" }); links.delete(m.from); } }; links.set(m.from, link); bc.postMessage({ to: m.from, from: "host", kind: "welcome" }); cb.onConn(link); }
-      else if (m.kind === "data") { const l = links.get(m.from); if (l) later(() => l.asm(m.o, (o) => cb.onData(l, o))); }
+      else if (m.kind === "data") { const l = links.get(m.from); if (l) later(() => { if (links.get(m.from) === l) l.asm(m.o, (o) => cb.onData(l, o)); }); }
       else if (m.kind === "bye") { const l = links.get(m.from); if (l) { links.delete(m.from); cb.onClose(l); } }
     };
     setTimeout(() => cb.onOpen(code), 0);
@@ -96,19 +96,21 @@ function netT(s) { return window.ABYSS_L ? window.ABYSS_L(s) : s; }
     await loadPeerJS();
     const peer = new window.Peer({ config: ICE, debug: 0 });
     let done = false;
-    const fail = (msg) => { if (done) return; done = true; cb.onError(new Error(msg)); try { peer.destroy(); } catch { } };
+    // 連不到訊號伺服器時，Peer 的 open 事件也可能一直沒來。手動離開則取消計時。
+    const fail = (msg) => { if (done) return; done = true; clearTimeout(timer); cb.onError(new Error(msg)); if (!peer.destroyed) peer.destroy(); };
+    const timer = setTimeout(() => fail(netT("連不上房間（代碼錯誤，或雙方網路不允許直連）")), 15000);
     peer.on("open", () => {
+      if (done) return;
       // 12-05 reliable:false＝不照順序（還是會補送遺失的封包）：掉一個封包不會讓後面所有快照一起卡住等它（以前忽快忽慢的主因之一）；
       //   遊戲端用快照編號 sn 丟掉晚到的舊快照
       const conn = peer.connect(PREFIX + code, { reliable: false, serialization: "json" });
       const l = wrap(conn);
-      conn.on("open", () => { done = true; cb.onConn(l); });
+      conn.on("open", () => { if (done) return; done = true; clearTimeout(timer); cb.onConn(l); });
       conn.on("data", (o) => l.asm(o, (m) => cb.onData(l, m)));
       conn.on("close", () => cb.onClose(l));
-      setTimeout(() => { if (!done) fail(netT("連不上房間（代碼錯誤，或雙方網路不允許直連）")); }, 15000);
     });
     peer.on("error", (e) => fail(e.type === "peer-unavailable" ? netT("找不到這個房間，請確認代碼") : netT("連線失敗：") + (e.type || e.message)));
-    return { close() { done = true; peer.destroy(); } };
+    return { close() { done = true; clearTimeout(timer); if (!peer.destroyed) peer.destroy(); } };
   }
   window.AbyssNet = { host, join, loop: LOOP };
 })();

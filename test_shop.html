@@ -16,6 +16,7 @@
 const out = { fails: [] }; const errs = []; window.addEventListener("error", (e) => errs.push(e.message));
 const ok = (cond, name, v) => { out[name] = v; if (!cond) out.fails.push("FAIL " + name + " = " + JSON.stringify(v)); };
 setTimeout(async () => { const A = window.__abyss; try {
+  localStorage.setItem("abyss_keytut", "1"); localStorage.setItem("abyss_btntut", "1");
   A.startRun(false); A.setAuto();
   // 一般模式：把所有一般遺物都給玩家 → 遺物牌堆排除後沒得抽
   for (const k of Object.keys(DATA.relics)) if (!DATA.relics[k].stage) A.giveRelic(k, true);

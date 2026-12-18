@@ -5,7 +5,7 @@
 //       node tools/phase3_modules.js --write --regen    拆分／新增模組後重算所有 import／export
 const fs = require('fs')
 const path = require('path')
-const acorn = require('C:/AI/_tools_js/node_modules/acorn')
+const acorn = require(require.resolve('acorn', { paths: [__dirname, 'C:/AI/_tools_js'] }))
 const R = path.join(__dirname, '..')
 const SRC = path.join(R, 'src')
 const wrap = JSON.parse(fs.readFileSync(path.join(SRC, '_wrap.json'), 'utf8'))

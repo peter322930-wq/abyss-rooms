@@ -19,6 +19,7 @@ const log = []; const t0 = Date.now();
 <script>
 const out = {}; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
 setTimeout(() => { const A = window.__abyss; try {
+  localStorage.setItem("abyss_keytut", "1"); localStorage.setItem("abyss_btntut","1");
   A.startRun(false); A.clearRoom(); A.P.x = 400; A.P.y = 240; const e = A.spawn("charger", 200, 240); e.speed = 0; e.hp = e.maxHp = 9999;
   const cv = document.getElementById("game"), r = cv.getBoundingClientRect();
   dispatchEvent(new TouchEvent("touchstart", { bubbles: true })); dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
