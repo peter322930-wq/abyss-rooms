@@ -33,6 +33,7 @@ step('地圖生成測試', () => { execFileSync(process.execPath, [path.join(R, 
 step('瀏覽器介面與多指操作', () => {
   execFileSync(process.execPath, [path.join(R, 'tests', 'browser_test.js')], { cwd: R, stdio: 'inherit', timeout: 180000 })
   execFileSync(process.execPath, [path.join(R, 'tests', 'moon_test.js')], { cwd: R, stdio: 'inherit', timeout: 90000 })
+  execFileSync(process.execPath, [path.join(R, 'tests', 'moon_rooms_test.js')], { cwd: R, stdio: 'inherit', timeout: 90000 })
 })
 step('機器人實玩（無頭瀏覽器）', () => {
   execFileSync(process.execPath, [path.join(R, 'tools', 'run_pages.js'), 'test_bot.html'], { cwd: R, stdio: 'inherit', timeout: 360000 })

@@ -168,7 +168,7 @@ function draw() {
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
   for (const d of G.drones) {   // 11-29 electro shuriken: spinning 4-point star with a zap ring
-    const a = performance.now() / 90, blink = d.life < 2 && Math.floor(d.life * 8) % 2 === 0;
+    const a = performance.now() / 90, blink = !CTRL.dimFlash && d.life < 2 && Math.floor(d.life * 8) % 2 === 0;
     cx.save(); cx.translate(d.x, d.y); cx.globalAlpha = blink ? 0.4 : 1;
     cx.strokeStyle = "rgba(90,216,255,0.35)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(0, 0, 16 + Math.sin(a) * 2, 0, TAU); cx.stroke();
     const ss = spr("weapons/shuriken");   /* 12-03 改用像素手裡劍圖 */
@@ -179,7 +179,7 @@ function draw() {
   }
   modDraw(cx);   // 12-03 積木模組的友方單位
   for (const p of G.PL) if (p.orbT > 0 && p.orbN && here(p)) {   // 11-29 orbit staff orbs
-    const blink = p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
+    const blink = !CTRL.dimFlash && p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
     const os = spr("fx/light_orb");   /* 12-03 像素光球圖，底下留一圈柔光 */
     for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { if (G.bloomK) moonGlow(o.x, o.y, rr * 2.1, "255,230,90", .6); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
     cx.globalAlpha = 1; cx.shadowBlur = 0;
@@ -354,7 +354,7 @@ function prepareCourtReflections() {
     BGC.glints.push({ x, y, n, c, phase: hashRoom(x, y, 62) * TAU });
   };
   if (BGC.plate) {
-    add(VW / 2, 62, 10, colors[5]);
+    add(VW / 2, 76, 10, colors[5]);
     if (floor === 1) { add(111, 243, 8, "#7ed4d1"); add(591, 380, 7, "#8ee6e5"); }
     if (floor === 2) { add(247, 365, 7, colors[5]); add(588, 381, 7, colors[5]); }
     if (floor === 3) { add(113, 372, 5, colors[5]); add(695, 374, 5, colors[5]); }
@@ -490,7 +490,7 @@ function gfxDark() {
   for (const p of G.PL) if (p.hp > 0 && here(p)) hole(p.x, p.y, 250, 1);
   for (const [x, y, ph] of BGC.torches) hole(x, y + 6, 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
   for (const [x, y] of BGC.lava) hole(x * T + 20, y * T + 20, 70, 0.55);
-  let n = 0; if (G.bloomK && !CTRL.contrast) for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
+  let n = 0; if (G.bloomK && !CTRL.contrast) for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5 * G.bloomK); }
   for (const it of G.pickups) if (it.kind === "weapon" || it.kind === "crystal" || it.kind === "relic") hole(it.x, it.y, 55, 0.45);
   for (const e of G.enemies) if (e.boss) hole(e.x, e.y, 140, 0.6);
   c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
@@ -610,7 +610,7 @@ function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses th
     cx.save(); cx.translate(px + T / 2, py + T / 2);
     if (side) cx.transform(0, a, b, 0, 0, 0); else cx.scale(a, b);
     const h = BGC.plate && !y ? 18 : T;
-    cx.drawImage(s.img, 0, 0, s.w, s.h, -T / 2, h === T ? -T / 2 : 13, T, h);
+    cx.drawImage(s.img, 0, 0, s.w, s.h, -T / 2, h === T ? -T / 2 : 28, T, h);
     cx.restore(); return true;
   }
   if (v === 0 || v === 6) {
@@ -661,8 +661,8 @@ function drawRoomIce(t) {
 // 12-07 神器•違建槍蓋的牆：紅磚＋上緣一條黃黑警示帶；快塌了會閃，被打掉的血量用裂縫表示
 function drawPWall(t) {
   const px = t.tx * T, py = t.ty * T;
-  if (t.warn > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(232,132,100,${0.14 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(255,207,106,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
-  cx.save(); if (t.life < 1.2 && Math.floor(t.life * 8) % 2 === 0) cx.globalAlpha = 0.55;
+  if (t.warn > 0) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(232,132,100,${0.14 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(255,207,106,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
+  cx.save(); if (t.life < 1.2 && (CTRL.dimFlash || Math.floor(t.life * 8) % 2 === 0)) cx.globalAlpha = CTRL.dimFlash ? 0.74 : 0.55;
   cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 3, py + T - 4, T - 6, 6);
   cx.fillStyle = "#2a1410"; cx.fillRect(px + 1, py + 1, T - 2, T - 2);
   cx.fillStyle = "#be543c"; cx.fillRect(px + 3, py + 3, T - 6, T - 6);
@@ -674,8 +674,8 @@ function drawPWall(t) {
 }
 function drawIceWall(t) {
   const px = t.tx * T, py = t.ty * T;
-  if (t.warn > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(190,240,255,${0.12 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(220,250,255,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
-  if (t.life < 1.2 && Math.floor(t.life * 8) % 2 === 0) cx.globalAlpha = 0.55;   // 快融化了：閃
+  if (t.warn > 0) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(190,240,255,${0.12 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(220,250,255,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
+  if (t.life < 1.2 && (CTRL.dimFlash || Math.floor(t.life * 8) % 2 === 0)) cx.globalAlpha = CTRL.dimFlash ? 0.74 : 0.55;   // 快融化了：閃
   cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 3, py + T - 4, T - 6, 6);
   cx.fillStyle = "#16324e"; cx.fillRect(px + 1, py + 1, T - 2, T - 2);
   cx.fillStyle = "#7cc4e8"; cx.fillRect(px + 3, py + 3, T - 6, T - 6);
@@ -689,7 +689,7 @@ function drawIceWall(t) {
 function drawLavaTile(px, py, k) {
   if (k === "lava") { const g = cx.createRadialGradient(px + 20, py + 20, 2, px + 20, py + 20, 26); g.addColorStop(0, "#ffe08a"); g.addColorStop(0.5, "#ff7a2a"); g.addColorStop(1, "#a02a10"); cx.fillStyle = g; cx.fillRect(px + 1, py + 1, T - 2, T - 2); return; }
   cx.fillStyle = "#3a1a12"; cx.fillRect(px + 2, py + 2, T - 4, T - 4);
-  cx.strokeStyle = k === "warn" ? `rgba(255,${120 + Math.floor(Math.sin(performance.now() / 60) * 60)},40,0.95)` : "rgba(255,110,40,0.35)"; cx.lineWidth = k === "warn" ? 3 : 1.5;
+  cx.strokeStyle = k === "warn" ? `rgba(255,${CTRL.dimFlash ? 165 : 120 + Math.floor(Math.sin(performance.now() / 60) * 60)},40,0.95)` : "rgba(255,110,40,0.35)"; cx.lineWidth = k === "warn" ? 3 : 1.5;
   cx.beginPath(); cx.moveTo(px + 6, py + 14); cx.lineTo(px + 18, py + 22); cx.lineTo(px + 30, py + 10); cx.moveTo(px + 18, py + 22); cx.lineTo(px + 22, py + 34); cx.stroke();
 }
 // 11-29 side story drawing: fireflies, the note, 小禾 / 麻糬 / the neighbour, speech bubble

@@ -10,6 +10,7 @@ import { npcTalk, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
 import { buyOk, floorDone, openChoice, renderLobby } from './11_panels.js';
 import { NET, netSend } from './12_net.js';
+import { frame } from './15_main.js';
 // ---------------------------------------------------------------- player actions
 function doAct(a, dir = null) {
   if (a === "use" && G.ME && !G.ME.down && G.state === "play") {
@@ -142,13 +143,28 @@ function petTick(p, dt) {
   if (pt.hp <= 0) { burst(pt.x, pt.y, "#9aff8a", 24); G.texts.push({ x: pt.x, y: pt.y - 20, t: "森靈倒下了", c: "#9aff8a", life: 1.2 }); p.pet = null; }
 }
 function petHit(b) { for (const q of G.PL) { const pt = q.pet; if (pt && here(q) && Math.hypot(pt.x - b.x, pt.y - b.y) < pt.r + b.r - 2) { petHurt(q, b.dmg); b.life = 0; return true; } } return false; }
+// 森靈以兩種葉姿和眨眼交替，移動與受傷判定仍由 petTick 管理。
+const spiritFrames = [];
+function spiritSprite(frame) {
+  if (spiritFrames[frame]) return spiritFrames[frame];
+  const leaf = frame === 1 ? [".ll.......l..",".lhl....lhhl.","..laml.laml..","...ldl.ldl..."] :
+    ["..l......ll..","..lhl...lhl..","..laml.laml..","...ldl.ldl..."];
+  const mask = [...leaf, "....llgll....", "...lahhhal...", "..lhaaaaaml..", ".lagdddddgal.",
+    ".lamdwdwdmal.", "lhaldddddlaml", ".lmlmawamldl.", "..ldmagamdl..", "...ldmalml...", "....ll.ll...."];
+  const c = document.createElement("canvas"); c.width = 13; c.height = 14;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  const colors = { l:"#081b28", h:"#e9ffa6", a:"#9ed854", m:"#369e64", d:"#184054", g:"#ffbd5b", w:"#f6ffcd" };
+  mask.forEach((row, j) => { for (let i=0;i<row.length;i++) {
+    const v = row[i]; if (v === ".") continue;
+    g.fillStyle = frame === 2 && j === 8 && v === "w" ? colors.m : colors[v]; g.fillRect(i,j,1,1);
+  } });
+  spiritFrames[frame] = c; return c;
+}
 function drawPet(pt) {
-  const bob = Math.sin((pt.t ?? performance.now() / 1000) * 6) * 2;
+  const t = pt.t ?? performance.now() / 1000, bob = Math.sin(t * 6) * 2;
   cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(pt.x, pt.y + 11, 10, 4, 0, 0, TAU); cx.fill();
-  cx.fillStyle = "#3a8a4a"; cx.beginPath(); cx.arc(pt.x, pt.y + bob, pt.r, 0, TAU); cx.fill();
-  cx.fillStyle = "#9aff8a"; cx.beginPath(); cx.ellipse(pt.x - 5, pt.y - 9 + bob, 4, 7, -0.5, 0, TAU); cx.ellipse(pt.x + 5, pt.y - 9 + bob, 4, 7, 0.5, 0, TAU); cx.fill();
-  cx.fillStyle = "#eaffea"; cx.fillRect(pt.x - 5, pt.y - 2 + bob, 3, 3); cx.fillRect(pt.x + 2, pt.y - 2 + bob, 3, 3);
-  cx.fillStyle = "#222"; cx.fillRect(pt.x - 12, pt.y - 22, 24, 3); cx.fillStyle = "#9aff8a"; cx.fillRect(pt.x - 12, pt.y - 22, 24 * Math.max(0, pt.hp / pt.maxHp), 3);
+  cx.drawImage(spiritSprite(t % 3 > 2.84 ? 2 : bob > 0 ? 1 : 0), Math.round(pt.x)-13, Math.round(pt.y+bob)-17, 26, 28);
+  cx.fillStyle = "#091522"; cx.fillRect(pt.x - 13, pt.y - 24, 26, 5); cx.fillStyle = "#9aff8a"; cx.fillRect(pt.x - 12, pt.y - 23, 24 * Math.max(0, pt.hp / pt.maxHp), 3);
 }
 function renderChars() {
   const box = $("charRow"); if (!box) return; box.innerHTML = ""; meta.chars = meta.chars || {};

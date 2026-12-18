@@ -3,9 +3,15 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), DATA = require('../data.js')
 const read = file => fs.readFileSync(path.join(__dirname, '../src', file + '.js'), 'utf8').replace(/^(?:import|export) .*$/gm, '')
 const G = { room: {}, pickups: [], enemies: [], R: { t: 1 }, texts: [], parts: [], P: { burn: 0 } }
-const stack = [], cx = { globalAlpha: .6, fillRect() {}, save() { stack.push(this.globalAlpha) }, restore() { this.globalAlpha = stack.pop() } }
+let plates = 0, draws = 0
+const document = { createElement(tag) {
+  assert.equal(tag, 'canvas'); plates++
+  const g = { fillRect(x, y, w, h) { assert.ok(g.fillStyle && x>=0 && y>=0 && x+w<=14 && y+h<=12) } }
+  return {getContext(){ return g }}
+} }
+const stack = [], cx = { drawImage(c){ assert.equal(c.width,14); assert.equal(c.height,12); draws++ }, globalAlpha: .6, fillRect() {}, save() { stack.push(this.globalAlpha) }, restore() { this.globalAlpha = stack.pop() } }
 let floor = '', tests = 0
-const ctx = { G, DATA, cx, VW:800, VH:480, NET:{}, scale:()=>({}), dist:()=>0, floorKind:()=>floor, blessOn:()=>false, burst:()=>{}, damageEnemy:()=>{} }
+const ctx = { document, G, DATA, cx, VW:800, VH:480, NET:{}, scale:()=>({}), dist:()=>0, floorKind:()=>floor, blessOn:()=>false, burst:()=>{}, damageEnemy:()=>{} }
 function load(code, names) {
   return new Function(...Object.keys(ctx), code + '\nreturn {' + names + '}')(...Object.values(ctx))
 }
@@ -18,6 +24,12 @@ check('armor keeps the caller canvas state', () => {
   cx.save(); cx.globalAlpha = .4
   armor.drawArmOn({arm:{head:'moss'}}, 0, 0)
   assert.equal(stack.length,1); assert.equal(cx.globalAlpha,.4); cx.restore()
+})
+check('all nine armor overlays reuse their exact graphic on the next frame', () => {
+  for(const set of ['moss','frost','lava'])for(let frame=0;frame<2;frame++) {
+    armor.drawArmOn({arm:{head:set, chest:set, legs:set}}, 10, 12)
+  }
+  assert.equal(plates,9); assert.equal(draws,19); assert.equal(stack.length,0)
 })
 check('room trails survive a round trip without leaking', () => {
   const next = {}

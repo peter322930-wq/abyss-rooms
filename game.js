@@ -1197,24 +1197,39 @@ function armKill(e) {
 // 清完一間戰鬥房（13_update 叫）：苔石兩件回血
 function armRoomClear() { if (G.room?.type === "start") return; for (const q of alivePL()) if (q.armHeal > 0 && q.hp < q.maxHp) { healP(q, q.armHeal); G.texts.push({ x: q.x, y: q.y - 40, t: `🌿 +${q.armHeal}❤`, c: "#a8e07a", life: 1 }); } }
 // ---------------------------------------------------------------- 畫
-// 像素圖示：每個部位一張 12 格寬的形狀，套上該套的顏色（不用另外的美術檔）
-const ARM_MASK = {
-  head: ["....####....", "..########..", ".##########.", ".##########.", ".###....###.", ".##......##.", ".##......##.", "..#......#.."],
-  chest: [".##......##.", "####....####", "############", ".##########.", ".##########.", ".##########.", ".##########.", "..########.."],
-  legs: [".##########.", ".##########.", ".####..####.", ".####..####.", ".###....###.", ".###....###.", ".###....###.", "####....####"],
+// 14 × 12 像素。冠飾留兩行，頭盔中間開口讓造型的眼睛透出來。
+// 下方三個部位共用色階，玉扣和飾金另上色。掉落物、大廳、裝備欄都取同一份快取。
+const ARM_PLATE = {
+  head: ["....ghhg....", "..ghaaaamg..", ".ghmawwamdg.", ".gaagmmggmd.", ".agd....dda.", ".gm......dg.", ".ad......da.", "..g......g.."],
+  chest: [".hg......hg.", "hamg....gamd", "gmmagwwgmmmg", ".dgmaggaagd.", ".ammgwagamd.", ".damaggamdd.", ".ggmaaaamgg.", "..dmggggmd.."],
+  legs: [".hgggwwgggg.", ".mmaggggamm.", ".gaaaddaaag.", ".amd....dma.", ".gma....amg.", ".aam....maa.", ".gmd....dmg.", "gaad....daag"],
 };
-const ARM_DECO = {   // 各套的小花樣：[x, y, 顏色("a" 亮／"d" 暗)]
-  moss: { head: [[3, 2, "d"], [7, 3, "d"], [5, 1, "a"]], chest: [[3, 3, "d"], [8, 4, "d"], [5, 6, "d"], [6, 2, "a"]], legs: [[2, 1, "d"], [8, 0, "d"], [3, 5, "a"]] },
-  frost: { head: [[2, -1, "a"], [5, -2, "a"], [6, -2, "a"], [9, -1, "a"]], chest: [[5, 3, "a"], [6, 3, "a"], [5, 4, "a"], [6, 4, "a"]], legs: [[2, 0, "a"], [9, 0, "a"]] },
-  lava: { head: [[1, -1, "d"], [0, -2, "d"], [10, -1, "d"], [11, -2, "d"]], chest: [[5, 3, "a"], [6, 4, "a"], [5, 5, "a"]], legs: [[2, 6, "a"], [9, 6, "a"], [3, 4, "a"], [8, 4, "a"]] },
+const ARM_CREST = {
+  moss: ["..a......h..", ".amh....amg."],
+  frost: [".a...ww...a.", ".mh.haah.hm."],
+  lava: ["h..........h", "ga........ag"],
 };
+const armorArt = new Map();
 function drawArmIcon(g, set, slot, x, y, px, ghost = false) {
-  const S = DATA.gear.sets[set], M = ARM_MASK[slot]; if (!S || !M) return; const w = 12 * px, h = M.length * px, x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2);
-  const cell = (cx0, cy0, c) => { g.fillStyle = c; g.fillRect(x0 + cx0 * px, y0 + cy0 * px, px, px); };
-  const col = ghost ? "#3a3448" : S.col, dk = ghost ? "#241f30" : S.dark, out = ghost ? "#14101c" : "#140c0a";
-  for (let j = 0; j < M.length; j++) for (let i = 0; i < 12; i++) if (M[j][i] === "#") for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const n = M[j + dy]?.[i + dx]; if (n !== "#") cell(i + dx, j + dy, out); }
-  for (let j = 0; j < M.length; j++) for (let i = 0; i < 12; i++) if (M[j][i] === "#") cell(i, j, M[j - 1]?.[i] !== "#" ? (ghost ? "#4a4458" : "#ffffff") : M[j + 1]?.[i] !== "#" || M[j][i + 1] !== "#" ? dk : col);
-  if (!ghost) for (const [i, j, c] of ARM_DECO[set]?.[slot] ?? []) cell(i, j, c === "a" ? "#ffffff" : dk);
+  const S = DATA.gear.sets[set], base = ARM_PLATE[slot]; if (!S || !base) return;
+  const key = set + "/" + slot + (ghost ? "/locked" : "");
+  let c = armorArt.get(key);
+  if (!c) {
+    c = document.createElement("canvas"); c.width = 14; c.height = 12;
+    const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+    const rows = [...(slot === "head" ? ARM_CREST[set] : ["",""]), ...base];
+    const colors = ghost ? { h:"#696179",g:"#5a5068",a:"#4d425c",m:"#3f394e",d:"#261f36",w:"#766981" }
+      : { h:"#fff4cd", g:"#dda765", a:S.col, m:S.dark, d:"#25303e", w:({moss:"#ceff99",frost:"#e5ffff",lava:"#ffdd52"})[set] };
+    ctx.fillStyle = "#0b101e";
+    for (let j=0;j<rows.length;j++) for (let i=0;i<rows[j].length;i++) if(rows[j][i] !== ".") {
+      ctx.fillRect(i, j+1, 3, 1); ctx.fillRect(i+1, j, 1, 3);
+    }
+    for (let j=0;j<rows.length;j++) for (let i=0;i<rows[j].length;i++) if(rows[j][i] !== ".") {
+      ctx.fillStyle = colors[rows[j][i]]; ctx.fillRect(i+1,j+1,1,1);
+    }
+    armorArt.set(key, c);
+  }
+  g.drawImage(c, Math.round(x - px * 7), Math.round(y - px * 7), px * 14, px * 12);
 }
 // 地上掉的盔甲（14b drawItem 叫）：光柱＋圖示＋名字
 function drawArmItem(it) {
@@ -2875,13 +2890,28 @@ function petTick(p, dt) {
   if (pt.hp <= 0) { burst(pt.x, pt.y, "#9aff8a", 24); G.texts.push({ x: pt.x, y: pt.y - 20, t: _L("森靈倒下了"), c: "#9aff8a", life: 1.2 }); p.pet = null; }
 }
 function petHit(b) { for (const q of G.PL) { const pt = q.pet; if (pt && here(q) && Math.hypot(pt.x - b.x, pt.y - b.y) < pt.r + b.r - 2) { petHurt(q, b.dmg); b.life = 0; return true; } } return false; }
+// 森靈以兩種葉姿和眨眼交替，移動與受傷判定仍由 petTick 管理。
+const spiritFrames = [];
+function spiritSprite(frame) {
+  if (spiritFrames[frame]) return spiritFrames[frame];
+  const leaf = frame === 1 ? [".ll.......l..",".lhl....lhhl.","..laml.laml..","...ldl.ldl..."] :
+    ["..l......ll..","..lhl...lhl..","..laml.laml..","...ldl.ldl..."];
+  const mask = [...leaf, "....llgll....", "...lahhhal...", "..lhaaaaaml..", ".lagdddddgal.",
+    ".lamdwdwdmal.", "lhaldddddlaml", ".lmlmawamldl.", "..ldmagamdl..", "...ldmalml...", "....ll.ll...."];
+  const c = document.createElement("canvas"); c.width = 13; c.height = 14;
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  const colors = { l:"#081b28", h:"#e9ffa6", a:"#9ed854", m:"#369e64", d:"#184054", g:"#ffbd5b", w:"#f6ffcd" };
+  mask.forEach((row, j) => { for (let i=0;i<row.length;i++) {
+    const v = row[i]; if (v === ".") continue;
+    g.fillStyle = frame === 2 && j === 8 && v === "w" ? colors.m : colors[v]; g.fillRect(i,j,1,1);
+  } });
+  spiritFrames[frame] = c; return c;
+}
 function drawPet(pt) {
-  const bob = Math.sin((pt.t ?? performance.now() / 1000) * 6) * 2;
+  const t = pt.t ?? performance.now() / 1000, bob = Math.sin(t * 6) * 2;
   cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(pt.x, pt.y + 11, 10, 4, 0, 0, TAU); cx.fill();
-  cx.fillStyle = "#3a8a4a"; cx.beginPath(); cx.arc(pt.x, pt.y + bob, pt.r, 0, TAU); cx.fill();
-  cx.fillStyle = "#9aff8a"; cx.beginPath(); cx.ellipse(pt.x - 5, pt.y - 9 + bob, 4, 7, -0.5, 0, TAU); cx.ellipse(pt.x + 5, pt.y - 9 + bob, 4, 7, 0.5, 0, TAU); cx.fill();
-  cx.fillStyle = "#eaffea"; cx.fillRect(pt.x - 5, pt.y - 2 + bob, 3, 3); cx.fillRect(pt.x + 2, pt.y - 2 + bob, 3, 3);
-  cx.fillStyle = "#222"; cx.fillRect(pt.x - 12, pt.y - 22, 24, 3); cx.fillStyle = "#9aff8a"; cx.fillRect(pt.x - 12, pt.y - 22, 24 * Math.max(0, pt.hp / pt.maxHp), 3);
+  cx.drawImage(spiritSprite(t % 3 > 2.84 ? 2 : bob > 0 ? 1 : 0), Math.round(pt.x)-13, Math.round(pt.y+bob)-17, 26, 28);
+  cx.fillStyle = "#091522"; cx.fillRect(pt.x - 13, pt.y - 24, 26, 5); cx.fillStyle = "#9aff8a"; cx.fillRect(pt.x - 12, pt.y - 23, 24 * Math.max(0, pt.hp / pt.maxHp), 3);
 }
 function renderChars() {
   const box = $("charRow"); if (!box) return; box.innerHTML = ""; meta.chars = meta.chars || {};
@@ -5146,7 +5176,7 @@ function draw() {
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
   for (const d of G.drones) {   // 11-29 electro shuriken: spinning 4-point star with a zap ring
-    const a = performance.now() / 90, blink = d.life < 2 && Math.floor(d.life * 8) % 2 === 0;
+    const a = performance.now() / 90, blink = !CTRL.dimFlash && d.life < 2 && Math.floor(d.life * 8) % 2 === 0;
     cx.save(); cx.translate(d.x, d.y); cx.globalAlpha = blink ? 0.4 : 1;
     cx.strokeStyle = "rgba(90,216,255,0.35)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(0, 0, 16 + Math.sin(a) * 2, 0, TAU); cx.stroke();
     const ss = spr("weapons/shuriken");   /* 12-03 改用像素手裡劍圖 */
@@ -5157,7 +5187,7 @@ function draw() {
   }
   modDraw(cx);   // 12-03 積木模組的友方單位
   for (const p of G.PL) if (p.orbT > 0 && p.orbN && here(p)) {   // 11-29 orbit staff orbs
-    const blink = p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
+    const blink = !CTRL.dimFlash && p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
     const os = spr("fx/light_orb");   /* 12-03 像素光球圖，底下留一圈柔光 */
     for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { if (G.bloomK) moonGlow(o.x, o.y, rr * 2.1, "255,230,90", .6); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
     cx.globalAlpha = 1; cx.shadowBlur = 0;
@@ -5332,7 +5362,7 @@ function prepareCourtReflections() {
     BGC.glints.push({ x, y, n, c, phase: hashRoom(x, y, 62) * TAU });
   };
   if (BGC.plate) {
-    add(VW / 2, 62, 10, colors[5]);
+    add(VW / 2, 76, 10, colors[5]);
     if (floor === 1) { add(111, 243, 8, "#7ed4d1"); add(591, 380, 7, "#8ee6e5"); }
     if (floor === 2) { add(247, 365, 7, colors[5]); add(588, 381, 7, colors[5]); }
     if (floor === 3) { add(113, 372, 5, colors[5]); add(695, 374, 5, colors[5]); }
@@ -5468,7 +5498,7 @@ function gfxDark() {
   for (const p of G.PL) if (p.hp > 0 && here(p)) hole(p.x, p.y, 250, 1);
   for (const [x, y, ph] of BGC.torches) hole(x, y + 6, 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
   for (const [x, y] of BGC.lava) hole(x * T + 20, y * T + 20, 70, 0.55);
-  let n = 0; if (G.bloomK && !CTRL.contrast) for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
+  let n = 0; if (G.bloomK && !CTRL.contrast) for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5 * G.bloomK); }
   for (const it of G.pickups) if (it.kind === "weapon" || it.kind === "crystal" || it.kind === "relic") hole(it.x, it.y, 55, 0.45);
   for (const e of G.enemies) if (e.boss) hole(e.x, e.y, 140, 0.6);
   c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
@@ -5588,7 +5618,7 @@ function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses th
     cx.save(); cx.translate(px + T / 2, py + T / 2);
     if (side) cx.transform(0, a, b, 0, 0, 0); else cx.scale(a, b);
     const h = BGC.plate && !y ? 18 : T;
-    cx.drawImage(s.img, 0, 0, s.w, s.h, -T / 2, h === T ? -T / 2 : 13, T, h);
+    cx.drawImage(s.img, 0, 0, s.w, s.h, -T / 2, h === T ? -T / 2 : 28, T, h);
     cx.restore(); return true;
   }
   if (v === 0 || v === 6) {
@@ -5639,8 +5669,8 @@ function drawRoomIce(t) {
 // 12-07 神器•違建槍蓋的牆：紅磚＋上緣一條黃黑警示帶；快塌了會閃，被打掉的血量用裂縫表示
 function drawPWall(t) {
   const px = t.tx * T, py = t.ty * T;
-  if (t.warn > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(232,132,100,${0.14 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(255,207,106,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
-  cx.save(); if (t.life < 1.2 && Math.floor(t.life * 8) % 2 === 0) cx.globalAlpha = 0.55;
+  if (t.warn > 0) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(232,132,100,${0.14 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(255,207,106,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
+  cx.save(); if (t.life < 1.2 && (CTRL.dimFlash || Math.floor(t.life * 8) % 2 === 0)) cx.globalAlpha = CTRL.dimFlash ? 0.74 : 0.55;
   cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 3, py + T - 4, T - 6, 6);
   cx.fillStyle = "#2a1410"; cx.fillRect(px + 1, py + 1, T - 2, T - 2);
   cx.fillStyle = "#be543c"; cx.fillRect(px + 3, py + 3, T - 6, T - 6);
@@ -5652,8 +5682,8 @@ function drawPWall(t) {
 }
 function drawIceWall(t) {
   const px = t.tx * T, py = t.ty * T;
-  if (t.warn > 0) { const pu = 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(190,240,255,${0.12 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(220,250,255,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
-  if (t.life < 1.2 && Math.floor(t.life * 8) % 2 === 0) cx.globalAlpha = 0.55;   // 快融化了：閃
+  if (t.warn > 0) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 55); cx.fillStyle = `rgba(190,240,255,${0.12 + 0.2 * pu})`; cx.fillRect(px + 3, py + 3, T - 6, T - 6); cx.strokeStyle = `rgba(220,250,255,${0.5 + 0.5 * pu})`; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); return; }
+  if (t.life < 1.2 && (CTRL.dimFlash || Math.floor(t.life * 8) % 2 === 0)) cx.globalAlpha = CTRL.dimFlash ? 0.74 : 0.55;   // 快融化了：閃
   cx.fillStyle = "rgba(0,0,0,0.28)"; cx.fillRect(px + 3, py + T - 4, T - 6, 6);
   cx.fillStyle = "#16324e"; cx.fillRect(px + 1, py + 1, T - 2, T - 2);
   cx.fillStyle = "#7cc4e8"; cx.fillRect(px + 3, py + 3, T - 6, T - 6);
@@ -5667,7 +5697,7 @@ function drawIceWall(t) {
 function drawLavaTile(px, py, k) {
   if (k === "lava") { const g = cx.createRadialGradient(px + 20, py + 20, 2, px + 20, py + 20, 26); g.addColorStop(0, "#ffe08a"); g.addColorStop(0.5, "#ff7a2a"); g.addColorStop(1, "#a02a10"); cx.fillStyle = g; cx.fillRect(px + 1, py + 1, T - 2, T - 2); return; }
   cx.fillStyle = "#3a1a12"; cx.fillRect(px + 2, py + 2, T - 4, T - 4);
-  cx.strokeStyle = k === "warn" ? `rgba(255,${120 + Math.floor(Math.sin(performance.now() / 60) * 60)},40,0.95)` : "rgba(255,110,40,0.35)"; cx.lineWidth = k === "warn" ? 3 : 1.5;
+  cx.strokeStyle = k === "warn" ? `rgba(255,${CTRL.dimFlash ? 165 : 120 + Math.floor(Math.sin(performance.now() / 60) * 60)},40,0.95)` : "rgba(255,110,40,0.35)"; cx.lineWidth = k === "warn" ? 3 : 1.5;
   cx.beginPath(); cx.moveTo(px + 6, py + 14); cx.lineTo(px + 18, py + 22); cx.lineTo(px + 30, py + 10); cx.moveTo(px + 18, py + 22); cx.lineTo(px + 22, py + 34); cx.stroke();
 }
 // 11-29 side story drawing: fireflies, the note, 小禾 / 麻糬 / the neighbour, speech bubble
@@ -5860,7 +5890,7 @@ function drawEnemy(e) {
   const es = e.boss ? spr(`bosses/boss${G.R.floor}_${e.st === "move" || e.st === "idle" ? "idle" : "attack"}`) || spr(`bosses/boss${G.R.floor}_idle`) : spr("enemies/" + e.type);
   if (es) {
     const pop = e.pop > 0 ? 1 + e.pop : 1; if (e.pop > 0) e.pop = Math.max(0, e.pop - 0.05);   /* 12-03 被打到縮放彈跳 */
-    const dw = e.r * (e.boss ? 3.0 : 2.7) * Math.max(1, es.w / es.h) * pop;
+    const dw = e.r * (e.boss ? 3.12 : 2.7) * Math.max(1, es.w / es.h) * pop;
     if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; }
     if (e.d.ghost) cx.globalAlpha = 0.85;
     if (e.st === "grab") cx.globalAlpha = 0.55;   // 11-30 纏住玩家時半透明，看得到底下的玩家
@@ -5898,7 +5928,12 @@ function drawEnemy(e) {
   if (e.hasteT > 0) { cx.fillStyle = "#ffb84a"; cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("»", e.x + e.r + 4, e.y); }
   if (e.curse) { cx.fillStyle = "rgba(160,60,200,0.5)"; cx.beginPath(); cx.arc(e.x, e.y + e.r * 0.6, e.r * 0.8, 0, TAU); cx.fill(); }
   const supIc = { heal: "✚", horn: "♪", alarm: "◉" }[DATA.enemies[e.type]?.support];
-  if (supIc && !e.boss) { cx.font = "16px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(supIc, e.x + 1, e.y + 6); cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, e.x, e.y + 5); }
+  if (supIc && !e.boss) {
+    const sx = Math.round(e.x + e.r + 3), sy = Math.round(e.y - e.r + 3);
+    cx.fillStyle = "#091525"; cx.fillRect(sx-6,sy-5,12,10); cx.fillRect(sx-5,sy-6,10,12);
+    cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center";
+    cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, sx, sy+4, 11);
+  }
   if (e.boss && e.st === "beam" && e.k === 1) { cx.strokeStyle = `rgba(255,74,216,${0.35 + 0.3 * Math.sin(performance.now() / 50)})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 1100, e.y + Math.sin(e.aimA) * 1100); cx.stroke(); cx.setLineDash([]); }   // 11-30 激光預警
   if (e.boss && G.R.floor === 4 && G.R.stolen) { const ws = spr("weapons/" + G.R.stolen.id), y = e.y - e.r - 34 + Math.sin(performance.now() / 300) * 3; cx.save(); cx.shadowColor = "#d8c8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; if (ws) cx.drawImage(ws.img, 0, 0, ws.w, ws.h, e.x - ws.w, y - ws.h, ws.w * 2, ws.h * 2); else { cx.fillStyle = DATA.weapons[G.R.stolen.id]?.color ?? "#fff"; cx.fillRect(e.x - 12, y - 4, 24, 8); } cx.restore(); }   // 11-30 被奪走的武器飄在王頭上
   if (e.boss && (e.inv ?? 0) > 0) { cx.strokeStyle = "rgba(255,255,255,0.8)"; cx.lineWidth = 4; cx.beginPath(); cx.arc(e.x, e.y, e.r + 10, 0, TAU); cx.stroke(); }

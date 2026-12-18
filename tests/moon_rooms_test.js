@@ -12,6 +12,8 @@ async function main() {
     await page.addInitScript(() => {
       localStorage.setItem('abyss_ctrl', JSON.stringify({quality:'high',cam:'room',bloom:true,bloomPower:76}))
       window.requestAnimationFrame = () => 0
+      window.sceneTime = 5000
+      performance.now = () => window.sceneTime
       let seed=58
       Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
     })
@@ -52,7 +54,9 @@ async function main() {
       },floor)
       await page.waitForFunction(n=>__abyss.moonPlateReady(n),floor,{polling:40,timeout:8000})
       const state=await page.evaluate(()=>{
-        const a=__abyss; a.step(0)
+        const a=__abyss
+        // Let the boss introduction finish before capturing combat. Keep both bloom samples on the same frame.
+        for(let i=0;i<26;i++){ window.sceneTime+=110; a.step(0) }
         return [a.G.R.floor, a.G.bullets.length, a.G.enemies.some(e=>e.boss),a.G.room.grid.length]
       })
       assert.deepEqual(state,[floor,17,true,12])

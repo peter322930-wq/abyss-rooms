@@ -157,7 +157,7 @@ function drawEnemy(e) {
   const es = e.boss ? spr(`bosses/boss${G.R.floor}_${e.st === "move" || e.st === "idle" ? "idle" : "attack"}`) || spr(`bosses/boss${G.R.floor}_idle`) : spr("enemies/" + e.type);
   if (es) {
     const pop = e.pop > 0 ? 1 + e.pop : 1; if (e.pop > 0) e.pop = Math.max(0, e.pop - 0.05);   /* 12-03 被打到縮放彈跳 */
-    const dw = e.r * (e.boss ? 3.0 : 2.7) * Math.max(1, es.w / es.h) * pop;
+    const dw = e.r * (e.boss ? 3.12 : 2.7) * Math.max(1, es.w / es.h) * pop;
     if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; }
     if (e.d.ghost) cx.globalAlpha = 0.85;
     if (e.st === "grab") cx.globalAlpha = 0.55;   // 11-30 纏住玩家時半透明，看得到底下的玩家
@@ -195,7 +195,12 @@ function drawEnemy(e) {
   if (e.hasteT > 0) { cx.fillStyle = "#ffb84a"; cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("»", e.x + e.r + 4, e.y); }
   if (e.curse) { cx.fillStyle = "rgba(160,60,200,0.5)"; cx.beginPath(); cx.arc(e.x, e.y + e.r * 0.6, e.r * 0.8, 0, TAU); cx.fill(); }
   const supIc = { heal: "✚", horn: "♪", alarm: "◉" }[DATA.enemies[e.type]?.support];
-  if (supIc && !e.boss) { cx.font = "16px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(supIc, e.x + 1, e.y + 6); cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, e.x, e.y + 5); }
+  if (supIc && !e.boss) {
+    const sx = Math.round(e.x + e.r + 3), sy = Math.round(e.y - e.r + 3);
+    cx.fillStyle = "#091525"; cx.fillRect(sx-6,sy-5,12,10); cx.fillRect(sx-5,sy-6,10,12);
+    cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center";
+    cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, sx, sy+4, 11);
+  }
   if (e.boss && e.st === "beam" && e.k === 1) { cx.strokeStyle = `rgba(255,74,216,${0.35 + 0.3 * Math.sin(performance.now() / 50)})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 1100, e.y + Math.sin(e.aimA) * 1100); cx.stroke(); cx.setLineDash([]); }   // 11-30 激光預警
   if (e.boss && G.R.floor === 4 && G.R.stolen) { const ws = spr("weapons/" + G.R.stolen.id), y = e.y - e.r - 34 + Math.sin(performance.now() / 300) * 3; cx.save(); cx.shadowColor = "#d8c8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; if (ws) cx.drawImage(ws.img, 0, 0, ws.w, ws.h, e.x - ws.w, y - ws.h, ws.w * 2, ws.h * 2); else { cx.fillStyle = DATA.weapons[G.R.stolen.id]?.color ?? "#fff"; cx.fillRect(e.x - 12, y - 4, 24, 8); } cx.restore(); }   // 11-30 被奪走的武器飄在王頭上
   if (e.boss && (e.inv ?? 0) > 0) { cx.strokeStyle = "rgba(255,255,255,0.8)"; cx.lineWidth = 4; cx.beginPath(); cx.arc(e.x, e.y, e.r + 10, 0, TAU); cx.stroke(); }

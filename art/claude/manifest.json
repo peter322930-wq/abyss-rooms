@@ -170,23 +170,23 @@
   "frames": 4
  },
  "player/player_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/player_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/player_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/player_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "weapons/pistol.png": {
@@ -345,33 +345,33 @@
   "frames": 4
  },
  "bosses/boss1_idle.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 4
  },
  "bosses/boss1_attack.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 2
  },
  "bosses/boss2_idle.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 4
  },
  "bosses/boss2_attack.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 2
  },
  "bosses/boss3_idle.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 4
  },
  "bosses/boss3_attack.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 2
  },
  "items/coin.png": {
@@ -665,203 +665,203 @@
   "frames": 1
  },
  "player/skin_ranger_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_ranger_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_ranger_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_ranger_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_frost_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_frost_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_frost_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_frost_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_ember_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_ember_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_ember_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_ember_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_ninja_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_ninja_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_ninja_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_ninja_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_engineer_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_engineer_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_engineer_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_engineer_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_astral_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_astral_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_astral_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_astral_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_lantern_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_lantern_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_lantern_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_lantern_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_prism_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_prism_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_prism_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_prism_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_abyss_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_abyss_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_abyss_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_abyss_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_lanternmaid_idle.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 2
  },
  "player/skin_lanternmaid_walk.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_lanternmaid_roll.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 4
  },
  "player/skin_lanternmaid_hurt.png": {
-  "w": 24,
-  "h": 24,
+  "w": 48,
+  "h": 48,
   "frames": 1
  },
  "player/skin_inkmiko_idle.png": {
@@ -950,13 +950,13 @@
   "frames": 1
  },
  "bosses/boss4_idle.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 4
  },
  "bosses/boss4_attack.png": {
-  "w": 76,
-  "h": 76,
+  "w": 96,
+  "h": 96,
   "frames": 2
  },
  "icons/power.png": {
@@ -1478,5 +1478,20 @@
   "w": 28,
   "h": 14,
   "frames": 1
+ },
+ "enemies/priest.png": {
+  "w": 32,
+  "h": 32,
+  "frames": 4
+ },
+ "enemies/sentinel.png": {
+  "w": 32,
+  "h": 32,
+  "frames": 4
+ },
+ "enemies/hornblower.png": {
+  "w": 32,
+  "h": 32,
+  "frames": 4
  }
 }

@@ -121,24 +121,39 @@ function armKill(e) {
 // 清完一間戰鬥房（13_update 叫）：苔石兩件回血
 function armRoomClear() { if (G.room?.type === "start") return; for (const q of alivePL()) if (q.armHeal > 0 && q.hp < q.maxHp) { healP(q, q.armHeal); G.texts.push({ x: q.x, y: q.y - 40, t: `🌿 +${q.armHeal}❤`, c: "#a8e07a", life: 1 }); } }
 // ---------------------------------------------------------------- 畫
-// 像素圖示：每個部位一張 12 格寬的形狀，套上該套的顏色（不用另外的美術檔）
-const ARM_MASK = {
-  head: ["....####....", "..########..", ".##########.", ".##########.", ".###....###.", ".##......##.", ".##......##.", "..#......#.."],
-  chest: [".##......##.", "####....####", "############", ".##########.", ".##########.", ".##########.", ".##########.", "..########.."],
-  legs: [".##########.", ".##########.", ".####..####.", ".####..####.", ".###....###.", ".###....###.", ".###....###.", "####....####"],
+// 14 × 12 像素。冠飾留兩行，頭盔中間開口讓造型的眼睛透出來。
+// 下方三個部位共用色階，玉扣和飾金另上色。掉落物、大廳、裝備欄都取同一份快取。
+const ARM_PLATE = {
+  head: ["....ghhg....", "..ghaaaamg..", ".ghmawwamdg.", ".gaagmmggmd.", ".agd....dda.", ".gm......dg.", ".ad......da.", "..g......g.."],
+  chest: [".hg......hg.", "hamg....gamd", "gmmagwwgmmmg", ".dgmaggaagd.", ".ammgwagamd.", ".damaggamdd.", ".ggmaaaamgg.", "..dmggggmd.."],
+  legs: [".hgggwwgggg.", ".mmaggggamm.", ".gaaaddaaag.", ".amd....dma.", ".gma....amg.", ".aam....maa.", ".gmd....dmg.", "gaad....daag"],
 };
-const ARM_DECO = {   // 各套的小花樣：[x, y, 顏色("a" 亮／"d" 暗)]
-  moss: { head: [[3, 2, "d"], [7, 3, "d"], [5, 1, "a"]], chest: [[3, 3, "d"], [8, 4, "d"], [5, 6, "d"], [6, 2, "a"]], legs: [[2, 1, "d"], [8, 0, "d"], [3, 5, "a"]] },
-  frost: { head: [[2, -1, "a"], [5, -2, "a"], [6, -2, "a"], [9, -1, "a"]], chest: [[5, 3, "a"], [6, 3, "a"], [5, 4, "a"], [6, 4, "a"]], legs: [[2, 0, "a"], [9, 0, "a"]] },
-  lava: { head: [[1, -1, "d"], [0, -2, "d"], [10, -1, "d"], [11, -2, "d"]], chest: [[5, 3, "a"], [6, 4, "a"], [5, 5, "a"]], legs: [[2, 6, "a"], [9, 6, "a"], [3, 4, "a"], [8, 4, "a"]] },
+const ARM_CREST = {
+  moss: ["..a......h..", ".amh....amg."],
+  frost: [".a...ww...a.", ".mh.haah.hm."],
+  lava: ["h..........h", "ga........ag"],
 };
+const armorArt = new Map();
 function drawArmIcon(g, set, slot, x, y, px, ghost = false) {
-  const S = DATA.gear.sets[set], M = ARM_MASK[slot]; if (!S || !M) return; const w = 12 * px, h = M.length * px, x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2);
-  const cell = (cx0, cy0, c) => { g.fillStyle = c; g.fillRect(x0 + cx0 * px, y0 + cy0 * px, px, px); };
-  const col = ghost ? "#3a3448" : S.col, dk = ghost ? "#241f30" : S.dark, out = ghost ? "#14101c" : "#140c0a";
-  for (let j = 0; j < M.length; j++) for (let i = 0; i < 12; i++) if (M[j][i] === "#") for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const n = M[j + dy]?.[i + dx]; if (n !== "#") cell(i + dx, j + dy, out); }
-  for (let j = 0; j < M.length; j++) for (let i = 0; i < 12; i++) if (M[j][i] === "#") cell(i, j, M[j - 1]?.[i] !== "#" ? (ghost ? "#4a4458" : "#ffffff") : M[j + 1]?.[i] !== "#" || M[j][i + 1] !== "#" ? dk : col);
-  if (!ghost) for (const [i, j, c] of ARM_DECO[set]?.[slot] ?? []) cell(i, j, c === "a" ? "#ffffff" : dk);
+  const S = DATA.gear.sets[set], base = ARM_PLATE[slot]; if (!S || !base) return;
+  const key = set + "/" + slot + (ghost ? "/locked" : "");
+  let c = armorArt.get(key);
+  if (!c) {
+    c = document.createElement("canvas"); c.width = 14; c.height = 12;
+    const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+    const rows = [...(slot === "head" ? ARM_CREST[set] : ["",""]), ...base];
+    const colors = ghost ? { h:"#696179",g:"#5a5068",a:"#4d425c",m:"#3f394e",d:"#261f36",w:"#766981" }
+      : { h:"#fff4cd", g:"#dda765", a:S.col, m:S.dark, d:"#25303e", w:({moss:"#ceff99",frost:"#e5ffff",lava:"#ffdd52"})[set] };
+    ctx.fillStyle = "#0b101e";
+    for (let j=0;j<rows.length;j++) for (let i=0;i<rows[j].length;i++) if(rows[j][i] !== ".") {
+      ctx.fillRect(i, j+1, 3, 1); ctx.fillRect(i+1, j, 1, 3);
+    }
+    for (let j=0;j<rows.length;j++) for (let i=0;i<rows[j].length;i++) if(rows[j][i] !== ".") {
+      ctx.fillStyle = colors[rows[j][i]]; ctx.fillRect(i+1,j+1,1,1);
+    }
+    armorArt.set(key, c);
+  }
+  g.drawImage(c, Math.round(x - px * 7), Math.round(y - px * 7), px * 14, px * 12);
 }
 // 地上掉的盔甲（14b drawItem 叫）：光柱＋圖示＋名字
 function drawArmItem(it) {
