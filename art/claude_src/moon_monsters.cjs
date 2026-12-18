@@ -114,30 +114,7 @@ function flame(x,y,w,h,f,a=flare){
     e(a[5],0,0,Math.max(1,w*.33),Math.max(1,h*.15))
   })
 }
-function shroom(x,y,a=berry){
-  at(x,y,()=>{
-    l(bone[2],0,0,0,-4);l(bone[5],-1,0,-1,-4)
-    shell(a[2],-5,-3,-4,-5,-1,-7,2,-7,5,-4,5,-3,0,-2)
-    poly(a[3],-4,-4,-1,-6,2,-6,4,-4)
-    p(a[5],-2,-5);p(milk,1,-6);p(milk,3,-4)
-  })
-}
-function moss(x,y,w,h,seed){
-  at(x,y,()=>{
-    for(let row=0;row<3;row++){
-      const top=1-row*2
-      for(let i=-w;i<=w;i+=2){
-        const a=hash(i,row,seed)%43, k=a%5-3
-        const b=top+round(4*(1-Math.abs(i/w)))+(a%3)
-        const bottom=b+round(h*(row===0?.7:.34))+a%4
-        poly(leaf[0],i-2,b,i+2,b-1,i+k,bottom)
-        poly(leaf[row+1],i-2,b,i+2,b-1,i+k,bottom-2)
-        l(leaf[row+2],i-1,b,i+1,b-1,i+k,bottom-3)
-        if(a%3===1)p(leaf[5],i,b-1)
-      }
-    }
-  })
-}
+
 function flower(x,y){
   e(leaf[0],x,y,4)
   for(let i=0;i<5;i++){
@@ -153,84 +130,243 @@ function seam(...points){
   l(flare[4],...points)
   for(let i=0;i<points.length;i+=2)p(milk,points[i],points[i+1])
 }
-function spiral(x,y,flip=1){
-  at(x,y,()=>{
-    const pts=[]
-    for(let i=0;i<=32;i++){const q=i/32*5;pts.push(q*cos(q*2),q*sin(q*2))}
-    at(0,1,()=>l(0x0b2939,...pts));l(0x183e58,...pts)
-  },flip)
+
+// Marble, moss and fired cobalt. Joint origins are in body space so cracks, pools
+// of reflected light and inlays move with each stone rather than sliding on top.
+const basalt=pal('102021 1d302b 314438 4b5b43 6c7552 91955e b8b775 dbd689 fcf2ba')
+const frond=pal('0b2422 183b21 2a561d 497621 68952a 96bc27 c1db2a eff74a fffbb0')
+const glaze=pal('0b232c 133047 163d59 255679 417698')
+const gilt=pal('783616 a6510d e58406 ffbe18 fff181 fffbd4')
+function inlay(...pts){
+  at(0,1,()=>l(gilt[0],...pts))
+  at(-1,0,()=>l(gilt[2],...pts))
+  l(gilt[3],...pts)
+  for(let k=0;k<pts.length;k+=2)p(gilt[4],pts[k],pts[k+1])
 }
-function mossFist(x,y,raised,f){
+// A mix of broad leaves and short succession shoots, never a repeated noise fill.
+function mossCape(x,y,width,depth,variant){
   at(x,y,()=>{
-    block(0,0,11,12,stone,8)
-    seam(-9,3,-2,6,3,5,9,0)
-    for(let i=0;i<3;i++){
-      let k=-7+i*7
-      block(k,raised?-7+Math.abs(i-1):4-Math.abs(i-1),4,6,stone,i)
-      l(stone[4],k-3,raised?-8:3,k+2,raised?-9:2);p(stone[5],k-2,raised?-9:2)
+    const s=frond
+    const tips=[0,3,1,5,3,1,4,2,7,2,1,5,0]
+    for(let row=0;row<3;row++){
+      for(let i=1,j=0;i<width;i+=2,j++){
+        const n=tips[(j+row*5+variant*3)%tips.length],m=(i-width*.5)/(width*.5)
+        const h=round(depth*(row===0?1:row===1?.66:.35)*(1-Math.abs(m)*.32))+round(n*.65)
+        const left=i-width/2+row%2,b=round(1-Math.abs(m)*2)-2*row
+        const tip=left+round(m*3)+(j%4===1?-1:j%4===2?1:0),bottom=b+h
+        const lit=(m<-.35?1:0)+(n===2?1:0)
+        const base=Math.min(4,row+2+lit)
+        poly(s[1],left-2,b+1,left,b-2,left+3,b,tip+1,bottom-2,tip,bottom)
+        poly(s[base+1],left-2,b+1,left,b-1,left+2,b,tip,bottom-1)
+        if(row===0)l(s[base+2],left,b,tip,bottom-2)
+        l(s[base+2],left-2,b+1,left,b-1,tip,bottom-3)
+        if(n===3||n===5||n===2)l(s[base+3],left-1,b,left,b-1,left+1,b-1)
+        if((j+variant*2)%6===0){p(s[6],left-1,b+2);p(s[7],left,b+1)}
+      }
     }
-    block(6,raised?0:-3,5,5,stone,6)
-    if(raised){p(cold[4],-7,14+2*f);l(cold[5],5,12,5,14)}
+    // Layer a few legible broad blades over the fine undergrowth.
+    const blades=[[-8,5,-3,6],[-5,3,-2,4],[-3,6,-2,5],[1,5,-1,5],[3,4,0,4],[6,6,1,4],[8,3,1,5]]
+    for(const [dx,n,tilt,c] of blades){
+      const tx=dx+tilt,base=round(-Math.abs(dx*.25)),tip=round(depth*(n/7))
+      poly(s[c-1],dx-1,base-3,dx+1,base-4,dx+2,base,tx,tip,dx-1,base)
+      poly(s[c],dx-1,base-3,dx+1,base-4,dx,base,tx,tip-1)
+      l(s[c+1],dx-1,base-3,dx,base-4);p(s[c+1],dx-1,base-1)
+    }
+  })
+}
+function shroomCap(x,y,r,pal){
+  at(x,y,()=>{
+    poly(ink,-2,1,-1,-3,1,-4,2,1)
+    l(bone[3],0,0,-1,-3);l(bone[5],-1,0,-1,-2)
+    const h=r===5?4:3
+    e(pal[0],0,-3,r,2)
+    poly(pal[1],-r,-3,-r+2,-3-h+1,0,-3-h,r-2,-3-h+1,r,-3,0,-2)
+    poly(pal[3],-r+1,-3,-r+2,-2-h,1,-3-h,r-2,-3,0,-3)
+    l(pal[4],1-r,-3,2-r,-2-h,-1,-3-h,1,-3-h)
+    p(milk,-2,-4);p(milk,0,-2-h);p(pal[5],2,-4)
+    if(r>4){p(milk,-4,-3);p(milk,3,-5)}
+  })
+}
+function mossForeleg(x,y,d){
+  const a=basalt
+  at(x,y,()=>{
+    shell(a[2],-9,-7,0,-10,7,-7,10,-3,10,4,6,8,-5,9,-11,4)
+    poly(a[3],-9,-5,0,-9,6,-7,9,-3,2,-2,-1,5,-8,4)
+    poly(a[4],-8,-6,-1,-8,4,-6,0,-3,-2,0,-7,1)
+    poly(a[1],-10,-5,-2,-9,4,-8,2,-6,-5,-4,-9,0)
+    l(a[6],1,-6,6,-6,8,-4);l(a[5],-4,-2,-3,-3,-1,-3);l(a[6],-3,-3,-2,-3);l(a[5],-6,-3,-5,1,-5,3)
+    l(a[1],0,-3,2,0,1,4);l(a[4],3,0,2,3)
+    shell(a[1],-8,7,-4,5,7,5,11,8,10,11,5,12,-8,11)
+    for(let i=0;i<3;i++){
+      const q=i*6-4
+      at(q,i===1?8:9,()=>{
+        shell(a[2],-3,-1,-1,-3,2,-3,4,-1,4,2,-3,2)
+        poly(a[3],-2,-1,0,-2,2,-2,3,0,-2,0)
+        l(a[5],-2,-1,0,-2,2,-2);p(i===0?a[7]:a[6],-1,-1);p(a[4],-2,0)
+      })
+    }
+  },d)
+}
+function stoneFinger(x,y,tilt,high,light){
+  const a=basalt
+  at(x,y,()=>{
+    const h=high?5:7
+    shell(a[2],-4,-h+3,-1,-h,3,-h+1,4,2,3+tilt,h-1,-2+tilt,h,-3+tilt,h-2)
+    poly(a[3],-3,2-h,-1,1-h,2,2-h,3,1,-2+tilt,h-2)
+    poly(a[4],-3,2-h,-1,1-h,2,2-h,2,high?0:-2,-2,high?1:-1)
+    poly(a[5],-3,2-h,-1,1-h,2,2-h,-2,4-h)
+    l(a[light?8:6],-3,3-h,-1,1-h,2,2-h)
+    if(!high){l(a[1],-3,-1,0,-2,3,-1);l(a[5],-2,0,1,-1)} else {l(a[5],-2,-2,0,0,2,-1)}
+    p(a[4],-2+tilt,h-3)
+  })
+}
+function mossFist(x,y,raised,f,attack){
+  const a=basalt
+  at(x,y,()=>{
+    if(raised){
+      shell(a[2],-10,-8,0,-12,6,-11,11,-7,12,-2,11,5,5,11,-4,13,-11,7)
+      poly(a[3],-9,-6,1,-11,6,-9,10,-5,10,0,6,5,1,7,-5,6)
+      poly(a[4],-3,-9,1,-11,6,-9,9,-5,4,-3,-4,-6)
+      l(a[6],2,-11,6,-10,9,-7,10,-4)
+      l(a[1],-7,6,-2,9,3,8,7,5,10,1)
+      inlay(1,-11,5,-7,6,-3,9,0,8,4,4,8,0,10)
+      l(gilt[2],9,0,11,-2)
+      stoneFinger(-8,-6,0,true,true)
+      stoneFinger(-3,-9,0,true,true)
+      stoneFinger(2,-3,0,true,true)
+      stoneFinger(-5,1,1,true,true)
+      // Thumb around the clenched fingers, shadow below it.
+      shell(a[2],-10,0,-7,-2,-3,0,1,4,0,7,-5,8,-10,5)
+      poly(a[3],-9,1,-7,-1,-4,0,0,4,-3,6,-8,4)
+      l(a[6],-9,1,-7,-1,-3,1);p(a[8],-8,0)
+      l(a[4],-9,6,-6,9,-3,10)
+      l(a[5],-8,-4,-5,-5,-1,-2,2,-1)
+      l(a[1],-7,-3,-4,-4,0,-1)
+      l(a[7],-6,-5,-5,-5)
+      l(frond[2],-7,8,-3,10,0,10);p(frond[4],-6,8)
+      if(!attack){
+        for(const [q,start,t] of [[-6,11,f],[5,10,(f+2)%4]]){
+          const drop=start+[1,2,4,6][t]
+          l(0x517577,q,start,q,start+1)
+          if(t<3)l(0x8db6ac,q,start+1,q,drop)
+          p(0xe2fff9,q,drop);p(0x76bec2,q-1,drop)
+        }
+      }
+    }else{
+      shell(a[2],-12,-2,-10,-8,-4,-12,5,-12,11,-8,12,4,9,8,-8,9,-12,4)
+      poly(a[3],-11,-2,-9,-8,-4,-11,5,-11,10,-7,8,0,0,5,-9,3)
+      poly(a[4],-10,-5,-6,-10,3,-10,6,-7,1,-4,-8,0)
+      l(a[6],-10,-6,-6,-10,1,-11);p(a[7],-7,-9)
+      inlay(-10,-5,-4,-8,1,-9,6,-7,10,-3)
+      stoneFinger(7,0,0,false,false)
+      stoneFinger(0,1,0,false,true)
+      stoneFinger(-7,3,1,false,false)
+      l(a[4],9,7,11,5,11,0)
+    }
   })
 }
 function mossBoss(f,attack){
-  const down=attack&&f===1, rise=attack&&!down
-  const b=down?4:rise?-4:breath[f], lean=down?-2:rise?2:0
-  both(48,76,d=>{
-    block(12,b*.5,8,8,stone,7)
-    block(14,6,9,5,stone,9)
-    for(let k=-1;k<=1;k++)block(14+k*5,8+wave[(k+1)%4],3,3,stone,11)
-  })
+  const a=basalt, down=attack&&f===1,rise=attack&&!down
+  const b=down?4:rise?-4:breath[f],lean=down?-1:rise?1:0
+  mossForeleg(32,75,-1);mossForeleg(64,75,1)
   at(48+lean,51+b,()=>{
-    // Back shoulder and right fist. Arms trade weight during the ground strike.
-    block(23,-5,9,11,stone,12)
-    block(30,-8,9,12,stone,13)
-    const ry=down?9:rise?-21:-13+wave[f]*3
-    mossFist(34,ry,true,f)
-    e(ink,0,2,24,23)
-    e(stone[1],0,2,23,22)
-    e(stone[2],-1,1,22,21);e(stone[3],-2,0,21,19)
-    poly(stone[2],-22,-3,-14,0,-12,7,-5,11,3,9,9,8,15,1,19,-7,21,4,18,10,12,16,4,20,-9,18,-17,12)
-    poly(stone[1],-16,14,-10,15,-5,17,0,16,12,16,4,21,-7,21)
-    for(let j=0;j<70;j++){
-      const x=hash(j,8)%41-20,y=hash(j,6)%28-9
-      if(x*x+y*y<385)p(stone[j%3===0?4:j%2?2:1],x,y)
+    // Far elbow rotates with the windup. A pale rim describes its silhouette.
+    const ry=down?7:rise?-21:-12+wave[f]*2
+    shell(a[2],17,-11,29,-15,38,-11,40,4,31,8,21,5)
+    poly(a[3],20,-10,29,-14,36,-10,36,-4,30,3,22,2)
+    l(a[5],25,-12,29,-14,34,-11)
+    l(a[1],23,0,29,5,34,6);p(frond[4],26,1)
+    mossFist(33,ry,true,f,attack)
+    // Low centre of mass and overlapping ceramic plates.
+    e(ink,0,2,26,23);e(a[1],0,2,25,22)
+    e(a[2],0,1,25,21);e(a[3],-2,0,23,19)
+    poly(a[4],-23,-6,-16,-11,-3,-8,9,-5,16,2,10,8,-2,12,-17,10,-22,4)
+    poly(a[4],4,4,8,0,13,-3,18,-3,18,3,11,8,2,7)
+    poly(a[5],-21,-4,-16,-7,-7,-5,-5,0,-8,4,-16,5,-20,3)
+    poly(a[3],-22,-5,-8,-11,20,-12,20,-4,13,-6,7,-5,1,-2,-6,-4,-12,-1)
+    l(a[6],-11,0,-7,2,-6,5,-4,5);p(a[5],5,5);p(a[3],7,6);p(a[4],5,12);p(a[6],-18,-1)
+    poly(a[2],-24,1,-21,4,-20,10,-13,15,-7,14,-6,17,3,18,12,13,14,12,18,10,22,5,22,10,10,18,0,22,-14,19,-22,13)
+    l(a[4],-12,12,-4,15,1,14);l(a[3],-5,18,0,20,5,19)
+    l(a[5],-24,-1,-24,3,-21,9);l(a[6],-24,0,-24,2)
+    l(a[4],20,-10,23,-7,24,-2);p(a[6],23,-4)
+    l(a[1],-18,-5,-15,-2,-13,-3,-11,1,-9,1)
+    l(a[5],-14,-1,-13,0,-10,2)
+    l(a[2],4,-6,2,-2,3,2,0,4);l(a[4],4,-2,5,1)
+    l(a[1],11,8,12,12,10,13,12,17)
+    // Cobalt spirals wrap the curve of the belly. They dim towards the edges.
+    function seal(x,y,w,d){
+      at(x,y,()=>{
+        const points=[]
+        for(let i=0;i<=34;i++){
+          const q=i/34*6,theta=q*1.78
+          points.push(round(q*cos(theta)*w),round(q*sin(theta)))
+        }
+        at(-1,0,()=>l(glaze[1],...points))
+        at(0,1,()=>l(glaze[1],...points))
+        l(glaze[2],...points);l(glaze[3],...points.slice(16,30))
+      },d)
     }
-    l(stone[2],-17,-7,-15,-4,-16,-2,-12,1,-9,-1,-6,-1)
-    l(stone[4],-20,0,-20,5,-16,11)
-    l(stone[4],-11,13,-6,16,-4,16)
-    l(stone[4],13,-4,15,-2,15,2)
-    spiral(-12,7);spiral(14,5,-1)
-    seam(12,-13,11,-6,7,-4,5,0,1,1,-1,7,4,11,2,17,-4,22)
-    seam(1,1,-4,-4,-6,-11);seam(4,11,12,14,17,11,20,12)
-    if(attack){glint(0,2,flare[5],3);glint(11,-6,flare[5])}
-    block(-22,-3,10,10,stone,6)
-    block(-29,4,10,10,stone,4)
-    const ly=rise?-12:down?21:14+wave[(f+1)%4]*2
-    block(-32,round(ly*.58),10,11,stone,7)
-    moss(-32,round(ly*.7)-9,9,3,4)
-    mossFist(-33,ly,false,f)
-    poly(leaf[0],-28,-10,-21,-18,-6,-25,10,-24,25,-18,29,-10,19,-8,12,-6,1,-4,-9,-3)
-    moss(-18,-16,12,7,1)
-    moss(15,-16,12,8,3)
-    moss(0,-14,17,10,6)
-    shroom(-20,-17);shroom(-13,-16,berry);shroom(17,-20,amethyst);shroom(23,-17,amethyst)
-    flower(11,-14+wave[f])
-    block(0,-23,10,8,stone,8)
-    r(ink,-9,-25,19,5)
-    l(stone[0],-9,-26,0,-24,10,-26)
-    both(1,-23,()=>{
-      l(flare[2],2,0,7,-1);l(flare[4],2,1,6,0,7,-1);l(flare[5],3,0,5,0)
-      if(attack)l(white,2,0,6,-1)
+    seal(18,4,.78,1);seal(-13,9,.8,-1);seal(-21,5,.55,-1)
+    inlay(11,-11,12,-5,9,-2,4,0,1,4,0,8,-5,11,-9,15)
+    inlay(0,8,5,8,11,11,16,10,22,8)
+    l(gilt[2],-9,15,-8,19);l(gilt[2],11,11,8,14,7,18)
+    l(gilt[2],1,4,-2,2,-5,2,-8,-1)
+    l(gilt[3],5,0,3,-3);l(gilt[2],12,-5,17,-7,17,-11)
+    if(attack){glint(0,8,gilt[5],3);glint(12,-5,gilt[4])}
+    // Near arm. The upper stone never disconnects when the fist rises.
+    const ly=rise?-9:down?23:17+wave[(f+1)%4]
+    block(-23,-5,8,11,a.slice(0,6),8)
+    l(a[6],-30,-9,-27,-13,-23,-13);l(a[2],-30,1,-25,4,-21,4)
+    at(-31,round(ly*.52),()=>{
+      shell(a[2],-11,0,-9,-7,-4,-11,4,-11,10,-8,12,1,8,8,-3,12,-10,7)
+      poly(a[3],-10,1,-8,-7,-3,-10,4,-10,9,-7,9,1,4,5,-8,6)
+      poly(a[4],-10,1,-7,-7,0,-10,4,-8,2,-4,-3,-3)
+      l(a[6],-10,-1,-9,-5,-5,-9,-1,-10)
+      inlay(-1,-10,1,-7,-1,-3,1,0)
+      mossCape(0,-5,18,4,1)
+      l(frond[3],-8,-5,-5,-7,1,-8,6,-8,10,-3)
+      l(frond[6],-7,-6,-4,-7,-1,-7);p(frond[7],0,-7)
     })
-    block(0,-30,10,5,stone,7)
-    e(stone[3],-1,-33,8,2)
-    l(stone[5],-9,-32,-5,-35,4,-35,8,-33)
-    l(stone[1],-1,-34,1,-32,0,-30,2,-28)
-    l(stone[5],-8,-33,-3,-34);p(leaf[4],-6,-31);p(leaf[3],-7,-30)
+    mossFist(-33,ly,!down&&rise,f,attack)
+    // The mantle casts a deep green shadow before tapering into separate blades.
+    poly(frond[1],-28,-12,-22,-18,-8,-22,11,-23,26,-17,27,-12,8,-8,-9,-7)
+    mossCape(-18,-14,20,7,1)
+    mossCape(16,-15,20,8,3)
+    mossCape(-3,-11,24,10,6)
+    shroomCap(-20,-16,5,berry);shroomCap(-14,-15,3,berry)
+    shroomCap(15,-19,4,amethyst);shroomCap(21,-16,3,amethyst)
+    flower(11,-12+wave[f]);p(milk,-9,-9);p(frond[7],6,-8)
+    // Weathered cylindrical head, with golden light coming from under the brow.
+    at(-1,-24,()=>{
+      e(frond[1],0,7,11,4)
+      e(ink,0,5,10,4);r(ink,-10,-5,21,11)
+      e(a[2],0,5,9,3);r(a[3],-9,3,19,3)
+      l(a[4],-8,4,-7,5,-4,6,1,6);l(a[1],-3,4,-2,7)
+      l(a[5],-9,3,-8,6);l(a[0],7,4,6,7)
+      e(ink,0,-5,10,4)
+      r(a[3],-9,-5,19,5);e(a[3],0,-2,9,2)
+      l(a[5],-8,-5,-8,-1);l(a[2],-2,-3,-1,-1,3,0)
+      l(a[1],5,-4,3,-2,5,0);p(a[5],4,-3)
+      e(a[5],0,-5,9,3);e(a[6],-2,-6,7,2)
+      l(a[7],-9,-6,-5,-8,4,-8,8,-6);l(a[8],-8,-6,-5,-7,-4,-7)
+      l(a[3],3,-8,0,-6,-1,-6,-4,-4,-5,-1)
+      l(a[7],5,-8,2,-6,0,-5,-3,-4);p(frond[5],-7,-4)
+      p(a[8],7,-5);p(frond[3],8,-3)
+      both(0,1,()=>{
+        l(ink,2,0,7,0,9,-1);l(ink,2,1,8,1);l(gilt[1],2,0,8,-1,7,1,4,2)
+        l(gilt[3],3,0,7,-1,6,1,4,1)
+        l(gilt[5],4,0,6,0)
+        if(attack){l(white,3,0,7,0);p(gilt[4],8,-1)}
+      })
+    })
   })
-  if(down)for(let i=0;i<5;i++){block(3+i*6,90-(i%2)*2,3,2);p(brass[4],7+i*7,85-i%3*3)}
+  if(down)for(let i=0;i<4;i++){
+    const u=4+i*7,v=88+(i%2)*3
+    shell(a[2],u-3,v,u,v-2,u+4,v,u+3,v+2,u-2,v+1)
+    l(a[6],u-2,v,u,v-1,u+3,v);p(gilt[4],u+1,v-5-i%3*2)
+  }
 }
+
 // Empress of the frozen mirage. Shards hinge outwards followed by the trailing ribbons.
 function shard(x,y,dx,dy,w,a=cold){
   at(x,y,()=>{
@@ -257,19 +393,34 @@ function iceBoss(f,attack){
       l(cold[5],15,-15,17,-8,16,-4)
       l(cold[4],16,-11,21,6,31+k,14,35+k,12)
       p(white,27+k,13)
-      // Asymmetrical layers of the skirt; silver piping and hanging crystal weights.
+      // Reflected sky and blue shadows under the crystal fan.
+      l(indigo[3],8,-18,12,-15,13,-10,13,-2)
+      l(cold[5],16,3,19,10,23,14,27,16)
+      l(indigo[2],15,9,23,20,30,23)
+      l(cold[2],22,14,26,16,30+k,17)
+      // Asymmetrical layers of the skirt, silver piping and hanging crystal weights.
       shell(indigo[1],0,0,10,1,16+k*.5,19,29+k,31,16+k,30,13+k,37,5,34,0,40)
       poly(cold[2],0,0,9,3,14+k*.5,18,25+k,29,13+k,26,10+k,33,2,27)
       poly(cold[4],4,2,9,5,9,15,19+k,26,10,22,5,27)
       l(cold[5],8,6,11,14,17+k,23)
       l(brass[3],0,29,8,33,14+k,27,25+k,30)
       gem(14+k,31,2,4)
+      // A row of crossing silver lines separates the folds of the skirt.
+      l(indigo[3],4,14,9,25,14+k,27,19+k,29)
+      l(indigo[4],7,20,10,24,14+k,26)
+      l(cold[5],8,16,10,19,12,20);p(white,10,22)
+      l(brass[2],1,34,6,36,11+k,33)
+      p(brass[5],7,35);p(cold[3],6+k,38)
       // Broad sleeves.
       const y=attack?-11+k:3+wave[(f+(d>0?1:0))%4]*2
       shell(indigo[2],7,-7,15,-5,22,y,28,y-4,26,y+10,20,y+16,17,y+9,8,6)
       poly(cold[3],9,-6,16,-3,23,y+1,25,y,22,y+9,17,y+5)
       l(cold[5],8,-6,15,-4,21,y+2,26,y-2)
       l(brass[3],14,y+4,19,y+8,25,y+2);p(milk,19,y+8)
+      l(indigo[1],12,y+3,18,y+6,20,y+5,22,y+6,25,y+3)
+      l(cold[4],11,-3,15,0,19,y+3)
+      l(cold[5],17,y+9,20,y+13,24,y+9)
+      p(cold[3],21,y+14);p(brass[5],18,y+7)
       e(indigo[1],26,y-3,4,3);e(cold[5],26,y-4,3,2)
       gem(30,y-11,attack?5:4,attack?8:6)
       glint(34,y-12,cold[5],attack?3:1)
@@ -294,6 +445,12 @@ function iceBoss(f,attack){
     })
     poly(cold[5],-7,-12,0,-10,7,-12,4,-7,0,-5,-4,-7)
     l(cold[3],-5,-10,0,-8,5,-10)
+    // Filigree repeats the shape of a snow crystal under the silver mask.
+    both(0,-7,()=>{
+      l(indigo[3],5,-3,6,-1,3,2)
+      l(cold[4],1,-2,3,-1,5,-2)
+      p(brass[5],5,2);p(indigo[4],7,3)
+    })
     // Crown, spike and diadem.
     both(0,-25,()=>{
       shell(indigo[1],0,-6,5,-4,9,-12,11,-5,16,-8,12,1,0,5)
@@ -351,14 +508,39 @@ function lavaBoss(f,attack){
       l(brass[4],3,-7,14,-2,24,-9)
       for(let i=0;i<3;i++) {e(brass[2],7+i*5,-5+i%2*2,3,2); e(coal[1],7+i*5,-5+i%2*2,2,1);p(brass[5],6+i*5,-7+i%2*2)}
     })
+    both(0,0,()=>{
+      // Ember spill runs along the hammered edges of the cuirass.
+      l(hot[1],10,4,14,7,14,14,11,18)
+      l(coal[4],14,13,19,11,22,7)
+      l(coal[3],10,16,16,16,20,13)
+      l(hot[3],14,6,17,5,21,2)
+      p(hot[4],16,14);p(brass[4],18,4)
+    })
     e(ink,0,9,13,14);e(brass[2],0,9,12,13)
     e(ink,0,9,11,12);e(hot[1],0,9,9,10)
     e(flare[2],0,9,8,9);flame(0,13,7,attack?16:12,f)
     e(flare[5],0,10,4,5)
+    // Three brass vents rotate with the charge, revealing the molten heart.
+    const gate=attack?9:6+breath[f]
+    both(0,9,()=>{
+      l(brass[4],3,-12,8,-9,10,-6)
+      l(hot[2],gate,-4,gate-2,0,gate,5)
+      l(brass[1],gate+1,-4,gate-1,0,gate+1,5)
+      l(brass[4],gate-1,-3,gate-2,0)
+      p(brass[5],gate,-4);p(hot[4],gate-1,4)
+      l(hot[1],0,8,5,7,8,4)
+      l(brass[3],1,9,6,8,8,6)
+    })
     both(0,0,()=>{
       l(brass[3],9,2,12,6,12,11)
       poly(coal[1],7,17,15,14,11,20,5,23)
       l(hot[4],7,17,12,15)
+    })
+    both(0,0,()=>{
+      l(coal[4],6,-22,11,-26,14,-24)
+      l(hot[2],14,-1,19,-3,21,-7)
+      l(brass[3],17,-7,19,-6,22,-10)
+      l(coal[4],28,0,31,3,36,1)
     })
     // Demonic ox mask. Horns curl up from brass sockets on the temples.
     e(ink,0,-15,15,14)
@@ -434,11 +616,25 @@ function ghostBoss(f,attack){
       l(brass[2],0,21,10,23,19,14)
     })
     gem(0,17,6,8,brass);gem(0,17,3,5,lilac)
+    // Follow the fold of the collar with graduated violet damask.
+    both(0,0,()=>{
+      l(lilac[1],8,12,11,15,16,12,14,11)
+      l(lilac[3],9,11,12,13,16,11,16,9,15,10)
+      l(brass[3],11,16,14,14,17,15,15,18)
+      p(brass[5],13,15);p(lilac[5],18,10)
+      l(lilac[3],18,5,21,1,23,-5,22,-10)
+      p(lilac[5],19,-9)
+    })
+    l(lilac[4],-16,2,-18,-2,-18,-6,-15,-10)
+    l(lilac[5],-15,-10,-14,-13,-12,-14)
     // Antique imperial crown; emerald, frost and ember stones match the soul flames.
     shell(brass[2],-17,-19,-20,-31,-10,-25,-10,-36,-4,-28,1,-39,7,-28,14,-35,13,-25,21,-29,17,-17,0,-15)
     poly(brass[4],-16,-20,-18,-28,-9,-23,-9,-32,-4,-25,1,-36,6,-25,12,-32,12,-23,19,-27,16,-20)
     l(brass[5],-17,-19,0,-18,16,-19)
     for(const [x,y,a] of [[-11,-23,leaf],[1,-26,cold],[13,-23,hot]])gem(x,y,4,5,a)
+    l(brass[1],-16,-20,-10,-19,-3,-19,1,-20,8,-19,14,-20,17,-22)
+    l(brass[5],-14,-21,-11,-20,-5,-20);l(brass[3],3,-20,10,-20)
+    for(const i of [-6,7]){p(brass[5],i,-21);p(brass[2],i,-22);p(brass[3],i,-23)}
     glint(1,-37,brass[5]);glint(-18,-30,brass[4],1)
     souls.filter(q=>q.front).forEach(mote)
   })
@@ -446,70 +642,118 @@ function ghostBoss(f,attack){
 function paint(size,fn){cell=box(size);fn();outline();return cell}
 const bosses=[mossBoss,iceBoss,lavaBoss,ghostBoss]
 // Moss district. Bells of jelly, a porcelain mushroom, reed sentries and a thorn witch.
+const sap=pal('082516 0b421d 135e25 288331 50a631 87d73a b9f059 e7ffab')
 function jelly(f,little,lava){
   const w=little?[8,7,6,7][f]:[13,12,11,12][f]
   const h=little?[5,6,7,6][f]:[8,10,11,10][f]
-  const a=lava?hot:jade,b=little?1:2,y=little?[12,11,9,10][f]:[20,18,15,17][f]
+  const a=lava?hot:sap,b=little?1:2,y=little?[12,11,lava?9:10,10][f]:[20,18,15,17][f]
   at(little?10:16,y,()=>{
-    e(a[1],0,0,w,round(h*.55))
-    e(a[2],0,-2,w-1,h-1)
-    e(a[3],-1,-2,w-2,h-2)
-    e(a[4],-2,-3,w-4,h-3)
-    e(a[1],b,0,w-4,h*.55)
-    e(a[2],-b,-2,round(w*.45),round(h*.45))
-    e(a[3],-b,-3,round(w*.41),round(h*.4))
     if(!lava){
-      const hx=-round(w*.45),hy=-round(h*.7)
-      l(leaf[4],-w+1,-1,-w+3,-h+2,-2,-h-1,w-5,-h+1)
-      e(a[4],hx,hy,b,b);e(a[5],hx,hy,b-1,b)
-      p(white,hx,hy-1);p(a[5],hx+3,hy-2)
-      l(leaf[3],1-w,1,3-w,round(h*.4),0,round(h*.5),w-2,round(h*.35),w,1)
-      l(leaf[5],2-w,1,4-w,round(h*.4))
+      const v=round(h*.4),top=-h-2,d=round(w*.55)
+      // A single droplet compresses into a thin translucent skirt upon landing.
+      e(a[0],0,v-1,w,2)
+      e(a[2],0,v-1,w-1,1)
+      e(a[1],0,-2,w-1,h-1)
+      r(a[1],1-w,-2,2*w-1,v+3);r(a[0],1-d,v+2,2*d-1,1)
+      e(a[2],-1,-2,w-2,h-1)
+      r(a[2],2-w,-2,2*w-3,v+3);r(a[1],-d,v+1,d*2,1)
+      e(a[3],-2,-4,w-3,h-3)
+      e(a[4],-3,-4,w-5,h-3)
+      e(a[2],2,-1,d+1,v+1);e(a[1],3,0,d,v)
+      poly(a[1],d,0,w-2,-2,w-1,v-1,1,v)
+      l(a[5],1-w,v-1,-w+2,round(-h*.55),-d,top+1,-2,top,2,top,d,top+1,w-3,-round(h*.57))
+      l(a[6],-d,top+1,-2,top,1,top);l(a[7],2,top,d-1,top+1)
+      const hx=-round(w*.38),hy=top+3
+      if(!little){
+        poly(0x88db75,hx-3,hy+2,hx,hy-1,hx+3,hy-1,hx+1,hy+2,hx-1,hy+3)
+        l(0xc6ffe2,hx-2,hy+1,hx,hy-1,hx+2,hy-1)
+        p(white,hx,hy);p(white,hx-1,hy+1)
+        p(0xcafaa0,hx-4,hy+4)
+        l(a[4],1-w,v-3,3-w,v-2,6-w,v-2)
+        p(a[6],-w+3,v-2);p(a[5],-w+5,v-2)
+        l(a[3],w-1,v-1,w-2,-3,w-3,-5)
+        l(a[2],1-w,v-3,2-w,v-2)
+      }else{p(white,hx,hy-1);p(a[7],hx-1,hy)}
+      l(a[3],-w+1,v,-w+4,v+1,d,v+1,w-1,v-1)
+      if(!little){
+        l(a[4],-w+2,v,-d,v+1,-2,v+1,2,v+2,d,v+1,w-2,v)
+        l(a[5],-w+2,v,-d,v+1,-3,v+1);l(a[5],3,v+2,d,v+1)
+        p(a[7],-6,v+1);p(a[4],2-w,v-1)
+      }
+      l(a[6],2-w,v,4-w,v+1);p(a[7],-w+2,v-1)
+      p(a[5],w-2,v);p(a[6],3,v+1)
     }else{
-      // A charred crust splits into separate floating basalt scales with each hop.
+      e(a[1],0,0,w,round(h*.55));e(a[2],0,-2,w-1,h-1)
+      e(a[3],-1,-2,w-2,h-2);e(a[4],-2,-3,w-4,h-3)
+      e(a[1],b,0,w-4,h*.55);e(a[2],-b,-2,round(w*.45),round(h*.45))
+      e(a[3],-b,-3,round(w*.41),round(h*.4))
       flame(-b,-h+2,b+1,little?2:5,f)
       for(const i of [-1,1]){
         at((w-4)*i,-round(h*.63),()=>{
           shell(coal[2],-3,-1,-2,-3,2,-3,4,0,1,2,-3,1)
           l(coal[5],-2,-2,1,-2,2,-1);p(hot[4],0,-2)
+          l(coal[1],-2,0,1,1,3,0);p(coal[4],-1,-1)
         })
       }
       l(flare[4],-w,0,-w+3,-2,-w+4,0,-w+6,1)
       l(flare[4],1-w,1,0,round(h*.42),w-2,1)
       r(coal[0],1,-2,little?5:7,4)
+      if(!little){e(a[3],-10,3,2,1);p(a[5],-11,2);p(a[5],-7,0);p(a[4],-5,1)}
     }
     for(const x of little?[1,4]:[2,7]){
-      r(lava?flare[5]:leaf[5],x, -b, b,b*2)
-      p(milk,x,-b)
+      const cy=little?-1:0
+      r(lava?flare[5]:0xffec59,x,-b+cy,b,b*2)
+      p(milk,x,-b+cy)
+      if(!little)p(lava?hot[4]:0xbdd62c,x+1,2+cy)
     }
-    if(!little){e(a[3],-10,3,2,1);p(a[5],-11,2);p(a[5],-7,0);p(a[4],-5,1)}
   })
 }
 function cap(f){
   const y=[15,14,13,14][f],s=wave[f]
+  const cap=pal('321733 512249 703060 984182 b45ca2 d37ab8 f7abd9 ffd6da')
   at(16,y,()=>{
     for(const d of [-1,1]){
-      e(bark[1],d*5,12-s*d,3,2)
-      l(bark[4],d*5-2,11-s*d,d*5,11-s*d)
+      at(d*5,12-s*d,()=>{
+        shell(bark[2],-3,1,-2,-2,1,-3,3,-1,3,1)
+        l(bark[4],-2,-1,0,-2,1,-2);p(bone[5],0,-2)
+      })
     }
     e(bone[1],0,6,7,7);e(bone[3],0,6,6,6);e(bone[4],-1,5,5,6)
-    l(bone[5],-4,6,-4,10,-2,11);p(bark[3],-2,8)
-    r(ink,0,6,2,4);r(ink,5,6,1,4);p(bone[5],-3,8)
-    l(bone[1],-9,2,-6,5,6,5,10,3)
-    // Gills and tilted violet cap.
-    e(amethyst[0],0,2,13,3)
-    for(let i=-10;i<=10;i+=3)l(bone[3],i,3,i*.6,0)
-    shell(amethyst[2],-14,1,-11,-4,-4+s,-10,3+s,-11,9,-6,13,1,13,3,6,2,-6,1)
-    poly(amethyst[3],-12,0,-7,-6,-3+s,-9,3+s,-10,9,-4,10,0)
-    poly(amethyst[4],-10,-2,-3+s,-9,3+s,-10,1+s,-4)
-    l(amethyst[5],-10,-4,-4+s,-9,2+s,-10)
-    for(const [x,yy,n] of [[-8,-3,2],[-2,-7,2],[2,-2,1],[6,-6,1],[9,-2,1]]){
-      e(brass[3],x+s,yy,n,n-1);e(bone[5],x+s,yy-1,n,n-1)
-    }
-    l(amethyst[5],-11,0,-4,0,6,1)
-    p(amethyst[4],-11,-9+s);p(milk,10,-10-s)
+    l(bone[5],-4,6,-4,10,-2,11)
+    both(0,7,d=>{
+      at(6,s*d,()=>{
+        shell(bark[2],0,-1,2,0,3,3,1,4,-1,2)
+        l(bone[4],0,0,2,2);p(bone[5],1,2)
+      })
+    })
+    e(cap[0],0,1,13,3)
+    for(let i=-10;i<=10;i+=3)l(bone[2],i,3,i*.6,0)
+    poly(bone[2],-6,1,-2,2,7,3,5,6,-4,4)
+    l(bone[3],-3,4,3,5,5,5)
+    for(const x of [0,4]){r(ink,x,5,1,4);p(bark[1],x+1,5)}
+    p(bark[4],-2,8);p(bone[5],-3,8);p(bone[3],1,10)
+    // Curved gills and separate pearl drops on a violet felt cap.
+    at(0,0,()=>{
+      shell(cap[1],-14,1,-12,-3,-8,-7,-2+s,-11,4+s,-11,9,-6,13,-2,14,1,14,2,5,1,-4,2,-12,3)
+      poly(cap[2],-13,1,-10,-4,-1,-9,5,-9,12,-2,12,1,5,0,-5,1)
+      poly(cap[3],-10,0,-7,-6,-1,-10,3,-10,7,-4,9,0,3,-1)
+      poly(cap[4],-5,-1,-4,-7,1,-10,4,-9,8,-3,2,-2)
+      poly(cap[5],-4,-6,0,-10,3,-10,6,-6,3,-5)
+      l(cap[6],-6,-7,-2+s,-10,3+s,-10,6+s,-8)
+      l(cap[4],-11,-2,-8,-5,-5,-6)
+      l(cap[6],-12,1,-6,0,2,-1,9,0)
+      l(cap[3],-12,2,-4,1,5,0,13,1)
+      for(const [x,yy,n] of [[-9,-2,1],[-4,-5,1],[1,-7,2],[4,-3,1],[9,-3,1]]){
+        e(cap[2],x+s,yy+1,n,n-1)
+        e(bone[3],x+s,yy,n,n-1)
+        e(bone[4],x+s,yy-1,n,n-1)
+        p(milk,x+s,yy-1)
+      }
+      p(cap[6],-10,-3);p(cap[5],8,-6);p(cap[7],-3,-1)
+    })
   })
 }
+
 function greenShoot(f){
   const b=hop[f]
   at(10,12+Math.max(b,-2),()=>{
@@ -522,6 +766,9 @@ function greenShoot(f){
     e(leaf[5],-3,-3,1);e(leaf[0],2,0,3,2)
     r(milk,1,-1,1,3);r(milk,4,-1,1,3)
     l(jade[3],-3,2,0,4,4,3)
+    l(leaf[4],-4,0,-3,2,-1,3);p(leaf[5],-3,1)
+    l(leaf[2],-4,-6,-4,-7,-6,-8+wave[f])
+    l(leaf[4],3,-5,6,-7+wave[f]);p(jade[4],0,3)
   })
 }
 function thorn(f){
@@ -540,6 +787,11 @@ function thorn(f){
     e(ink,1,b,6,4);l(leaf[4],-6,b,-1,b-5,6,b-1)
     r(flare[4],-2,b,2,3);r(flare[4],4,b,2,3)
     flower(-2,b-8)
+    both(0,b,()=>{
+      l(jade[4],3,4,5,5,5,7);p(leaf[5],5,5)
+      p(berry[4],11,-4);p(berry[3],10,-3)
+      l(leaf[3],6,0,7,2,6,4)
+    })
     l(leaf[3],-4,b+3,2,b+5,6,b+3)
   })
 }
@@ -557,6 +809,11 @@ function seed(f){
     r(milk,-1,wave[f]-5,3,7);r(milk,-3,wave[f]-3,7,3)
     poly(leaf[1],-5,9,-5,5,0,7,5,5,4,10,0,12)
     l(brass[4],-5,5,0,7,5,5)
+    both(0,0,()=>{
+      l(leaf[3],7,9,11,7,13,4)
+      l(jade[1],8,3,11,0,11,-3)
+      p(brass[3],7,6);p(brass[5],6,6)
+    })
     glint(-6,-9+wave[f],leaf[5],f%2+1);p(leaf[5],6+wave[(f+1)%4],-10)
   })
 }
@@ -574,6 +831,12 @@ function turret(f){
       l(brass[4],cos(a)*7,sin(a)*7,cos(a)*9,sin(a)*9)
     }
     gem(0,0,6,7,berry);e(berry[5],0,0,f+1,2);p(milk,0,-1)
+    for(let j=0;j<4;j++){
+      const angle=j*Math.PI*.5+f*.33
+      const x=round(8*cos(angle)),y=round(8*sin(angle))
+      p(berry[4],x,y);p(brass[5],x-1,y)
+    }
+    l(brass[4],-10,-3,-8,-7,-4,-9);l(brass[3],5,9,8,7,10,3)
   })
 }
 function stag(f){
@@ -599,6 +862,11 @@ function stag(f){
       l(bone[5],-1,-13,1,-10,4,-10,7,-14)
       r(brass[3],2,-9,4,2)
     })
+    poly(bark[2],-13,-1,-9,1,-3,2,1,4,-4,5,-10,4)
+    l(bark[4],-10,-4,-7,-4,-6,-2,-4,-3)
+    for(let i=0;i<3;i++){p(bark[5],i*3-10,-3+(i%2));p(bark[4],-8+i*2,1)}
+    l(brass[2],-4,-5,-2,0,0,4,4,5);l(brass[4],-3,-5,-1,-1)
+    l(bark[3],11,2,14,2);p(bone[5],14,2)
     gem(3,-2,3,4,jade)
   })
 }
@@ -630,6 +898,11 @@ function archer(f){
     l(brass[5],8,-5,10,-4,12,2)
     l(brass[4],3+k,3,14,3);l(cold[5],13,2,15,3,13,4)
     l(bone[4],0,6,4+k,4);r(bone[4],7,4,5,2)
+    l(bone[2],-5,-5,-5,-2,-3,0,-4,1)
+    l(bone[3],-2,1,-1,2,1,2);p(ink,2,1)
+    p(brass[4],-4,3);l(berry[2],-5,2,-7,6,-9,7)
+    l(bone[1],-3,7,0,8,3,7);p(bone[5],-1,7)
+    p(jade[4],11,2);p(brass[5],12,4)
   })
 }
 function grenadier(f){
@@ -651,8 +924,14 @@ function grenadier(f){
       pearl(0,0,5,indigo);r(brass[3],-1,-5,3,2)
       l(bark[4],0,-6,2,-8)
       glint(2,-8,flare[4],1+f%2)
-      l(hot[3],-2,1,2,1)
+      l(hot[3],-2,1,2,1);l(indigo[2],-2,3,1,3,3,1)
+      l(brass[4],-2,-3,1,-4,2,-3);p(white,-2,-2)
     })
+    l(bark[1],-8,2,-8,4,-6,6)
+    l(berry[3],-5,3,-4,5,-2,7,1,8)
+    l(brass[3],-6,8,-4,7,0,7);p(brass[5],-3,7)
+    p(bone[5],-2,0);p(leaf[5],3,-4)
+
   })
 }
 function beetle(f){
@@ -669,6 +948,10 @@ function beetle(f){
     l(ink,8,3,10,3,11,1)
     l(brass[3],-3,-6,-3,-9,-6,-11)
     glint(-6,-10,flare[4],1+f%2);p(hot[4],-8+wave[(f+1)%4],-9);p(white,-6,-10)
+    l(berry[2],-8,0,-7,3,-4,5,-1,6)
+    l(berry[4],-7,-3,-6,-5,-3,-6)
+    l(brass[2],3,-5,6,-3,6,-2);p(brass[5],5,-3)
+    p(milk,2,-4);p(berry[4],-4,3)
   })
 }
 // Frost and cinder courts.
@@ -680,6 +963,9 @@ function bat(f){
       poly(cold[3],3,0,6,flap+1,10,flap,8,flap+2,6,flap+2,5,flap+5)
       l(cold[5],3,0,6,flap+1,10,flap);p(cold[3],9,flap+2)
       poly(cold[3],2,0,4,-5,0,-3)
+      l(indigo[3],5,flap+2,6,flap+4,7,flap+5)
+      l(cold[4],7,flap+2,9,flap+3)
+      p(cold[5],4,-4)
     })
     e(indigo[1],0,1,4,4);r(ink,-3,-1,7,3)
     p(cold[5],-1,0);p(cold[5],2,0);l(cold[4],-2,2,0,3,2,2)
@@ -706,6 +992,12 @@ function glacier(f){
     block(0,-7,8,6,cold)
     r(ink,-6,-9,14,5)
     l(cold[5],-5,-8,-1,-6);l(cold[5],3,-6,6,-8)
+    both(0,0,d=>{
+      l(cold[3],9,-5,12,-7,14,-5)
+      l(indigo[1],11,6+2*d*b,14,8+2*d*b,17,7+2*d*b)
+      p(cold[5],15,5+2*d*b);p(indigo[5],11,-4)
+      l(indigo[3],1,10,3,12,5,11)
+    })
     shard(0,-10,2,-9,4,cold)
   })
 }
@@ -731,6 +1023,10 @@ function mage(f,fire){
     l(a[4],-6,-1,-1,-6,6,-4)
     for(let x of [0,5])r(fire?flare[5]:cold[5],x,-2,1,3)
     gem(-2,3,2,3,brass)
+    l(a[2],-5,1,-4,5,-6,7)
+    l(a[4],-5,2,-4,3,-6,5)
+    l(brass[2],-4,4,-2,6,1,6,3,4)
+    p(brass[5],1,7);p(a[5],-7,7);p(a[4],3,8)
     l(a[3],4,4,10,2);r(bone[3],8,1,3,3)
     if(fire)flame(10,-1+k,3,6,f)
     else{l(brass[2],9,-2+k,9,10+k);l(brass[4],10,-2+k,10,9+k);gem(10,-5+k,3,5)}
@@ -754,6 +1050,10 @@ function fireLizard(f){
     l(coal[0],6,-5,10,-3,12,-4)
     r(milk,9,-4,2,2);l(ink,9,1,14,1);p(bone[4],11,2)
     l(hot[4],7,3,12,3,15,1)
+    l(coal[2],-7,2,-5,3,-3,2,0,3,3,2)
+    l(hot[3],-7,-2,-5,-1,-3,-2,0,-1,2,-2)
+    p(flare[4],-4,-3);p(flare[5],13,-3)
+    l(coal[2],6,0,8,1,10,1);p(bone[5],13,2)
   })
 }
 function spirit(f,fire){
@@ -764,6 +1064,9 @@ function spirit(f,fire){
       e(hot[3],0,3,8,6);e(flare[4],1,3,6,5)
       flame(-1,5,5,11,(f+2)%4)
       r(hot[0],0,1,2,4);r(hot[0],5,1,2,4)
+      l(hot[4],-6,0,-4,-2,-3,-5+b);p(milk,-3,0)
+      l(hot[2],-7,5,-5,7,-2,8,1,8)
+      p(white,-1,6);p(hot[4],5,-4-b)
       l(hot[4],-10,b,-11,b-2);p(hot[5],8,-8+b);p(flare[4],-7,-9+wave[(f+1)%4]*2)
     }else{
       shell(a[2],-5,-4,6,-3,8,3,4,8,-2,11,-10,9,-11,4,-7,6,-4,3)
@@ -771,6 +1074,10 @@ function spirit(f,fire){
       e(a[3],1,-2,8,8);e(a[4],0,-3,7,6);e(a[5],-3,-6,2,1)
       e(ink,3,-2,5,4);r(milk,2,-3,1,3);r(milk,6,-3,1,3)
       glint(-9,-3+b,a[4],1);p(a[4],-11,-1+wave[(f+1)%4]*2)
+      l(a[5],-5,-4,-4,-6,-2,-7)
+      l(a[2],-5,3,-3,5,0,5,4,3)
+      l(a[5],-6,8,-4,8,-1,6);p(brass[4],-2,4);p(brass[5],-1,4)
+      p(a[2],-7,7);p(cold[5],-8,7)
     }
   })
 }
@@ -790,6 +1097,13 @@ function healer(f){
     gem(0,-10,3,4,brass)
     poly(jade[1],-5,4,0,7,5,4,4,12,0,13,-4,12)
     l(brass[4],-4,11,0,12,4,11)
+    both(0,0,()=>{
+      l(jade[2],4,3,6,6,7,7)
+      l(jade[4],6,2,9,3,10,5)
+      p(brass[5],7,6);p(jade[5],5,6)
+      l(jade[3],3,6,3,9,1,11)
+    })
+    gem(0,8,2,3,brass)
     at(11,-3+wave[(f+1)%4],()=>{
       l(brass[3],0,-1,0,12)
       gem(0,-2,4,5,leaf)
@@ -811,6 +1125,11 @@ function horn(f){
     l(brass[4],-9,-5,6,-5)
     poly(berry[3],-3,-11,-5,-13,-11,-12,-13,-8,-9,-10)
     r(ink,-4,-4,10,4);p(milk,-2,-3);p(milk,4,-3)
+    l(indigo[2],-8,-6,-5,-7,-2,-7,1,-6)
+    l(indigo[4],-6,-8,-3,-9,1,-9)
+    l(brass[3],-5,0,-1,2,2,0)
+    p(brass[5],-4,1);p(indigo[5],-5,-9)
+    l(berry[3],-6,3,-9,8,-7,7)
     at(4,0,()=>{
       const k=wave[(f+1)%4]
       shell(brass[3],0,0,5,-1,10,-6+k,11,4+k,6,2,0,2)
@@ -834,6 +1153,13 @@ function seer(f){
     e(lilac[3],b,0,5,5);e(lilac[1],b,0,2,4)
     e(white,b-2,-2,1);glint(6,6,lilac[5],1);glint(1,-10+wave[(f+1)%4],brass[5],1)
     l(brass[5],-8,-4,-3,-7,3,-7,8,-4)
+    both(0,0,()=>{
+      l(lilac[3],10,0,12,2,11,2)
+      l(lilac[4],7,5,5,7,1,9)
+      l(brass[3],2,10,4,8)
+      p(brass[5],4,8);p(lilac[5],9,-2)
+    })
+    p(lilac[5],b+2,2)
   })
 }
 const creatures={

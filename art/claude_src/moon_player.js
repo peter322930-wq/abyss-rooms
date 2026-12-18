@@ -26,7 +26,7 @@ function png(file, w, h, pixels) {
 const ink='080d20', voidBlue='090e26', black='04081a', white='fffde0'
 const bronze='81402c', umber='4b272c', gold='f4a83e', sun='ffe36f', silver='faffff'
 const shades = {
-  player:      '0d1947 142879 1844b0 2665df 52a2ff bbeaff ffd041',
+  player:      '10183d 192861 1e429b 285bc5 4c8aea afd7ff ffd53c',
   ranger:      '102832 14483c 27714e 429656 9bcc55 ebfc8e caff8b',
   frost:       '173255 1e517e 308bb9 65cbea b5ecff f9ffff 63faff',
   ember:       '2c1429 772338 a3322a e65729 ff9741 ffe17c ffa235',
@@ -85,8 +85,9 @@ let D,S,M,L,H,W,E,kind,pose,f,hurt,running,sway,lift
 const red='cc2543',pink='ff5163', ruby='781738', rose='ffb583', skin='ffdda7', blush='fc8682'
 function eye(x,y,c=E) {
   if(hurt){ line(c,x-1,y,x+1,y+1,x-1,y+2);dot(white,x+1,y+1);return }
-  box('292340',x-1,y,4,4)
-  box(c,x,y,2,4);box(white,x,y,2,2);dot(c,x,y-1)
+  box('221e30',x-1,y-1,4,6)
+  box(c,x,y,2,4);box(white,x,y,1,2)
+  dot('fff8a6',x+1,y+1);dot('9f6c23',x,y+4)
 }
 function face(){
   // Visor offset towards the aiming side
@@ -116,28 +117,58 @@ function streamer(x,y,dy,flap,back) {
   line(a,long+1,yy(long+2)+4,long+2,yy(long+2)+3)
   dot(sun,long+1,yy(long+2)+3)
 }
+// The two tails share a knot but the tips of the silk travel out of phase.
+function silkTail(points,diamond){
+  for(let i=1;i<points.length;i++){
+    const [x,y]=points[i-1],[u,v]=points[i]
+    poly(ink,x,y-2,u,v-2,u,v+2,x,y+2)
+    poly(S,x,y-1,u,v-1,u,v+1,x,y+1)
+    line(M,x,y,u,v);line(i===1?L:H,x,y-1,u,v-1)
+  }
+  const [x,y]=points.at(-1)
+  // A thin brass diamond and a folded-back corner in each embroidered tip.
+  poly(D,x-5,y+3,x-2,y-2,x+4,y-3,x+1,y+2,x+1,y+4,x-2,y+3)
+  poly(L,x-4,y+2,x-1,y-2,x+3,y-2,x,y+3)
+  line(gold,x-4,y+2,x-1,y-2,x+3,y-2,x,y+3,x-4,y+2)
+  line(sun,x-3,y+1,x-1,y-2,x+2,y-2)
+  dot(diamond?white:sun,x-1,y);dot(gold,x-1,y+1)
+}
 function scarf(){
+  if(kind==='player'){
+    const z=running?[1,0,-1,0][f]:hurt?2:f?-1:0
+    silkTail([[21,25],[16,29+z],[11,30+sway],[8,(running?30:34)+sway]],false)
+    silkTail([[20,24],[15,25+z],[10,24-sway],[6,(running?20:23)-sway]],true)
+    return
+  }
   streamer(21,27,running?4+sway:7+sway, running?-sway:1+sway,true)
   streamer(20,25,running?-5+sway:-1+sway, -1-sway,false)
 }
 function hood() {
-  // Dropped point of the hood, spiral of blue cloth, pearl lining
-  poly(D,-15,1,-10,-6,-5,-9,1,-10,7,-8,10,-4,11,1,10,6,6,9,-4,10,-12,6,-11,1)
-  poly(S,-14,0,-8,-6,0,-9,6,-7,9,-4,0,1,-6,7,-11,5,-10,-1)
-  poly(M,-14,0,-10,-6,-4,-9,2,-9,7,-7,9,-4,1,-2,-6,5,-9,4,-8,-3,-11,0)
-  poly(L,-10,-5,-4,-9,1,-9,6,-7,7,-5,0,-2,-4,0,-8,-2)
-  poly(H,-8,-6,-4,-9,1,-9,5,-7,0,-7,-3,-5,-5,-5)
-  line(W,-4,-9,0,-9,5,-7);line(W,-8,-6,-6,-7)
-  box(H,-3,-3,2,1);dot(W,-4,-4);dot(H,-6,-1);line(L,-12,-2,-10,-3)
-  line(M,-11,5,-5,8,-2,9,6,8);line(H,-10,5,-9,5)
+  // Gathered hood. Dark blue folds are tucked under a silk headband.
+  poly(D,-16,2,-12,-4,-7,-8,-2,-10,4,-10,8,-8,11,-5,12,0,11,5,8,8,1,10,-8,9,-13,6,-12,1)
+  poly(S,-15,1,-10,-5,-4,-9,3,-9,8,-7,11,-4,0,-1,-5,5,-10,7,-12,5,-10,-1)
+  poly(M,-14,0,-10,-5,-4,-9,2,-9,7,-7,9,-4,1,-2,-6,4,-10,4,-8,-2,-11,0)
+  poly(L,-11,-4,-7,-7,-3,-9,3,-9,6,-7,6,-5,1,-3,-4,-1,-8,-2)
+  poly(H,-9,-5,-4,-9,1,-9,5,-7,0,-7,-3,-5,-5,-5)
+  line(W,-4,-9,0,-9,4,-8);dot(W,-8,-6)
+  line(L,-14,0,-11,-3,-8,-3)
+  line(D,-12,2,-9,-1,-8,-2)
+  line(M,-10,1,-9,0,-6,0);line(L,-11,5,-8,5,-6,4)
+  line(H,-12,-3,-10,-4);dot(W,-4,-4);dot(H,-6,-1)
+  line(D,-11,6,-5,8,1,8);line(M,-9,6,-5,7,1,8)
   face()
-  // Broad asymmetric pale lining, with a gold stitch picked out on the forehead.
-  poly('425078',-8,5,-5,0,0,-4,6,-6,10,-4,11,-1,8,-2,0,1,-5,7)
-  poly('888fb0',-8,4,-4,-1,0,-4,6,-6,9,-4,10,-2,7,-3,2,0,-5,6)
-  poly('c8c7d2',-4,0,0,-4,4,-5,8,-5,10,-2,6,-3,0,1,-2,2)
-  poly('fff0ce',0,-3,5,-6,8,-5,9,-3,6,-3,2,-1)
-  line(white,2,-4,5,-6,7,-6);line(gold,0,-3,2,-1);line(white,1,-4,3,-2)
-  line(M,-5,7,1,9,8,7);line(H,3,8,7,7)
+  poly('364263',-8,5,-5,0,0,-4,6,-7,10,-5,11,-2,8,-3,2,0,-4,5,-5,7)
+  poly('7c86ab',-8,4,-5,0,0,-4,6,-7,9,-5,10,-3,6,-3,1,0,-5,5)
+  poly('bcc1d5',-5,0,-1,-4,4,-6,8,-6,10,-3,6,-3,1,0,-2,2)
+  poly('ffe4b2',0,-4,5,-7,8,-6,10,-3,6,-3,3,-2)
+  line(white,2,-5,5,-7,7,-7)
+  line('ac8548',1,-4,3,-2);line(white,2,-5,4,-3)
+  line('e1ecff',-5,0,-2,-3);dot('acbee0',-7,3)
+  line(S,-5,7,0,9,8,7);line(L,2,8,7,7,10,5);dot(W,9,5)
+  if(kind==='player'){
+    line(H,1,-8,3,-7,4,-6)
+    dot(W,2,-8);dot(W,0,-4)
+  }
 }
 function leaf(x,y,d,t) {
   poly(ink,x,y,x+d*2,y-5,x+d*8,y-7,x+d*6,y-2,x+d*3,y)
@@ -214,6 +245,11 @@ function knight(){
   poly(L,-5,0,0,-3,3,-7,6,-4,10,-3,4,0,3,3,2,0)
   line(edge,-5,0,0,-2,3,-5,6,-3,10,-3)
   gem(3,-3,ice?'62ebfb':prism?'ff7ba5':'ff582e')
+  // Bevel and reflected glint on the helmet's cheek.
+  line(S,-9,0,-7,2,-7,5,-5,6)
+  line(L,-8,-2,-6,-3,-5,-3)
+  line(H,-6,-3,-4,-4);dot(W,-4,-5)
+  line(D,8,5,5,7,4,8);dot(W,7,5)
   if(ice){
     crystal(-9,2,-7,-8,M,H,W);crystal(-8,6,-8,-6,S,L,W)
     line(W,-10,-3,-7,-4,-2,-4);star(-6,-5,W,2)
@@ -250,6 +286,9 @@ function night(){
   poly(M,-10,-2,-7,-6,-2,-9,3,-8,6,-6,0,-4,-7,-2)
   line(L,-8,-5,-3,-8,3,-8);line(H,-6,-7,-3,-8)
   face()
+  line(L,-8,-3,-6,-4,-3,-4)
+  line(S,-9,0,-7,-2,-5,-2)
+  dot(H,-4,-5)
   if(crown){
     // Crown, violet gemstone, fan-shaped mantle pin
     poly(bronze,-12,-10,-6,-7,-6,-13,0,-8,4,-14,7,-9,12,-13,10,-4,4,-1,-9,0)
@@ -292,6 +331,9 @@ function gearHead(){
   }
   oval(ink,-9,2,3,4);oval(gold,-9,2,2,3);box('70372f',-10,1,3,3);dot(sun,-9,1)
   line(M,-4,6,2,8,8,7)
+  line(W,-6,-6,-5,-7,-3,-7)
+  line(S,6,-7,8,-5,8,-4);dot(bronze,-7,-3);dot(white,-8,-3)
+  line(umber,-7,6,-4,7);dot(gold,3,7)
 }
 function maiden(){
   const maid=kind==='lanternmaid'
@@ -312,6 +354,10 @@ function maiden(){
   line(L,-10,-3,-7,-6,-1,-8,4,-8,8,-6)
   line(H,-8,-5,-6,-6);line(H,-5,-5,-1,-6);box(H,1,-6,3,1)
   line(L,-8,1,-9,5,-8,7);line(L,-4,0,-7,5);dot(H,-6,3)
+  line(S,-9,-3,-7,-4,-4,-5)
+  line(H,-6,-5,-3,-6,-2,-6)
+  line(L,-3,-3,-5,-1,-6,1)
+  dot(W,-1,-6);dot(W,5,-6)
   if(maid){
     for(let i=0;i<6;i++){
       const x=-9+i*3,y=[-5,-8,-10,-11,-10,-8][i]
@@ -391,7 +437,8 @@ function boot(x,y,near,kx,ky) {
   poly(D,kx-2,ky-3,kx+2,ky-2,x+1,y-3,x-2,y-3)
   poly(leather,x-2,y-5,x+1,y-5,x+1,y-3,x+4,y-2,x+4,y-1,x-2,y-1)
   line(lit,x-2,y-5,x+1,y-5);line(lit,x+1,y-3,x+3,y-2)
-  if(near){dot(gold,x-1,y-4);dot(plate?W:rose,x+2,y-3)}
+  line(plate?M:'35202a',x-2,y-1,x+1,y-1)
+  if(near){dot(gold,x-1,y-4);dot(plate?W:rose,x+2,y-3);dot(plate?L:'965b44',x+2,y-2)}
   if(kind==='inkmiko')line(white,x-2,y-4,x+1,y-4)
 }
 function feet(){
@@ -424,12 +471,20 @@ function torso(){
       for(let x=16;x<=32;x+=3)box(white,x,37,2,2)
     }
   } else {
-    line(gold,left+1,bottom-1,21,bottom,24,34)
-    line(sun,29,bottom,33,bottom-1)
-    line(S,22,27,26,29,29,26);line(gold,25,30,28,27)
+    // Split coat and wrapped side panel. A darker layer opens on the stride.
+    poly(D,20,33,25,31,32,33,34,35,29,36,25,34,23,35,21,36)
+    line(S,left,35,20,36,23,34)
+    line(L,left+1,34,20,35,23,33)
+    line(gold,20,bottom,23,bottom-3)
+    line(H,29,33,31,35,33,35)
+    line(sun,30,bottom,33,bottom-1)
+    line(S,22,27,26,29,29,26)
+    line(umber,22,29,24,31,30,26);line(gold,24,30,28,27)
+    dot(white,28,27)
   }
   box(ink,19,31,12,3);line(bronze,20,32,29,32)
   box(gold,25,31,5,3);box(umber,26,32,3,1);box(white,25,31,2,1)
+  dot(bronze,29,33);dot(sun,24,32);dot(rose,21,32)
   if(skirt)box(red,20,31,6,2)
   if(kind==='engineer'){box(umber,17,32,5,4);box(gold,17,32,5,1);dot(gold,19,34)}
   if(kind==='abyss')gem(26,29,E)
@@ -438,7 +493,11 @@ function torso(){
   poly(ink,29,25,33,armY,37,armY-1,38,armY+3,31,armY+6,29,30)
   poly(M,29,26,34,armY,35,armY+4,31,armY+5,30,29)
   line(H,30,26,33,armY);line(gold,34,armY,35,armY+3)
+  line(S,31,armY+2,32,armY+4,34,armY+3)
+  line(gold,34,armY,35,armY+3)
+  line(W,31,armY,33,armY)
   box('6a4130',36,armY,2,3);dot(rose,36,armY)
+  dot('a27049',37,armY+1);dot('2c1d28',36,armY+2)
 }
 function gauntlet(){
   const dx=running?[-2,1,3,0][f]:hurt?-2:0
@@ -452,6 +511,11 @@ function gauntlet(){
   poly(silk?white:L,18,25,22,26,20,28,x+1,y-1,x-2,y-1)
   line(silk?red:gold,x-3,y,x+2,y+1)
   line(silk?pink:sun,x-2,y,x,y);box(silk?silver:H,17,26,3,1);dot(white,18,26)
+  line(silk?'a7aabd':M,17,27,19,28,x+1,y-1)
+  dot(silk?white:W,19,26)
+  line(silk?red:gold,x-3,y,x+2,y+1)
+  dot(silk?pink:sun,x-1,y)
+  dot('d99257',x-1,y+2);dot('824937',x,y+2)
   if(plate){crystal(17,28,-5,-5,M,H,W);gem(18,28,E)}
   if(kind==='lantern'||kind==='lanternmaid'){
     line(gold,x-2,y,x-5,y-1,x-8,y-2)
@@ -518,7 +582,12 @@ function roll(){
     line(kind==='ninja'?pink:gold,29,31,34,29)
     line(accent,30,36,26,38,19,38,14,35)
   }
-  // Work in head coordinates directly.
+  // The embroidered seam remains attached through each quarter turn.
+  basis(24,27,f)
+  line(S,-10,-4,-12,0,-10,5,-8,8)
+  line(L,-11,-2,-11,2,-9,6)
+  line(kind==='ninja'?red:gold,-10,4,-8,7,-7,7)
+  dot(W,-11,1)
   basis(hx,hy,f);head()
   // Fold the forearm across the chin on the inside of the turn.
   poly(ink,-9,5,-3,7,3,8,5,11,-2,13,-8,11,-10,8)
@@ -543,7 +612,12 @@ function render(id,action,index) {
     if(kind==='player'||kind==='ninja'){
       line(kind==='player'?M:red,16+lean,24,22+lean,26,28+lean,26,32+lean,24)
       line(kind==='player'?H:pink,19+lean,25,23+lean,26,27+lean,26)
-      gem(26+lean,27,kind==='player'?sun:pink)
+      if(kind==='player'){
+        line(S,17+lean,24,22+lean,27,28+lean,27)
+        line(L,18+lean,24,24+lean,26,29+lean,25)
+        line(W,20+lean,25,23+lean,26)
+        box(umber,26+lean,26,3,3);box(sun,26+lean,26,2,2);dot(white,26+lean,26)
+      } else gem(26+lean,27,pink)
     }
     if(hurt){
       // Struck pose, not a full red tint; preserve readability during invulnerability.

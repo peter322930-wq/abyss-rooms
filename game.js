@@ -2054,20 +2054,38 @@ function anomDrawProj(e) {
     const k = 1.6 / (2.6 - w); pts.push([x * k * s * 0.8, y * k * s * 0.8]);
   }
   cx.save(); cx.translate(e.x, e.y);
-  if (!real && !CTRL.dimFlash && Math.random() < 0.06) { cx.restore(); return; }   // 投影偶爾閃斷
+  // 投影持續可見，藉由晶核、眼睛和輪廓區分真身。
   const flash = !CTRL.dimFlash && e.flash > 0, inv = (e.inv ?? 0) > 0;
   cx.globalAlpha = real ? 1 : 0.42; cx.strokeStyle = flash ? "#ffffff" : real ? "#f4f6ff" : "#9a7ae0"; cx.lineWidth = real ? 2.2 : 1.5;
-  if (real) { cx.shadowColor = "#dfe6ff"; cx.shadowBlur = 18 * (G.bloomK || 0); }
+  if (real && G.bloomK && !G.lowFx) { cx.shadowColor = "#a18aff"; cx.shadowBlur = 12 * G.bloomK; }
   if (inv) cx.setLineDash([3, 4]);
   cx.beginPath();
   for (let i = 0; i < 16; i++) for (const b of [1, 2, 4, 8]) { const j = i ^ b; if (j > i) { cx.moveTo(pts[i][0], pts[i][1]); cx.lineTo(pts[j][0], pts[j][1]); } }
   cx.stroke(); cx.setLineDash([]); cx.shadowBlur = 0;
   cx.fillStyle = real ? "rgba(255,255,255,0.9)" : "rgba(180,138,255,0.6)"; for (const p of pts) { cx.beginPath(); cx.arc(p[0], p[1], real ? 2.2 : 1.6, 0, Math.PI * 2); cx.fill(); }
+  // 菱形晶核包住月瞳，內層高光與反射皆落在整數像素。
+  cx.globalAlpha = real ? 1 : .82;
+  const gem = (x,y,w,h,c) => { cx.fillStyle=c; cx.fillRect(x,y,w,h); };
+  for(let y=-9;y<=9;y++){
+    const d = 2 * Math.floor(7 * (1 - Math.abs(y) / 10));
+    gem(-d-3,y*2,2*d+6,2,"#0c0b24");
+    gem(-d-1,y*2,2*d+2,2,real ? (y<0?"#ffe3a0":"#b67946") : "#7d72be");
+    if(d>1) {
+      gem(-d+1,y*2,d-1,2,y<0?"#8965da":"#4e448a");
+      gem(0,y*2,d-1,2,y<0?"#544590":"#2c2a62");
+    }
+  }
+  if(real){
+    gem(-11,-2,22,6,"#19142a");gem(-8,-4,16,10,"#1c1431");
+    gem(-9,0,18,2,"#ffe88e");gem(-6,-2,12,6,"#ffca50");
+    gem(-2,-3,4,8,"#352034");gem(-4,-2,3,2,"#ffffe8");
+    gem(-1,-12,2,5,"#fff7cf");gem(-3,-10,6,1,"#fff7cf");
+  } else {gem(-7,0,14,2,"#c7b7ff");gem(-3,2,6,2,"#9e7ede");}
   cx.globalAlpha = 1; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = real ? "#ffffff" : "rgba(180,150,240,0.8)";
   cx.fillText(real ? _L("✦ 真身") : _L("投影"), 0, -e.r - 10);
   cx.restore();
 }
-// 整個畫面（鏡頭之外、介面之上）：房間切換的撕裂、偶爾的介面錯亂（只錯開幾像素、避開左上資訊框，不影響讀血量）
+// 背景專用的短暫錯位，必須在實體、危險提示和 HUD 之前繪製。
 function anomDrawScreen() {
   if (G.R?.floor !== 5 || !cv) return;
   const W = cv.width, H = cv.height;
@@ -5907,6 +5925,8 @@ function draw() {
   for (const [x, y] of BGC.lava) { const px = x * T, py = y * T; if (outsideView(px + T / 2, py + T / 2, T / 2)) continue; if (pixFloor && drawPixTile(st, 5, x, y, px, py)) continue; drawLavaTile(px, py, floorKind(px + 20, py + 20)); }
   for (const t of G.temps) if (t.tx < 0) drawRoomIce(t);   // 12-07 二王：全場結冰／冰封（整間一筆）
   for (const t of G.temps) { if (t.tx < 0 || outsideView(t.tx * T + T / 2, t.ty * T + T / 2, T / 2 + 3)) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } if (t.kind === "pwall") { drawPWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
+  // 撕裂只套用在背景，避免造成敵彈、投影位置、血量和地圖的視覺誤差。
+  if (G.R.floor === 5 && !CTRL.dimFlash && !G.lowFx && G.state === "play") anomDrawScreen();
   drawTorches();
   anomDrawUnder();   // 12-15 失序世界：碎片、時間區、裂縫、迴廊邊界
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
@@ -5971,7 +5991,6 @@ function draw() {
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
   drawBigMap();   // 12-05 點小地圖放大
-  if (!CTRL.dimFlash) anomDrawScreen();   // 12-15 失序世界：房間切換撕裂、偶爾的介面錯亂
 }
 // 12-02 靜態房間圖層快取：房間、門鎖狀態、木箱有沒有被打破、像素圖載好了沒、畫質、解析度，任何一個變了才重畫
 const BGC = { cv: null, ctx: null, info: null, grid: new Uint8Array(RW * RH), lava: [], torches: [], amb: [], plate: false, glints: [] };
@@ -6020,6 +6039,7 @@ function bakeRoom(F, st, pixFloor) {
       if (v === 4) { cx.fillStyle = "#a8dcf0"; cx.globalAlpha = 0.55; cx.fillRect(px + 1, py + 1, T - 2, T - 2); cx.globalAlpha = 1; cx.strokeStyle = "rgba(255,255,255,0.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(px + 8, py + 30); cx.lineTo(px + 20, py + 12); cx.lineTo(px + 32, py + 28); cx.moveTo(px + 14, py + 22); cx.lineTo(px + 26, py + 22); cx.stroke(); }
     }
     for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (G.room.grid[y][x] === 6) drawCover(x, y, x * T, y * T);
+    courtEtchings(G.R.floor);
     drawRoomDecor(F);
     if (gfxOn() && !BGC.plate) gfxBake();
     if (!lowVisuals() && !BGC.plate) {   // 四周暗角（以前每格畫一次全畫面的漸層）
@@ -6082,6 +6102,91 @@ function courtSprig(x, y, turn, color, flower) {
     box(2, -12, 1, 2, 4); box(2, -8, 1, 2, 4); box(2, -10, 1, 2, 5);
   }
 }
+// 只把靜態細節畫進房間底圖，不在碰撞區、水坑和出入口加裝飾。
+function courtEtchings(n) {
+  const onFloor = (x,y) => x>=43 && x<757 && y>=43 && y<437 && G.room.grid[Math.floor(y/T)]?.[Math.floor(x/T)] === 0;
+  const dab = (x,y,w,h,color) => { cx.fillStyle=color;cx.fillRect(Math.round(x),Math.round(y),w,h); };
+  cx.save();
+  if (n === 5) {
+    // 斷裂的星盤與八方刻度，投影穿越時仍能看清真身。
+    for (const r of [89,94,174,184,189]) {
+      const count = r*3;
+      for(let i=0;i<count;i++){
+        const a=i/count*TAU, xx=400+Math.cos(a)*r, yy=240+Math.sin(a)*r*.7;
+        if(!onFloor(xx,yy) || (i%57>46 && r!==189))continue;
+        dab(xx,yy,2,2,r===184?"#bfa0ff82":"#8c7eb25e");
+      }
+    }
+    for(let i=0;i<48;i++){
+      const a=i*TAU/48, k=i%6?4:10;
+      for(let j=0;j<k;j++){
+        const x=400+(175-j)*Math.cos(a), y=240+(175-j)*Math.sin(a)*.7;
+        if(onFloor(x,y)) dab(x,y,2,2,i%6?"#d9c58c70":"#eccb919c");
+      }
+      if(i%6===0)for(let j=-6;j<=6;j++){
+        const x=400+185*Math.cos(a), y=240+129.5*Math.sin(a)+j;
+        if(!onFloor(x,y))continue;
+        const d=4-Math.round(Math.abs(j)*.64);
+        dab(x-d,y,2*d+1,1,"#443460");
+        dab(x-d,y,1,1,"#f6cf87");dab(x+d,y,1,1,"#a999ea");
+        if(Math.abs(j)<3)dab(x,y,1,1,"#d0e5ff");
+      }
+    }
+    for(let i=0;i<156;i++){
+      const x=45+Math.floor(710*hashRoom(i,11,7)),y=50+Math.floor(376*hashRoom(i,15,33));
+      if(!onFloor(x,y))continue;
+      dab(x,y,1,1,"#b5c9ff97");
+      if(i%11===0){dab(x-2,y,5,1,"#cda0f985");dab(x,y-3,1,7,"#cda0f985");}
+    }
+    // 上下迴廊開放時不畫實牆。
+    for(const s of [0,1])for(let x=0;x<800;x+=8){
+      if(G.room.grid[s?11:0][Math.floor(x/T)]!==1)continue;
+      const y=s?449:31;
+      dab(x,y,8,2,"#7d6386");dab(x+1,y,4,1,"#d9a869");
+      dab(x+2,y+(s?4:-5),3,3,"#8f74ba");
+      dab(x+3,y+(s?4:-5),1,1,"#fae5b1");
+    }
+  } else if(BGC.plate) {
+    // 淺水、冰面、熔岩邊與暮光的短反射，避開可互動物。
+    const ponds = n===1?[[145,269],[721,376],[400,92],[107,238],[594,378]]:
+      n===2?[[110,277],[313,136],[485,110],[716,379]]:n===3?[[78,252],[663,380],[396,95]]:[[135,241],[617,387],[404,97]];
+    const hot=n===3, tint=n===1?"#ffd470":n===2?"#9feeff":hot?"#ff853d":"#ddaeff";
+    for(const [x,y] of ponds){
+      for(let i=0;i<48;i++){
+        const xx=x+Math.floor(hashRoom(x,i,31)*54)-27, yy=y+Math.floor(hashRoom(y,i,48)*61)-16;
+        if(!onFloor(xx-1,yy)||!onFloor(xx+11,yy))continue;
+        dab(xx,yy,3+(i*11%9),1+i%2,(hot?"#eb6427":n===4?"#cca0f7":"#64e5ea")+"25");
+        if(Math.abs(xx-x)<9)dab(xx-2,yy,3+(i*7%9),1,tint+(i%3?"77":"bf"));
+      }
+    }
+    // 苔石上的小楓葉、冰晶、炭火與幽境花瓣。
+    for(let i=0;i<23;i++){
+      const x=50+Math.floor(694*hashRoom(i,8,89)),y=76+Math.floor(354*hashRoom(i,33,29));
+      if(!onFloor(x,y) || (x>155 && x<645 && y>118 && y<355))continue;
+      const colors=[[],["#6f311d","#c35826","#eb9a3e"],["#2e5d85","#6ebbd2","#ddf7ff"],["#843120","#df723b","#ffbc54"],["#61447c","#bf76b3","#ffe1ee"]][n];
+      dab(x-3,y+1,8,2,"#030e1c68"); dab(x-2,y,5,2,colors[0]);dab(x-1,y-1,4,2,colors[1]);dab(x+2,y-2,2,2,colors[1]);dab(x,y-1,2,1,colors[2]);
+      if(n===1){dab(x-2,y-2,2,2,colors[1]);dab(x-4,y+2,3,1,colors[0]);}
+    }
+  }
+  cx.restore();
+}
+function courtyardAir(n,t) {
+  if (CTRL.dimFlash || G.particleTier===0 || n>4 || !BGC.plate) return;
+  const speed=n===1?155:n===2?19:n===3?-29:11, count=G.particleTier===2?24:11;
+  const color=n===1?"#b8f0ea":n===2?"#d6f7ff":n===3?"#ffc874":"#ffc4df";
+  cx.fillStyle=color;
+  for(let i=0;i<count;i++) {
+    const y=40+(((i*113+t*speed)%396)+396)%396, x=28+((i*179+(n===1?-y*.16:Math.sin(i+t*.86)*14)+766)%744);
+    if(outsideView(x,y,10))continue;
+    cx.globalAlpha=(n===1?.17:.50)*Math.min(1,(y-40)/36,(436-y)/36);
+    const ix=Math.floor(x),iy=Math.floor(y);
+    if(n===1){cx.fillRect(ix,iy,1,4);cx.fillRect(ix-1,iy+4,1,4);}
+    else {cx.fillRect(ix,iy,n===4?3:2,2);if(i%3===0)cx.fillRect(ix+1,iy-1,1,4);}
+  }
+  cx.globalAlpha=1;
+}
+
+
 function drawRoomDecor(F) {
   const g = G.room.grid, colors = COURT_COLORS[G.R.floor] || COURT_COLORS[1];
   for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
@@ -6131,7 +6236,7 @@ function prepareCourtReflections() {
   };
   if (BGC.plate) {
     add(VW / 2, 76, 10, colors[5]);
-    if (floor === 1) { add(111, 243, 8, "#7ed4d1"); add(591, 380, 7, "#8ee6e5"); }
+    if (floor === 1) { add(145, 269, 10, "#ffcf67"); add(721, 376, 9, "#ffcb65"); add(111, 243, 8, "#7ed4d1"); add(591, 380, 7, "#8ee6e5"); }
     if (floor === 2) { add(247, 365, 7, colors[5]); add(588, 381, 7, colors[5]); }
     if (floor === 3) { add(113, 372, 5, colors[5]); add(695, 374, 5, colors[5]); }
     if (floor === 4) { add(124, 245, 6, "#8cbcff"); add(591, 386, 7, "#8cbcff"); }
@@ -6158,6 +6263,7 @@ function drawCourtReflections(sec) {
 function drawAmbient(F) {
   const sec = performance.now() / 1000, floor = G.R.floor;
   drawCourtReflections(sec);
+  courtyardAir(floor,sec);
   for (const [x, y] of BGC.amb) {   // 12-02 只跑會動的格子（烘焙時挑好）
     if (outsideView(x * T + T / 2, y * T + T / 2, T / 2 + 4)) continue;
     if (G.room.grid[y][x] === 5) { const r5 = hashRoom(x, y, 11), ph = (sec * 0.7 + r5 * 5) % 1, bx = x * T + 8 + Math.floor(r5 * 22), by = y * T + 10 + Math.floor((r5 * 97) % 20);   // 熔岩氣泡：慢慢鼓起、破掉冒一點火星
@@ -6215,7 +6321,7 @@ function drawRoomLighting(F) {
 // ③怪物和玩家腳下影子 ④光裡飄的灰塵 ⑤每關淡淡的色調。設定「光影效果 開／關」，低畫質自動關。
 // 暗層畫在怪物和子彈「底下」：只有地板變暗，戰鬥要看的東西亮度不變。
 function gfxOn() { return CTRL.gfx !== false && !G.gfxOff && !lowVisuals(); }   // G.gfxOff：測試截圖用
-const GFX_DARK = { 1: "10,16,12", 2: "6,12,26", 3: "22,7,5", 4: "13,7,24" }, GFX_A = { 1: 0.5, 2: 0.46, 3: 0.42, 4: 0.52 };
+const GFX_DARK = { 1: "10,16,12", 2: "6,12,26", 3: "22,7,5", 4: "13,7,24", 5: "12,10,34" }, GFX_A = { 1: 0.5, 2: 0.46, 3: 0.42, 4: 0.52, 5: 0.30 };
 const GFX_TINT = { 1: "70,140,90", 2: "80,150,255", 3: "255,110,50", 4: "170,110,255", 5: "120,90,200" };
 function gfxBake() {
   const g = G.room.grid, at = (x, y) => (y < 0 || y >= RH || x < 0 || x >= RW) ? 1 : g[y][x];
@@ -6764,6 +6870,11 @@ function drawPlayerStatus() {
   if (P.burnT > 0) for (let i = 0; i < 3; i++) { const fx = P.x - 8 + i * 8, h = 8 + 4 * Math.sin(t * 12 + i * 2); cx.fillStyle = "rgba(255,120,40,0.85)"; cx.fillRect(Math.round(fx - 2), Math.round(P.y - 18 - h), 4, Math.round(h)); cx.fillStyle = "#ffd25a"; cx.fillRect(Math.round(fx - 1), Math.round(P.y - 18 - h * 0.5), 2, Math.round(h * 0.5)); }
   if (P.grabId) { cx.strokeStyle = "#3f9a3a"; cx.lineWidth = 3; for (let i = 0; i < 3; i++) { const y0 = P.y - 12 + i * 10, ph = t * 3 + i; cx.beginPath(); cx.ellipse(P.x, y0, 15, 5, Math.sin(ph) * 0.2, 0, TAU); cx.stroke(); } cx.fillStyle = "#7ad45a"; for (let i = 0; i < 4; i++) cx.fillRect(Math.round(P.x - 14 + i * 9), Math.round(P.y - 14 + (i % 2) * 14), 3, 3); }
 }
+function drawHeldWeapon(w, ws, sw) {
+    drawSwingTrail(w, sw);
+    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
+    else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
+}
 function drawPlayerBody() {
   if (G.PL.length > 1) {   // co-op marker: colored ring + name; downed players are a grey ghost
     cx.strokeStyle = G.P.col; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 13, 15, 6, 0, 0, TAU); cx.stroke();
@@ -6790,13 +6901,14 @@ function drawPlayerBody() {
   if (ps) {
     const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w;   // 11-30: 48x48 detailed skins are drawn 1:1
     cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
+    const ws = wSpr(G.P.weapons[G.P.wi]), sw = swingPose(w);
+    // 朝上舉槍時人物在槍身前，讓兜帽與雙眼不會整個被槍托蓋住。
+    const behind = !w.melee && Math.sin(G.P.aim) < -.73;
+    if (behind) drawHeldWeapon(w,ws,sw);
     blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
     if (!(G.P.rollT > 0)) drawArmOn(G.P, G.P.x, G.P.y);   // 12-13 身上穿的盔甲
     if (G.P.mossSh > 0) { cx.strokeStyle = "rgba(138,208,122,0.85)"; cx.lineWidth = 2; cx.setLineDash([4, 3]); cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 11, 0, TAU); cx.stroke(); cx.setLineDash([]); }   // 苔甲
-    const ws = wSpr(G.P.weapons[G.P.wi]), sw = swingPose(w);
-    drawSwingTrail(w, sw);
-    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4 - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
-    else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
+    if (!behind) drawHeldWeapon(w,ws,sw);
     if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 7, 0, TAU); cx.stroke(); }
     if (G.P.buffT > 0) { cx.strokeStyle = "rgba(184,168,255,0.7)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 10, 0, TAU); cx.stroke(); }
     return;
@@ -7019,8 +7131,8 @@ function boxA() {
 function hudBegin(region) {
   if (region === "map" && HL.side && HL.sCtx) { sClear(); HL.sDirty = true; HL.sw = true; setCx(HL.sCtx); return; }
   if (HL.dock && HL.ctx) { setCx(HL.ctx); if (region === "box") cx.globalAlpha = boxA(); return; }
-  if (isTouch) cx.globalAlpha = region === "map" ? HL.mapA : HL.a;
-  if (region === "box") cx.globalAlpha = (isTouch ? HL.a : 1) * boxA();
+  cx.globalAlpha = region === "map" ? HL.mapA : HL.a;
+  if (region === "box") cx.globalAlpha = HL.a * boxA();
 }
 function hudEnd() { cx.globalAlpha = 1; if (HL.dock || HL.sw) { HL.sw = false; setCx(null); } }
 function hudFrameStart() { HL.used = false; }
@@ -7039,9 +7151,9 @@ function drawHud() {
   cx.save(); camApply(cx); drawExitGuide(); drawCoopGuide(); cx.restore(); camArrows(); drawNpcDialog(); if (isTouch) btnFade();   // 12-05 引導箭頭是房間座標 → 跟著鏡頭
   if (G.waitTxt) { cx.save(); cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(G.waitTxt).width + 18; cx.globalAlpha = 0.72; cx.fillStyle = "#0b0c14"; cx.fillRect(VW / 2 - w / 2, 4, w, 20); cx.globalAlpha = 1; cx.fillStyle = "#ffd25a"; cx.fillText(G.waitTxt, VW / 2, 14); cx.restore(); }   // 12-03 連線：誰在做選擇（不擋畫面）
   if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
-  else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
-    HL.a += ((hudNear(0, 0, HL.boxW, HL.boxH) ? 0.22 : 0.78) - HL.a) * 0.2;
-    HL.mapA += ((hudNear(HL.mapX, 0, VW, HL.mapH) ? 0.22 : 0.78) - HL.mapA) * 0.2;
+  else {   // 桌面與手機共用避讓，桌面閒置時維持完整不透明度。
+    HL.a += ((hudNear(0, 0, HL.boxW, HL.boxH) ? 0.22 : isTouch ? 0.78 : 1) - HL.a) * 0.2;
+    HL.mapA += ((hudNear(HL.mapX, 0, VW, HL.mapH) ? 0.22 : isTouch ? 0.78 : 0.92) - HL.mapA) * 0.2;
   }
   // 狀態與遺物只整理一次。字寬量測、底板與實際繪製共用相同結果。
   const states = hudStatus(), counts = new Map();
@@ -7118,7 +7230,7 @@ function drawHud() {
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
   // 12-05 玩家：小地圖太小 → 框加大，而且照這層看得到的房間範圍自動放大、置中（以前固定 9×9 格，房間只擠在一角）
-  const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : Math.round((isTouch && !HL.dock ? 112 : 150) * hudK()),   /* 12-11 設定「介面大小」 */ mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
+  const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : Math.round((isTouch && !HL.dock ? 112 : HL.dock ? 150 : 124) * hudK()),   /* 12-11 設定「介面大小」 */ mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
   let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const c of G.floorMap.values()) if (c.seen) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
   if (x1 < x0) { x0 = x1 = G.room.x; y0 = y1 = G.room.y; }
   const S = Math.max(9, Math.min(isTouch && !HL.dock ? 24 : 30, Math.floor((BOX - 10) / Math.max(x1 - x0 + 1, y1 - y0 + 1, 4))));
@@ -8652,6 +8764,115 @@ const HUB_SPOTS = /** @type {any} */ ({
 // ---------------------------------------------------------------- 背景（地板、牆）烘一次：原生解析度畫，畫的時候放大 2 倍
 function hubRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function hubCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")); g.imageSmoothingEnabled = false; return { c, g }; }
+// 原生 1px 嵌線、磚縫和釉面。只在第一次造訪該房間時繪製，使用獨立亂數。
+function hubInlay(R, g, W, H) {
+  const garden = R === "farm", kiln = R === "work", hall = R === "hall", main = R === "main";
+  const rng = hubRng(W + (garden ? 73 : 31)), chip = n => Math.floor(rng() * n);
+  const ink = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); };
+  const leaf = (x, y, dir, tone, bright) => {
+    for (let i=0;i<5;i++) {
+      const dy = Math.floor(i*.65), l = Math.min(2,i,4-i);
+      ink(x+dir*i,y-dy-l,1,l+2,"#09221e");
+      ink(x+dir*i,y-dy-l,1,l+1,tone);
+      if(i>0 && i<4) ink(x+dir*i,y-dy-l,1,1,bright);
+    }
+  };
+  const strand = (x,y,n) => {
+    for(let i=0;i<n;i++) {
+      x+=chip(3)-1; ink(x,y+i*3,1,4,"#33513a");
+      leaf(x,y+i*3,i%2?-1:1,i%3?"#3f7142":"#56844a",i%3?"#7c9b4c":"#a9b857");
+    }
+    ink(x,y+n*3,1,2,"#6aac88");
+  };
+  const t = garden?86:64;
+  g.save();
+  if(!kiln) {
+    // 頂部細亮邊與非對稱的礦脈，保留平靜、低對比的行走面。
+    for(let y=t;y<258;y+=20) for(let x=16;x<W-34;x+=20){
+      if((main||hall) && Math.abs(x+10-W/2)<21 && y>(main?100:60)) continue;
+      if(garden && y>128 && y<178) continue;
+      ink(x+1,y+1,18,1,"#93cbc21c");
+      ink(x+1,y+2,1,17,"#b2d7b312");
+      ink(x+3+chip(8),y+1,3+chip(5),1,"#9ccec525");
+      ink(x+15,y+17,4,2,"#04161324");
+      if (chip(4)===0) {
+        let xx=x+3+chip(10);
+        for(let k=0;k<4+chip(5);k++) {
+          ink(xx,y+k+1,2,1,"#06181854"); ink(xx+2,y+k+1,1,1,"#a4d6b324");
+          xx+=chip(3)-1;
+        }
+      }
+      if(!hall && (chip(10)===0 || (x===16||x>W-57 || y>237) && chip(2)===0)){
+        for(let j=0;j<8;j++){
+          const u=x+2+chip(10),v=y-1+chip(4);
+          ink(u,v,2+chip(4),2,"#132c23");ink(u+1,v,2,1,chip(2)?"#426138":"#60753d");
+        }
+        if(chip(3)===0)leaf(x+9,y+1,1,"#467347","#94af59");
+      }
+    }
+    // 銅鑄隔扇與月牙鉚釘。
+    if(!garden) for(let x=16;x<W-20;x+=12){
+      ink(x,57,11,1,"#634d31");ink(x+2,58,7,3,"#1e4943");ink(x+3,58,5,1,"#487164");
+      ink(x,61,11,1,"#071e20");ink(x+5,59,1,2,"#d4a460");
+    }
+  } else {
+    for(let j=0;j<510;j++){
+      const x=18+chip(W-53),y=65+chip(197);
+      if(x<188 && y>116 && y<206)continue;
+      ink(x,y,4+chip(13),1,chip(2)?"#ffc68a12":"#190f1835");
+      if(j%11===0){ink(x+2,y-1,5,1,"#30151980");ink(x+4,y,2,1,"#33131788");}
+    }
+    for (const y of [69,238]) for(let x=20;x<W-24;x+=24){
+      ink(x,y,23,4,"#21101a");ink(x+1,y,21,1,"#b87c43");ink(x+1,y+1,21,2,"#69402a");
+      for(const dx of [2,19]){ink(x+dx,y+1,2,2,"#291b21");ink(x+dx,y+1,1,1,"#f4bc77");}
+    }
+  }
+  if (main||hall) {
+    const x=W/2, top=hall?65:113;
+    for(const s of [-1,1]) for(let y=top;y<264;y++){
+      const f=(y-top)%12;
+      ink(x+s*13,y,1,1,f===5?"#f5c973":"#a76a37");
+      ink(x+s*10,y,1,1,"#63232a");
+      ink(x+s*(7+Math.floor(Math.abs(f-6)/2)),y,1,1,f===6?"#ffc372":"#cf7046");
+      if(f%4===0)ink(x+s*5,y,1,1,"#b34c36");
+    }
+    for(const y of (hall?[97,157,217]:[153,213])){
+      for(let dy=-5;dy<=5;dy++){
+        const l=Math.floor(Math.sqrt(26-dy*dy));
+        ink(x-l,y+dy,l*2+1,1,"#eebd6c");
+        if(dy<4 && dy>-6)ink(x-l+2,y+dy,Math.max(0,l*2-1),1,"#812d2b");
+      }
+      ink(x+3,y-1,3,1,"#ffda89");ink(x+4,y-2,1,3,"#ffda89");
+    }
+  }
+  // 燈下倒影與雨水淺灘。位置固定，不在更新迴圈中重新分配。
+  const pools=main?[[85,108],[384,111],[208,204],[268,204],[107,233],[344,184]]:
+        garden?[[70,120],[238,134],[391,100],[525,110],[586,230]]:
+        hall?[[116,106],[523,105],[229,206],[413,204]]:[[124,184],[401,196],[580,142]];
+  for(const [x,y] of pools){
+    for(let j=0;j<34;j++){
+      const k=chip(19), xx=x+chip(22)-12;
+      ink(xx,y+k,2+chip(14),1,kiln?"#ffaf4e17":"#60cec71c");
+      if(j%4===0)ink(x-4+chip(7),y+k,1+chip(5),1,kiln?"#ffbd695c":"#fcdb8463");
+    }
+  }
+  if(!kiln){
+    if(!hall) for(let x=18;x<W-18;x+=22+chip(24)) {
+      strand(x,2+chip(4),5+chip(11)); strand(x+6,4,3+chip(5));
+    }
+    for(let x=4;x<W-5;x+=6+chip(7)){
+      if(main && Math.abs(x-W/2)<26)continue;
+      for(let j=0;j<4;j++) {
+        const y=H-5-chip(12), xx=x+chip(6)-3;
+        leaf(xx,y,j%2?1:-1,j===3?"#53713e":"#224637",j===3?"#a4ae56":"#477749");
+        if(j===2 && !chip(6)){ ink(xx-1,y-2,3,1,"#e39095");ink(xx,y-3,1,3,"#ffccc0");ink(xx,y-2,1,1,"#ffe497"); }
+      }
+    }
+  }
+  g.restore();
+}
+
+
 function hubBakeRoom(R) {
   const rm = HUB_ROOMS[R], W = rm.w / 2, H = rm.h / 2, { c, g } = hubCanvas(W, H), rnd = hubRng(R === "main" ? 11 : R === "farm" ? 22 : R === "hall" ? 44 : 33);
   const r = (x, y, w, h, col) => { if (w > 0 && h > 0) { g.fillStyle = col; g.fillRect(x, y, w, h); } };
@@ -8741,9 +8962,10 @@ function hubBakeRoom(R) {
       r(mid + d * 2 - 1, y + h, 2, 2, "#f4cd74");
     }
   }
+  hubInlay(R, g, W, H);
   return c;
 }
-// 光影圖：概念圖同一套算法（環境光 × 點光分 5 階＋暗角分 6 階）。乘法圖負責變暗、加光圖負責超過 1 的亮處
+// 光影圖：靜態柔光，避免大廳營火周圍明顯的同心色帶。乘法圖負責變暗、加光圖負責超過 1 的亮處
 function hubBakeLight(R) {
   const rm = HUB_ROOMS[R], W = rm.w / 2, H = rm.h / 2, L = new Float32Array(W * H * 3);
   for (let i = 0; i < W * H; i++) { L[i * 3] = rm.amb[0]; L[i * 3 + 1] = rm.amb[1]; L[i * 3 + 2] = rm.amb[2]; }
@@ -8751,12 +8973,12 @@ function hubBakeLight(R) {
     const c = [1, 3, 5].map((i) => parseInt(col.slice(i, i + 2), 16) / 255);
     for (let y = Math.max(0, Math.floor(ly - rad / 1.25)); y <= Math.min(H - 1, Math.ceil(ly + rad / 1.25)); y++) for (let x = Math.max(0, Math.floor(lx - rad)); x <= Math.min(W - 1, Math.ceil(lx + rad)); x++) {
       const d = Math.hypot(x - lx, (y - ly) * 1.25) / rad; if (d >= 1) continue;
-      const f = Math.ceil((1 - d) * 5) / 5 * k, i = (y * W + x) * 3; L[i] += f * c[0]; L[i + 1] += f * c[1]; L[i + 2] += f * c[2];
+      const f = (1 - d) * (1 - d) * (1 + 2 * d) * k, i = (y * W + x) * 3; L[i] += f * c[0]; L[i + 1] += f * c[1]; L[i + 2] += f * c[2];
     }
   }
   const m = hubCanvas(W, H), a = hubCanvas(W, H), md = m.g.createImageData(W, H), ad = a.g.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const v0 = Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2)), v = Math.ceil((1 - Math.min(1, Math.max(0, v0 - 0.75)) * 0.77) * 6) / 6, i = y * W + x;
+    const v0 = Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2)), v = 1 - Math.min(1, Math.max(0, v0 - 0.75)) * 0.62, i = y * W + x;
     for (let ch = 0; ch < 3; ch++) { const l = L[i * 3 + ch] * v; md.data[i * 4 + ch] = Math.min(255, l * 255); ad.data[i * 4 + ch] = Math.max(0, Math.min(255, (l - 1) * 110)); }
     md.data[i * 4 + 3] = 255; ad.data[i * 4 + 3] = 255;
   }
@@ -8958,7 +9180,7 @@ function hubDraw() {
     if (R !== "main" && (rm.L || rm.R) && Math.abs(HUB.y - rm.doorY) < 70 && (rm.R ? HUB.x > rm.w - 170 : HUB.x < 170)) bubble(rm.R ? rm.w - 90 : 90, rm.doorY - 120, rm.R ? _L("往右走回大廳 →") : _L("← 往左走回大廳"));
   }
   cx.restore();
-  if (!HUB.modal) { cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(R === "main" ? (isTouch ? _L("左半邊拖曳移動・點 NPC 直接走過去") : _L("WASD 移動・E 互動・也可以直接點 NPC")) : R === "hall" ? (isTouch ? _L("左半邊拖曳移動・點牆上的成就牌直接走過去") : _L("WASD 移動・E 查看・也可以直接點牆上的成就牌")) : (isTouch ? _L("左半邊拖曳移動・點門口直接走回大廳") : _L("WASD 移動・E 互動・也可以直接點門口走回大廳")), VW / 2, VH - 10); }
+  if (!HUB.modal) { cx.fillStyle = "rgba(3,17,19,0.84)"; cx.fillRect(0,VH-23,VW,23); cx.fillStyle="#52644b"; cx.fillRect(0,VH-23,VW,1); cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#e0e5ca"; cx.fillText(R === "main" ? (isTouch ? _L("左半邊拖曳移動・點 NPC 直接走過去") : _L("WASD 移動・E 互動・也可以直接點 NPC")) : R === "hall" ? (isTouch ? _L("左半邊拖曳移動・點牆上的成就牌直接走過去") : _L("WASD 移動・E 查看・也可以直接點牆上的成就牌")) : (isTouch ? _L("左半邊拖曳移動・點門口直接走回大廳") : _L("WASD 移動・E 互動・也可以直接點門口走回大廳")), VW / 2, VH - 10); }
   hubToastDraw(); fadeDraw();
 }
 function fadeDraw() { if (HUB.fade > 0) { cx.fillStyle = `rgba(5,4,12,${HUB.fade.toFixed(3)})`; cx.fillRect(0, 0, VW, VH); } }
@@ -8992,10 +9214,16 @@ function ovalPlate(x, y, A, B, p, tail, gem) {
   for (let j = -B; j < B; j++) { cx.fillStyle = j < -B * 0.4 ? p.hi : j < B * 0.35 ? p.rim : p.lo; row(j, r(j)); }
   if (tail) { cx.fillStyle = p.lo; cx.fillRect(xc - 2 * U, yc + B * U, 4 * U, U); cx.fillRect(xc - U, yc + (B + 1) * U, 2 * U, U); }
   let top = true; for (let j = -B; j < B; j++) { const hw = Math.min(r(j) - 1, r(j - 1), r(j + 1)); if (hw <= 0) continue; cx.fillStyle = top ? p.sh : p.fill; top = false; row(j, hw); }
+  if (p === PLATE_DARK && B >= 6) {
+    cx.fillStyle = "#22493e"; row(-B + 2, Math.max(1,r(-B + 2)-4));
+    cx.fillStyle = "#183932"; row(-B + 3, Math.max(1,r(-B + 3)-4));
+    cx.fillStyle = "#6d603c"; row(B - 2, Math.max(1,r(B - 2)-5));
+  }
   if (gem) for (const s of [-1, 1]) { const gx = xc + s * (r(0) - 3) * U - U; cx.fillStyle = p.out; cx.fillRect(gx - U, yc - 2 * U, 4 * U, 4 * U); cx.fillStyle = gem; cx.fillRect(gx, yc - U, 2 * U, 2 * U); cx.fillStyle = "#ffffff"; cx.fillRect(gx, yc - U, U, U); }
   return { xc, yc };
 }
 function sign(x, y, t1, t2, col) {
+  if (x < HUB.camX - 60 || x > HUB.camX + VW + 60 || y < HUB.camY || y > HUB.camY + VH + SIGN_H) return;
   const B = 10; cx.font = "12px Cubic11, sans-serif"; const w1 = cx.measureText(t1).width; cx.font = "10px Cubic11, sans-serif"; const w2 = cx.measureText(t2).width;
   const A = Math.max(ovNeed(w1 / 2, 12, B), ovNeed(w2 / 2, 13, B)) + 3;   // +3 格留給兩端的寶石
   const { xc, yc } = ovalPlate(x, y - SIGN_H + (B + 1) * OV_U, A, B, PLATE_DARK, true, col);

@@ -416,20 +416,38 @@ function anomDrawProj(e) {
     const k = 1.6 / (2.6 - w); pts.push([x * k * s * 0.8, y * k * s * 0.8]);
   }
   cx.save(); cx.translate(e.x, e.y);
-  if (!real && !CTRL.dimFlash && Math.random() < 0.06) { cx.restore(); return; }   // 投影偶爾閃斷
+  // 投影持續可見，藉由晶核、眼睛和輪廓區分真身。
   const flash = !CTRL.dimFlash && e.flash > 0, inv = (e.inv ?? 0) > 0;
   cx.globalAlpha = real ? 1 : 0.42; cx.strokeStyle = flash ? "#ffffff" : real ? "#f4f6ff" : "#9a7ae0"; cx.lineWidth = real ? 2.2 : 1.5;
-  if (real) { cx.shadowColor = "#dfe6ff"; cx.shadowBlur = 18 * (G.bloomK || 0); }
+  if (real && G.bloomK && !G.lowFx) { cx.shadowColor = "#a18aff"; cx.shadowBlur = 12 * G.bloomK; }
   if (inv) cx.setLineDash([3, 4]);
   cx.beginPath();
   for (let i = 0; i < 16; i++) for (const b of [1, 2, 4, 8]) { const j = i ^ b; if (j > i) { cx.moveTo(pts[i][0], pts[i][1]); cx.lineTo(pts[j][0], pts[j][1]); } }
   cx.stroke(); cx.setLineDash([]); cx.shadowBlur = 0;
   cx.fillStyle = real ? "rgba(255,255,255,0.9)" : "rgba(180,138,255,0.6)"; for (const p of pts) { cx.beginPath(); cx.arc(p[0], p[1], real ? 2.2 : 1.6, 0, Math.PI * 2); cx.fill(); }
+  // 菱形晶核包住月瞳，內層高光與反射皆落在整數像素。
+  cx.globalAlpha = real ? 1 : .82;
+  const gem = (x,y,w,h,c) => { cx.fillStyle=c; cx.fillRect(x,y,w,h); };
+  for(let y=-9;y<=9;y++){
+    const d = 2 * Math.floor(7 * (1 - Math.abs(y) / 10));
+    gem(-d-3,y*2,2*d+6,2,"#0c0b24");
+    gem(-d-1,y*2,2*d+2,2,real ? (y<0?"#ffe3a0":"#b67946") : "#7d72be");
+    if(d>1) {
+      gem(-d+1,y*2,d-1,2,y<0?"#8965da":"#4e448a");
+      gem(0,y*2,d-1,2,y<0?"#544590":"#2c2a62");
+    }
+  }
+  if(real){
+    gem(-11,-2,22,6,"#19142a");gem(-8,-4,16,10,"#1c1431");
+    gem(-9,0,18,2,"#ffe88e");gem(-6,-2,12,6,"#ffca50");
+    gem(-2,-3,4,8,"#352034");gem(-4,-2,3,2,"#ffffe8");
+    gem(-1,-12,2,5,"#fff7cf");gem(-3,-10,6,1,"#fff7cf");
+  } else {gem(-7,0,14,2,"#c7b7ff");gem(-3,2,6,2,"#9e7ede");}
   cx.globalAlpha = 1; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = real ? "#ffffff" : "rgba(180,150,240,0.8)";
   cx.fillText(real ? "✦ 真身" : "投影", 0, -e.r - 10);
   cx.restore();
 }
-// 整個畫面（鏡頭之外、介面之上）：房間切換的撕裂、偶爾的介面錯亂（只錯開幾像素、避開左上資訊框，不影響讀血量）
+// 背景專用的短暫錯位，必須在實體、危險提示和 HUD 之前繪製。
 function anomDrawScreen() {
   if (G.R?.floor !== 5 || !cv) return;
   const W = cv.width, H = cv.height;

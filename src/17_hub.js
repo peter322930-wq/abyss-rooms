@@ -150,6 +150,115 @@ const HUB_SPOTS = /** @type {any} */ ({
 // ---------------------------------------------------------------- 背景（地板、牆）烘一次：原生解析度畫，畫的時候放大 2 倍
 function hubRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function hubCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d")); g.imageSmoothingEnabled = false; return { c, g }; }
+// 原生 1px 嵌線、磚縫和釉面。只在第一次造訪該房間時繪製，使用獨立亂數。
+function hubInlay(R, g, W, H) {
+  const garden = R === "farm", kiln = R === "work", hall = R === "hall", main = R === "main";
+  const rng = hubRng(W + (garden ? 73 : 31)), chip = n => Math.floor(rng() * n);
+  const ink = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); };
+  const leaf = (x, y, dir, tone, bright) => {
+    for (let i=0;i<5;i++) {
+      const dy = Math.floor(i*.65), l = Math.min(2,i,4-i);
+      ink(x+dir*i,y-dy-l,1,l+2,"#09221e");
+      ink(x+dir*i,y-dy-l,1,l+1,tone);
+      if(i>0 && i<4) ink(x+dir*i,y-dy-l,1,1,bright);
+    }
+  };
+  const strand = (x,y,n) => {
+    for(let i=0;i<n;i++) {
+      x+=chip(3)-1; ink(x,y+i*3,1,4,"#33513a");
+      leaf(x,y+i*3,i%2?-1:1,i%3?"#3f7142":"#56844a",i%3?"#7c9b4c":"#a9b857");
+    }
+    ink(x,y+n*3,1,2,"#6aac88");
+  };
+  const t = garden?86:64;
+  g.save();
+  if(!kiln) {
+    // 頂部細亮邊與非對稱的礦脈，保留平靜、低對比的行走面。
+    for(let y=t;y<258;y+=20) for(let x=16;x<W-34;x+=20){
+      if((main||hall) && Math.abs(x+10-W/2)<21 && y>(main?100:60)) continue;
+      if(garden && y>128 && y<178) continue;
+      ink(x+1,y+1,18,1,"#93cbc21c");
+      ink(x+1,y+2,1,17,"#b2d7b312");
+      ink(x+3+chip(8),y+1,3+chip(5),1,"#9ccec525");
+      ink(x+15,y+17,4,2,"#04161324");
+      if (chip(4)===0) {
+        let xx=x+3+chip(10);
+        for(let k=0;k<4+chip(5);k++) {
+          ink(xx,y+k+1,2,1,"#06181854"); ink(xx+2,y+k+1,1,1,"#a4d6b324");
+          xx+=chip(3)-1;
+        }
+      }
+      if(!hall && (chip(10)===0 || (x===16||x>W-57 || y>237) && chip(2)===0)){
+        for(let j=0;j<8;j++){
+          const u=x+2+chip(10),v=y-1+chip(4);
+          ink(u,v,2+chip(4),2,"#132c23");ink(u+1,v,2,1,chip(2)?"#426138":"#60753d");
+        }
+        if(chip(3)===0)leaf(x+9,y+1,1,"#467347","#94af59");
+      }
+    }
+    // 銅鑄隔扇與月牙鉚釘。
+    if(!garden) for(let x=16;x<W-20;x+=12){
+      ink(x,57,11,1,"#634d31");ink(x+2,58,7,3,"#1e4943");ink(x+3,58,5,1,"#487164");
+      ink(x,61,11,1,"#071e20");ink(x+5,59,1,2,"#d4a460");
+    }
+  } else {
+    for(let j=0;j<510;j++){
+      const x=18+chip(W-53),y=65+chip(197);
+      if(x<188 && y>116 && y<206)continue;
+      ink(x,y,4+chip(13),1,chip(2)?"#ffc68a12":"#190f1835");
+      if(j%11===0){ink(x+2,y-1,5,1,"#30151980");ink(x+4,y,2,1,"#33131788");}
+    }
+    for (const y of [69,238]) for(let x=20;x<W-24;x+=24){
+      ink(x,y,23,4,"#21101a");ink(x+1,y,21,1,"#b87c43");ink(x+1,y+1,21,2,"#69402a");
+      for(const dx of [2,19]){ink(x+dx,y+1,2,2,"#291b21");ink(x+dx,y+1,1,1,"#f4bc77");}
+    }
+  }
+  if (main||hall) {
+    const x=W/2, top=hall?65:113;
+    for(const s of [-1,1]) for(let y=top;y<264;y++){
+      const f=(y-top)%12;
+      ink(x+s*13,y,1,1,f===5?"#f5c973":"#a76a37");
+      ink(x+s*10,y,1,1,"#63232a");
+      ink(x+s*(7+Math.floor(Math.abs(f-6)/2)),y,1,1,f===6?"#ffc372":"#cf7046");
+      if(f%4===0)ink(x+s*5,y,1,1,"#b34c36");
+    }
+    for(const y of (hall?[97,157,217]:[153,213])){
+      for(let dy=-5;dy<=5;dy++){
+        const l=Math.floor(Math.sqrt(26-dy*dy));
+        ink(x-l,y+dy,l*2+1,1,"#eebd6c");
+        if(dy<4 && dy>-6)ink(x-l+2,y+dy,Math.max(0,l*2-1),1,"#812d2b");
+      }
+      ink(x+3,y-1,3,1,"#ffda89");ink(x+4,y-2,1,3,"#ffda89");
+    }
+  }
+  // 燈下倒影與雨水淺灘。位置固定，不在更新迴圈中重新分配。
+  const pools=main?[[85,108],[384,111],[208,204],[268,204],[107,233],[344,184]]:
+        garden?[[70,120],[238,134],[391,100],[525,110],[586,230]]:
+        hall?[[116,106],[523,105],[229,206],[413,204]]:[[124,184],[401,196],[580,142]];
+  for(const [x,y] of pools){
+    for(let j=0;j<34;j++){
+      const k=chip(19), xx=x+chip(22)-12;
+      ink(xx,y+k,2+chip(14),1,kiln?"#ffaf4e17":"#60cec71c");
+      if(j%4===0)ink(x-4+chip(7),y+k,1+chip(5),1,kiln?"#ffbd695c":"#fcdb8463");
+    }
+  }
+  if(!kiln){
+    if(!hall) for(let x=18;x<W-18;x+=22+chip(24)) {
+      strand(x,2+chip(4),5+chip(11)); strand(x+6,4,3+chip(5));
+    }
+    for(let x=4;x<W-5;x+=6+chip(7)){
+      if(main && Math.abs(x-W/2)<26)continue;
+      for(let j=0;j<4;j++) {
+        const y=H-5-chip(12), xx=x+chip(6)-3;
+        leaf(xx,y,j%2?1:-1,j===3?"#53713e":"#224637",j===3?"#a4ae56":"#477749");
+        if(j===2 && !chip(6)){ ink(xx-1,y-2,3,1,"#e39095");ink(xx,y-3,1,3,"#ffccc0");ink(xx,y-2,1,1,"#ffe497"); }
+      }
+    }
+  }
+  g.restore();
+}
+
+
 function hubBakeRoom(R) {
   const rm = HUB_ROOMS[R], W = rm.w / 2, H = rm.h / 2, { c, g } = hubCanvas(W, H), rnd = hubRng(R === "main" ? 11 : R === "farm" ? 22 : R === "hall" ? 44 : 33);
   const r = (x, y, w, h, col) => { if (w > 0 && h > 0) { g.fillStyle = col; g.fillRect(x, y, w, h); } };
@@ -239,9 +348,10 @@ function hubBakeRoom(R) {
       r(mid + d * 2 - 1, y + h, 2, 2, "#f4cd74");
     }
   }
+  hubInlay(R, g, W, H);
   return c;
 }
-// 光影圖：概念圖同一套算法（環境光 × 點光分 5 階＋暗角分 6 階）。乘法圖負責變暗、加光圖負責超過 1 的亮處
+// 光影圖：靜態柔光，避免大廳營火周圍明顯的同心色帶。乘法圖負責變暗、加光圖負責超過 1 的亮處
 function hubBakeLight(R) {
   const rm = HUB_ROOMS[R], W = rm.w / 2, H = rm.h / 2, L = new Float32Array(W * H * 3);
   for (let i = 0; i < W * H; i++) { L[i * 3] = rm.amb[0]; L[i * 3 + 1] = rm.amb[1]; L[i * 3 + 2] = rm.amb[2]; }
@@ -249,12 +359,12 @@ function hubBakeLight(R) {
     const c = [1, 3, 5].map((i) => parseInt(col.slice(i, i + 2), 16) / 255);
     for (let y = Math.max(0, Math.floor(ly - rad / 1.25)); y <= Math.min(H - 1, Math.ceil(ly + rad / 1.25)); y++) for (let x = Math.max(0, Math.floor(lx - rad)); x <= Math.min(W - 1, Math.ceil(lx + rad)); x++) {
       const d = Math.hypot(x - lx, (y - ly) * 1.25) / rad; if (d >= 1) continue;
-      const f = Math.ceil((1 - d) * 5) / 5 * k, i = (y * W + x) * 3; L[i] += f * c[0]; L[i + 1] += f * c[1]; L[i + 2] += f * c[2];
+      const f = (1 - d) * (1 - d) * (1 + 2 * d) * k, i = (y * W + x) * 3; L[i] += f * c[0]; L[i + 1] += f * c[1]; L[i + 2] += f * c[2];
     }
   }
   const m = hubCanvas(W, H), a = hubCanvas(W, H), md = m.g.createImageData(W, H), ad = a.g.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const v0 = Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2)), v = Math.ceil((1 - Math.min(1, Math.max(0, v0 - 0.75)) * 0.77) * 6) / 6, i = y * W + x;
+    const v0 = Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2)), v = 1 - Math.min(1, Math.max(0, v0 - 0.75)) * 0.62, i = y * W + x;
     for (let ch = 0; ch < 3; ch++) { const l = L[i * 3 + ch] * v; md.data[i * 4 + ch] = Math.min(255, l * 255); ad.data[i * 4 + ch] = Math.max(0, Math.min(255, (l - 1) * 110)); }
     md.data[i * 4 + 3] = 255; ad.data[i * 4 + 3] = 255;
   }
@@ -456,7 +566,7 @@ function hubDraw() {
     if (R !== "main" && (rm.L || rm.R) && Math.abs(HUB.y - rm.doorY) < 70 && (rm.R ? HUB.x > rm.w - 170 : HUB.x < 170)) bubble(rm.R ? rm.w - 90 : 90, rm.doorY - 120, rm.R ? "往右走回大廳 →" : "← 往左走回大廳");
   }
   cx.restore();
-  if (!HUB.modal) { cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(220,220,235,0.7)"; cx.fillText(R === "main" ? (isTouch ? "左半邊拖曳移動・點 NPC 直接走過去" : "WASD 移動・E 互動・也可以直接點 NPC") : R === "hall" ? (isTouch ? "左半邊拖曳移動・點牆上的成就牌直接走過去" : "WASD 移動・E 查看・也可以直接點牆上的成就牌") : (isTouch ? "左半邊拖曳移動・點門口直接走回大廳" : "WASD 移動・E 互動・也可以直接點門口走回大廳"), VW / 2, VH - 10); }
+  if (!HUB.modal) { cx.fillStyle = "rgba(3,17,19,0.84)"; cx.fillRect(0,VH-23,VW,23); cx.fillStyle="#52644b"; cx.fillRect(0,VH-23,VW,1); cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#e0e5ca"; cx.fillText(R === "main" ? (isTouch ? "左半邊拖曳移動・點 NPC 直接走過去" : "WASD 移動・E 互動・也可以直接點 NPC") : R === "hall" ? (isTouch ? "左半邊拖曳移動・點牆上的成就牌直接走過去" : "WASD 移動・E 查看・也可以直接點牆上的成就牌") : (isTouch ? "左半邊拖曳移動・點門口直接走回大廳" : "WASD 移動・E 互動・也可以直接點門口走回大廳"), VW / 2, VH - 10); }
   hubToastDraw(); fadeDraw();
 }
 function fadeDraw() { if (HUB.fade > 0) { cx.fillStyle = `rgba(5,4,12,${HUB.fade.toFixed(3)})`; cx.fillRect(0, 0, VW, VH); } }
@@ -490,10 +600,16 @@ function ovalPlate(x, y, A, B, p, tail, gem) {
   for (let j = -B; j < B; j++) { cx.fillStyle = j < -B * 0.4 ? p.hi : j < B * 0.35 ? p.rim : p.lo; row(j, r(j)); }
   if (tail) { cx.fillStyle = p.lo; cx.fillRect(xc - 2 * U, yc + B * U, 4 * U, U); cx.fillRect(xc - U, yc + (B + 1) * U, 2 * U, U); }
   let top = true; for (let j = -B; j < B; j++) { const hw = Math.min(r(j) - 1, r(j - 1), r(j + 1)); if (hw <= 0) continue; cx.fillStyle = top ? p.sh : p.fill; top = false; row(j, hw); }
+  if (p === PLATE_DARK && B >= 6) {
+    cx.fillStyle = "#22493e"; row(-B + 2, Math.max(1,r(-B + 2)-4));
+    cx.fillStyle = "#183932"; row(-B + 3, Math.max(1,r(-B + 3)-4));
+    cx.fillStyle = "#6d603c"; row(B - 2, Math.max(1,r(B - 2)-5));
+  }
   if (gem) for (const s of [-1, 1]) { const gx = xc + s * (r(0) - 3) * U - U; cx.fillStyle = p.out; cx.fillRect(gx - U, yc - 2 * U, 4 * U, 4 * U); cx.fillStyle = gem; cx.fillRect(gx, yc - U, 2 * U, 2 * U); cx.fillStyle = "#ffffff"; cx.fillRect(gx, yc - U, U, U); }
   return { xc, yc };
 }
 function sign(x, y, t1, t2, col) {
+  if (x < HUB.camX - 60 || x > HUB.camX + VW + 60 || y < HUB.camY || y > HUB.camY + VH + SIGN_H) return;
   const B = 10; cx.font = "12px Cubic11, sans-serif"; const w1 = cx.measureText(t1).width; cx.font = "10px Cubic11, sans-serif"; const w2 = cx.measureText(t2).width;
   const A = Math.max(ovNeed(w1 / 2, 12, B), ovNeed(w2 / 2, 13, B)) + 3;   // +3 格留給兩端的寶石
   const { xc, yc } = ovalPlate(x, y - SIGN_H + (B + 1) * OV_U, A, B, PLATE_DARK, true, col);

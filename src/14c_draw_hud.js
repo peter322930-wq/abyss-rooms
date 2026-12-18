@@ -218,8 +218,8 @@ function boxA() {
 function hudBegin(region) {
   if (region === "map" && HL.side && HL.sCtx) { sClear(); HL.sDirty = true; HL.sw = true; setCx(HL.sCtx); return; }
   if (HL.dock && HL.ctx) { setCx(HL.ctx); if (region === "box") cx.globalAlpha = boxA(); return; }
-  if (isTouch) cx.globalAlpha = region === "map" ? HL.mapA : HL.a;
-  if (region === "box") cx.globalAlpha = (isTouch ? HL.a : 1) * boxA();
+  cx.globalAlpha = region === "map" ? HL.mapA : HL.a;
+  if (region === "box") cx.globalAlpha = HL.a * boxA();
 }
 function hudEnd() { cx.globalAlpha = 1; if (HL.dock || HL.sw) { HL.sw = false; setCx(null); } }
 function hudFrameStart() { HL.used = false; }
@@ -238,9 +238,9 @@ function drawHud() {
   cx.save(); camApply(cx); drawExitGuide(); drawCoopGuide(); cx.restore(); camArrows(); drawNpcDialog(); if (isTouch) btnFade();   // 12-05 引導箭頭是房間座標 → 跟著鏡頭
   if (G.waitTxt) { cx.save(); cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(G.waitTxt).width + 18; cx.globalAlpha = 0.72; cx.fillStyle = "#0b0c14"; cx.fillRect(VW / 2 - w / 2, 4, w, 20); cx.globalAlpha = 1; cx.fillStyle = "#ffd25a"; cx.fillText(G.waitTxt, VW / 2, 14); cx.restore(); }   // 12-03 連線：誰在做選擇（不擋畫面）
   if (HL.dock && HL.ctx) { HL.ctx.save(); HL.ctx.setTransform(1, 0, 0, 1, 0, 0); HL.ctx.clearRect(0, 0, HL.el.width, HL.el.height); HL.ctx.restore(); HL.dirty = true; }
-  else if (isTouch) {   // 橫向：擋到東西就淡出（每幀往目標靠 20%）
-    HL.a += ((hudNear(0, 0, HL.boxW, HL.boxH) ? 0.22 : 0.78) - HL.a) * 0.2;
-    HL.mapA += ((hudNear(HL.mapX, 0, VW, HL.mapH) ? 0.22 : 0.78) - HL.mapA) * 0.2;
+  else {   // 桌面與手機共用避讓，桌面閒置時維持完整不透明度。
+    HL.a += ((hudNear(0, 0, HL.boxW, HL.boxH) ? 0.22 : isTouch ? 0.78 : 1) - HL.a) * 0.2;
+    HL.mapA += ((hudNear(HL.mapX, 0, VW, HL.mapH) ? 0.22 : isTouch ? 0.78 : 0.92) - HL.mapA) * 0.2;
   }
   // 狀態與遺物只整理一次。字寬量測、底板與實際繪製共用相同結果。
   const states = hudStatus(), counts = new Map();
@@ -317,7 +317,7 @@ function drawHud() {
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
   // 12-05 玩家：小地圖太小 → 框加大，而且照這層看得到的房間範圍自動放大、置中（以前固定 9×9 格，房間只擠在一角）
-  const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : Math.round((isTouch && !HL.dock ? 112 : 150) * hudK()),   /* 12-11 設定「介面大小」 */ mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
+  const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : Math.round((isTouch && !HL.dock ? 112 : HL.dock ? 150 : 124) * hudK()),   /* 12-11 設定「介面大小」 */ mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
   let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const c of G.floorMap.values()) if (c.seen) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
   if (x1 < x0) { x0 = x1 = G.room.x; y0 = y1 = G.room.y; }
   const S = Math.max(9, Math.min(isTouch && !HL.dock ? 24 : 30, Math.floor((BOX - 10) / Math.max(x1 - x0 + 1, y1 - y0 + 1, 4))));
