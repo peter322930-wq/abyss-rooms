@@ -5,7 +5,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/peter322930-wq/abyss-rooms)](https://github.com/peter322930-wq/abyss-rooms/releases)
 
-[![Abyss Rooms: scan or click to play](docs/card.png)](https://abyss.wujiegames.com/?s=github)
+[![深淵房間・月影苔庭，點擊開始遊戲](art/share.jpg)](https://abyss.wujiegames.com/?s=github)
+
+**[v3.33 月影苔庭](MOONCOURT.md)**　[本機試玩](PLAY-LOCAL.md) · [中文說明](#中文說明) · [更新紀錄](https://github.com/peter322930-wq/abyss-rooms/releases/tag/v3.33)
 
 A free top-down roguelike shooter you can play in the browser, on PC or on your phone.
 
@@ -25,24 +27,25 @@ I design the game, play it, and decide what goes in. The whole thing is vibe cod
 
 | | |
 |---|---|
-| ![Floor 1 – Mossy Cellar](docs/claude_scene1.png) | ![Floor 3 – Lava Temple](docs/claude_scene3.png) |
+| ![月影苔庭首領戰](docs/mooncourt-boss.png) | ![四房大廳](docs/mooncourt-hub.png) |
 
 ## What's in it
 
 You clear a room to open the doors, pick up weapons and relics, and fight the boss at the end of each floor. Then you choose: take your crystals home, or keep going deeper for a bigger multiplier. If you die down there, you only keep 30%.
 
-Right now there are 18 weapons, 30 relics, 21 kinds of enemies and 4 bosses (one of them is hidden). Some other stuff:
+Explore five floors, including the Rift. Back in the four-room hub, you can grow crops and cook before your next run.
 
 - On floor 1 there's an Altar of Greed. Stand on it and the floor gets harder, but the boss drops twice the crystals.
 - Artifacts are rare red-named weapons. The first one is a broom. It knocks enemies across the room and does zero damage. You can find it, or buy it for 1000 crystals.
 - A collection screen keeps everything you've picked up or run into, with pictures.
 - 5 difficulties. New players start on Ultra Easy: relics multiply each other instead of adding up and the caps go way higher, so a run gets silly fast (half crystals, no Endless, no leaderboard, no achievements). The hardest one, Doom, unlocks with 5 rubies.
 - Endless mode, and a Mana mode where every shot costs MP.
-- 4 characters, permanent upgrades, 70 achievements, 10 skins.
+- Unlock characters, upgrades, achievements and skins.
 - Online co-op for up to 4 people with a room code.
 - A weekly leaderboard for the most crystals brought back in one run (website only). If the connection drops at the end of a run, the result is kept on your device and sent next time.
 - After a run you can make a result card to share.
-- English and Traditional Chinese.
+- Traditional Chinese, Simplified Chinese, English, Japanese and Korean.
+- Turn bloom on or off, adjust its intensity, and choose particle and graphics settings.
 
 ## Controls
 
@@ -57,19 +60,19 @@ Right now there are 18 weapons, 30 relics, 21 kinds of enemies and 4 bosses (one
 
 ## Run it locally
 
-No install needed. Serve the folder with any static web server:
+On Windows with Node.js 18 or later, double-click `Play-Abyss.cmd`. You can also run `npm start` or serve this folder with Python.
 
 ```
-python -m http.server 8000
+python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then open <http://localhost:8000/>. Locally, progress is saved in the browser.
+For the Python server, open <http://127.0.0.1:8000/?api=0&localplay=1>. Locally, progress is saved in the browser.
 
 On the official site, crystals, upgrades and characters are stored on a small progress server (`server/abyss_api.py`, Python standard library only). The server uses its own price list and caps the crystals per run, so editing values in the browser console doesn't stick. To test it locally: `python server/dev_server.py`, then open <http://127.0.0.1:8765/?api=1>.
 
 ## Development
 
-- Source code lives in `src/` (21 modules). `game.js` is generated, so edit `src/` and then run `node tools/build.js`.
+- Run `npm ci` for development dependencies. Source code lives in `src/`. `game.js` is generated, so edit `src/` and then run `node tools/build.js`.
 - `node tools/test_all.js` runs every check before a release:
   - `src/` and `game.js` in sync
   - data-table checks (typos, broken references)
@@ -77,7 +80,7 @@ On the official site, crystals, upgrades and characters are stored on a small pr
   - TypeScript type check
   - map generator test (6,000 floors)
   - a headless browser bot that actually plays the game and fails on any JS error
-- All pixel art is drawn by code: `pip install pillow`, then `python art/claude_src/gen.py`.
+- See [MOONCOURT.md](MOONCOURT.md) for the sprite generators, atlas build and browser tests.
 
 | Path | What it is |
 |---|---|
@@ -96,7 +99,7 @@ On the official site, crystals, upgrades and characters are stored on a small pr
 
 ## How it was made
 
-I'm not a programmer, this game is vibe coded. I come up with the ideas, play every build, and bring in feedback from my friends and players. Claude writes the code, the code-drawn pixel art and the English translation, and every release has to pass the automated tests above. The music is made by real people on OpenGameArt (CC0 / CC-BY) and credited in `CREDITS.md` and in the game.
+I'm not a programmer, this game is vibe coded. I come up with the ideas, play every build, and bring in feedback from my friends and players. Claude helped with the original code, pixel art and English translation. The Mooncourt update also used Codex. Each release goes through automated tests. The music is made by real people on OpenGameArt (CC0 / CC-BY) and credited in `CREDITS.md` and in the game.
 
 ## Feedback
 
@@ -118,19 +121,22 @@ If you like the game, you can buy me a coffee: [ko-fi.com/peter322930](https://k
 
 玩法：清完房間才會開門，撿武器、選遺物，打倒每層的 Boss 之後要選，帶著結晶回家，還是賭一把繼續往下（倍率會變高，但死了只剩 30%）。
 
-目前有 18 把武器、30 種遺物、21 種怪物、4 隻 Boss（有一隻是隱藏的）。另外還有：
+**v3.33 月影苔庭** 更新了五層場景、角色、生物、裝備和戰鬥介面。四房大廳可種植作物、烹調料理，吃下金穗麵包後，下一局會自動攻擊。
+
+Windows 安裝 Node.js 18 以上版本後，解壓縮原始碼並雙擊 `Play-Abyss.cmd` 即可試玩。詳見[本機說明](PLAY-LOCAL.md)。
 
 - 第 1 層的貪婪祭壇：站上去這層會變難，但 Boss 掉的結晶變兩倍
 - 紅字的「神器」：第一把是掃帚，可以把怪掃飛但完全沒傷害，可以撿到，也可以用 1000 結晶買
 - 收藏圖鑑：拿過的東西、遇過的怪都會記下來，有圖有說明
 - 5 種難度：第一次玩會自動選「究極簡單」，遺物效果改成互相相乘、上限放很寬，越疊越爆（結晶減半、不能開無盡、不上排行榜、不算成就）；最難的「終焉」要 5 顆紅寶石解鎖
 - 無盡模式、藍量模式（每次攻擊扣 MP）
-- 4 個角色、永久升級、70 個成就、10 種造型
+- 解鎖角色、永久升級、成就和造型
 - 最多 4 人連線（房間代碼）
 - 本週排行（網站版才有）；結算時網路斷掉，結晶會先存在手機上，下次打開自動補存
 - 結算後可以產生戰績卡分享
-- 繁體中文和英文
+- 支援繁體中文、簡體中文、英文、日文及韓文
+- 暫停後可調整泛光開關、強度、畫質和粒子數量
 
-製作方式：我不會寫程式，這款遊戲是用 vibe coding 完成的。遊戲的點子、測試和要加什麼是我決定的，也會參考朋友和玩家的意見；程式、用程式畫的像素美術和英文翻譯是 Claude 寫的，每次更新都要先通過自動測試。音樂是 OpenGameArt 上真人做的免費授權曲。
+製作方式：我不會寫程式，這款遊戲是用 vibe coding 完成的。遊戲的點子、測試和要加什麼是我決定的，也會參考朋友和玩家的意見；原版程式、像素美術和英文翻譯有 Claude 協助，月影苔庭改版也使用了 Codex。每次更新都要先通過自動測試。音樂是 OpenGameArt 上真人做的免費授權曲。
 
 開發方式：改 `src/` → `node tools/build.js` → `node tools/test_all.js`，開發紀錄在 `DEV.md`。

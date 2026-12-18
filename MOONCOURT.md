@@ -1,6 +1,8 @@
-# 深淵房間 · 月影苔庭 M5
+# 深淵房間 · 月影苔庭 v3.33
 
-這份可試玩的開發副本合併了 GitHub v3.23 的改動和 2026 年 12 月 18 日讀到的正式站公開前端（入口版本 202612181337）。正式站的遊戲模組由公開 game.js 分拆，重新加回翻譯包裝後已核對與取得的原檔一致，再合併這輪變更。沒有從你的 Windows 取得未發布的原始碼。專案裡的 server 仍是公開 GitHub 版本，請保留現行正式服的後端、設定及玩家資料。
+[進入遊戲](https://abyss.wujiegames.com/) · [本機試玩](PLAY-LOCAL.md) · [開發說明](DEV.md)
+
+這個版本對應正式站前端 `202612181946`。它整合了 v3.32 的遊戲內容與月影苔庭改版，包含第五層失序世界、四房大廳、田園、料理、金穗麵包自動攻擊及遺物組合技。公開倉庫的 `server/` 沿用 v3.23，與正式服後端版本有別。本機試玩使用瀏覽器存檔。
 
 ## 試玩
 
@@ -8,18 +10,17 @@
 
 泛光預設自動，可自行選開或關。選關或將強度設成 0，繪製時會跳過泛光。選效能畫質時，自動泛光也會關閉。畫面上仍有燈籠、月色與攻擊提示本身的顏色。低階手機建議從效能、泛光關、低粒子開始。設定只儲存在目前瀏覽器。
 
-## 版本與回復
+## 畫面與操作
 
-M1 加入畫質設定，M2 更新四層庭院，M3 重繪玩家、敵人與物件，M4 更新介面和品牌圖，M5 納入正式站新增的第五層失序世界、四房大廳、料理、遺物組合技和其他遊戲邏輯。M5 保留 74 組原有大廳素材與原本教學錄影，更新大廳的地板、照明、招牌與選單，並重繪失序世界地磚。
-
-- M5 的還原包包含 S1 至 S3 及 M1 至 M5 的 Git 記錄。用 Restore-Checkpoints.cmd 另建資料夾檢查。要取用這一輪美術前的開發狀態，可以在還原的 Git 專案執行 `git worktree add --detach ../before-art S3`。
-- 舊標記尚未合併 12 月 18 日的正式站前端。正式站復原請使用發布工具為當次上線建立的備份，不要用 S3 或 M4 直接取代正式站。
-- 本機已開發的專案可能更新。先在本機保留原始碼及未提交修改，確認入口與公開版本一致，再合併差異。只有獨立的前端更新包包含發布工具。不要上傳整個開發資料夾。
+- 重繪大廳、玩家、生物、首領與裝備共 176 組素材、408 幀，其中 74 組是大廳素材。第五層的空間撕裂只影響背景。
+- 新圖鑑提示每次列出最多兩個名稱。劇情與成就優先顯示，暫停時保留後續提示。房客只會看到自己的收錄通知。
+- 修正失序世界跨越邊界時的多人位置預測。離線啟動器不再請求站上的社群服務。
 
 ## 素材與測試
 
 以 src/ 為準，建置流程見 DEV.md。更改模組依賴後先跑 `node tools/phase3_modules.js --write --regen`，再跑 `node tools/build.js`。遊戲不需要即時生成圖片。
 
 - 靜態庭院存放於 art/moon/。每次按需載入一張，快取保留兩個主題。碰撞、門鎖、危險區、子彈、道具、角色與 UI 均由程式繪製。
-- 動畫與圖示的重建入口在 art/claude_src/，使用 Node 執行 moon_player.js、moon_monsters.cjs、moon_loot.cjs、moon_world.cjs 和 moon_hud.cjs。要修改圖格大小或幀數，記得同步修改 art/claude/manifest.json。最後用 `python -I tools/build_atlas.py` 重建圖集，需要 Pillow。
+- 動畫與圖示的重建入口在 art/claude_src/，使用 Node 執行 moon_player.js、moon_monsters.cjs、moon_loot.cjs、moon_world.cjs、moon_hub.cjs 和 moon_hud.cjs。要修改圖格大小或幀數，記得同步修改 art/claude/manifest.json。最後用 `python -I tools/build_atlas.py` 重建圖集，需要 Pillow。
 - 執行 `node tools/test_all.js`，再執行 `node tools/run_pages.js`。執行 `node tests/moon_rooms_test.js ../rooms` 可用固定角色位置和測試彈幕比較五層與泛光開關。執行 `node tests/moon_hub_test.js ../hub` 會重跑大廳、田園、工坊、料理與成就廳的瀏覽器測試。兩者都使用測試檔案與本機資料。
+- 執行 `node tests/codex_notices_test.js` 檢查圖鑑通知與手機版面。執行 `node tools/bench_moon.js` 比較泛光及低效能設定。若有舊版前端目錄，可另執行 `node tests/save_compat.cjs <舊版前端目錄>` 測試進度往返。
