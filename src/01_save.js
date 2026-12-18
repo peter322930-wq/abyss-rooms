@@ -141,10 +141,10 @@ const REF_IN = "abyss_ref_in";
 function refTake() { try { const u = new URL(location.href), r = (u.searchParams.get("ref") || "").toUpperCase(); if (u.searchParams.has("ref")) { u.searchParams.delete("ref"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); } if (/^[A-Z0-9]{6,12}$/.test(r)) localStorage.setItem(REF_IN, r); } catch { } }
 function refClaim() {
   let r = null; try { r = localStorage.getItem(REF_IN); } catch { } if (!r) return;
-  const clearRef = () => { try { if (localStorage.getItem(REF_IN) === r) localStorage.removeItem(REF_IN); } catch { } };
-  api("refgift", { ref: r }).then((j) => { clearRef(); ACC.msg = `🎁 朋友送你 💎${j.gift}！可以去買永久升級　`; SFX.pick(); }).catch((e) => {
-    if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) clearRef();
-  }).finally(() => { if (G.state === "lobby") renderLobby(); });
+  // 12-15 修：只有成功或被明確拒收才清掉代碼；斷線／逾時／限流留著下次打開再試；清之前確認還是同一個代碼（舊請求不刪新代碼）
+  const drop = () => { try { if (localStorage.getItem(REF_IN) === r) localStorage.removeItem(REF_IN); } catch { } };
+  api("refgift", { ref: r }).then((j) => { drop(); ACC.msg = `🎁 朋友送你 💎${j.gift}！可以去買永久升級　`; SFX.pick(); }).catch((e) => { if (apiPermFail(e)) drop(); })
+    .finally(() => { if (G.state === "lobby") renderLobby(); });
 }
 const acctFmt = (a) => a ? a.replace(/(.{4})(?=.)/g, "$1-") : "";
 let profileRequest = 0;
@@ -168,7 +168,7 @@ async function accSwitch() {
   renderLobby();
 }
 // buy / set through the server; on failure show the reason and re-render with the server's numbers
-function accRunStart(endless, diff, mana = false, daily = false, merch = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
+function accRunStart(endless, diff, mana = false, daily = false, merch = false, dish = false) {   // the server notes when the run began (R.sid travels with the "continue" save)
   if (!ACC.on || (!ACC.ok && !ACC.boot) || !G.R || G.R.sandbox || G.R.sid || startingRuns.has(G.R.startKey)) return;
   const run = G.R, key = run.startKey = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
   const pending = { acct: ACC.acct, armor: new Set(), end: null };
@@ -177,7 +177,7 @@ function accRunStart(endless, diff, mana = false, daily = false, merch = false) 
   const register = () => {
     if (!ACC.ok || (pending.acct && pending.acct !== ACC.acct)) return null;
     pending.acct = ACC.acct;
-    return api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch }, true);
+    return api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch, dish: !!dish }, true);
   };
   const request = ACC.ok ? register() : ACC.boot.then(register);
   request.then(j => typeof j?.run === "string" ? j.run : "", () => "")
@@ -203,6 +203,8 @@ function accRunStart(endless, diff, mana = false, daily = false, merch = false) 
 const startingRuns = new Map();
 // 12-04 玩家社區：正式開放（要有伺服器帳號才能發，本機離線模式也顯示入口）
 const COMM_ON = true;
+// 伺服器明確拒收（不會再成功）＝4xx，但 408 逾時、429 限流是暫時的；沒有狀態碼（斷線）也是暫時的
+const apiPermFail = (e) => !!(e && e.status && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429);
 // 同一局只允許一個進行中的結算，含等待網路重試的時間。
 const settlingRuns = new Set();
 function accRunEnd(res, run = G.R, acct = ACC.acct) {   // -> shows what the server actually booked under the result screen
@@ -218,9 +220,9 @@ function accRunEnd(res, run = G.R, acct = ACC.acct) {   // -> shows what the ser
   const send = (n) => {
     if (acct !== ACC.acct) { settlingRuns.delete(sid); return; }
     settlingRuns.add(sid);
-    api("end", body).then((j) => { settlingRuns.delete(sid); endPendingDel(sid); achCheck(); if (G.R === run && COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.hold ? `　🔓 扣押的 ${j.hold} 結晶已歸還` : "") + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.sysRank ? `　◆ 系統結晶榜第 ${j.sysRank} 名` : "") + (j.syslRank ? `　◆ 系統輪數榜第 ${j.syslRank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
+    api("end", { ...body, acct }).then((j) => { settlingRuns.delete(sid); endPendingDel(sid); achCheck(); if (G.R === run && COMM_ON && $("bToComm")) { const b = $("bToComm"); b.style.display = ""; b.onclick = () => { location.href = "community/?share=" + encodeURIComponent(sid); }; }   /* 12-04 結算後可以把這局發到玩家社區 */ if (el()) el().textContent = j.capped ? `⚠ 伺服器核對後只認列 ${j.got} 結晶（超過這一局可能拿到的上限）。` : `✔ 已存到伺服器（目前結晶 ${meta.crystals}）` + (j.hold ? `　🔓 扣押的 ${j.hold} 結晶已歸還` : "") + (j.rank ? `　🥇 本週${j.endless ? "無盡" : "一般"}排行第 ${j.rank} 名` : "") + (j.recG ? "　📣 刷新本週幽幽之王紀錄！" : "") + (j.recR ? "　📣 刷新本週不存在之物紀錄！" : "") + (j.riftRank ? `　🌀 失序世界榜第 ${j.riftRank} 名` : "") + (j.sysRank ? `　◆ 系統結晶榜第 ${j.sysRank} 名` : "") + (j.syslRank ? `　◆ 系統輪數榜第 ${j.syslRank} 名` : "") + (j.daily && j.dailyRank ? `　📅 今日挑戰第 ${j.dailyRank} 名` : ""); })
     .catch((e) => {
-      if (e.status && e.status < 500 && e.status !== 429 && e.status !== 408) { settlingRuns.delete(sid); endPendingDel(sid); if (el()) el().textContent = "⚠ 結算失敗：" + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
+      if (apiPermFail(e)) { settlingRuns.delete(sid); endPendingDel(sid); if (el()) el().textContent = "⚠ 結算失敗：" + e.message; return; }   // 伺服器明確拒收（例如已經結算過）就不再重送
       if (n < 3) { if (el()) el().textContent = "☁ 網路不穩，重新結算中…"; setTimeout(() => send(n + 1), 4000 * (n + 1)); }
       else {
         settlingRuns.delete(sid);
@@ -232,17 +234,17 @@ function accRunEnd(res, run = G.R, acct = ACC.acct) {   // -> shows what the ser
 }
 // 12-02 結算補送：朋友回報死在幽幽之王結晶沒存到（那局的結算沒送到伺服器）。送出前先記在 localStorage，成功或被明確拒收才刪
 const END_PENDING = "abyss_end_pending";
-function endPendingGet() { try { const a = JSON.parse(localStorage.getItem(END_PENDING) || "[]"); return Array.isArray(a) ? a.filter((b) => b?.run) : []; } catch { return []; } }
-function endPendingAdd(b, acct = ACC.acct) { try { const a = endPendingGet().filter((x) => x.run !== b.run); a.push({ ...b, acct, at: Date.now() }); localStorage.setItem(END_PENDING, JSON.stringify(a.slice(-5))); return true; } catch { storageWarning(); return false; } }
+function endPendingGet() { try { const a = JSON.parse(localStorage.getItem(END_PENDING) || "[]"); return Array.isArray(a) ? a.filter((b) => b && typeof b.run === "string" && b.run) : []; } catch { return []; } }
+function endPendingAdd(b, acct = ACC.acct) { try { const a = endPendingGet().filter((x) => x.run !== b.run); a.push({ ...b, acct, at: Date.now() }); localStorage.setItem(END_PENDING, JSON.stringify(a.slice(-8))); return true; } catch { storageWarning(); return false; } }
 function endPendingDel(sid) { try { const a = endPendingGet().filter((x) => x.run !== sid); if (a.length) localStorage.setItem(END_PENDING, JSON.stringify(a)); else localStorage.removeItem(END_PENDING); } catch { } }
 function endPendingFlush() {
   const all = [];
   for (const b of endPendingGet()) {
     if (Date.now() - (b.at || 0) > (b.sys ? 29 : 2.5) * 86400000) { endPendingDel(b.run); continue; }
     if (b.acct !== ACC.acct || settlingRuns.has(b.run)) continue;   // 保留到原帳號登入再補送
-    const { acct, at, ...body } = b; settlingRuns.add(b.run);
-    all.push(api("end", body).then((j) => { endPendingDel(b.run); ACC.msg = `☁ 補存了上次沒存到的結晶 ${j.got} 顆　`; if (G.state === "lobby") renderLobby(); })
-      .catch((e) => { if (e.status && e.status < 500 && e.status !== 429 && e.status !== 408) endPendingDel(b.run); })
+    const { at, ...body } = b; settlingRuns.add(b.run);
+    all.push(api("end", body).then((j) => { endPendingDel(b.run); if (body.acct !== ACC.acct) return; ACC.msg = `☁ 補存了上次沒存到的結晶 ${j.got} 顆　`; if (G.state === "lobby") renderLobby(); })
+      .catch((e) => { if (apiPermFail(e)) endPendingDel(b.run); })
       .finally(() => settlingRuns.delete(b.run)));
   }
   return Promise.allSettled(all);
@@ -256,4 +258,28 @@ addEventListener("online", () => {
 });
 const lv = (id) => meta.up[id] ?? 0;
 
-export { ACC, COMM_ON, accDo, accInit, accRunEnd, accRunStart, accSwitch, acctFmt, api, lv, meta, readSigned, saveNow, saveSoon, signSave, startingRuns };
+// 12-15 主人：全服廣播——有人刷新本週「打倒最深的幽幽之王／不存在之物」紀錄時，正在玩的人畫面上方淡入一行字，幾秒後淡出。
+// 每 15 秒問伺服器一次 news（分頁在背景、沒連上伺服器就不問）；第一次只拿伺服器時間，不補之前的
+const NEWS = { since: 0, busy: false, q: [], on: false };
+function newsTick() {
+  if (NEWS.busy || !ACC.on || !ACC.ok || document.hidden) return;
+  NEWS.busy = true;
+  api("news", { since: NEWS.since }).then((j) => { NEWS.since = j.now || NEWS.since; for (const e of j.ev || []) newsShow(e); }).catch(() => { }).finally(() => { NEWS.busy = false; });
+}
+function newsShow(e) {
+  const boss = e.kind === "rift" ? "不存在之物" : "幽幽之王", icon = e.kind === "rift" ? "⟁" : "👑";
+  NEWS.q.push(i18nAny(`📣 全服廣播：${icon} ${e.name} 打倒了第 ${e.depth} 層的${boss}，刷新本週紀錄！`));
+  if (!NEWS.on) newsNext();
+}
+function newsNext() {
+  const txt = NEWS.q.shift(); if (!txt) { NEWS.on = false; return; }
+  NEWS.on = true;
+  const el = document.createElement("div"); el.className = "newsCast"; el.textContent = txt;
+  el.style.cssText = "position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:60;pointer-events:none;max-width:86vw;padding:10px 18px;border-radius:10px;background:rgba(12,8,24,.82);border:1px solid #dfe6ff;color:#f4f6ff;font:15px Cubic11,sans-serif;text-align:center;box-shadow:0 0 18px rgba(180,138,255,.45);opacity:0;transition:opacity .6s";
+  document.body.appendChild(el);
+  requestAnimationFrame(() => { el.style.opacity = "1"; });
+  setTimeout(() => { el.style.opacity = "0"; }, 5600);
+  setTimeout(() => { el.remove(); newsNext(); }, 6300);
+}
+if (ACC.on && typeof window !== "undefined") { setInterval(newsTick, 15000); setTimeout(newsTick, 3000); }
+export { ACC, COMM_ON, accDo, accInit, accRunEnd, accRunStart, accSwitch, acctFmt, api, apiPermFail, lv, meta, newsShow, readSigned, saveNow, saveSoon, signSave, startingRuns };

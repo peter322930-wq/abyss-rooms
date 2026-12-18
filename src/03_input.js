@@ -77,7 +77,7 @@ cv.addEventListener("mousedown", (e) => {
   if (e.button !== 0 || fakeMouse(e) || G.state !== "play" || G.mapBig) return;
   pointMouse(e); mouse.down = true;
 });
-addEventListener("mouseup", (e) => { if (e.button === 0) mouse.down = false; }, true);
+addEventListener("mouseup", (e) => { if (e.button === 0 && !fakeMouse(e)) mouse.down = false; }, true);
 // touch: left half = floating joystick, buttons on the right
 const stick = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }; const touchBtn = { fire: false };
 const stickEl = $("stick"), knobEl = $("knob"), fireFingers = new Set();

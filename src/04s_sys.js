@@ -2,6 +2,8 @@ import { $, G } from './00_setup.js';
 import { ACC, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { DF, banner, enterFloor, enterGhost, merchBag, saveRun } from './04_run.js';
+import { farmDishWill } from './04c_farm.js';
+import { enterRift, riftAvail } from './04x_anomaly.js';
 import { burst } from './06c_damage.js';
 import { endRun, setState } from './11_panels.js';
 import { NET } from './12_net.js';
@@ -17,7 +19,7 @@ const SYS_FIGHT = "abyss_sys_fight";
 function sysOn() { return true; }   // 12-09 主人說「直接上正式服」→ 全面開放（之前只認路徑含 rogue_sys 或本機）
 function sysPicked() { return sysOn() && !NET.role && !!DATA.difficulty[meta.diff]?.sys; }
 function sysLives(p) { return (Number(p?.revive) || 0) + 1; }
-function sysBossN() { const R = G.R; return R?.sys && R.floor !== 4 ? 1 + GEN.rng(R.seed + R.depth * 7919 + 31).int(DF().bossMax ?? 3) : 1; }
+function sysBossN() { const R = G.R; return R?.sys && R.floor < 4 ? 1 + GEN.rng(R.seed + R.depth * 7919 + 31).int(DF().bossMax ?? 3) : 1; }
 function sysGem() { return Math.round(DATA.sysMode.gem * G.R.mult * (1 + 0.25 * (G.R.loop ?? 0))); }
 // 開局關卡：選了系統模式 → 先講清楚代價；有伺服器的版本要等伺服器把帳號結晶扣押好（回傳這一局的編號）才真的開始
 function sysGate(go) {
@@ -65,7 +67,7 @@ async function sysGate2(go) {
     if (!ACC.ok) { alert("系統模式要連上進度伺服器才能玩，現在連不到，等一下再試。"); return; }
     SYS.busy = true;
     try {
-      const j = await api("start", { endless: true, diff: "sys", mana: false, daily: false, merch: merchBag().length > 0 });
+      const j = await api("start", { endless: true, diff: "sys", mana: false, daily: false, merch: merchBag().length > 0, dish: !!farmDishWill() });
       if (!j.sys) { alert("伺服器現在還不能開系統模式，等一下再試。"); return; }
       SYS.pre = { sid: j.run, hold: j.hold || 0 };
     } catch (e) { alert("現在不能開始系統模式：" + e.message); return; } finally { SYS.busy = false; }
@@ -144,14 +146,15 @@ function sysGhostDown() {
 // 傳送門（11_panels floorDone 呼叫）：前三關直接往下，第三關後強制進幽幽之境，只有幽幽之境可以撤離
 function sysFloorDone() {
   const R = G.R;
-  if (R.floor !== 4) { R.sysNext = R.floor === 3 ? "ghost" : "floor"; return; }
+  if (R.floor < 4) { R.sysNext = R.floor === 3 ? "ghost" : "floor"; return; }   // 4＝幽幽之境、5＝失序世界：都可以撤離
   const box = $("extractBody"); box.innerHTML = ""; const bank = Math.floor(R.crystals), hold = Math.floor(R.hold || 0);
   $("extractInfo").textContent = `【系統】第 ${R.sysLoops} 輪完成。撤離：帶走這一局的 ${bank} 結晶${hold ? `，扣押的 ${hold} 結晶也還給你` : ""}。繼續：回到第一關開始下一輪，怪物更強；倒下就全部歸零。`;
   const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = `<div class="ic">⇧</div><b>撤離</b><span>帶走 ${bank} 結晶${hold ? `，拿回扣押的 ${hold} 結晶` : ""}，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = `<div class="ic">∞</div><b>繼續下一輪</b><span>前往第 ${R.depth + 1} 層（第 ${R.loop + 2} 輪）：天賦和結晶都保留，怪物更強</span><span style="color:#ff9a9a">倒下：${bank + hold} 結晶全部歸零</span>`; c.onclick = () => { setState("play"); enterFloor(R.depth + 1); }; box.appendChild(c);
+  if (riftAvail()) { const g = document.createElement("button"); g.className = "card risk"; g.style.borderColor = "#dfe6ff"; g.innerHTML = `<div class="ic">⟁</div><b>進入失序世界</b><span>幽幽之王倒下的地方裂開了一道縫：空間、時間、法則都不正常，最深處是「不存在之物」。打完一樣可以撤離或繼續下一輪</span><span style="color:#ff9a9a">倒下：${bank + hold} 結晶全部歸零</span>`; g.onclick = () => { setState("play"); enterRift(); }; box.appendChild(g); }   // 12-15 主人：系統模式也能進失序世界
   setState("extract");
 }
-function sysPortalTxt() { const f = G.R.floor; return f === 4 ? "傳送門：撤離，或繼續下一輪" : f === 3 ? "傳送門：前往幽幽之境（打倒幽幽之王才能撤離）" : "傳送門：前往下一層（系統模式不能在這裡撤離）"; }
+function sysPortalTxt() { const f = G.R.floor; return f >= 4 ? "傳送門：撤離，或繼續下一輪" : f === 3 ? "傳送門：前往幽幽之境（打倒幽幽之王才能撤離）" : "傳送門：前往下一層（系統模式不能在這裡撤離）"; }
 // 繼續上一局（04_run resumeRun 呼叫）：上次是在戰鬥中離開的 → 扣 1 條命；沒有命了＝倒下
 function sysResume(p) {
   let f = null; try { f = localStorage.getItem(SYS_FIGHT); localStorage.removeItem(SYS_FIGHT); } catch { }

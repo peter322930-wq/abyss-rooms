@@ -278,3 +278,30 @@ tile('s3_vent_idle',()=>vent(0,false))
 tile('s3_vent_warn',f=>vent(f,true),2)
 tile('s3_lava',lava,4)
 console.log('44 courtyard tile strips · 40 × 40 per frame')
+// 失序世界：讓斷裂的立方體留在地板低對比色階中，保留首領真身的純白線條。
+const rift = {stone:[0x0b0c20,0x1a1c38,0x2a2850,0x3b3760,0x595481,0x9185ae,0xd7d2f4],
+  floor:[0x0a0a1b,0x101024,0x15162c,0x18192f,0x1e213a,0x2a2b4a],
+  leaf:[0x19142e,0x312651,0x43396d,0x72538f,0xa99ad9],gem:0x94d6fc}
+for(let i=0;i<4;i++)tile('s5_floor_'+i,()=>{
+  const f=rift.floor, k=i%2
+  box(0,0,40,40,f[0]);cut(0,0,39,39,f[2+k]);box(3,0,32,1,f[4]);box(0,3,1,33,f[4])
+  box(3,38,33,1,f[1]);box(38,3,1,33,f[1])
+  for(let j=0;j<38;j++)box(2+rand(34),2+rand(35),1+rand(3),1,f[1+rand(4)])
+  if(i===1) {
+    stroke(f[4],11,14,20,9,29,14,29,25,20,30,11,25,11,14,20,19,29,14)
+    line(20,19,20,30,f[4]);box(8,22,26,2,f[3]);box(9,22,3,1,f[5]);box(29,23,5,1,f[5])
+  } else if(i===2) {
+    stroke(f[4],1,9,8,9,8,3,13,3)
+    stroke(f[4],38,30,31,30,31,36,27,36)
+    dot(9,8,f[5]);dot(32,29,f[5])
+  } else if(i===3) {
+    box(12,30,15,1,f[4]);box(24,29,6,1,f[5]);box(25,10,4,1,f[4]);dot(19,26,0x524978)
+  }
+})
+tile('s5_wall_top',()=>wall(rift,false))
+tile('s5_wall_front',()=>wall(rift,true))
+tile('s5_crate',()=>crate(rift))
+tile('s5_pit',()=>pit(rift))
+tile('s5_door_open',()=>gate(rift,false))
+tile('s5_door_locked',()=>gate(rift,true))
+console.log('10 additional rift tiles · 40 × 40 per frame')

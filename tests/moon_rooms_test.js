@@ -1,4 +1,4 @@
-// Four real levels, real Canvas renderer. Optionally emit staged screenshots into a chosen folder.
+// Five real levels, real Canvas renderer. Optionally emit staged screenshots into a chosen folder.
 const { launch, localPage } = require('../tools/browser')
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict')
 const output = process.argv[2]
@@ -69,12 +69,30 @@ async function main() {
       }
       await page.evaluate(()=>{__abyss.clearRoom();__abyss.step(0)})
     }
+    const rift = await page.evaluate(()=>{
+      const a = __abyss, G = a.G
+      G.state='play'
+      a.enterRift()
+      const roomTypes = [...G.floorMap.values()].map(c=>c.rift?.id)
+      for (const id of ['wrap','fold','time','echo','stasis','grav','core','boss']) {
+        if (!roomTypes.includes(id) || !a.riftRoom(id)) throw Error('Rift room missing: '+id)
+        a.step(.016)
+      }
+      G.bullets=[]; G.shake=G.fade=G.bannerT=0; G.ftl=null
+      const bodies=G.enemies.filter(e=>e.projG)
+      for (const e of bodies) e.spawn=0
+      G.state='pause'
+      for (let i=0;i<27;i++) {window.sceneTime+=110; a.step(0)}
+      return [G.R.floor, a.moonPlateReady(5), bodies.length, new Set(bodies.map(e=>e.projG)).size]
+    })
+    assert.deepEqual(rift,[5,false,3,1])
+    await snap('floor-5')
     const counts=await page.evaluate(()=>{
       const a=__abyss.sprites; return [Object.keys(a.S[a.mode]).length,a.total]
     })
     assert.equal(counts[0],counts[1])
     assert.deepEqual(errors,[])
-    console.log('PASS all four real boss rooms, locked and cleared, bloom on/off, loaded all '+counts[0]+' registered sheets')
+    console.log('PASS all five boss rooms, rift rules and shared projections, bloom on/off, loaded all '+counts[0]+' registered sheets')
   } finally { await browser.close() }
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

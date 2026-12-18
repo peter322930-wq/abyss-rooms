@@ -36,7 +36,7 @@ function musApply(a, v) { const s = Math.sqrt(Math.max(0, Math.min(1, v))); try 
 function musicWant() {
   if (!G.R || !G.room || ["lobby", "mp", "over"].includes(G.state)) return null;
   const f = G.R.floor;
-  if (f === 4) return "b4";
+  if (f >= 4) return "b4";   // 12-15 失序世界（第 5 關）先用幽幽之境的配樂，04x_anomaly 會讓它變速
   if (G.room.type === "boss" && (!G.room.cleared || G.enemies.some((e) => e.boss))) return "b" + f;
   return "f" + f;
 }

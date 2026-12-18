@@ -1479,6 +1479,426 @@
   "h": 14,
   "frames": 1
  },
+ "tiles/s5_crate.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_door_locked.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_door_open.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_floor_0.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_floor_1.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_floor_2.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_floor_3.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_pit.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_wall_front.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "tiles/s5_wall_top.png": {
+  "w": 40,
+  "h": 40,
+  "frames": 1
+ },
+ "hub/hub_pillar.png": {
+  "w": 14,
+  "h": 60,
+  "frames": 1
+ },
+ "hub/hub_window.png": {
+  "w": 22,
+  "h": 48,
+  "frames": 1
+ },
+ "hub/hub_sconce.png": {
+  "w": 7,
+  "h": 12,
+  "frames": 2
+ },
+ "hub/hub_bookshelf.png": {
+  "w": 40,
+  "h": 50,
+  "frames": 1
+ },
+ "hub/hub_notice.png": {
+  "w": 50,
+  "h": 46,
+  "frames": 1
+ },
+ "hub/hub_wardrobe.png": {
+  "w": 36,
+  "h": 62,
+  "frames": 1
+ },
+ "hub/hub_stele.png": {
+  "w": 24,
+  "h": 36,
+  "frames": 1
+ },
+ "hub/hub_enchant.png": {
+  "w": 56,
+  "h": 40,
+  "frames": 2
+ },
+ "hub/hub_counter.png": {
+  "w": 90,
+  "h": 36,
+  "frames": 1
+ },
+ "hub/hub_goods_rug.png": {
+  "w": 72,
+  "h": 14,
+  "frames": 1
+ },
+ "hub/hub_dummy.png": {
+  "w": 20,
+  "h": 40,
+  "frames": 1
+ },
+ "hub/hub_anvil_small.png": {
+  "w": 32,
+  "h": 22,
+  "frames": 1
+ },
+ "hub/hub_pot.png": {
+  "w": 22,
+  "h": 34,
+  "frames": 1
+ },
+ "hub/crate.png": {
+  "w": 22,
+  "h": 24,
+  "frames": 1
+ },
+ "hub/barrel.png": {
+  "w": 18,
+  "h": 22,
+  "frames": 1
+ },
+ "hub/hub_flower_barrel.png": {
+  "w": 18,
+  "h": 28,
+  "frames": 1
+ },
+ "hub/hub_campfire_ring.png": {
+  "w": 40,
+  "h": 16,
+  "frames": 1
+ },
+ "hub/bench.png": {
+  "w": 30,
+  "h": 14,
+  "frames": 1
+ },
+ "hub/hub_portal_frame.png": {
+  "w": 92,
+  "h": 64,
+  "frames": 1
+ },
+ "hub/hub_portal_swirl.png": {
+  "w": 68,
+  "h": 74,
+  "frames": 3
+ },
+ "hub/hub_magic_circle.png": {
+  "w": 126,
+  "h": 38,
+  "frames": 2
+ },
+ "hub/pet_wisp.png": {
+  "w": 11,
+  "h": 13,
+  "frames": 2
+ },
+ "hub/farm_bay.png": {
+  "w": 80,
+  "h": 72,
+  "frames": 1
+ },
+ "hub/farm_water.png": {
+  "w": 20,
+  "h": 14,
+  "frames": 3
+ },
+ "hub/farm_planter.png": {
+  "w": 78,
+  "h": 46,
+  "frames": 1
+ },
+ "hub/farm_planter_locked.png": {
+  "w": 78,
+  "h": 50,
+  "frames": 1
+ },
+ "hub/crop_bell.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/crop_mush.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/crop_crystal.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/crop_grain.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/farm_altar.png": {
+  "w": 64,
+  "h": 76,
+  "frames": 2
+ },
+ "hub/farm_seed_cabinet.png": {
+  "w": 36,
+  "h": 54,
+  "frames": 1
+ },
+ "hub/farm_tool_rack.png": {
+  "w": 32,
+  "h": 36,
+  "frames": 1
+ },
+ "hub/farm_compost.png": {
+  "w": 20,
+  "h": 26,
+  "frames": 1
+ },
+ "hub/farm_glow_mushroom.png": {
+  "w": 12,
+  "h": 12,
+  "frames": 2
+ },
+ "hub/farm_lamp_post.png": {
+  "w": 10,
+  "h": 34,
+  "frames": 2
+ },
+ "hub/farm_hanging_lamp.png": {
+  "w": 9,
+  "h": 44,
+  "frames": 2
+ },
+ "hub/pet_snail.png": {
+  "w": 16,
+  "h": 12,
+  "frames": 2
+ },
+ "hub/pet_frog.png": {
+  "w": 12,
+  "h": 10,
+  "frames": 2
+ },
+ "hub/ws_pegboard.png": {
+  "w": 98,
+  "h": 40,
+  "frames": 1
+ },
+ "hub/ws_blueprint_a.png": {
+  "w": 42,
+  "h": 30,
+  "frames": 1
+ },
+ "hub/ws_blueprint_b.png": {
+  "w": 32,
+  "h": 26,
+  "frames": 1
+ },
+ "hub/ws_shelf.png": {
+  "w": 92,
+  "h": 34,
+  "frames": 1
+ },
+ "hub/ws_furnace.png": {
+  "w": 96,
+  "h": 118,
+  "frames": 3
+ },
+ "hub/ws_coal.png": {
+  "w": 30,
+  "h": 16,
+  "frames": 2
+ },
+ "hub/ws_anvil.png": {
+  "w": 54,
+  "h": 36,
+  "frames": 1
+ },
+ "hub/ws_drafting.png": {
+  "w": 110,
+  "h": 64,
+  "frames": 1
+ },
+ "hub/ws_lift.png": {
+  "w": 104,
+  "h": 66,
+  "frames": 1
+ },
+ "hub/ws_display.png": {
+  "w": 66,
+  "h": 42,
+  "frames": 2
+ },
+ "hub/ws_hologram.png": {
+  "w": 36,
+  "h": 46,
+  "frames": 2
+ },
+ "hub/ws_chest.png": {
+  "w": 40,
+  "h": 38,
+  "frames": 2
+ },
+ "hub/ws_workbench.png": {
+  "w": 74,
+  "h": 44,
+  "frames": 1
+ },
+ "hub/ws_barrel_green.png": {
+  "w": 18,
+  "h": 24,
+  "frames": 1
+ },
+ "hub/ws_barrel_red.png": {
+  "w": 18,
+  "h": 24,
+  "frames": 1
+ },
+ "hub/ws_gear_pile.png": {
+  "w": 40,
+  "h": 24,
+  "frames": 1
+ },
+ "hub/ws_valve.png": {
+  "w": 22,
+  "h": 30,
+  "frames": 1
+ },
+ "hub/pet_robot.png": {
+  "w": 14,
+  "h": 18,
+  "frames": 2
+ },
+ "hub/hall_plaque.png": {
+  "w": 44,
+  "h": 50,
+  "frames": 2
+ },
+ "hub/hall_emblems.png": {
+  "w": 14,
+  "h": 14,
+  "frames": 10
+ },
+ "hub/hall_medal.png": {
+  "w": 7,
+  "h": 7,
+  "frames": 3
+ },
+ "hub/hall_trophy.png": {
+  "w": 64,
+  "h": 72,
+  "frames": 4
+ },
+ "hub/hall_statue.png": {
+  "w": 24,
+  "h": 54,
+  "frames": 1
+ },
+ "hub/hall_case.png": {
+  "w": 30,
+  "h": 40,
+  "frames": 4
+ },
+ "hub/hall_rope.png": {
+  "w": 40,
+  "h": 20,
+  "frames": 1
+ },
+ "hub/hall_records.png": {
+  "w": 32,
+  "h": 44,
+  "frames": 1
+ },
+ "hub/hall_door_arch.png": {
+  "w": 44,
+  "h": 62,
+  "frames": 1
+ },
+ "hub/hub_stairs_down.png": {
+  "w": 36,
+  "h": 36,
+  "frames": 1
+ },
+ "hub/crop_frost.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/crop_pepper.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/spirit_moss.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/spirit_frost.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/spirit_lava.png": {
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "hub/farm_cookpot.png": {
+  "w": 48,
+  "h": 50,
+  "frames": 3
+ },
+ "hub/dish_icons.png": {
+  "w": 20,
+  "h": 20,
+  "frames": 7
+ },
  "enemies/priest.png": {
   "w": 32,
   "h": 32,

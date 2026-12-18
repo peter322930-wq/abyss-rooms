@@ -2,7 +2,9 @@ import { $, G, VH, VW, dist, i18nAny, isTouch, storageWarning } from './00_setup
 import { ACC, accRunStart, meta, readSigned, saveNow, saveSoon, signSave } from './01_save.js';
 import { armApply, armWear } from './04a_armor.js';
 import { ENT, enClean, enRun, enchApply } from './04b_ench.js';
+import { farmDishApply } from './04c_farm.js';
 import { sysCanStart, sysMissionNew, sysResume, sysResumeAfter, sysSetup } from './04s_sys.js';
+import { enterRift, riftGoTest } from './04x_anomaly.js';
 import { blessExpire, goRoom, relicBan, trialPlan } from './05_rooms.js';
 import { giveRelic, ownedChar } from './08_player.js';
 import { lorePlanFloor, stAdd } from './09_story.js';
@@ -38,7 +40,7 @@ function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "exp
   return p;
 }
 function makeDecks() {
-  return { relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, 2]))),
+  return { relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, DATA.relics[k].w ?? 2]))),
            weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon && !DATA.weapons[k].artifact && !DATA.weapons[k].mod).map((k) => [k, 2]))) };   // 12-02 神器不進商店／寶箱
 }
 // ---------------------------------------------------------------- 11-29 run save (single player): leave mid-run, continue later from the lobby.
@@ -46,7 +48,7 @@ function makeDecks() {
 // Closing the page mid-fight therefore resumes from the last cleared room. Co-op runs are not saved.
 const RUN_KEY = "abyss_rooms_run_v1";
 G.runSaveT = 3;
-function runSafe() { return G.R && !G.R.modRun && G.R.floor !== 4 && !NET.role && G.ME && !G.ME.down && G.room && G.floorMap && (G.state === "play" || G.state === "pause") && !G.enemies.some((e) => !e.dead); }
+function runSafe() { return G.R && !G.R.modRun && G.R.floor < 4 && !NET.role && G.ME && !G.ME.down && G.room && G.floorMap && (G.state === "play" || G.state === "pause") && !G.enemies.some((e) => !e.dead); }
 function saveRun() {
   if (!runSafe()) return false;
   const pl = { ...G.ME }; delete pl.inp; delete pl.link; delete pl.rm; delete pl.spins; if (pl.pet) pl.pet = { ...pl.pet, tgt: null };
@@ -63,12 +65,12 @@ function resumeRun() {
     G.R.rng = GEN.rng(((G.R.seed ^ s.at) >>> 0) || 1); DATA.setMode(G.R.diff);
     if (DF().ultra && !G.R.endless && G.R.ultraFree && G.R.mult > 0) { delete G.R.ultraFree; G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 改版前存的究極簡單局：也改成帶回 5 成（模組局 mult＝0 不動）
     const p = Object.assign(newPlayer(G.R.daily ? {} : meta.up, 0, ""), s.P); if (s.P.sharp == null && !G.R.daily) enchApply(p, enClean(meta.ench));   /* 12-13 附魔上線前存的局：補上附魔 */
-    { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance, p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
+    { const C = DATA.caps; p.crit = Math.min(C.chance, p.crit ?? 0); p.lifesteal = Math.min(C.chance + (hasSyn(p, "lifeline") ? 0.1 : 0), p.lifesteal ?? 0); p.sizeMul = Math.min(C.range, p.sizeMul ?? 1); if (p.meleeMul) p.meleeMul = Math.min(C.range, p.meleeMul); if (p.beamMul) p.beamMul = Math.min(C.range, p.beamMul); }   // 12-01 舊存檔也套上限
     p.inp = { mx: 0, my: 0, aim: 0, hasAim: false, fire: false }; p.down = false; p.inv = 1.5; p.rollT = 0; p.armRolled = 0; p.armTrT = 0; p.armStill = 0; p.fireT = 0.3;
     G.PL = [p]; G.P = G.ME = p; if (G.R.sys) sysResume(p);   // 12-09 系統模式：上次在戰鬥中離開 → 扣 1 條命
     G.floorMap = new Map(s.rooms.map((c) => [GEN.key(c.x, c.y), c]));
     G.room = G.floorMap.get(s.room) ?? [...G.floorMap.values()].find((c) => c.type === "start");
-    G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = []; G.atr = []; G.enemies = []; G.pickups = G.room.items;
+    G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = []; G.atr = []; G.bholes = []; G.portals = []; G.enemies = []; G.pickups = G.room.items;   /* 12-15 修：上一局殘留的盔甲軌跡 */
     if (!G.room.cleared && !["start", "shop", "treasure"].includes(G.room.type)) G.room.cleared = true;   // saves are only taken with no enemy alive
     G.runSaveT = 3; setState("play");
     banner(`▶ 繼續上一局：${G.R.endless ? "∞ " : ""}第 ${G.R.depth} 層　${DATA.floors[G.R.floor].name}`);
@@ -83,7 +85,24 @@ function saveBeforeHide() {
 }
 addEventListener("pagehide", saveBeforeHide);
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveBeforeHide(); });
-function DF() { return DATA.difficulty[G.R?.diff] ?? DATA.difficulty.normal; }
+// 12-16 主人：難度倍率 × 怪物強度倍率。普通、強度 0 ＝ 100%（血量 0.85、彈速 0.9 是普通原本實際跑的數值，保留）。
+//   總倍率 m ＝ 難度 mul × (1 + 0.1 × 強度 S)；血量、傷害完全照 m（不設上限）；彈速、移速、攻速只吃 m 的一部分（soft）並有硬上限，不然疊高了玩不了。
+//   數量（精英、支援怪、補血）和結晶不吃。其他欄位（name、ultra、sys、elite…）照 DATA.difficulty 原樣傳出去。
+function diffMulOf(k, S) { const b = DATA.difficulty[k] ?? DATA.difficulty.normal; return (b.mul ?? 1) * (1 + DATA.strength.per * Math.max(0, S | 0)); }
+let DF_C = null;   // 快取（難度、強度沒變就不重算；每顆子彈都會呼叫 DF()）
+function DF() {
+  const k = DATA.difficulty[G.R?.diff] ? G.R.diff : "normal", S = Math.max(0, (G.R?.str ?? 0) | 0), c = DF_C;
+  if (c && c.k === k && c.S === S && c.d === DATA.difficulty[k]) return c.v;
+  const v = difficultyAt(k, S);
+  DF_C = { k, S, d: DATA.difficulty[k], v }; return v;
+}
+// 同一套公式供大廳的初始難度說明與遊戲內的快取使用。
+function difficultyAt(k, S) {
+  const ST = DATA.strength, b = DATA.difficulty[k], m = diffMulOf(k, S), soft = 1 + (m - 1) * ST.soft;
+  return { ...b, hp: ST.base.hp * m, dmg: m, bullet: Math.min(ST.cap.bullet, ST.base.bullet * soft), spd: Math.min(ST.cap.spd, soft), rate: Math.min(ST.cap.rate, soft), mulTot: m, str: S };
+}
+// 選「繼續往下」時加怪物強度（一般模式與無盡共用）；只在這裡改 G.R.str
+function addStrength(n) { G.R.str = Math.max(0, (G.R.str | 0) + n); if (n > 0) G.R.mult *= DATA.strength.crystal ** n; }   // 12-17 主人：怪物強度每 +1，結晶倍率 ×1.3（+2 ＝ ×1.69）
 // 12-03 主人：第一局的小提示（不能擋畫面）：只在前 3 局、每則一輩子只出現一次，畫面邊緣小字、點不到，5～7 秒自己消失
 let COACH_T = 0;
 function coach(id, txt, sec = 6) {
@@ -110,7 +129,7 @@ function merchApply() {
   const bag = merchBag(); if (!bag.length) return false; const names = [];
   for (const it of bag) {
     if (it.k === "w") { if (G.ME.weapons[0] === DATA.start.weapon) G.ME.weapons[0] = it.id; else if (G.ME.weapons.length < 2 && !G.ME.weapons.includes(it.id)) G.ME.weapons.push(it.id); else continue; names.push(DATA.weapons[it.id].name); }
-    else { withP(G.ME, () => giveRelic(it.id, true)); names.push(DATA.relics[it.id].name); }
+    else { withP(G.ME, () => giveRelic(it.id, true)); names.push((it.a ? "🌸" : "") + DATA.relics[it.id].name); }   // 12-18 🌸＝靈花祭壇換的
   }
   meta.merch = { ...(meta.merch || {}), bag: [] }; if (!ACC.on) saveNow();   // 有帳號的：伺服器在「開局」那一步清掉包包
   G.R.merch = names.length;
@@ -121,7 +140,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (daily || modRun) endless = false; if (modRun) daily = false;
   let diff0 = daily ? "normal" : DATA.difficulty[meta.diff] && diffUnlocked(meta.diff) ? meta.diff : "normal";
   if (DATA.difficulty[diff0].sys) { if (sysCanStart(daily, modRun)) endless = true; else diff0 = ["doom", "hell", "hard"].find((k) => diffUnlocked(k)) ?? "normal"; }   // 12-09 系統模式：只能單人、一定是無盡；連線／模組測試／沒過開局關卡就退回「已解鎖的最高難度」（終焉→地獄→困難→普通）
-  G.R = { diff: diff0, endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1,
+  G.R = { diff: diff0, endless, depth: 1, loop: 0, seed: Math.floor(Math.random() * 1e9), floor: 1, crystals: 0, mult: 1, mods: [], kills: 0, t: 0, eliteBonus: 0, hpMul: 1, countBonus: 0, bulletMul: 1, str: 0,   // 12-16 str＝怪物強度（整局累積）
     ...makeDecks() };
   // 12-03 主人改：究極簡單也可以開無盡，但不給結晶（複利疊加＋無盡深度會讓結晶爆掉）
   DATA.setMode(G.R.diff);
@@ -141,12 +160,14 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (G.R.ultraFree && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner("⭐ 究極簡單無盡：結晶只能在這局裡用（刷新商店等），結算不會帶回"); }, 2600);
   else if (G.R.keepMul && !modRun) setTimeout(() => { if (G.R && G.state === "play") banner("⭐ 究極簡單：結算時結晶帶回一半（換普通難度可以全部帶回）"); }, 2600);
   { const c = meta.carry; if (!daily && c && DATA.weapons[c]?.artifact && meta.arts?.[c] && !G.ME.weapons.includes(c)) G.ME.weapons.push(c); }   // 12-02 開場帶自己買下的神器
-  const merchUsed = !daily && !modRun && NET.role !== "guest" ? merchApply() : false;   // 12-07 流浪商人的貨（每日挑戰比技術、模組測試都不帶；沒用掉的留在包包）
+  const merchUsed = !daily && !modRun && NET.role !== "guest" ? merchApply() : false;
+  const dishUsed = farmDishApply(daily, modRun);   // 12-18 階段 C：帶的料理   // 12-07 流浪商人的貨（每日挑戰比技術、模組測試都不帶；沒用掉的留在包包）
   if (!NET.role && !modRun) clearRunSave();   // a new solo run replaces the old save（模組測試不動玩家的存檔）
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, [...relicBan(), ...Object.keys(DATA.relics).filter((k) => DATA.relics[k].noGift)]), true));   /* 12-07 noGift（環星儀）不會被開局隨機送到 */   // 12-03 究極簡單開局多送遺物
   if (modRun) return;   // 12-03 模組測試：不記局數、不通知伺服器開局（伺服器那邊就不會有這局可以結算＝不給結晶）
-  meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
+  meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed, dishUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
+  if (riftGoTest()) { G.R.sandbox = 1; enterRift(); setTimeout(() => banner("🛠 失序世界測試捷徑：這一局不結算、不帶回結晶"), 4200); }   // 12-15 測試網址 ?riftgo：開局直接進失序世界
   setState("play");
   const startedRun = G.R;
   setTimeout(() => { if (G.R === startedRun && G.state === "play" && !G.mapBig && !$("btnTut")) coach("ctl", isTouch ? "💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看" : "💡 按鍵忘了？按 Esc 暫停，裡面可以再看一次按鍵說明", 5); }, 1200);
@@ -193,8 +214,8 @@ function enterGhost() {
 function threat() { if (DF().ultra) return { n: 0, hp: 1, dmg: 1 };   /* 12-03 究極簡單不跟著變強 */ const A = DATA.adaptive, top = Math.max(0, ...(G.PL ?? []).map((p) => p.relics?.length ?? 0)), n = Math.max(0, top - A.free); return { n, hp: 1 + A.hp * n, dmg: 1 + A.dmg * n }; }
 function banner(t) { G.bannerTxt = t; G.bannerT = 2.6; }
 // 12-06 大關標題：畫面中間淡入（字一個一個浮上來、兩側金線拉開、副標題），停一下再淡出；畫在 14c drawFloorTitle。連線的房客照舊收到一行橫幅
-const FLOOR_SUB = { 1: "苔蘚底下，有東西在動", 2: "冷得連說話都會結霜", 3: "熔岩的聲音，像在呼吸", 4: "你手上的東西，在這裡不一定是你的" };
-const FLOOR_COL = { 1: "#a8e07a", 2: "#8ad8ff", 3: "#ff9a4a", 4: "#c8a0ff" };
+const FLOOR_SUB = { 1: "苔蘚底下，有東西在動", 2: "冷得連說話都會結霜", 3: "熔岩的聲音，像在呼吸", 4: "你手上的東西，在這裡不一定是你的", 5: "被囚禁的不是怪物，是法則本身" };
+const FLOOR_COL = { 1: "#a8e07a", 2: "#8ad8ff", 3: "#ff9a4a", 4: "#c8a0ff", 5: "#dfe6ff" };
 function floorTitle(n, top, name) {
   G.ftl = { n, top, name: String(name), sub: i18nAny(FLOOR_SUB[n] ?? ""), col: FLOOR_COL[n] ?? "#ffd25a", t0: performance.now() };
   if (NET.role === "host") { G.ftlBn = top + "　" + name; banner(G.ftlBn); }
@@ -203,4 +224,15 @@ function floorTitle(n, top, name) {
 function manaOn() { try { return localStorage.getItem("abyss_mana") === "1"; } catch { return false; } }
 function setManaOn(v) { try { localStorage.setItem("abyss_mana", v ? "1" : "0"); } catch { } }
 
-export { DF, PCOL, RUN_KEY, alivePL, banner, clearRunSave, coach, enterFloor, enterGhost, here, loadRunSave, manaOn, merchBag, merchDay, merchGot, merchStock, nearestPL, resumeRun, runSafe, saveRun, scale, setManaOn, startRun, threat, todayState, withP };
+// 12-17 主人：遺物組合技（DATA.synergies）。撿到遺物後檢查，湊齊就記在 p.syn（跟著存檔），只改數值的在 apply，其他效果在各處用 hasSyn 判斷
+function hasSyn(p, id) { return !!p?.syn?.includes(id); }
+function synCheck(q) {
+  const S = DATA.synergies, got = []; if (!S || !q) return got;
+  for (const id in S) {
+    if (hasSyn(q, id)) continue; const s = S[id];
+    if (!s.need.every((n) => Array.isArray(n) ? n.some((k) => q.relics.includes(k)) : q.relics.includes(n))) continue;
+    (q.syn = q.syn || []).push(id); s.apply?.(q); got.push(id);
+  }
+  return got;
+}
+export { DF, PCOL, RUN_KEY, addStrength, alivePL, banner, clearRunSave, coach, diffMulOf, difficultyAt, enterFloor, enterGhost, floorTitle, hasSyn, here, loadRunSave, manaOn, merchBag, merchDay, merchGot, merchStock, nearestPL, resumeRun, runSafe, saveRun, scale, setManaOn, startRun, synCheck, threat, todayState, withP };

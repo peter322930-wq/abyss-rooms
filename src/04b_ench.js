@@ -4,10 +4,10 @@ import { meta, saveNow } from './01_save.js';
 // 伺服器 abyss_api.py 的 ENCH／_ench_cost 要跟這裡一致（tools/check_server_sync.js 會比對）。每日挑戰不帶附魔（跟盔甲一樣）。
 function enCost(l) { const E = DATA.ench; return Math.round(E.base * Math.pow(E.top / E.base, l / (E.max - 1))); }   // l＝目前等級 → 升到 l+1 要多少
 function enLv(id, src = meta.ench) { return Math.max(0, Math.min(DATA.ench.max, Math.floor(+(src?.[id] ?? 0) || 0))); }
-function enClean(o) { const r = {}; for (const id of Object.keys(DATA.ench.list)) { const l = enLv(id, o); if (l) r[id] = l; } return r; }
+function enClean(o) { const r = {}, src = o && typeof o === "object" ? o : {}; for (const id of Object.keys(DATA.ench.list)) { const l = enLv(id, src); if (l) r[id] = l; } return r; }   // 12-15 修：沒給（房客沒傳）＝空附魔，不能落到 enLv 的預設值（房主自己的附魔）
 function enVal(id, l) { return DATA.ench.list[id].per * l; }
 function enchApply(p, ench) {
-  const L = (id) => enLv(id, ench);
+  const src = ench && typeof ench === "object" ? ench : {}, L = (id) => enLv(id, src);
   p.sharp = 1 + enVal("sharp", L("sharp"));          // 鋒利：只算近戰（06b slash）
   p.prot = enVal("prot", L("prot"));                 // 保護：被打中時這個機率完全擋下（06c hurtPlayer）
   p.rateMul *= 1 + enVal("quick", L("quick"));       // 快速填充

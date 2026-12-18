@@ -39,7 +39,7 @@ const LAMP_POINTS = [
   [], [[145,46],[750,332]], [[111,50],[759,368],[314,28],[484,28]], [[70,48],[48,391],[754,391],[145,65],[656,65]], [[125,60],[764,359]]
 ];
 function courtLamps(floor, hub = false) {
-  if (!G.bloomK) return;
+  if (!G.bloomK || !LAMP_POINTS[floor]) return;
   const phase = CTRL.dimFlash ? 0 : performance.now() / 660;
   const moon = ["", "255,208,93", "134,203,255", "255,113,24", "189,135,255"][floor];
   const lamp = floor === 4 ? "198,154,255" : floor === 3 ? "255,91,34" : "255,167,50";
@@ -93,10 +93,10 @@ function moonGlow(x, y, radius, rgb, alpha) {
 function courtLightPass() {
   if (!G.bloomK) return;
   const floor = G.R.floor;
-  const lamp = ["", "255,176,57", "112,218,255", "255,94,36", "169,131,255"][floor] || "255,188,95";
+  const lamp = ["", "255,176,57", "112,218,255", "255,94,36", "169,131,255", "151,142,235"][floor] || "255,188,95";
   cx.save(); cx.globalCompositeOperation = "lighter";
   for (const e of G.enemies) {
-    if (e.dead || e.spawn > 0 || !e.boss || outsideView(e.x, e.y, e.r * 2)) continue;
+    if (e.dead || e.projG || e.spawn > 0 || !e.boss || outsideView(e.x, e.y, e.r * 2)) continue;
     moonGlow(e.x, e.y - e.r * .93, e.r * .72, lamp, .72);
     moonGlow(e.x, e.y - e.r * .15, e.r * 1.2, lamp, .28);
   }

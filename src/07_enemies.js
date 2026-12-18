@@ -2,7 +2,9 @@ import { CTRL, G, RH, RW, T, TAU, VH, VW, clamp, dist } from './00_setup.js';
 import { beep } from './02_audio.js';
 import { DF, alivePL, banner, scale, withP } from './04_run.js';
 import { armDrop } from './04a_armor.js';
+import { farmSeedRoll } from './04c_farm.js';
 import { sysGhostDown } from './04s_sys.js';
+import { projPhase } from './04x_anomaly.js';
 import { addEnemy, addTemp, altarOn, floorKind, tombFree } from './05_rooms.js';
 import { hits, los, move, solidAt } from './06a_collision.js';
 import { burst, damageEnemy, enemyShot, explode, ghostLow, hurtPlayer } from './06c_damage.js';
@@ -20,11 +22,17 @@ function updateEnemy(e, dt) {
   if (!e.boss && (e.bz || e.hasteT > 0)) { const extra = dt * (e.bz ? 0.7 : 0.4); e.stT -= extra; if (e.shT !== undefined) e.shT -= extra; }
   // 12-01 終焉難度：不定時瞬移到你附近（前 0.4 秒先冒紫光提示）
   if (e.doomTp && e.spawn <= 0 && !(e.frozenT > 0)) { e.doomTpT -= dt; if (e.doomTpT <= 0.4 && !e.doomTpWarn) { e.doomTpWarn = 1; burst(e.x, e.y, "#c050ff", 8); } if (e.doomTpT <= 0) { const D = DF(); e.doomTpT = D.tpEvery[0] + Math.random() * (D.tpEvery[1] - D.tpEvery[0]); e.doomTpWarn = 0; for (let k = 0; k < 12; k++) { const a = Math.random() * TAU, rr = 90 + Math.random() * 90, x = G.P.x + Math.cos(a) * rr, y = G.P.y + Math.sin(a) * rr; if (x > T && x < VW - T && y > T && y < VH - T && !hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#c050ff", 12); e.x = x; e.y = y; burst(x, y, "#c050ff", 12); break; } } } }
-  if (e.blink && e.spawn <= 0 && !(e.frozenT > 0)) { e.blinkT -= dt; if (e.blinkT <= 0.4 && !e.blinkWarn) { e.blinkWarn = 1; burst(e.x, e.y, "#d8a8ff", 6); } if (e.blinkT <= 0) { e.blinkT = 3.5 + Math.random(); e.blinkWarn = 0; const a = Math.atan2(e.y - G.P.y, e.x - G.P.x) + Math.PI, x = G.P.x + Math.cos(a) * 70, y = G.P.y + Math.sin(a) * 70; if (!hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#d8a8ff", 12); e.x = x; e.y = y; burst(x, y, "#d8a8ff", 12); } } }
-  if (e.d.support && !(e.frozenT > 0) && !e.bh && !(e.kbT > 0)) supportTick(e, dt);
+  if (e.blink && e.spawn <= 0 && !(e.frozenT > 0)) {   /* 12-15 修：解凍後 frozenT 是負數，以前會永遠不瞬移 */ e.blinkT -= dt; if (e.blinkT <= 0.4 && !e.blinkWarn) { e.blinkWarn = 1; burst(e.x, e.y, "#d8a8ff", 6); } if (e.blinkT <= 0) { e.blinkT = 3.5 + Math.random(); e.blinkWarn = 0; const a = Math.atan2(e.y - G.P.y, e.x - G.P.x) + Math.PI, x = G.P.x + Math.cos(a) * 70, y = G.P.y + Math.sin(a) * 70; if (!hits(x, y, e.r, "walk")) { burst(e.x, e.y, "#d8a8ff", 12); e.x = x; e.y = y; burst(x, y, "#d8a8ff", 12); } } }
+  if (e.d.support && e.spawn <= 0 && !(e.frozenT > 0) && !e.bh && !(e.kbT > 0)) supportTick(e, dt);   // 12-15 修：冰凍／黑洞／擊飛中不能施法
   if (!e.boss && floorKind(e.x, e.y) === "lava" && !e.d.fireproof && !e.burnImm) e.burn = Math.max(e.burn, 1);   // non-fire monsters get burnt by lava too
-  if (e.burn > 0) { e.burn -= dt; e.burnT -= dt; if (e.burnT <= 0) { e.burnT = 0.5; damageEnemy(e, 1.2 * Math.max(1, G.P.burn) * (G.P.burnMul ?? 1), false, false); G.parts.push({ x: e.x, y: e.y - e.r, vx: 0, vy: -40, life: 0.4, c: "#ff8a2a", s: 3 }); } if (e.dead) return; }
+  if (e.burn > 0) { e.burn -= dt; e.burnT -= dt; if (e.burnT <= 0) { e.burnT = 0.5; damageEnemy(e, 1.2 * Math.max(1, G.P.burn) * (G.P.burnMul ?? 1), false, false, { wid: "_burn" }); G.parts.push({ x: e.x, y: e.y - e.r, vx: 0, vy: -40, life: 0.4, c: "#ff8a2a", s: 3 }); } if (e.dead) return; }
   if (e.regen) e.hp = Math.min(e.maxHp, e.hp + e.regen * dt);
+  // 12-17 新精英詞綴：火痕（走過的格子留下短暫的岩漿，自己不怕火）、磁暴（每幾秒把附近的玩家往牠拉，前 warn 秒冒藍光預警；翻滾、跳起來不會被拉）
+  if (e.ember) { const EM = DATA.amp2.elite.ember; e.emberT = (e.emberT ?? EM.every) - dt; if (e.emberT <= 0) { e.emberT = EM.every; if (G.temps.length < EM.max) addTemp(Math.floor(e.x / T), Math.floor(e.y / T), "lava", EM.warn, EM.life); } }
+  if (e.storm && !(e.frozenT > 0) && !e.bh) { const S = DATA.amp2.elite.storm; e.stormT -= dt;
+    if (e.stormT <= S.warn && !e.stormWarn) { e.stormWarn = 1; burst(e.x, e.y, "#7ab8ff", 10); beep(260, 0.1, "sawtooth", 0.02, 300); }
+    if (e.stormT <= 0) { e.stormT = S.every; e.stormWarn = 0; e.stormOn = S.pull; }
+    if (e.stormOn > 0) { e.stormOn -= dt; for (const p of alivePL()) if (!(p.rollT > 0) && !(p.jumpT > 0)) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < S.r && d > e.r + (p.r ?? 12) + 8) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * S.v * dt, Math.sin(a) * S.v * dt, "player"); if (Math.random() < 0.4) G.parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, life: 0.3, c: "#7ab8ff", s: 3 }); } } } }
   const toP = Math.atan2(G.P.y - e.y, G.P.x - e.x), dP = dist(e, G.P), mode = e.d.ghost ? "ghost" : "walk";
   if (e.bh) return;   // 12-05 被引力干涉炮的黑洞吸住：位置由 bholeTick 控制，不能動、不能攻擊
   if (e.kbT > 0) {   // 12-02 被神器•掃帚擊飛中：越飛越慢，撞牆就停（撞牆冒白煙），飛行中不能行動
@@ -123,6 +131,7 @@ function supportTick(e, dt) {
 }
 // 11-29 boss phases at 66% / 33%: brief invulnerability, shockwave, elite guards, faster patterns; phase 3 adds the "nuke" ultimate
 function bossPhase(e) {
+  if (e.projG) return projPhase(e);   // 12-15 失序世界的王：三個投影共用階段，換階段時改房間法則
   const BR = DATA.bossRules, ph = e.hp <= e.maxHp * BR.phaseAt[1] ? 3 : e.hp <= e.maxHp * BR.phaseAt[0] ? 2 : 1;
   if (ph <= (e.phase ?? 1)) return;
   e.phase = ph; e.inv = BR.phaseInv; e.st = "move"; e.stT = BR.phaseInv; G.shake = 16;
@@ -244,6 +253,7 @@ function bossDown(e) {
     return;
   }
   G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就
+  farmSeedRoll(true);   // 12-18 田園：打倒大關的王必掉作物種子，有機率掉靈花種子
   if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);   // 12-13 修：這行以前被上面的註解吃掉，Boss 房的傳說碎片（9、10 號）拿不到
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });

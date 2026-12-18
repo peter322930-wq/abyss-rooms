@@ -1,7 +1,7 @@
 import { $, G, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
 import { ACC, accDo, meta, saveNow } from './01_save.js';
 import { SFX, beep } from './02_audio.js';
-import { banner, here, withP } from './04_run.js';
+import { banner, hasSyn, here, synCheck, withP } from './04_run.js';
 import { blessSet, rerollShop } from './05_rooms.js';
 import { hits, los, move } from './06a_collision.js';
 import { weapon } from './06b_weapons.js';
@@ -27,19 +27,20 @@ function doAct(a, dir = null) {
 function simOn() { return G.state === "play" || (NET.role === "host" && (["pause", "journal", "ach"].includes(G.state) || (NET.guests.length > 0 && ["choice", "extract", "netwait"].includes(G.state)))); }   // 12-03 主人：連線時房主選遺物／選撤離，遊戲照跑，房客可以自由移動   // co-op: the host's pause menu does not stop the game
 function roll(dir = null) { if (!simOn() || G.P.down) return;
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && q.st === "grab"); if (v) { v.rollsN = (v.rollsN ?? 0) + 1; v.grip = (v.grip ?? 0) + DATA.ai.vine.rollPow; G.shake = Math.max(G.shake, 4); burst(G.P.x, G.P.y, "#9aff7a", 8); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "掙扎！", c: "#9aff7a", life: 0.6 }); beep(300, 0.06, "square", 0.03, 120); return; } G.P.grabId = 0; }   // 11-30
-  if (G.P.frozenT > 0 || G.P.rollCdT > 0) return; let dx = dir?.mx ?? G.P.mx, dy = dir?.my ?? G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; G.P.rollHit = []; if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
+  if (G.P.frozenT > 0 || G.P.rollCdT > 0) return; let dx = dir?.mx ?? G.P.mx, dy = dir?.my ?? G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; G.P.rollHit = []; if (hasSyn(G.P, "phantom")) G.P.inv = Math.max(G.P.inv || 0, G.P.rollT + DATA.amp2.syn.phantom);   /* 12-17 組合技「疾影」 */ if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
 function swapWeapon() { if (!simOn() || G.P.down || G.P.weapons.length < 2) return; G.P.wi = (G.P.wi + 1) % G.P.weapons.length; G.P.fireT = 0.15; G.texts.push({ x: G.P.x, y: G.P.y - 24, t: weapon().name, c: weapon().color, life: 0.9 }); }
 // 舊存檔可能有已下架的物品，顯示提示和扣錢之前先排除。
 function validPickup(it) {
   if (!it || it.gone) return false;
-  if (it.kind === "relic") return Object.hasOwn(DATA.relics, it.id);
-  if (it.kind === "weapon") return Object.hasOwn(DATA.weapons, it.id);
-  if (it.kind === "bless") return Object.hasOwn(DATA.trial.bless, it.id);
+  if (it.kind === "relic") return Object.hasOwn(DATA.relics, it.id) && !!DATA.relics[it.id];
+  if (it.kind === "weapon") return Object.hasOwn(DATA.weapons, it.id) && !!DATA.weapons[it.id];
+  if (it.kind === "bless") return !!DATA.trial?.bless && Object.hasOwn(DATA.trial.bless, it.id) && !!DATA.trial.bless[it.id];
   return true;
 }
+function itemOk(it) { return validPickup(it); }
 function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!validPickup(it) || !["weapon", "relic", "heart", "chest", "portal", "reroll", "npc", "mppot", "bless"].includes(it.kind)) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
 function interact() {
-  if (!simOn() || G.P.down) return; const it = nearItem(); if (!it) return;
+  if (!simOn() || G.P.down) return; const it = nearItem(); if (!it || !itemOk(it)) return;
   if (it.kind === "npc") { if (G.P === G.ME) npcTalk(it); return; }
   if (it.kind === "reroll") { rerollShop(it); return; }
   if (it.price && G.P.coins < it.price) { G.texts.push({ x: it.x, y: it.y - 26, t: "金幣不足", c: "#ff6a6a", life: 0.8 }); beep(120, 0.1); return; }
@@ -183,6 +184,6 @@ function renderChars() {
   }
   $("charInfo").textContent = `${DATA.chars[cur].icon} ${DATA.chars[cur].name}：${DATA.chars[cur].desc}`;
 }
-function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && G.PL.length > 1 ? G.PL : [G.P])) { q.relics.push(id); DATA.relics[id].apply(q); } /* 11-29 co-op: relics are shared by the whole team */ if (!silent) { stAdd("relics"); banner(`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); if (G.P) burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); } }
+function giveRelic(id, silent) { if (!id) return; for (const q of (!silent && G.PL.length > 1 ? G.PL : [G.P])) { q.relics.push(id); DATA.relics[id].apply(q); const sy = synCheck(q); if (q === (G.ME ?? G.P)) for (const s of sy) setTimeout(() => { const d = DATA.synergies[s]; banner(`✨ 組合技「${d.icon}${d.name}」：${d.desc}`); stAdd("synergy"); }, silent ? 1500 : 2200); } /* 11-29 co-op: relics are shared by the whole team */ /* 12-17 遺物組合技 */ if (!silent) { stAdd("relics"); banner(`${DATA.relics[id].icon} ${DATA.relics[id].name}：${DATA.relics[id].desc}`); if (G.P) burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); } }
 
 export { doAct, drawPet, giveRelic, interact, nearItem, ownedChar, petHit, petHurt, petTick, placePet, renderChars, roll, simOn, swapWeapon, useSkill, validPickup };

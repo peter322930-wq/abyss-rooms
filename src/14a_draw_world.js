@@ -2,6 +2,7 @@ import { ART, CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, fillT
 import { courtLamps, courtLightPass, drawMoonPlate, moonGlow, moonPlateReady } from './00a_moon.js';
 import { here, withP } from './04_run.js';
 import { drawArmTrails } from './04a_armor.js';
+import { anomDrawOver, anomDrawScreen, anomDrawUnder } from './04x_anomaly.js';
 import { floorKind, glazeFree, locked, tombFree } from './05_rooms.js';
 import { isDoorTile } from './06a_collision.js';
 import { drawBholes, drawPortals, orbPos } from './06b_weapons.js';
@@ -136,6 +137,7 @@ function draw() {
   for (const t of G.temps) if (t.tx < 0) drawRoomIce(t);   // 12-07 二王：全場結冰／冰封（整間一筆）
   for (const t of G.temps) { if (t.tx < 0 || outsideView(t.tx * T + T / 2, t.ty * T + T / 2, T / 2 + 3)) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } if (t.kind === "pwall") { drawPWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
+  anomDrawUnder();   // 12-15 失序世界：碎片、時間區、裂縫、迴廊邊界
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) drawAmbient(F);
   if (G.bloomK) { drawRoomLighting(F); if (BGC.plate) courtLamps(G.R.floor); }
@@ -154,6 +156,7 @@ function draw() {
   if (G.bloomK) courtLightPass();
   drawBullets();
   cx.shadowBlur = 0;
+  anomDrawOver();   // 12-15 失序世界：迴廊影子、時間殘影
   for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
     if (l.tg) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
     else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
@@ -197,11 +200,12 @@ function draw() {
   drawHud();
   if (G.fade > 0) { cx.fillStyle = `rgba(0,0,0,${G.fade * 4})`; cx.fillRect(0, 0, VW, VH); }
   drawBigMap();   // 12-05 點小地圖放大
+  if (!CTRL.dimFlash) anomDrawScreen();   // 12-15 失序世界：房間切換撕裂、偶爾的介面錯亂
 }
 // 12-02 靜態房間圖層快取：房間、門鎖狀態、木箱有沒有被打破、像素圖載好了沒、畫質、解析度，任何一個變了才重畫
 const BGC = { cv: null, ctx: null, info: null, grid: new Uint8Array(RW * RH), lava: [], torches: [], amb: [], plate: false, glints: [] };
 function courtPlateReady() {
-  return typeof moonPlateReady === "function" && !!moonPlateReady(G.R.floor);
+  return G.R.floor !== 5 && typeof moonPlateReady === "function" && !!moonPlateReady(G.R.floor);
 }
 function roomCached(pix) {
   // 連線可能原地改格子，也可能換成內容相同的新陣列。直接比對小型快照，免產生字串與雜湊碰撞。
@@ -226,7 +230,7 @@ function bakeRoom(F, st, pixFloor) {
     cx.fillStyle = F.floor; cx.fillRect(0, 0, VW, VH);
     // 背景只進入靜態快取一次。載入前或失敗時保留四組完整地磚和牆面。
     BGC.plate = false;
-    if (typeof drawMoonPlate === "function") {
+    if (G.R.floor !== 5 && typeof drawMoonPlate === "function") {
       cx.save();
       try { BGC.plate = !!drawMoonPlate(cx, G.R.floor); } finally { cx.restore(); }
     }
@@ -277,7 +281,8 @@ const COURT_COLORS = {
   1: ["#0b2624", "#2b592f", "#629121", "#b4d440", "#fff0bd", "#ffe38d"],
   2: ["#0c2039", "#335882", "#6aa8d8", "#c8f3ff", "#f1fffe", "#94e8ff"],
   3: ["#2a1021", "#782033", "#ad3523", "#ed682e", "#ffbf73", "#ff9846"],
-  4: ["#170f2a", "#4c3069", "#9258a4", "#eba0ec", "#fff0fd", "#ddaeff"]
+  4: ["#170f2a", "#4c3069", "#9258a4", "#eba0ec", "#fff0fd", "#ddaeff"],
+  5: ["#120d29", "#40326b", "#7161a8", "#a9a3ee", "#e8efff", "#cfd8ff"]
 };
 function drawCourtEdge(x, y, px, py) {
   if (!y || (y === RH - 1 && (x === 0 || x === RW - 1))) return;
@@ -405,7 +410,7 @@ function torchSpots() {   // 上方那排牆：每 5 格一支（起點每間房
 }
 function drawTorches() {
   const sec = lowVisuals() || CTRL.dimFlash ? 0 : performance.now() / 1000;
-  const lamp = G.R.floor === 2 ? "#9aeeff" : G.R.floor === 4 ? "#efb4ff" : "#ffce44";
+  const lamp = G.R.floor === 2 ? "#9aeeff" : G.R.floor === 4 ? "#efb4ff" : G.R.floor === 5 ? "#cfd8ff" : "#ffce44";
   for (const [x, y, ph] of BGC.torches) {
     const swing = Math.round(Math.sin(sec * 1.7 + ph)), light = Math.sin(sec * 3 + ph) > 0;
     cx.fillStyle = "#080e18"; cx.fillRect(x - 1, y - 22, 3, 12); cx.fillRect(x - 7, y - 9, 15, 19);
@@ -413,7 +418,7 @@ function drawTorches() {
     cx.fillStyle = "#d7902a"; cx.fillRect(x, y - 22, 1, 10); cx.fillRect(x - 7, y - 10, 15, 1);
     cx.fillRect(x - 8, y + 8, 17, 2); cx.fillRect(x - 5, y + 11, 11, 1);
     cx.fillStyle = lamp; cx.fillRect(x - 5, y - 5, 11, 12);
-    cx.fillStyle = light ? "#fffbcc" : "#fff1a0"; cx.fillRect(x - 2, y - 4, 5, 10);
+    cx.fillStyle = G.R.floor === 5 ? "#ffffff" : light ? "#fffbcc" : "#fff1a0"; cx.fillRect(x - 2, y - 4, 5, 10);
     cx.fillStyle = "#773c16"; cx.fillRect(x - 4, y - 5, 1, 12); cx.fillRect(x + 4, y - 5, 1, 12);
     for (let i = -2; i <= 2; i++) {
       const d = 2 - Math.abs(i); cx.fillRect(x + d, y + i, 1, 1); cx.fillRect(x - d, y + i, 1, 1);
@@ -423,7 +428,7 @@ function drawTorches() {
   }
 }
 function drawRoomLighting(F) {
-  const sec = performance.now() / 1000;
+  const sec = CTRL.dimFlash ? 0 : performance.now() / 1000;
   // 12-02 四周暗角改在 bakeRoom 畫一次
   cx.save(); cx.globalCompositeOperation = "lighter";
   const gl = glowImg();
@@ -440,7 +445,7 @@ function drawRoomLighting(F) {
 // 暗層畫在怪物和子彈「底下」：只有地板變暗，戰鬥要看的東西亮度不變。
 function gfxOn() { return CTRL.gfx !== false && !G.gfxOff && !lowVisuals(); }   // G.gfxOff：測試截圖用
 const GFX_DARK = { 1: "10,16,12", 2: "6,12,26", 3: "22,7,5", 4: "13,7,24" }, GFX_A = { 1: 0.5, 2: 0.46, 3: 0.42, 4: 0.52 };
-const GFX_TINT = { 1: "70,140,90", 2: "80,150,255", 3: "255,110,50", 4: "170,110,255" };
+const GFX_TINT = { 1: "70,140,90", 2: "80,150,255", 3: "255,110,50", 4: "170,110,255", 5: "120,90,200" };
 function gfxBake() {
   const g = G.room.grid, at = (x, y) => (y < 0 || y >= RH || x < 0 || x >= RW) ? 1 : g[y][x];
   const solid = v => v === 1 || v === 6;
@@ -459,7 +464,7 @@ function gfxBake() {
     const nearWall = solid(at(x, y - 1)) || solid(at(x - 1, y)) || solid(at(x + 1, y)) || solid(at(x, y + 1));
     const r = hashRoom(x, y, 33);
     if (nearWall && r < 0.45 && !isDoorTile(x, y)) {
-      const fl = G.R.floor, rock = fl === 2 ? ["#7fa9bd", "#c8e6f2"] : fl === 3 ? ["#3a2420", "#6a3a2a"] : fl === 4 ? ["#4a3f66", "#8a7ab0"] : ["#4a4a3c", "#77735e"];
+      const fl = G.R.floor, rock = fl === 2 ? ["#7fa9bd", "#c8e6f2"] : fl === 3 ? ["#3a2420", "#6a3a2a"] : fl === 4 ? ["#4a3f66", "#8a7ab0"] : fl === 5 ? ["#1c1230", "#b8c4f0"] : ["#4a4a3c", "#77735e"];
       for (let i = 0; i < 3; i++) { const k = hashRoom(x, y, 40 + i); if (k > 0.75) continue; const sx = px + 4 + Math.floor(k * 30), sy = py + 4 + Math.floor(hashRoom(x, y, 50 + i) * 30), s = 2 + Math.floor(k * 4) % 3;
         cx.fillStyle = "rgba(0,0,0,0.35)"; cx.fillRect(sx, sy + 1, s + 1, s); cx.fillStyle = rock[0]; cx.fillRect(sx, sy, s, s); cx.fillStyle = rock[1]; cx.fillRect(sx, sy, Math.max(1, s - 1), 1); }
       if (fl === 1 && r < 0.18) { cx.fillStyle = "rgba(70,120,55,0.55)"; cx.fillRect(px + 2, py + (solid(at(x, y - 1)) ? 0 : 30), 14, 4); cx.fillRect(px + 6, py + (solid(at(x, y - 1)) ? 3 : 27), 8, 3); }
@@ -488,7 +493,7 @@ function gfxDark() {
   c.globalCompositeOperation = "destination-out";
   const hole = (x, y, r, a = 1) => { c.globalAlpha = a; c.drawImage(m, (x - r) * S, (y - r) * S, r * 2 * S, r * 2 * S); };
   for (const p of G.PL) if (p.hp > 0 && here(p)) hole(p.x, p.y, 250, 1);
-  for (const [x, y, ph] of BGC.torches) hole(x, y + 6, 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
+  for (const [x, y, ph] of BGC.torches) hole(x, y + 6, CTRL.dimFlash ? 150 : 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
   for (const [x, y] of BGC.lava) hole(x * T + 20, y * T + 20, 70, 0.55);
   let n = 0; if (G.bloomK && !CTRL.contrast) for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5 * G.bloomK); }
   for (const it of G.pickups) if (it.kind === "weapon" || it.kind === "crystal" || it.kind === "relic") hole(it.x, it.y, 55, 0.45);
@@ -500,7 +505,7 @@ function gfxDark() {
 const DUST = { room: null, list: [], lights: [] };
 function gfxDust() {
   if (DUST.room !== G.room) { DUST.room = G.room; DUST.list = []; for (let i = 0; i < 36; i++) DUST.list.push({ x: Math.random() * VW, y: Math.random() * VH, vx: (Math.random() - 0.5) * 6, vy: -2 - Math.random() * 5, ph: Math.random() * TAU, s: Math.random() < 0.3 ? 2 : 1 }); }
-  const sec = performance.now() / 1000, dt = 1 / 60, fl = G.R.floor, col = fl === 3 ? "255,170,90" : fl === 2 ? "200,235,255" : fl === 4 ? "215,195,255" : "235,230,200";
+  const sec = performance.now() / 1000, dt = 1 / 60, fl = G.R.floor, col = fl === 3 ? "255,170,90" : fl === 2 ? "200,235,255" : fl === 4 ? "215,195,255" : fl === 5 ? "225,232,255" : "235,230,200";
   const lights = DUST.lights; lights.length = 0;
   for (const p of G.PL) if (p.hp > 0 && here(p)) lights.push(p.x, p.y, 1 / (250 * 250));
   for (const [x, y] of BGC.torches) lights.push(x, y, 1 / (150 * 150));
@@ -534,6 +539,7 @@ const COVER_PAL = {
   1: { out: "#07171b", top: "#839671", body: "#445e4b", dark: "#253d37", acc: "#709022", acc2: "#c8d44d" },
   2: { out: "#07172e", top: "#bfecff", body: "#569cc6", dark: "#325a81", acc: "#ffffff", acc2: "#c9f2ff" },
   3: { out: "#120807", top: "#4d3632", body: "#2e1f1c", dark: "#1c1210", acc: "#ff6418", acc2: "#ffd25a" },
+  5: { out: "#0a0712", top: "#898ac0", body: "#473f72", dark: "#201935", acc: "#cfd8ff", acc2: "#ffffff" },
   4: { out: "#140e22", top: "#73639e", body: "#4a3d70", dark: "#30274c", acc: "#b8a8ff", acc2: "#f2eaff" },
 };
 function drawCover(x, y, px, py) {
@@ -597,6 +603,8 @@ function drawCover(x, y, px, py) {
 function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses the classic drawing for this cell
   const put = (k, f = 0) => { let s = spr(k); if (!s) { let n = 0; while (spr(k + "_" + n)) n++; if (!n) return false; s = spr(k + "_" + (f % n)); f = 0; }   /* strip "x.png" or separate "x_0.png, x_1.png..." */ cx.drawImage(s.img, (f % s.frames) * s.w, 0, s.w, s.h, px, py, T, T); return true; };
 
+  // 失序世界沿用機關箱記號。門與其他四層共享旋轉與配對規則。
+  if (G.R.floor === 5 && v === 2) { const ok = put(st + "crate"); if (ok) crateMark(px, py); return ok; }
   if (v === 1) {
     const border = !x || !y || x === RW - 1 || y === RH - 1;
     const below = y + 1 < RH ? G.room.grid[y + 1][x] : 1;
@@ -628,7 +636,7 @@ function drawPixTile(st, v, x, y, px, py) {   // returns false -> caller uses th
 }
 // 11-29 owner: crates looked too much like walls -> bright gold frame, metal corner studs and a light X strap on top of the art
 // 12-05 坑洞：洞裡全黑；只在「旁邊不是坑洞」的那幾邊畫一圈各關顏色的螢光，相鄰的坑洞連成一個大洞、中間不會有線
-const PIT_GLOW = { 1: "125,255,170", 2: "122,232,255", 3: "255,138,58", 4: "200,138,255" };
+const PIT_GLOW = { 1: "125,255,170", 2: "122,232,255", 3: "255,138,58", 4: "200,138,255", 5: "207,216,255" };
 function pitTile(px, py, x, y, textured = false) {
   const g = G.room.grid, isPit = (xx, yy) => yy >= 0 && yy < g.length && xx >= 0 && xx < g[0].length && g[yy][xx] === 3, c = PIT_GLOW[G.R?.floor] || PIT_GLOW[1];
   if (!textured) { cx.fillStyle = "#010103"; cx.fillRect(px, py, T, T); }

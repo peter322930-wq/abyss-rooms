@@ -1,6 +1,7 @@
 import { CTRL, G, T, TAU, VH, VW, animF, blit, cx, dist, icDraw, icSpr, spr, tinted, wSpr } from './00_setup.js';
 import { moonGlow } from './00a_moon.js';
 import { drawArmItem, drawArmOn } from './04a_armor.js';
+import { anomDrawProj } from './04x_anomaly.js';
 import { rerollCost } from './05_rooms.js';
 import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { lowHpP } from './06c_damage.js';
@@ -71,14 +72,14 @@ const ITEM_SPRITES = {
   weapon: { key: "weapons/", width: 0 }, relic: { key: "relics/", width: 32 },
 };
 function drawItem(it) {
-  if (!validPickup(it)) return;   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
+  if (!validPickup(it)) { if (it) it.gone = true; return; }   // 11-30 資料壞掉的東西直接移除，不讓畫面出錯
   if (it.kind === "lore") { drawLoreItem(it); return; }
   if (it.kind === "armor") { drawArmItem(it); return; }   // 12-13 盔甲
   if (it.kind === "npc") { drawNpc(it); return; }  if (it.kind === "bombitem" || it.kind === "magnetitem") { const bob = Math.sin(performance.now() / 200) * 2; cx.fillStyle = it.kind === "bombitem" ? "rgba(255,120,60,0.25)" : "rgba(120,200,255,0.25)"; cx.beginPath(); cx.arc(it.x, it.y, 15, 0, TAU); cx.fill(); cx.font = "20px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText(it.kind === "bombitem" ? "💣" : "🧲", it.x, it.y + 7 + bob); return; }
   if (it.kind === "fuse") { const blink = CTRL.dimFlash ? 1 : Math.floor(it.t * 8) % 2; cx.fillStyle = `rgba(255,60,40,${0.12 + 0.12 * blink})`; cx.strokeStyle = "rgba(255,80,60,0.9)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "24px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("💣", it.x, it.y + 8); cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#fff"; cx.fillText(Math.max(0, it.t).toFixed(1), it.x, it.y - 18); return; }
   if (it.kind === "reroll") { const RC = rerollCost(), ok = G.P.coins >= RC.coins && G.R.crystals >= RC.crystals, t = performance.now() / 600; cx.fillStyle = "rgba(122,232,255,0.15)"; cx.strokeStyle = ok ? "#7ae8ff" : "#888"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, t, t + TAU * 0.8); cx.stroke(); cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.font = "18px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText("🔄", it.x, it.y + 6); cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = ok ? "#7ae8ff" : "#ff6a6a"; cx.fillText(`💰${RC.coins} 💎${RC.crystals}`, it.x, it.y + 36); return; }
   if (it.kind === "safe") { cx.fillStyle = "rgba(90,255,140,0.22)"; cx.strokeStyle = "rgba(120,255,160,0.95)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); cx.stroke(); cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#c8ffd8"; cx.fillText("安全", it.x, it.y + 4); return; }
-  if (it.kind === "nuke") { cx.fillStyle = `rgba(255,40,30,${0.08 + 0.18 * (1 - Math.max(0, it.t) / 2.2) + 0.06 * Math.sin(performance.now() / 70)})`; cx.fillRect(0, 0, VW, VH); cx.font = "26px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(`☢ ${Math.max(0, it.t).toFixed(1)}`, VW / 2, 60); return; }
+  if (it.kind === "nuke") { cx.fillStyle = `rgba(255,40,30,${CTRL.dimFlash ? 0.12 : 0.08 + 0.18 * (1 - Math.max(0, it.t) / 2.2) + 0.06 * Math.sin(performance.now() / 70)})`; cx.fillRect(0, 0, VW, VH); cx.font = "26px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(`☢ ${Math.max(0, it.t).toFixed(1)}`, VW / 2, 60); return; }
   const bob = Math.sin(performance.now() / 300 + it.x) * 3;
   if (it.kind === "mp" || it.kind === "mppot") {   // 12-01 藍量模式：藍色 MP 球／藥水瓶
     const s = it.kind === "mppot" ? 1.3 : it.r / 9, y = it.y + bob; cx.fillStyle = "rgba(90,150,255,0.25)"; cx.beginPath(); cx.arc(it.x, y, 12 * s, 0, TAU); cx.fill();
@@ -152,6 +153,7 @@ function canEmitAmbient() {
   return simOn() && (!G.mapBig || !!NET.role);
 }
 function drawEnemy(e) {
+  if (e.projG && !(e.spawn > 0)) { anomDrawProj(e); return; }   // 12-15 失序世界的王「不存在之物」：程式畫的四維立方體投影
   if (e.spawn > 0) { cx.strokeStyle = "rgba(255,90,140,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r * (1.6 - e.spawn), 0, TAU); cx.stroke(); return; }
   const blink = (e.st === "wind" || e.st === "fuse" || e.st === "aim") && (CTRL.dimFlash || Math.floor(performance.now() / 80) % 2);
   const es = e.boss ? spr(`bosses/boss${G.R.floor}_${e.st === "move" || e.st === "idle" ? "idle" : "attack"}`) || spr(`bosses/boss${G.R.floor}_idle`) : spr("enemies/" + e.type);
@@ -194,6 +196,10 @@ function drawEnemy(e) {
   if (e.bz) { cx.strokeStyle = `rgba(255,60,60,${0.5 + 0.4 * Math.sin(performance.now() / 90)})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 2, 0, TAU); cx.stroke(); }
   if (e.hasteT > 0) { cx.fillStyle = "#ffb84a"; cx.font = "10px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillText("»", e.x + e.r + 4, e.y); }
   if (e.curse) { cx.fillStyle = "rgba(160,60,200,0.5)"; cx.beginPath(); cx.arc(e.x, e.y + e.r * 0.6, e.r * 0.8, 0, TAU); cx.fill(); }
+  // 12-17 新精英詞綴的提示（用 e.elite 判斷，連線的房客也畫得出來）：守護＝範圍圈、磁暴＝會呼吸的藍圈、分身出來的＝半透明紫邊
+  if (e.elite?.includes("guard")) { cx.strokeStyle = "rgba(255,226,120,0.35)"; cx.lineWidth = 2; cx.setLineDash([6, 6]); cx.beginPath(); cx.arc(e.x, e.y, DATA.amp2.elite.guard.r, 0, TAU); cx.stroke(); cx.setLineDash([]); }
+  if (e.elite?.includes("storm")) { const k = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 160); cx.strokeStyle = `rgba(122,184,255,${0.25 + 0.35 * k})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 8 + 6 * k, 0, TAU); cx.stroke(); }
+  if (e.twinOf) { cx.strokeStyle = "rgba(216,168,255,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.stroke(); }
   const supIc = { heal: "✚", horn: "♪", alarm: "◉" }[DATA.enemies[e.type]?.support];
   if (supIc && !e.boss) {
     const sx = Math.round(e.x + e.r + 3), sy = Math.round(e.y - e.r + 3);

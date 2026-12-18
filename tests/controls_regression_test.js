@@ -21,17 +21,19 @@ const els = Object.fromEntries('stick knob bFire bSwap bRoll bPause bSkill bUse'
 const win = new Element('window'), doc = new Element('document'), cv = new Element('game')
 cv.getBoundingClientRect = () => { reads++; return {left: 10, top: 20, width: 400, height: 240} }
 const p = { x: 400, y: 240, mx: 1, my: 0, aim: 0, inp: {}, rollCd: 1 }
-const G = { state:'play', P:p, ME:p, R:{}, floorMap:new Map(), cam:{on:true, x:60, y:70, z:2} }
+const G = {}
 const NET = {}, packets = []
 const scope = {
   G, NET, cv, Element, document:doc, $: id => els[id], VW:800, VH:480, isTouch:true,
   addEventListener: win.addEventListener.bind(win), requestAnimationFrame:fn=>fn(), innerWidth:800, ctlScale:()=>1,
-  stickOnRight:()=>right, hubActive:()=>false, playFx(){}, beep(){}, withP:(_,fn)=>fn(), netSend:m=>packets.push(m)
+  stickOnRight:()=>right, hubActive:()=>false, playFx(){}, beep(){}, netSend:m=>packets.push(m)
 }
-const code = ['03_input','08_player','13_update','14c_draw_hud'].map(file =>
+const code = ['03_input','04_run','08_player','13_update','14c_draw_hud'].map(file =>
   fs.readFileSync(path.join(__dirname, '../src', file+'.js'), 'utf8').replace(/^(?:import|export) .*$/gm, '')
 ).join('\n')
 const A = new Function(...Object.keys(scope), code+'\nreturn { readLocalInput, releaseAll, mouse, stick, keys, touchBtn, HL }')(...Object.values(scope))
+// 04_run initializes the lobby. Install the active player after loading its real withP and hasSyn.
+Object.assign(G, { state:'play', P:p, ME:p, R:{}, floorMap:new Map(), cam:{on:true, x:60, y:70, z:2} })
 const key = (code, args={}) => win.send('keydown', {code, ...args})
 const touch = (identifier, clientX, target = cv) => ({identifier, clientX, clientY: 200, target})
 const start = (t, touches) => {

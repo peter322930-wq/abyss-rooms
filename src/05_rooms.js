@@ -2,6 +2,7 @@ import { G, RH, RW, T, VH, VW } from './00_setup.js';
 import { SFX, beep } from './02_audio.js';
 import { DF, banner, scale, threat } from './04_run.js';
 import { sysBossN } from './04s_sys.js';
+import { anomArrive, projSetup } from './04x_anomaly.js';
 import { weapon } from './06b_weapons.js';
 import { burst } from './06c_damage.js';
 import { placePet } from './08_player.js';
@@ -21,16 +22,17 @@ function goRoom(c, fromDir) {
 }
 // 12-05 站到門口（從 fromDir 那個門出去 → 出現在新房間對面的門口）；off＝並排的位移
 function placeAtDoor(q, fromDir, off = 0) {
+  q.armRolled = 0; q.armStill = 0; q.armTrT = 0;   // 12-15 修：換房不帶走翻滾中的盔甲效果、站立計時
   if (fromDir) { const d = GEN.OPP[fromDir], p = DOOR[d]; q.x = p.x + (d === "w" ? 50 : d === "e" ? -50 : 0) + (d === "n" || d === "s" ? off : 0); q.y = p.y + (d === "n" ? 50 : d === "s" ? -50 : 0) + (d === "w" || d === "e" ? off : 0); }
   else { q.x = VW / 2 + off; q.y = VH / 2 + 60; }
-  q.rollT = 0; q.armRolled = 0; q.armTrT = 0; q.armStill = 0;
+  q.rollT = 0;
   if (blessOn("gold") && NET.role !== "guest") q.gold = DATA.trial.gold;   // 12-05 金身：每間房補滿
   if (q.pet) placePet(q);
 }
 // ---------------------------------------------------------------- 12-05 主人：連線分頭探索
 // 戰鬥房（還沒清完）有人走進去 → 全隊一起被拉進去（goRoom）；沒在打仗時，走進非戰鬥房（商店、寶箱房、清完的房間）各走各的，
 // 每個人的畫面跟著自己。房主的瀏覽器一次算好幾間：G.room＝房主自己那間，別間的子彈／特效先收在 room.W，輪到算那間時換進來。
-const W_KEYS = ["bullets", "enemies", "portals", "bholes", "temps", "lines", "drones", "atr", "parts", "texts"];
+const W_KEYS = ["bullets", "enemies", "portals", "bholes", "temps", "lines", "drones", "parts", "texts", "atr"];   // 12-15 atr：盔甲軌跡每間房各自保存
 function rmOf(p) { return p.rm || G.room; }
 function wStash() { const c = G.room; c.items = G.pickups; const W = {}; for (const k of W_KEYS) W[k] = G[k] || []; c.W = W; }
 function wLoad(c) { G.room = c; G.pickups = c.items || (c.items = []); const W = c.W || {}; for (const k of W_KEYS) G[k] = W[k] || []; c.W = null; }
@@ -57,10 +59,11 @@ function gatherTo(c) {
 }
 function roomArrive(c) {
   const first = !c.visited; c.visited = true;
+  if (c.rift) anomArrive(c);   // 12-15 失序世界：套上這間的法則
   for (const [dx, dy] of Object.values(GEN.DIRS)) { const o = G.floorMap.get(GEN.key(c.x + dx, c.y + dy)); if (o) o.seen = true; }
   c.seen = true;
   if (!c.cleared) {
-    if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner("⚔ 試煉之間：先打倒這一波敵人"); } else spawnWave(c);
+    if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else if (c.waves) { c.wave = 1; spawnWave(c, 1); }   /* 12-15 失序世界最後一間：好幾波 */ else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner("⚔ 試煉之間：先打倒這一波敵人"); } else spawnWave(c);
     if (G.enemies.length) SFX.door();
   }
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
@@ -98,7 +101,7 @@ function addEnemy(type, x, y, r, opts = {}) {
     const a = pickElite(r), b = r() < 0.25 * G.R.floor ? pickElite(r) : null, list = [a];
     if (b && b !== a && !DATA.elites[a].incompatible.includes(b) && !DATA.elites[b].incompatible.includes(a)) list.push(b);
     e.elite = list;
-    for (const k of list) { const m = DATA.elites[k].mods; if (m.hp) { e.hp *= m.hp; e.maxHp *= m.hp; } if (m.speed) e.speed *= m.speed; if (m.r) e.r *= m.r; if (m.regen) e.regen = m.regen; if (m.deathBurst) e.deathBurst = m.deathBurst; if (m.reflect) e.reflect = m.reflect; if (m.berserk) e.berserk = 1; if (m.shield) e.shield = e.maxShield = e.maxHp * m.shield; if (m.curse) e.curse = 1; if (m.blink) { e.blink = 1; e.blinkT = 2 + r() * 2; } }
+    for (const k of list) { const m = DATA.elites[k].mods; if (m.hp) { e.hp *= m.hp; e.maxHp *= m.hp; } if (m.speed) e.speed *= m.speed; if (m.r) e.r *= m.r; if (m.regen) e.regen = m.regen; if (m.deathBurst) e.deathBurst = m.deathBurst; if (m.reflect) e.reflect = m.reflect; if (m.berserk) e.berserk = 1; if (m.shield) e.shield = e.maxShield = e.maxHp * m.shield; if (m.curse) e.curse = 1; if (m.blink) { e.blink = 1; e.blinkT = 2 + r() * 2; } if (m.twin) e.twin = 1; if (m.ember) { e.ember = 1; e.burnImm = true; } if (m.storm) { e.storm = 1; e.stormT = 2 + r() * 2; } if (m.guard) e.guard = 1; }   /* 12-17 新詞綴：分身／火痕（自己不怕火）／磁暴／守護 */
   }
   if (DF().tp && !opts.noTp && r() < DF().tp) { e.doomTp = 1; e.doomTpT = DF().tpEvery[0] + r() * (DF().tpEvery[1] - DF().tpEvery[0]); }   // 12-01 終焉：有些怪會不定時瞬移
   e.id = NET.eid++; G.enemies.push(e); return e;
@@ -114,6 +117,7 @@ function spawnBoss() {
       spawn: 1.2, t: i * 1.7, flash: 0, burn: 0, burnT: 0, patterns: b.patterns, pi: i, st: "move", stT: 2 + i * 0.8, ang: 0, vx: 0, vy: 0 });
     if (b.rotate) ghostSetup(G.enemies[G.enemies.length - 1], ab);
   }
+  if (b.proj) projSetup();   // 12-15 失序世界的王：拆成三個投影
   banner(bn > 1 ? `⚠ ${b.name} ×${bn}` : `⚠ ${b.name}`);
 }
 // 11-30 天賦 → 幽幽之王的對應強化（說明文字也從這裡來）
@@ -201,19 +205,19 @@ function relicExclude(extra = []) {
   const ban = relicBan(); if (G.R.endless) { const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split"); if ((P.fork || 0) >= C.chance) ban.push("fork"); return [...extra, ...ban]; }
   // 12-01：已經到上限、拿了也沒效果的不給（巨彈封頂後還有 +10% 傷害，照給）
   const C = DATA.caps, P = G.P; if (P.crit >= C.chance && !DATA.ultra) ban.push("crit"); if (P.lifesteal >= C.chance) ban.push("vamp"); if ((P.meleeMul ?? 1) >= C.range) ban.push("reach"); if (P.extraShots >= C.split && !DATA.ultra) ban.push("split"); if ((P.fork || 0) >= C.chance) ban.push("fork");
-  const fresh = Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage && !DATA.relics[k].unique && !ban.includes(k) && !G.P.relics.includes(k) && !extra.includes(k));   // 12-01 只能拿一次的稀有天賦不算在「一輪」裡
+  const fresh = Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage && !DATA.relics[k].unique && !DATA.relics[k].rare && !ban.includes(k) && !G.P.relics.includes(k) && !extra.includes(k));   // 12-01 只能拿一次的稀有天賦不算在「一輪」裡
   return fresh.length ? [...G.P.relics, ...extra, ...ban] : [...extra, ...ban];
 }
 function relicBan() { const melee = G.P.weapons.some((w) => DATA.weapons[w]?.melee);
   // 12-01 藍量模式：mana 遺物只在藍量模式出現；unique（魔力虹吸、節能核心）只能拿一次，而且每次抽只有 rareRelic 的機率會放進來
-  return Object.keys(DATA.relics).filter((k) => { const d = DATA.relics[k]; return (d.needW && !G.P.weapons.includes(d.needW)) || (d.needMelee && !melee) || (d.mana && !G.R?.mana) || (d.unique && (G.P.relics.includes(k) || Math.random() >= DATA.mana.rareRelic)); }); }   // e.g. 聚能透鏡 only while holding the laser
+  return Object.keys(DATA.relics).filter((k) => { const d = DATA.relics[k]; return (d.needW && !G.P.weapons.includes(d.needW)) || (d.needMelee && !melee) || (d.mana && !G.R?.mana) || (d.unique && (G.P.relics.includes(k) || Math.random() >= DATA.mana.rareRelic)) || (d.rare && (G.P.relics.includes(k) || Math.random() >= DATA.amp2.soul.gate)); });   /* 12-17 稀有遺物（獵魂瓶）：只能拿一次＋每次抽還要過 gate 機率 */ }   // e.g. 聚能透鏡 only while holding the laser
 
 // 12-02 貪婪祭壇：這一層（第一層）接受了詛咒
-function altarOn() { return !!G.R && G.R.altar === G.R.depth && G.R.floor !== 4; }
+function altarOn() { return !!G.R && G.R.altar === G.R.depth && G.R.floor < 4; }
 // 12-05 試煉之間（朋友點子）：c.tw＝1 第一波、2 選擇（拿武器走人／站法陣）、3 困難波、4 選祝福、5 結束
 // 祝福全隊共享，到「下一層」結束（G.R.bless = { id, until }）；同時只有一個，新的取代舊的
 function trialPlan(depth) {
-  if (!G.R || G.R.floor === 4) return; const r = GEN.rng(G.R.seed + depth * 313 + 7);
+  if (!G.R || G.R.floor >= 4) return; const r = GEN.rng(G.R.seed + depth * 313 + 7);
   if (r() >= DATA.trial.chance) return;
   const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring && !c.altar);
   if (cand.length) cand[Math.floor(r() * cand.length)].trial = true;

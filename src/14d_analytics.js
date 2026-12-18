@@ -1,4 +1,5 @@
 import { ART, G, LANG, QS, prefGet, prefSet } from './00_setup.js';
+import { dmgBrief } from './06c_damage.js';
 import { NET } from './12_net.js';
 // ---------------------------------------------------------------- 12-01 匿名遊玩紀錄（自己的伺服器 /api/ev，不用第三方）
 // 只記遊戲行為：隨機訪客碼（不是帳號、不含個人資料、不記 IP）、這次開網頁的時間、每一局的過程與結果、武器使用時間、
@@ -66,13 +67,13 @@ function anaTick(dt) {
   // 新的一局
   if (R && R !== ANA.lastR && !["lobby", "mp"].includes(G.state)) { ANA.lastR = R; ANA.lastDepth = 0; ANA.bossDepth = 0; ANA.runs++; anaEv("run", runBrief()); }
   if (R && R === ANA.lastR) {
-    { const mark = R.floor === 4 ? -4 : R.depth; if (mark !== ANA.lastDepth) { ANA.lastDepth = mark; anaEv("floor", { depth: R.depth, floor: R.floor }); } }   // 12-02 修：幽幽之境以前每一格畫面都送一次（-4 和 depth 一直不相等），手機網路會被塞爆
+    { const mark = R.floor >= 4 ? -R.floor : R.depth; if (mark !== ANA.lastDepth) { ANA.lastDepth = mark; anaEv("floor", { depth: R.depth, floor: R.floor }); } }   // 12-02 修：幽幽之境以前每一格畫面都送一次（-4 和 depth 一直不相等），手機網路會被塞爆
     const bossOn = G.room?.type === "boss" && G.enemies.some((e) => e.boss);
     if (bossOn && ANA.bossDepth !== (R.floor === 4 ? -4 : R.depth)) { ANA.bossDepth = R.floor === 4 ? -4 : R.depth; ANA.bossT = R.t; anaEv("boss", { depth: R.depth, floor: R.floor, hp: Math.round(G.ME?.hp ?? 0) }); }
     if (ANA.bossT >= 0 && ANA.bossDepth && G.room?.type === "boss" && G.room.cleared && !G.enemies.some((e) => e.boss)) { anaEv("bossKill", { depth: R.depth, floor: R.floor, sec: Math.round(R.t - ANA.bossT), hp: Math.round(G.ME?.hp ?? 0) }); ANA.bossT = -1; }
     if (G.state === "play" && G.ME) { const w = G.ME.weapons?.[G.ME.wi]; if (w) ANA.wpn[w] = (ANA.wpn[w] || 0) + dt; }
     const cd = G.ME?.skillCd ?? 0; if (cd > ANA.skillCdPrev + 1) ANA.skills++; ANA.skillCdPrev = cd;
-    if (G.state === "over" && !R.anaDone) { R.anaDone = true; anaEv("end", { ...runBrief(), win: !!R.win, ext: !!R.extracted, room: G.room?.type ?? "", rl: G.ME?.relics ?? [], ghost: R.ghostAt ? 1 : 0 }); anaFlush(); }
+    if (G.state === "over" && !R.anaDone) { R.anaDone = true; anaEv("end", { ...runBrief(), win: !!R.win, ext: !!R.extracted, room: G.room?.type ?? "", rl: G.ME?.relics ?? [], ghost: R.ghostAt ? 1 : 0, dmg: dmgBrief() ?? undefined }); anaFlush(); }   /* 12-16 傷害統計精簡版（06c dmgBrief：d 總傷害、ps 平均每秒、mx 最高一擊、mw 武器、ct 戰鬥秒數、tw 前 3 武器） */
   }
   // 每 60 秒送一次，免得關分頁時漏掉
   if (ANA.beatT > 60) { ANA.beatT = 0; anaEv("beat", { vis: Math.round(ANA.vis), play: Math.round(ANA.play), st: G.state }); anaFlush(); }

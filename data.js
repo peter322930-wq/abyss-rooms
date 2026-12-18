@@ -6,7 +6,7 @@ var ABYSS_MODE = { ultra: false };
 var ABYSS_MODW = { look: "pistol", name: "自訂武器", color: "#ffd25a", dmg: 4, rate: 3, speed: 520, spread: 0.04, count: 1, size: 5, range: 740, pierce: 0, fx: "none" };
 const DATA = {
   // 11-29 owner: "not hard enough" - every hit the player takes is multiplied by this per stage (rounded up)
-  enemyDmgMul: [1.5, 1.75, 2, 2],   // 第 4 個＝幽幽之境
+  enemyDmgMul: [1.5, 1.75, 2, 2, 2.2],   // 第 4 個＝幽幽之境、第 5 個＝失序世界（12-15 原型）
   weapons: {
     modgun: { mod: true, price: 0, get name() { return ABYSS_MODW.name; }, get color() { return ABYSS_MODW.color; }, get dmg() { return ABYSS_MODW.dmg; }, get rate() { return ABYSS_MODW.rate; }, get speed() { return ABYSS_MODW.speed; }, get spread() { return ABYSS_MODW.spread; }, get count() { return ABYSS_MODW.count; }, get size() { return ABYSS_MODW.size; }, get range() { return ABYSS_MODW.range; },
       get pierce() { return ABYSS_MODW.pierce || 0; }, get chill() { return ABYSS_MODW.fx === "ice" ? 1.2 : 0; }, get ignite() { return ABYSS_MODW.fx === "fire"; }, get blast() { return ABYSS_MODW.fx === "blast" ? 55 : 0; }, get homing() { return ABYSS_MODW.fx === "homing" ? 3 : 0; } },
@@ -110,6 +110,25 @@ const DATA = {
     overheal:  { name: "溢血護盾", desc: "滿血時吃到的補血會變成額外的護盾（最多多 2 格，用掉不會自己補回來；多個是相加）", icon: "💟", apply: (p) => { p.overheal = (p.overheal || 0) + 1; } },
     piggy:     { name: "存錢筒", desc: "身上每有 20 金幣，傷害 +3%（最多 +30%，多個是相加）；錢花掉加成就變少", icon: "🐷", apply: (p) => { p.piggy = (p.piggy || 0) + 1; } },
     laststand: { name: "背水一戰", desc: "血量剩 2 顆心以下（血量上限很高時是剩不到四分之一）時，傷害 +50%、射速 +20%（多個是相加）", icon: "💢", apply: (p) => { p.laststand = (p.laststand || 0) + 1; } },
+    // 12-17 主人：玩法多樣性第一批（plans/variety_plan_20261217.md）。數值在下面的 amp2；傷害加成一樣在 06c hitAmp
+    metro:   { name: "節拍器", desc: "連續命中、沒被打到，每次命中傷害 +2%（最多 +40%）；被打到就歸零（多個是相加）", icon: "🎵", apply: (p) => { p.metro = (p.metro || 0) + 1; } },
+    opener:  { name: "開場重擊", desc: "對血量還有 90% 以上的敵人，傷害 +60%（多個是相加）", icon: "🔨", apply: (p) => { p.opener = (p.opener || 0) + 1; } },
+    steady:  { name: "站樁準星", desc: "站著不動 0.6 秒後傷害 +30%（可以邊站邊打），一移動就沒了（多個是相加）", icon: "📍", apply: (p) => { p.steady = (p.steady || 0) + 1; } },
+    blank:   { name: "空包彈", desc: "每間房第一次被打到時，清掉畫面上所有敵人子彈、把身邊的怪震開（多個＝每間房多觸發一次）", icon: "💨", apply: (p) => { p.blank = (p.blank || 0) + 1; } },
+    chain:   { name: "殉爆火藥", desc: "打倒敵人時牠會小爆炸，傷到旁邊的怪（多個：爆炸傷害相加）", icon: "🧨", apply: (p) => { p.chainX = (p.chainX || 0) + 1; } },
+    // rare＝主人 12-17：「可以做，但取得難度要大幅增加」→ 只能拿一次、不會開局送、牌堆權重低、每次抽還要再過一道機率（DATA.amp2.soul.gate）
+    soul:    { name: "獵魂瓶", desc: "（稀有，只能拿一次）每打倒 1 隻敵人，這一局傷害永久 +0.5%（最多 +50%）", icon: "🏺", rare: true, noGift: true, w: 0.5, apply: (p) => { p.soul = 1; } },
+  },
+  // 12-17 主人：遺物組合技。need 裡每一格是「要有這個遺物」（陣列＝其中一個就行）；湊齊就跳橫幅、永久生效到這局結束。效果寫在 src 各處（用 hasSyn(p, id) 判斷），只改數值的在 apply
+  synergies: {
+    icefire: { name: "冰火反應", need: [["burn", "lavaheart"], "frostheart"], icon: "🌋", desc: "燃燒中的敵人被冰凍時，會炸開傷到旁邊的怪" },
+    allrange:{ name: "全距離", need: ["scope", "knuckle"], icon: "🎯", desc: "不管離敵人多遠，傷害至少 +20%" },
+    ricochet:{ name: "彈跳穿刺", need: ["bounce", "pierce"], icon: "🔁", desc: "子彈碰牆反彈之後，傷害 +30%" },
+    swarm:   { name: "蜂群", need: ["split", "seek"], icon: "🐝", desc: "子彈追蹤更強，傷害 +10%", apply: (p) => { p.homing += 1.5; p.dmgMul *= 1.1; } },
+    lifeline:{ name: "生命共鳴", need: ["vamp", "heart"], icon: "💞", desc: "擊殺回血機率再 +10%（可以超過上限）", apply: (p) => { p.lifesteal += 0.1; } },
+    fortune: { name: "財神", need: ["piggy", "magnet"], icon: "💰", desc: "存錢筒的加成上限從 +30% 變成 +45%" },
+    phantom: { name: "疾影", need: ["roll", "boots"], icon: "👣", desc: "翻滾結束後，再多 0.3 秒不會被打到" },
+    nofall:  { name: "破釜沉舟", need: ["laststand", "overheal"], icon: "🔥", desc: "殘血時，護盾回充速度變兩倍" },
   },
   enemies: {
     slime:   { name: "泥沼史萊姆", hp: 12, speed: 70, r: 14, color: "#6cd46c", ai: "chase", touch: 1, coins: 1, splitInto: "slimelet" },
@@ -173,6 +192,11 @@ const DATA = {
     curse:   { name: "詛咒", weight: 7, minFloor: 2, incompatible: [], mods: { curse: 1 } },
     blinker: { name: "閃現", weight: 6, minFloor: 2, incompatible: [], mods: { blink: 1 } },
     giant:   { name: "巨大", weight: 6, minFloor: 1, incompatible: ["swift"], mods: { hp: 2.2, r: 1.5, speed: 0.8 } },
+    // 12-17 主人：玩法多樣性第一批，新精英詞綴 4 種（數值在 DATA.amp2.elite）
+    twin:    { name: "分身", weight: 7, minFloor: 1, incompatible: ["splitter"], mods: { twin: 1 } },
+    ember:   { name: "火痕", weight: 6, minFloor: 2, incompatible: [], mods: { ember: 1 } },
+    storm:   { name: "磁暴", weight: 6, minFloor: 2, incompatible: ["blinker"], mods: { storm: 1 } },
+    guard:   { name: "守護", weight: 7, minFloor: 1, incompatible: [], mods: { guard: 1 } },
   },
   bosses: {
     // 12-07 主人：一、二關的王不要跟三關一樣有全場轟炸，招式要有差異 → 一王＝藤蔓與孢子（藤蔓鞭、種苔核回血、大招拉扯），二王＝冰牆切場地（全場結冰、冰牆、反彈冰球、大招冰封）；
@@ -180,6 +204,8 @@ const DATA = {
     1: { name: "苔石巨像", hp: 280, r: 36, color: "#7ab87a", summon: ["slime", "slime", "sporecap"], patterns: ["slam", "spore", "vine", "cores"], ult: "pull", desc: "震地衝擊波、孢子雲、藤蔓鞭、種苔核回血" },
     2: { name: "冰霜女王", hp: 400, r: 30, color: "#bfefff", freeze: 0.9, summon: ["icebat", "icebat", "icemage"], patterns: ["shards", "glaze", "icewall", "bounce", "blink"], ult: "icetomb", desc: "冰錐扇射、全場結冰、冰牆、反彈冰球" },
     // 11-30 幽幽之王（原本的游魂）：第三關打完花 5 結晶挑戰；rotate＝輪流用 1～3 號王的招式（patterns 只是列出來給圖鑑看）
+    // 12-15 失序世界的王（原型）：proj＝高維投影，04x_anomaly projSetup 會再分出投影、共用血量
+    5: { name: "不存在之物", hp: 1500, r: 30, color: "#dfe6ff", proj: true, summon: ["firewisp", "icebat"], patterns: ["ring", "spiral", "shards", "bounce", "rain", "blink"], desc: "高維生命在這個世界的投影：三個身影共用一條命，只有一個是真的" },
     4: { name: "幽幽之王", hp: 900, r: 34, color: "#b8a8ff", rotate: true, summon: ["firewisp", "icebat", "sprout"], patterns: ["slam", "spore", "vine", "cores", "shards", "glaze", "icewall", "bounce", "blink", "rain", "lavafloor"], desc: "輪流模仿三個王的招式、吸收你的天賦、會奪走武器" },
     3: { name: "熔岩魔神", hp: 560, r: 38, color: "#ff5a2a", summon: ["firewisp", "magmaslime", "firewisp"], patterns: ["rain", "lavafloor", "spiral", "charge", "summon"], desc: "隕石雨、熔岩地裂、火焰螺旋" },
   },
@@ -195,6 +221,33 @@ const DATA = {
   bossRules: { rest: 1.4, phaseAt: [0.66, 0.33], rage: [1, 1.25, 1.5], phaseInv: 1.2, phaseRing: 24, summonCap: 7 },
   // 11-30 幽幽之王：cost＝挑戰花的本局結晶；steal／retake＝奪武器／奪回機率；天賦照玩家當下的層數全部吸收（主人 11-30 定，不設上限）；
   // rotateEvery＝幾招換模仿下一個王；reward＝打倒後額外結晶（乘本局倍率）；bulletCap＝場上子彈超過這個數就不再放（防卡）
+  // 12-15 失序世界（原型）：打倒幽幽之王後可以進去，6 間直線房，每間一種異常法則，最後一間法則輪流崩潰。程式在 src/04x_anomaly.js。
+  // time：藍區 slow／紅區 fast（敵人、子彈），玩家吃比較溫和的 pSlow／pFast；fold：裂縫 r 半徑、cd 同一個東西再穿的冷卻、每 moveEvery 秒換位置、子彈最多穿 maxPass 次；
+  // echo：殘影延遲 delay 秒、子彈傷害 ×dmg；core：法則每 rotate 秒換一次、提前 warn 秒預告；reward＝通關最後一間的結晶（×本局倍率）
+  rift: {
+    rooms: [
+      { id: "gate", rules: [], title: "裂隙入口", tip: "這裡的法則會一間一間壞掉。往右走" },
+      { id: "wrap", rules: ["wrap"], title: "無限迴廊", tip: "上下邊界接在一起：從上面出去會從下面出來，子彈和怪物也一樣" },
+      { id: "fold", rules: ["fold"], title: "空間摺痕", tip: "走進裂縫會從另一道出來；子彈穿過去會轉彎。裂縫會換位置" },
+      { id: "time", rules: ["time"], title: "時間流速", tip: "藍色區域時間變慢、紅色區域變快——怪物和子彈也一樣" },
+      { id: "echo", rules: ["echo"], title: "時間殘影", tip: "你 2.5 秒前的身影會重演你的動作，一起開火" },
+      { id: "stasis", rules: ["stasis"], title: "時間凝滯", tip: "白色圓圈裡時間會停住：子彈、怪物都會定在半空，圈子一閃就全部繼續動。把子彈先射進去囤著！" },
+      { id: "grav", rules: ["grav"], title: "重力異常", tip: "紫色的奇點把子彈和怪物吸過去，白色的推開——子彈會沿著曲線飛" },
+      { id: "core", rules: ["wrap", "time"], title: "法則崩潰", tip: "撐過 3 波。法則會輪流崩潰，注意畫面上的預告", waves: 3, rotate: 12, warn: 2.5 },
+      { id: "boss", rules: [], title: "不存在之物", tip: "三個投影共用一條命：發亮的才是真身，打投影只有三分之一效果。真身會換！" },
+    ],
+    cycle: [["wrap", "time"], ["fold", "echo"], ["stasis", "grav"], ["wrap", "fold"], ["time", "echo"], ["grav", "wrap"], ["stasis", "fold"]],
+    time: { slow: 0.35, fast: 1.7, pSlow: 0.72, pFast: 1.25, n: 3, r: [70, 110], drift: 22 },
+    fold: { pairs: 2, r: 22, cd: 0.7, moveEvery: 9, maxPass: 3 },
+    echo: { delay: 2.5, dmg: 0.5, speed: 520, range: 440, size: 5 },
+    // 凝滯場：n 個、半徑 r，停 hold 秒、放 free 秒輪流；玩家在裡面只慢到 pK；每個場最多凍住 cap 顆子彈（超過的照常飛）
+    stasis: { n: 2, r: [80, 100], hold: 4, free: 1.6, pK: 0.55, cap: 70 },
+    // 重力：wells 個奇點（輪流吸／推），range 內有效，bullet＝子彈加速度、mob＝怪物每秒被拉的距離、player＝玩家（很小）；每 moveEvery 秒換位置
+    grav: { wells: 2, range: 260, bullet: 900, mob: 55, player: 18, moveEvery: 11 },
+    // Boss「不存在之物」：n 個投影共用血量，真身每 swap 秒換一個；打投影傷害 ×fake；血量到 phaseAt 以下房間法則改成 phaseRules
+    proj: { n: 3, swap: 5, fake: 0.35, phaseAt: [0.66, 0.33], phaseRules: [["wrap"], ["wrap", "time"]], patterns: [["ring", "spiral", "blink"], ["shards", "bounce", "blink"], ["rain", "ring", "blink"]] },
+    reward: 15,
+  },
   ghost: { cost: 5, steal: 0.15, retake: 0.15, rotateEvery: 3, reward: 10, bulletCap: 320,
   // 12-09 主人：幽幽之王也吃得到環星儀（它的子彈繞著它轉）：半徑＝彈速×rK（夾在 rMin～rMax）、轉速＝彈速÷半徑（夾在 wMin～wMax）、壽命 ×(life＋lifePer×個數)。
   // 遠視鏡／貼臉拳套／背水一戰直接用 amp 的數值（背水一戰看它的血量 ≤ 上限×pct）
@@ -232,6 +285,12 @@ const DATA = {
   // 12-07 主人選的五個遺物的數值。scope／knuckle：用「敵人離玩家多遠」算（from 以內沒加成、full 以外加滿；near 以內加滿、far 以外沒加成）；
   // piggy：每 per 金幣 +dmg、最多 +cap；laststand：血量 ≤ max(hp, 上限×pct) 時傷害 +dmg、射速 +rate；overheal：每個最多多 cap 格護盾
   amp: { scope: { from: 150, full: 420, max: 0.4 }, knuckle: { near: 70, far: 230, max: 0.4 }, piggy: { per: 20, dmg: 0.03, cap: 0.3 }, laststand: { hp: 2, pct: 0.25, dmg: 0.5, rate: 0.2 }, overheal: { cap: 2 } },
+  // 12-17 玩法多樣性第一批：metro 每次命中 +per、最多 cap；opener 血量 ≥hp 時 +dmg；steady 站 t 秒後 +dmg；blank 震開半徑 r、推開距離 push；
+  // chain 爆炸半徑 r、傷害＝基礎傷害×k；soul 每殺 +per、最多 cap、gate＝牌堆抽到它時還要過的機率（越小越難拿）
+  // syn：組合技數值；elite：新精英詞綴（twin 半血分身、分身血量比例；ember 每 every 秒留一格火、warn 預警、life 秒；storm 每 every 秒拉 pull 秒、範圍 r、速度 v；guard 範圍 r、旁邊的怪受到傷害 ×k）
+  amp2: { metro: { per: 0.02, cap: 0.4 }, opener: { hp: 0.9, dmg: 0.6 }, steady: { t: 0.6, dmg: 0.3 }, blank: { r: 170, push: 90 }, chain: { r: 58, k: 1.2 }, soul: { per: 0.005, cap: 0.5, gate: 0.12 },
+    syn: { icefire: { r: 70, k: 2 }, allrange: 0.2, ricochet: 1.3, fortune: 0.15, phantom: 0.3 },
+    elite: { twin: { at: 0.5, hp: 0.4 }, ember: { every: 0.35, warn: 0.35, life: 2.2, max: 70 }, storm: { every: 5, warn: 0.6, pull: 0.45, r: 360, v: 240 }, guard: { r: 160, k: 0.7 } } },
   fork: { per: 0.05, n: 2, dmg: 1, reach: 300, speed: 400, life: 1.1, homing: 14, backHoming: 30, color: "#ff9a5a" },
   merchant: {
     bagMax: 3,
@@ -240,6 +299,35 @@ const DATA = {
       { kind: "r", price: 12, ids: ["split", "power", "pierce", "haste", "big", "seek", "bounce"] },
       { kind: "r", price: 10, ids: ["heart", "crit", "roll", "shield", "burn", "boots", "vamp", "magnet"] },
     ],
+  },
+  // 12-18 田園（大廳左邊）：打怪掉種子 → 種在田裡、真實時間長大（伺服器記種下的時間）→ 收成進倉庫；靈花放上祭壇換一個下一局開場帶的遺物（放進流浪商人的包包）。
+  // 跟 server/abyss_api.py 的 FARM 要一模一樣（node tools/check_data.js 會比對）。grow＝秒；yield＝一次收幾個（一般作物另外還一顆種子）；pool＝靈花可以換 merchant.lists 第幾條的遺物
+  farm: {
+    start: 4, max: 10, cost: [500, 800, 1200, 1800, 2500, 3500], gift: { bell: 2, grain: 2 }, altarMax: 1,
+    drop: { room: 0.12, boss: 1, spirit: 0.3 }, runCap: { crop: 4, spirit: 1 },
+    crops: {
+      bell: { name: "鈴光草", floor: 1, grow: 600, yield: 2, spr: "crop_bell" },
+      grain: { name: "金穗", floor: 1, grow: 900, yield: 2, spr: "crop_grain" },
+      crystal: { name: "晶芽", floor: 2, grow: 900, yield: 2, spr: "crop_crystal" },
+      frost: { name: "霜鈴莓", floor: 2, grow: 1200, yield: 2, spr: "crop_frost" },
+      mush: { name: "赤焰菇", floor: 3, grow: 1200, yield: 2, spr: "crop_mush" },
+      pepper: { name: "熔岩椒", floor: 3, grow: 1500, yield: 2, spr: "crop_pepper" },
+      smoss: { name: "苔光靈花", floor: 1, grow: 1800, yield: 1, spirit: 1, pool: [2], spr: "spirit_moss" },
+      sfrost: { name: "霜息靈花", floor: 2, grow: 2700, yield: 1, spirit: 1, pool: [1], spr: "spirit_frost" },
+      slava: { name: "焰心靈花", floor: 3, grow: 3600, yield: 1, spirit: 1, pool: [1, 2], spr: "spirit_lava" },
+    },
+    // 12-18 階段 C 料理鍋：收成的作物煮成料理；下一局開場帶 1 道（只在那一局有效，用掉就沒了；每日挑戰、連線當隊友不帶）。need＝要哪些作物各幾個（伺服器 FARM 同步）
+    // fx：hp 最大生命、shield 最大護盾、coins 開局金幣、speed 移動速度、dmg 傷害、rate 射速、seed 掉種子機率倍數
+    dishMax: 99,
+    dishes: {
+      soup: { name: "鈴光湯", need: { bell: 2, grain: 1 }, fx: { hp: 2 }, desc: "這局最大生命 +2" },
+      bread: { name: "金穗麵包", need: { grain: 3 }, fx: { auto: 1 }, desc: "這局自動攻擊：有怪就自己朝最近的打，按住攻擊鍵還是可以自己瞄" },
+      salad: { name: "晶芽沙拉", need: { crystal: 2, bell: 1 }, fx: { shield: 2 }, desc: "這局最大護盾 +2" },
+      jelly: { name: "霜莓凍", need: { frost: 2, crystal: 1 }, fx: { speed: 0.1 }, desc: "這局移動速度 +10%" },
+      stew: { name: "赤焰菇燉肉", need: { mush: 2, grain: 1 }, fx: { dmg: 0.1 }, desc: "這局傷害 +10%" },
+      fry: { name: "熔岩椒炒", need: { pepper: 2, mush: 1 }, fx: { rate: 0.1 }, desc: "這局射速 +10%" },
+      plate: { name: "豐收拼盤", need: { bell: 1, grain: 1, crystal: 1, frost: 1, mush: 1, pepper: 1 }, fx: { seed: 2 }, desc: "這局掉種子的機率 ×2" },
+    },
   },
   // 12-01 商店刷新：同一家商店第 k 次刷新費用＝base×2^k；無盡打王成長（加法）
   reroll: { coins: 5, crystals: 5, growth: 2 },
@@ -294,6 +382,8 @@ const DATA = {
     1: { name: "苔石地窖", floor: "#232b24", wall: "#3b4a3a", accent: "#5a7a52", pool: ["slime", "slime", "archer", "sporecap", "sporecap", "vine", "vine", "bomber", "charger", "grenadier"], rooms: [8, 10] },
     2: { name: "冰晶礦坑", floor: "#1c2630", wall: "#3a5a70", accent: "#6ac0e0", pool: ["icebat", "icebat", "frostgolem", "icemage", "icemage", "archer", "charger", "grenadier"], rooms: [10, 12], trap: "frost" },
     4: { name: "幽幽之境", floor: "#1a1626", wall: "#3a2e5a", accent: "#b8a8ff", pool: ["firewisp", "icebat", "sprout", "slimelet"], rooms: [1, 1] },
+    // 12-15 失序世界（原型，只在測試網址 rogue_rift 出現）：幽幽之王後面的隱藏關，房間規則在 DATA.rift
+    5: { name: "失序世界", floor: "#0a0712", wall: "#2a1a44", accent: "#dfe6ff", pool: ["firewisp", "icemage", "cultist", "charger", "archer", "frostgolem", "salamander"], rooms: [12, 13] },
     3: { name: "熔岩神殿", floor: "#2a1a18", wall: "#5a2a20", accent: "#ff7a3a", pool: ["magmaslime", "salamander", "cultist", "firewisp", "turret", "bomber", "grenadier"], rooms: [11, 13], trap: "lava" },
   },
   // 11-29 difficulty (chosen in the lobby). hp/dmg/bullet multiply enemies, heal multiplies heart drops, elite adds to the elite chance,
@@ -306,21 +396,24 @@ const DATA = {
     priest: { name: "慕斯", price: 15, color: "#ffe9a0", icon: "✚", skill: "治癒之光", cd: 18, dur: 0, healPct: 0.2, desc: "技能「治癒之光」：自己回復 20% 最大血量和 20% 護盾（藍量模式再回 20% 藍量）；連線時所有還站著的隊友也一起回復，身上會出現光環。冷卻 18 秒。" },   // 12-05 主人：改成百分比，後期心多了也有用   // 12-04 主人新增職業
     druid:  { name: "德魯伊", price: 15, color: "#7ae87a", icon: "🌿", skill: "召喚森靈", cd: 20, dur: 0, desc: "技能「召喚森靈」：召喚一隻森靈跟著你，會對敵人發射圓形子彈，有自己的血量；倒下後可以再召喚。冷卻 20 秒。" },
   },
+  strength: { per: 0.1, crystal: 1.3, soft: 0.25, cap: { spd: 2, rate: 2.5, bullet: 1.8 }, base: { hp: 0.85, bullet: 0.9 } },   // 12-16 base＝「普通 100%」實際跑的血量／彈速（12-06 主人自己小降過，要保留）；soft＝速度類只吃倍率的幾分之一；cap＝速度類硬上限（血量、傷害不設上限）
+  // 12-16 主人：難度倍率與怪物強度（計劃 plans/difficulty_rebalance_PLAN_20261216.md）。mul＝難度倍率（普通＝1＝100%）；怪物強度 S 每點 +10%（加算），最終倍率＝mul × (1 + per × S)。
+  // 倍率影響血量、傷害（完全照倍率）和彈速、移速、攻速（緩和＋硬上限，不然疊高會玩不了）；不影響數量、精英機率、補血、結晶。DF() 在 src/04_run.js 把這些算成實際數值；舊的 hp/dmg/bullet/spd/rate 欄位已移除。
   difficulty: {
     // 12-03 主人：究極簡單（Ultra Easy）。遺物複利疊加、上限放寬（超過畫面上限的轉成傷害）；不能開無盡、不上排行榜、不累積成就；
     // relics＝開局多送幾個遺物、roomRelic＝清完戰鬥房掉遺物的機率（伺服器 abyss_api.py DIFF_MUL.ultra 要同 crystals）
-    ultra:  { name: "究極簡單", hp: 0.6, dmg: 0.5, bullet: 0.8, heal: 2, elite: 0, support: 0.15, curse: 0, crystals: 0.5, color: "#ffe14a", ultra: true, relics: 3, roomRelic: 0.35, keep: 0.5 },   // 12-06 keep＝一般模式結算帶回幾成（無盡 0；伺服器 abyss_api.py ULTRA_KEEP 同步）
+    ultra:  { name: "究極簡單", mul: 0.5, heal: 2, elite: 0, support: 0.15, curse: 0, crystals: 0.5, color: "#ffe14a", ultra: true, relics: 3, roomRelic: 0.35, keep: 0.5 },   // 12-06 keep＝一般模式結算帶回幾成（無盡 0；伺服器 abyss_api.py ULTRA_KEEP 同步）
     // 12-06 主人用新帳號實測覺得普通偏難 → 小降：怪血 -15%、敵彈慢 10%、補血掉落 +25%、支援怪少一點；怪物傷害、結晶倍率不變
-    normal: { name: "普通", hp: 0.85, dmg: 1, bullet: 0.9, heal: 1.25, elite: 0, support: 0.3, curse: 1, crystals: 1, color: "#7affc8" },
-    hard:   { name: "困難", hp: 1.35, dmg: 1.25, bullet: 1.15, heal: 0.6, elite: 0.08, support: 0.55, curse: 1, crystals: 1.6, color: "#ffb84a" },
-    hell:   { name: "地獄", hp: 1.8, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 2.5, color: "#ff5a5a" },
+    normal: { name: "普通", mul: 1, heal: 1.25, elite: 0, support: 0.3, curse: 1, crystals: 1, color: "#7affc8" },
+    hard:   { name: "困難", mul: 2, heal: 0.6, elite: 0.08, support: 0.55, curse: 1, crystals: 1.6, color: "#ffb84a" },
+    hell:   { name: "地獄", mul: 3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 2.5, color: "#ff5a5a" },
     // 12-01 主人：終焉難度（5 紅寶石解鎖）。血量、攻擊速度、移動速度都是地獄的 2 倍；tp＝一般怪有這個機率會不定時瞬移到你附近；
     // hitTp＝被怪打中時傳送到房間裡隨機位置的機率（主人：打到就傳送）；lock＝解鎖要花幾顆紅寶石（伺服器 abyss_api.py 的 DIFF_UNLOCK 要一致）
-    doom:   { name: "終焉", hp: 3.6, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 4, color: "#c050ff", spd: 2, rate: 2, tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, lock: 5 },
+    doom:   { name: "終焉", mul: 4, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 4, color: "#c050ff", tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, lock: 5 },
     // 12-09 主人：系統模式（一開始就解鎖、只能單人、一定是無盡）。小怪＝終焉；每關的王 1～bossMax 隻、血量再 ×bossHp（幽幽之王固定 1 隻、血量也 ×bossHp）；
     // 結晶＝終焉的 4 倍（伺服器 abyss_api.py DIFF_MUL.sys 要一致）；lives＝幾條命（復活升級再往上加）、lifeCap＝命最多幾條；
     // 只有打倒幽幽之王才能撤離；倒下或放棄＝這局結晶和帳號裡的結晶全部歸零（進場時伺服器先扣押，撤離才還）。程式在 src/04s_sys.js，數值在下面的 sysMode
-    sys:    { name: "系統", hp: 3.6, dmg: 1.5, bullet: 1.3, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 16, color: "#5af0ff", spd: 2, rate: 2, tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, sys: true, bossHp: 3, bossMax: 3, lives: 3, lifeCap: 5, bulletCap: 420 },
+    sys:    { name: "系統", mul: 4, heal: 0.3, elite: 0.18, support: 0.8, curse: 1, crystals: 16, color: "#5af0ff", tp: 0.35, tpEvery: [2.5, 4.5], hitTp: 1, sys: true, bossHp: 3, bossMax: 3, lives: 3, lifeCap: 5, bulletCap: 420 },
   },
   // 12-09 系統模式的系統任務（每關一個，完成當場發獎）：n＝目標數（第 1／2／3 關）、bossFast 每隻王給幾秒、gem＝獎勵結晶（再乘結晶倍率和輪數加成）
   sysMode: { kills: [22, 28, 34], elites: [2, 3, 4], bossFast: 120, bossHits: 3, gem: 8, ghostLife: 1 },

@@ -60,6 +60,12 @@
     { id: "ghostRetake", g: "幽幽之王", icon: "⚔", name: "物歸原主", desc: "從幽幽之王手上奪回武器 10 次", stat: "ghostRetakes", n: 10 },
     { id: "ghostClean", g: "幽幽之王", icon: "🛡", name: "一把都沒丟", desc: "武器一次都沒被奪走，就擊倒幽幽之王", stat: "ghostNoSteal", n: 1 },
     { id: "ghostMirror", g: "幽幽之王", icon: "🪞", name: "鏡中的自己", desc: "幽幽之王吸收了 10 層以上的天賦，還是把它打倒", stat: "ghostBig", n: 1 },
+    // 12-15 失序世界（幽幽之王之後的隱藏關）
+    { id: "riftIn", g: "失序世界", icon: "⟁", name: "越界的人", desc: "走進失序世界", stat: "riftEnters", n: 1 },
+    { id: "riftCore", g: "失序世界", icon: "🌀", name: "法則崩潰之後", desc: "撐過「法則崩潰」那一間", stat: "riftCores", n: 1 },
+    { id: "rift1", g: "失序世界", icon: "🧊", name: "不存在的勝利", desc: "打倒不存在之物", stat: "riftClears", n: 1 },
+    { id: "riftReal", g: "失序世界", icon: "✦", name: "看穿真身", desc: "最後一擊打在不存在之物的真身上", stat: "riftReal", n: 1 },
+    { id: "rift5", g: "失序世界", icon: "♾", name: "失序的常客", desc: "打倒不存在之物 5 次", stat: "riftClears", n: 5 },
     // collection
     { id: "chest20", g: "收集", icon: "🎁", name: "開箱狂", desc: "打開 20 個寶箱", stat: "chests", n: 20 },
     { id: "crate200", g: "收集", icon: "📦", name: "木箱終結者", desc: "打破 200 個木箱", stat: "crates", n: 200 },

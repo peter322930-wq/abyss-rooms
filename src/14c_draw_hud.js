@@ -5,6 +5,7 @@ import { DF, here, scale, threat } from './04_run.js';
 import { sysHudTxt } from './04s_sys.js';
 import { DOOR, altarOn, locked } from './05_rooms.js';
 import { weapon } from './06b_weapons.js';
+import { DPS, bigNum } from './06c_damage.js';
 import { roll } from './08_player.js';
 import { NET, netMiss } from './12_net.js';
 import { camApply } from './14a_draw_world.js';
@@ -147,10 +148,10 @@ function cinTick() {
   SM.mp = ease(SM.mp, mp, 14); SM.mpT = mp >= SM.mpT ? mp : Math.max(mp, SM.mpT - dt * Math.max(8, (P.maxMp ?? 60) * 0.5));   // 扣掉的那段先留白色殘影再縮回去
   const b = G.state !== "over" ? G.enemies.find((e) => e.boss && !e.dead && e.hp > 0) : null;
   if (b) {
-    const k = `${R.seed}|${R.depth}|${R.floor}|${R.loop ?? 0}|${b.name}`, bs = G.enemies.filter((e) => e.boss && !e.dead), f = bs.length > 1 ? clamp(bs.reduce((s, e) => s + Math.max(0, e.hp), 0) / bs.reduce((s, e) => s + e.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1), col = b.d?.color ?? "#ff5a5a";   /* 12-09 多隻王：白色殘影也用加總的血量 */
+    const k = `${R.seed}|${R.depth}|${R.floor}|${R.loop ?? 0}|${b.name}`, bs = G.enemies.filter((e) => e.boss && !e.dead && !(e.projG && e !== e.projG.members[0])), f = bs.length > 1 ? clamp(bs.reduce((s, e) => s + Math.max(0, e.hp), 0) / bs.reduce((s, e) => s + e.maxHp, 0), 0, 1) : clamp(b.hp / b.maxHp, 0, 1), col = b.d?.color ?? "#ff5a5a";   /* 12-09 多隻王：白色殘影也用加總的血量 */
     if (SM.bk !== k) { SM.bk = k; SM.bt = f; }
     SM.bt = f >= SM.bt ? f : Math.max(f, SM.bt - dt * 0.3);
-    if (!CIN.seen.has(k)) { CIN.seen.add(k); CIN.ph.set(k, b.phase ?? 1); CIN.intro = { name: b.name, c: col, sub: R.floor === 4 ? "隱藏關・深淵最深處的主人" : `第 ${R.depth} 層的守門者`, t: 0 }; }
+    if (!CIN.seen.has(k)) { CIN.seen.add(k); CIN.ph.set(k, b.phase ?? 1); CIN.intro = { name: b.name, c: col, sub: R.floor === 5 ? "失序世界・不該存在的東西" : R.floor === 4 ? "隱藏關・深淵最深處的主人" : `第 ${R.depth} 層的守門者`, t: 0 }; }
     const ph = b.phase ?? 1; if (ph > (CIN.ph.get(k) ?? 1)) { CIN.ph.set(k, ph); CIN.flash = { t: 0, c: col, txt: ph >= 3 ? "最終階段" : "第二階段" }; }
     CIN.boss = { x: b.x, y: b.y, r: b.r ?? 30, c: col };
   } else if (CIN.boss) { if (G.state === "play") CIN.dies.push({ ...CIN.boss, t: 0 }); CIN.boss = null; }
@@ -332,24 +333,26 @@ function drawHud() {
       const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1), maxW = HL.sW - 16;
       let y = oy0 + BOX + (isTouch ? 32 : 26); cx.textAlign = "left";
       const ln = (t, col, gap = isTouch ? 23 : 17) => { let fs = isTouch ? 19 : 13;   /* 手機畫面縮得比較小 → 字放大 */ cx.font = fs + "px Cubic11, sans-serif"; while (fs > 9 && cx.measureText(t).width > maxW) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } cx.fillStyle = col; fillTextIc(t, mapL - 4, y, fs); y += gap; };
-      ln(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`}`, "#ccc");
+      ln(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor >= 4 ? "隱藏關" : `第 ${G.R.depth} 層`}`, "#ccc");
       ln(`${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}`, "#ccc");
       if (G.R.mult > 1) ln(`💎 結晶×${G.R.mult.toFixed(2)}`, "#7ae8ff");
+      if ((G.R.str | 0) > 0) ln(`☠ 怪物強度 ${G.R.str}（強度倍率 ${100 + Math.round(DATA.strength.per * 100 * G.R.str)}%）`, "#ff8a8a");   // 12-16 主人：強度和強度倍率是兩個詞條
       y += 4; ln(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}`, "#ff9a7a");
       ln(`（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, "#c98070");
       if (altarOn()) ln("☠ 貪婪詛咒：這層 Boss 結晶 ×2", "#ff6a7a");
     } else if (showInfo) {
       { const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1); cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif";   // 12-01 主人：要看得到越往下越強
         cx.fillStyle = "#ff9a7a"; fillTextIc(`⚔ 怪物血量 ×${fmt(hpX)}${sc.dmg ? `、傷害 +${sc.dmg}` : ""}（越往下越強${th.n > 0 ? `，你的遺物再 +${Math.round((th.hp - 1) * 100)}%` : ""}）`, VW - 8, BOX + 46); if (altarOn()) { cx.fillStyle = "#ff6a7a"; fillTextIc("☠ 貪婪詛咒：這層 Boss 結晶 ×2", VW - 8, BOX + 62); } }
-      cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? `  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, BOX + 26);
+      cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor >= 4 ? "隱藏關" : `第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? `  結晶×${G.R.mult.toFixed(2)}` : ""}${(G.R.str | 0) > 0 ? `  ☠強度${G.R.str}` : ""}`, VW - 8, BOX + 26);
     } }
   cx.textAlign = "left"; hudEnd();
+  dpsHud(SD);   // 12-16 每秒傷害
   const bossY = isTouch && !HL.dock ? 78 : G.waitTxt ? 48 : 26;
   // 11-30 幽幽之王：血條下列出吸收的天賦、被奪的武器
   { const gk = G.enemies.find((e) => e.ghost && !e.dead); if (gk && gk.absorbed?.length) { const by = bossY + 34; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#d8c8ff"; fillTextIc("吸收的天賦：" + gk.absorbed.map(([k, n]) => DATA.relics[k].icon + (n > 1 ? "×" + n : "")).join(" "), VW / 2, by, 12); cx.textAlign = "left"; } }
   // boss bar
   const boss = G.enemies.find((e) => e.boss && !e.dead) ?? G.enemies.find((e) => e.boss);
-  const bossAll = G.enemies.filter((e) => e.boss && !e.dead), bossN = bossAll.length;   // 12-09 系統模式一間 1～3 隻王：血條畫全部加起來的，名字後面寫還剩幾隻
+  const bossAll = G.enemies.filter((e) => e.boss && !e.dead && !(e.projG && e !== e.projG.members[0])), bossN = bossAll.length;   // 12-09 系統模式一間 1～3 隻王：血條畫全部加起來的，名字後面寫還剩幾隻
   if (boss) {
     const by = bossY;
     const f = bossN > 1 ? clamp(bossAll.reduce((s, e) => s + Math.max(0, e.hp), 0) / bossAll.reduce((s, e) => s + e.maxHp, 0), 0, 1) : clamp(boss.hp / boss.maxHp, 0, 1);
@@ -370,7 +373,7 @@ function drawHud() {
     cx.fillStyle = boss.d.color; cx.fillRect(x, by + 1, fill, 10);
     cx.fillStyle = "#ffffff70"; cx.fillRect(x, by + 2, fill, 2);
     cx.fillStyle = "#300c264d"; cx.fillRect(x, by + 8, fill, 3);
-    for (const t of DATA.bossRules.phaseAt) {
+    for (const t of (boss.projG ? DATA.rift.proj.phaseAt : DATA.bossRules.phaseAt)) {
       const px = x + Math.round(t * span);
       cx.fillStyle = "#251823"; cx.fillRect(px - 1, by, 2, 12);
       cx.fillStyle = "#ffe0a0"; cx.fillRect(px - 2, by, 4, 2); cx.fillRect(px - 2, by + 10, 4, 2);
@@ -408,6 +411,17 @@ function drawHud() {
   drawCinema();
 }
 
+// 12-16 主人：畫面上的每秒傷害（最近 5 秒，06c dmgTick 算）；操作設定「每秒傷害（DPS）」可關。
+//  電腦版右下角；手機橫向在小地圖下面；直立（資訊框移到上方）或側邊黑邊模式在畫面右上角。沒打過傷害不顯示，停手 2 秒後 1 秒淡出
+const DH = { s: "", v: -1 };
+function dpsHud(SD) {
+  if (CTRL.dps === false || !G.ME || !(G.ME.dg > 0)) return;
+  const v = DPS.val, a = v > 0 || DPS.idle < 2 ? 1 : Math.max(0, 1 - (DPS.idle - 2)); if (a <= 0) return;
+  const r = Math.round(v); if (r !== DH.v) { DH.v = r; DH.s = "DPS " + bigNum(r); }   // 數字變了才重組字串
+  const y = !isTouch ? VH - 10 : HL.dock || SD ? 22 : HL.mapH + 14;
+  cx.save(); cx.globalAlpha = a * 0.85; cx.font = (isTouch ? 15 : 13) + "px Cubic11, sans-serif"; cx.textAlign = "right"; cx.shadowColor = "#000"; cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.shadowBlur = 0;
+  cx.fillStyle = v > 0 ? "#ffd25a" : "#9aa0aa"; cx.fillText(DH.s, VW - 8, y); cx.restore();
+}
 // 12-03 主人：起始房間指路。從沒走出過起始房間的玩家（第一局），在出口前畫一個會閃的箭頭＋「往這裡出發」，走出去一次就永遠不再顯示
 // 12-04 朋友回報：角色走到右下按鈕底下會被擋住 → 角色靠近哪顆按鈕，那顆就變很透明（每 0.1 秒檢查一次）
 let btnFadeT = 0;

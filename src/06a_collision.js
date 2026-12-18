@@ -1,4 +1,5 @@
 import { G, RH, RW, T, clamp, dist } from './00_setup.js';
+import { anomPost } from './04x_anomaly.js';
 import { locked } from './05_rooms.js';
 // ---------------------------------------------------------------- collision
 function tileAt(x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return 1; return G.room.grid[ty][tx]; }
@@ -6,10 +7,11 @@ function isDoorTile(tx, ty) { return (ty === 0 || ty === RH - 1) && (tx === 9 ||
 // 12-07 二王的冰牆：放在 G.temps 裡（kind "icewall"，預警結束才變實心），連線會跟著暫時地板一起同步給房客
 function iceAt(tx, ty) { const ts = G.temps; if (!ts) return null; for (let i = 0; i < ts.length; i++) { const t = ts[i]; if (t.tx === tx && t.ty === ty && (t.kind === "icewall" || t.kind === "pwall") && t.warn <= 0 && t.life > 0 && !t.gone) return t; } return null; }
 function solidAt(tx, ty, mode) {
+  if (G.room?.wrapY) ty = ((ty % RH) + RH) % RH;   // 12-15 失序世界・無限迴廊：上下邊界相連
   if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return mode !== "player";   // the player may step into the doorway edge
   const v = G.room.grid[ty][tx];
   if (G.temps && G.temps.length && iceAt(tx, ty)) return true;
-  if (v === 0 && isDoorTile(tx, ty) && (mode !== "player" || locked())) return true;
+  if (v === 0 && isDoorTile(tx, ty) && !(G.room.wrapY && (ty === 0 || ty === RH - 1)) && (mode !== "player" || locked())) return true;
   if (v === 6) return true;   // 12-04 Boss 房掩體：誰都過不去
   if (mode === "ghost") return v === 1;
   if (mode === "bullet") return v === 1 || v === 2;
@@ -46,7 +48,7 @@ function unstick(o, mode) {
 // 或被 unstick 往外推到房間外面（y<0），之後上下都會撞到門框。修法：角色在外框那一圈（門口沒開的地方）就直接推回房間裡面。
 function pushInside(o) {
   const r = o.r ?? 12, open = (tx, ty) => !solidAt(tx, ty, "player");
-  if (o.y < T && !(open(9, 0) && o.x > 9 * T && o.x < 11 * T)) o.y = T + r + 0.5;
+  if (G.room?.wrapY) { /* 12-15 無限迴廊：上下不推回 */ } else if (o.y < T && !(open(9, 0) && o.x > 9 * T && o.x < 11 * T)) o.y = T + r + 0.5;
   else if (o.y > (RH - 1) * T && !(open(9, RH - 1) && o.x > 9 * T && o.x < 11 * T)) o.y = (RH - 1) * T - r - 0.5;
   if (o.x < T && !(open(0, 5) && o.y > 5 * T && o.y < 7 * T)) o.x = T + r + 0.5;
   else if (o.x > (RW - 1) * T && !(open(RW - 1, 5) && o.y > 5 * T && o.y < 7 * T)) o.x = (RW - 1) * T - r - 0.5;
@@ -57,6 +59,7 @@ function move(o, dx, dy, mode) {
   let hitW = false;
   if (!hits(o.x + dx, o.y, o.r, mode)) o.x += dx; else hitW = true;
   if (!hits(o.x, o.y + dy, o.r, mode)) o.y += dy; else hitW = true;
+  if (G.room?.anom) anomPost(o);   // 12-15 失序世界：迴廊換邊、裂縫傳送
   return hitW;
 }
 // 彈幕密集時先排除落在碰撞圓外接方形之外的物件。邊界照原本的 Math.hypot 和嚴格小於判定。

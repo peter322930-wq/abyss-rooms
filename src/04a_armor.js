@@ -1,6 +1,6 @@
 import { G, TAU, VH, VW, cx } from './00_setup.js';
 import { moonGlow } from './00a_moon.js';
-import { ACC, api, meta, saveNow, startingRuns } from './01_save.js';
+import { ACC, api, apiPermFail, meta, saveNow, startingRuns } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { DF, alivePL, banner } from './04_run.js';
 import { burst, damageEnemy, explode, healP } from './06c_damage.js';
@@ -65,13 +65,17 @@ function armGrant(id) {
   armSend(body);
 }
 // 送到伺服器：先記在這台裝置，成功或被明確拒收才刪（網路斷掉下次打開大廳再補送）
+// 12-15 修：同一筆＝同帳號＋同局＋同部位；逾時（408）照樣保留重試；換帳號時別的帳號的待送不刪（切回來再送）
+const armSame = (x, b) => x && x.id === b.id && x.run === b.run && x.acct === b.acct;
+const armValid = (b) => b && typeof b.id === "string" && typeof b.run === "string" && b.run && typeof b.acct === "string" && b.acct;
 function armSend(b) {
-  armPendSet([...armPend().filter((x) => !(x.acct === b.acct && x.id === b.id && x.run === b.run)), b]);
+  if (!armValid(b)) return;
+  armPendSet([...armPend().filter((x) => !armSame(x, b)), b]);
   if (!ACC.ok || b.acct !== ACC.acct) return;
-  api("armor", { id: b.id, run: b.run }).then(() => armPendSet(armPend().filter((x) => !(x.acct === b.acct && x.id === b.id && x.run === b.run))))
-    .catch((e) => { if (e.status && e.status < 500 && e.status !== 429 && e.status !== 408) armPendSet(armPend().filter((x) => !(x.acct === b.acct && x.id === b.id && x.run === b.run))); });
+  api("armor", { id: b.id, run: b.run, acct: b.acct }).then(() => armPendSet(armPend().filter((x) => !armSame(x, b))))
+    .catch((e) => { if (apiPermFail(e)) armPendSet(armPend().filter((x) => !armSame(x, b))); });
 }
-function armFlush() { if (!ACC.on || !ACC.ok) return; for (const b of armPend()) if (b.acct === ACC.acct) armSend(b); }
+function armFlush() { if (!ACC.on || !ACC.ok) return; const all = armPend(), ok = all.filter(armValid); if (ok.length !== all.length) armPendSet(ok); for (const b of ok) if (b.acct === ACC.acct) armSend(b); }
 // ---------------------------------------------------------------- 戰鬥中的效果（13_update／06c_damage 叫）
 // 地上的痕跡 G.atr：{ x, y, k: "f" 冰霜／"l" 火焰／"s" 孢子, life, r }（房主算效果、快照同步給房客畫）
 G.atr = [];

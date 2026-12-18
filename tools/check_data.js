@@ -17,7 +17,8 @@ const SCHEMA = {
       orbit: T.b, orbs: num(0, 20), orbR: num(0, 400), spin: num(0, 50), orbSize: num(0, 100), hitCd: num(0, 10),
       artifact: T.b, kb: num(0, 3000), desc: T.s, note: T.s, mod: T.b, portal: T.b, jump: num(0, 600), jumpH: num(0, 300), jumpDur: num(0.2, 2), bh: T.o, six: T.o, wall: T.o },   /* 12-07 six＝六響左輪的第 n 發設定、wall＝違建槍的牆設定 */   /* 12-07 jumpH＝跳多高（畫面）、jumpDur＝在空中幾秒 */   // 12-05 bh＝引力干涉炮的黑洞設定   // 12-04 portal＝傳送槍、jump＝反重力推進器跳躍距離   // 12-04 mod＝積木模組自訂武器（modgun）   // 12-02 神器
   },
-  relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b, mana: T.b, unique: T.b, noGift: T.b } },
+  // w 是牌堆權重（預設 2，可用小數），rare 的額外抽取機率由 amp2.soul.gate 設定。
+  relics: { req: { name: T.s, desc: T.s, icon: T.s, apply: T.f }, opt: { stage: num(1, 3), needW: T.s, needMelee: T.b, mana: T.b, unique: T.b, noGift: T.b, rare: T.b, w: num(0.01, 1000) } },
   enemies: {
     req: { name: T.s, hp: num(1, 100000), speed: num(0, 1000), r: num(4, 80), color: T.c, ai: T.s, touch: num(0, 20), coins: num(0, 100) },
     opt: { shot: T.o, splitInto: T.s, ghost: T.b, support: T.s, blast: num(0, 400), fireproof: T.b, aiCfg: T.o, lob: T.o },
@@ -25,16 +26,18 @@ const SCHEMA = {
   shot: { req: { rate: num(0.01, 20), speed: num(10, 2000) }, opt: { dmg: num(0, 20), count: num(1, 64), spread: num(0, 6.3), size: num(2, 40), ring: T.b, slow: num(0, 10), freeze: num(0, 5), seed: T.s, seedP: num(0, 1) } },
   lob: { req: { every: num(0.5, 60), delay: num(0.3, 5), r: num(10, 300), dmg: num(0, 10), range: num(50, 3000) }, opt: { burn: num(0, 15) } },
   elites: { req: { name: T.s, weight: num(0, 1000), minFloor: num(1, 3), incompatible: T.a, mods: T.o }, opt: {} },
-  bosses: { req: { name: T.s, hp: num(1, 1e6), r: num(8, 120), color: T.c, patterns: T.a, desc: T.s }, opt: { summon: T.a, freeze: num(0, 5), rotate: T.b, ult: T.s } },   // 12-07 ult＝第三階段的大招（沒寫＝nuke）
+  bosses: { req: { name: T.s, hp: num(1, 1e6), r: num(8, 120), color: T.c, patterns: T.a, desc: T.s }, opt: { summon: T.a, freeze: num(0, 5), rotate: T.b, ult: T.s, proj: T.b } },   // 12-07 ult＝第三階段的大招（沒寫＝nuke）
+  proj: { req: { n: num(2, 64), swap: num(0.01), fake: num(0, 1), phaseAt: T.a, phaseRules: T.a, patterns: T.a }, opt: {} },
   floors: { req: { name: T.s, floor: T.c, wall: T.c, accent: T.c, pool: T.a, rooms: T.a }, opt: { trap: T.s } },
 };
 const AI_NO_CFG = ["chase", "turret"];   // 這兩種 AI 沒有可調參數
 const SUPPORT_KINDS = Object.keys(DATA.support ?? {});
 const TRAPS = ["frost", "lava"];
+const RIFT_RULES = ["wrap", "fold", "time", "echo", "stasis", "grav"];
 
 function checkVal(where, k, v, sp) {
   if (sp.t === "x") return;
-  if (sp.t === "n") { if (typeof v !== "number" || !Number.isFinite(v)) return err(where, `${k} 應該是數字，現在是 ${JSON.stringify(v)}`); if (v < sp.lo || v > sp.hi) err(where, `${k} = ${v} 超出合理範圍 ${sp.lo}～${sp.hi}`); return; }
+  if (sp.t === "n") { if (!Number.isFinite(v)) return err(where, `${k} 應該是有限數字，現在是 ${typeof v === "number" ? v : JSON.stringify(v)}`); if (v < sp.lo || v > sp.hi) err(where, `${k} = ${v} 超出合理範圍 ${sp.lo}～${sp.hi}`); return; }
   if (sp.t === "s" && typeof v !== "string") return err(where, `${k} 應該是文字`);
   if (sp.t === "b" && typeof v !== "boolean") return err(where, `${k} 應該是 true／false`);
   if (sp.t === "c" && !/^#[0-9a-fA-F]{6}$/.test(v)) return err(where, `${k} 應該是 #rrggbb 顏色，現在是 ${JSON.stringify(v)}`);
@@ -83,6 +86,31 @@ for (const [id, b] of Object.entries(B)) {
   if (!has(F, id)) err(`bosses.${id}`, "沒有對應的樓層 floors." + id);
 }
 for (const id of Object.keys(F)) if (!has(B, id)) err(`floors.${id}`, "這一層沒有 Boss（bosses." + id + "）");
+// projSetup 會循環使用招式組，projPhase 會依序取出兩次轉階段的房間法則。
+if (Object.values(B).some(b => b.proj === true)) {
+  const p = DATA.rift?.proj;
+  if (!p || typeof p !== "object" || Array.isArray(p)) err("rift.proj", "投影 Boss 缺少投影設定");
+  else {
+    checkRow("rift.proj", p, SCHEMA.proj);
+    if (!Number.isInteger(p.n)) err("rift.proj.n", "投影數量要是整數");
+    checkPhaseAt("rift.proj.phaseAt", p.phaseAt);
+    if (Array.isArray(p.phaseRules)) {
+      if (p.phaseRules.length !== 2) err("rift.proj.phaseRules", "第二、三階段各需要一組房間法則");
+      p.phaseRules.forEach((rules, i) => {
+        if (!Array.isArray(rules) || !rules.every(k => RIFT_RULES.includes(k))) err(`rift.proj.phaseRules[${i}]`, `法則只能用 ${RIFT_RULES.join("、")}`);
+      });
+    }
+    if (Array.isArray(p.patterns)) {
+      if (!p.patterns.length) err("rift.proj.patterns", "投影至少要有一組招式");
+      p.patterns.forEach((group, i) => {
+        const where = `rift.proj.patterns[${i}]`;
+        if (!Array.isArray(group) || !group.length) return err(where, "要有至少一招");
+        for (const k of group) if (typeof k !== "string" || !has(DATA.bossPatterns ?? {}, k)) err(where, `投影招式「${k}」不存在`);
+      });
+    }
+  }
+}
+if (Object.values(RL).some(r => r.rare === true)) checkVal("amp2.soul", "gate", DATA.amp2?.soul?.gate, num(0, 1));
 for (const [id, r] of Object.entries(RL)) {
   if (r.needW && !has(W, r.needW)) err(`relics.${id}.needW`, `「${r.needW}」不是武器`);
   if (r.stage && !has(F, String(r.stage))) err(`relics.${id}.stage`, `第 ${r.stage} 層不存在`);
@@ -92,9 +120,12 @@ if (!DATA.start || !has(W, DATA.start.weapon)) err("start.weapon", `開局武器
 if (DATA.start && !has(W, DATA.start.fallbackDrop)) err("start.fallbackDrop", `「${DATA.start.fallbackDrop}」不存在`);
 if (DATA.start?.weapon === DATA.start?.fallbackDrop) warn("start", "牌堆抽光時會掉開局武器");
 const BR = DATA.bossRules;
+function checkPhaseAt(where, ratios) {
+  if (!Array.isArray(ratios) || ratios.length !== 2 || !ratios.every(Number.isFinite) || !(1 > ratios[0] && ratios[0] > ratios[1] && ratios[1] > 0)) err(where, "要寫成 [第二階段血量比, 第三階段血量比]，由大到小、在 0～1 之間");
+}
 if (!BR) err("bossRules", "整張表不見了");
 else {
-  if (!(BR.phaseAt?.length === 2 && BR.phaseAt[0] > BR.phaseAt[1] && BR.phaseAt[1] > 0 && BR.phaseAt[0] < 1)) err("bossRules.phaseAt", "要寫成 [第二階段血量比, 第三階段血量比]，由大到小、在 0～1 之間");
+  checkPhaseAt("bossRules.phaseAt", BR.phaseAt);
   if (!(BR.rage?.length >= 3 && BR.rage.every((v) => v > 0))) err("bossRules.rage", "要有 3 個大於 0 的倍數（第 1／2／3 階段）");
   for (const k of ["rest", "phaseInv", "phaseRing", "summonCap"]) if (!(BR[k] > 0)) err(`bossRules.${k}`, "要大於 0");
 }
@@ -118,7 +149,7 @@ for (const k of Object.keys(E)) if (!used.has(k)) warn(`enemies.${k}`, "目前�
       if (new Set(L.ids).size !== L.ids.length) err(`merchant.lists[${i}].ids`, "有重複的");
       for (const id of L.ids) {
         if (L.kind === "w") { const w = W[id]; if (!w) err(`merchant.lists[${i}]`, `武器「${id}」不存在`); else if (w.artifact || w.mod || id === DATA.start?.weapon) err(`merchant.lists[${i}]`, `「${id}」不能賣（神器／模組武器／起始武器）`); }
-        else if (L.kind === "r") { const r = RL[id]; if (!r) err(`merchant.lists[${i}]`, `遺物「${id}」不存在`); else if (r.stage || r.needW || r.needMelee || r.mana || r.unique) err(`merchant.lists[${i}]`, `「${id}」是有條件的遺物（關卡／指定武器／藍量），不能賣`); }
+        else if (L.kind === "r") { const r = RL[id]; if (!r) err(`merchant.lists[${i}]`, `遺物「${id}」不存在`); else if (r.stage || r.needW || r.needMelee || r.mana || r.unique || r.rare) err(`merchant.lists[${i}]`, `「${id}」是有條件的遺物（關卡／指定武器／藍量／稀有），不能賣`); }
         else err(`merchant.lists[${i}].kind`, `「${L.kind}」只能是 w 或 r`);
       }
     });

@@ -53,6 +53,8 @@
 | `node tools/phase3_modules.js --write --regen` | 新增／搬動函式後重算所有模組的 import／export |
 
 ## 上線
+月影苔庭 M5 包含從 202612181337 公開前端合併的變更。先讀 [MOONCOURT.md](MOONCOURT.md)，保留現行後端及玩家進度。
+
 把改過的檔 scp 到 VPS `/root/wujie-site/rogue/`（金鑰 `%USERPROFILE%\.ssh\swiss_vps_ed25519`），記得改 `index.html` 裡 `game.js?v=` 的版本號讓手機重新抓。
 
 ## 重整路線（主人 11-30 選 C：原地拆檔重整，不換引擎）

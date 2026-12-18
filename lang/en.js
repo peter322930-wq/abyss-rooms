@@ -1630,6 +1630,446 @@ Object.assign(window.ABYSS_EN, {
   "狀態列不透明度：{0}%（越低越透明）": "Status bar opacity: {0}% (lower is more transparent)",
 });
 
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）28 條
+Object.assign(window.ABYSS_EN, {
+  "被囚禁的不是怪物，是法則本身": "What's imprisoned isn't the monsters — it's the laws themselves",
+  "⟁ 現實在這裡裂開了": "⟁ Reality is cracking here",
+  "⟁ {0}：{1}": "⟁ {0}: {1}",
+  "裂縫移動了": "The rift moved",
+  "＋": "＋",
+  "⚠ 法則即將崩潰 → {0}": "⚠ Laws about to collapse → {0}",
+  "⟁ 法則重新拼回來了。出口打開了": "⟁ The laws snapped back together. The exit is open",
+  "無限迴廊": "Endless Corridor",
+  "空間摺痕": "Space Fold",
+  "時間流速": "Time Flow",
+  "時間殘影": "Time Echo",
+  "幽幽之王倒下的地方，空間裂開了一道縫。可以帶著 {0} 結晶離開，或走進「失序世界」（測試中）——那裡的空間、時間、法則都不正常。倒下一樣只留 30%。": "Where the King of Wisps fell, space split open. Leave with {0} Crystals, or step into the \"Disorder World\" (testing) — where space, time, and laws are all broken. Dying still keeps only 30%.",
+  "<div class=\"ic\">⇧</div><b>撤離</b><span>帶走 {0} 結晶</span>": "<div class=\"ic\">⇧</div><b>Extract</b><span>Take {0} Crystals</span>",
+  "<div class=\"ic\">⟁</div><b>進入失序世界（測試）</b><span>6 間房：無限迴廊、空間摺痕、時間流速、時間殘影，最後法則輪流崩潰。通關多拿結晶</span>": "<div class=\"ic\">⟁</div><b>Enter Disorder World (test)</b><span>6 rooms: Endless Corridor, Space Fold, Time Flow, Time Echo, then laws collapse one by one. Clear it for bonus Crystals</span>",
+  "<div class=\"ic\">∞</div><b>繼續往下</b><span>前往第 {0} 層</span>": "<div class=\"ic\">∞</div><b>Go Deeper</b><span>Head to floor {0}</span>",
+  "▶▶ 快": "▶▶ Fast",
+  "◀ 慢": "◀ Slow",
+  "{0} 第 {1} / {2} 波": "{0} Wave {1} / {2}",
+  "傳送門：通關或進入失序世界": "Portal: clear the room or enter the Disorder World",
+  "裂隙入口": "Rift Entrance",
+  "這裡的法則會一間一間壞掉。往右走": "The laws here break one room at a time. Go right",
+  "上下邊界接在一起：從上面出去會從下面出來，子彈和怪物也一樣": "Top and bottom edges are joined: exit the top and you come out the bottom — bullets and monsters too",
+  "走進裂縫會從另一道出來；子彈穿過去會轉彎。裂縫會換位置": "Step into a rift and come out the other one; bullets bend when they pass through. Rifts move around",
+  "藍色區域時間變慢、紅色區域變快——怪物和子彈也一樣": "Time slows in blue zones and speeds up in red zones — monsters and bullets too",
+  "你 2.5 秒前的身影會重演你的動作，一起開火": "Your shadow from 2.5 seconds ago replays your moves and fires with you",
+  "法則崩潰": "Law Collapse",
+  "撐過 3 波。法則會輪流崩潰，注意畫面上的預告": "Survive 3 waves. Laws collapse one by one — watch the warnings on screen",
+  "失序世界": "Disorder World",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "🛠 失序世界測試捷徑：這一局不結算、不帶回結晶": "🛠 Broken World test shortcut: this run won't be scored or bring back Crystals",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）32 條
+Object.assign(window.ABYSS_EN, {
+  "⏸→▶ {0} 發子彈一起放出去": "⏸→▶ {0} fires all shots at once",
+  "⟲ 奇點反轉了": "⟲ The singularity reversed",
+  "✦ 真身移到這裡了": "✦ The real one moved here",
+  "⟁ 法則暫時拼回來了。往右——有個不該存在的東西在等你": "⟁ The laws are patched back together for now. Go right — something that shouldn't exist is waiting for you",
+  "⟁ 失序世界通關 +{0} 💎": "⟁ Disorder World cleared +{0} 💎",
+  "時間凝滯": "Time Freeze",
+  "重力異常": "Gravity Anomaly",
+  "⟁ 不存在之物扭曲了空間：上下邊界接起來了": "⟁ The Unthing warps space: top and bottom edges are now connected",
+  "⟁⟁ 最終階段：時間也開始崩潰": "⟁⟁ Final phase: time starts collapsing too",
+  "<div class=\"ic\">⟁</div><b>進入失序世界（測試）</b><span>9 間房：無限迴廊、空間摺痕、時間流速、時間殘影、時間凝滯、重力異常、法則崩潰，最後是「不存在之物」。通關多拿結晶</span>": "<div class=\"ic\">⟁</div><b>Enter Disorder World (Test)</b><span>9 rooms: Infinite Corridor, Space Fold, Time Flow, Time Echo, Time Freeze, Gravity Anomaly, Law Collapse, and finally \"The Unthing\". Clear it for bonus Crystals</span>",
+  "⏸ 凝滯 {0}": "⏸ Freeze {0}",
+  "▶ 流動": "▶ Flow",
+  "◎ 吸": "◎ Pull",
+  "◉ 推": "◉ Push",
+  "✦ 真身": "✦ Real",
+  "投影": "Projection",
+  "失序世界・不該存在的東西": "Disorder World · The Unthing",
+  "不存在之物": "The Unthing",
+  "高維生命在這個世界的投影：三個身影共用一條命，只有一個是真的": "A higher-dimensional being's projection in this world: three forms share one life, only one is real",
+  "白色圓圈裡時間會停住：子彈、怪物都會定在半空，圈子一閃就全部繼續動。把子彈先射進去囤著！": "Time stops inside the white circle: bullets and monsters freeze midair, and when the circle flashes everything moves again. Shoot bullets in first to stockpile them!",
+  "紫色的奇點把子彈和怪物吸過去，白色的推開——子彈會沿著曲線飛": "The purple singularity pulls bullets and monsters in, the white one pushes them out — bullets fly along curves",
+  "三個投影共用一條命：發亮的才是真身，打投影只有三分之一效果。真身會換！": "Three projections share one life: the glowing one is real, hitting a projection only does a third of the damage. The real one switches!",
+  "越界的人": "Out of Bounds",
+  "走進失序世界": "Enter the Disorder World",
+  "法則崩潰之後": "After the Law Collapse",
+  "撐過「法則崩潰」那一間": "Survive the \"Law Collapse\" room",
+  "不存在的勝利": "Impossible Victory",
+  "打倒不存在之物": "Defeat The Unthing",
+  "看穿真身": "See Through the Real",
+  "最後一擊打在不存在之物的真身上": "Land the final blow on The Unthing's real form",
+  "失序的常客": "Disorder Regular",
+  "打倒不存在之物 5 次": "Defeat The Unthing 5 times",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "兩種法則同時壞掉了": "Both laws broke at once",
+  "<div class=\"ic\">⟁</div><b>進入失序世界（測試）</b><span>隨機生成的裂隙地圖：無限迴廊、空間摺痕、時間流速、時間殘影、時間凝滯、重力異常，王房前是法則崩潰，最後是「不存在之物」。通關多拿結晶</span>": "<div class=\"ic\">⟁</div><b>Enter the Unordered World (Test)</b><span>Randomly generated rift map: Infinite Corridor, Space Fold, Time Flow, Time Echo, Time Freeze, Gravity Anomaly. Before the boss room is Law Collapse, and at the end is \"The Thing That Does Not Exist.\" Clear it for extra Crystals</span>",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）5 條
+Object.assign(window.ABYSS_EN, {
+  "📣 刷新本週幽幽之王紀錄！": "📣 New weekly King of Wisps record!",
+  "📣 刷新本週不存在之物紀錄！": "📣 New weekly Nothingness record!",
+  "📣 全服廣播：{0} {1} 打倒了第 {2} 層的{3}，刷新本週紀錄！": "📣 Server broadcast: {0} {1} defeated {3} on floor {2} — new weekly record!",
+  "👑 打倒第 {0} 層的幽幽之王": "👑 Defeat the King of Wisps on floor {0}",
+  "⟁ 打倒第 {0} 層的不存在之物": "⟁ Defeat the Nothingness on floor {0}",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "幽幽之王倒下的地方，空間裂開了一道縫。可以帶著 {0} 結晶離開，或走進隱藏的「失序世界」——那裡的空間、時間、法則都不正常。倒下一樣只留 30%。": "Where the King of Wisps fell, a rift tore open in space. You can leave with {0} Crystals, or step into the hidden \"Disorder World\" — where space, time, and laws are all wrong. Dying there still only keeps 30%.",
+  "<div class=\"ic\">⟁</div><b>進入失序世界</b><span>隨機生成的裂隙地圖：無限迴廊、空間摺痕、時間流速、時間殘影、時間凝滯、重力異常，王房前是法則崩潰，最後是「不存在之物」。通關多拿結晶</span>": "<div class=\"ic\">⟁</div><b>Enter the Disorder World</b><span>Randomly generated rift maps: endless corridors, space folds, time flow, time echoes, time freeze, gravity anomalies. Before the boss room is a law collapse, and at the end is \"the Thing That Does Not Exist.\" Clear it for extra Crystals</span>",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）5 條
+Object.assign(window.ABYSS_EN, {
+  "<div class=\"ic\">⟁</div><b>進入失序世界</b><span>幽幽之王倒下的地方裂開了一道縫：空間、時間、法則都不正常，最深處是「不存在之物」。打完一樣可以撤離或繼續下一輪</span><span style=\"color:#ff9a9a\">倒下：{0} 結晶全部歸零</span>": "<div class=\"ic\">⟁</div><b>Enter the Unordered World</b><span>Where the King of Wisps fell, a rift tore open: space, time, and laws are all broken, and at the very bottom lies \"the Thing That Does Not Exist.\" After clearing it, you can still Extract or go another round</span><span style=\"color:#ff9a9a\">Down: all {0} Crystals lost</span>",
+  "等待房主決定：撤離、繼續下一輪，還是進入失序世界…": "Waiting for the host: Extract, go another round, or enter the Unordered World…",
+  "等待房主決定：撤離、繼續往下，還是進入失序世界…": "Waiting for the host: Extract, go deeper, or enter the Unordered World…",
+  "等待房主決定：通關，還是進入失序世界…": "Waiting for the host: clear the run, or enter the Unordered World…",
+  "傳送門：撤離、繼續深入或進入失序世界": "Portal: Extract, Go Deeper, or enter the Unordered World",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "伺服器回應不完整": "Incomplete server response",
+});
+
+// 2026-12-15 tools/auto_translate.js 自動翻譯（DeepSeek）5 條
+Object.assign(window.ABYSS_EN, {
+  "🌀 失序世界榜第 {0} 名": "🌀 Disorder World Rank #{0}",
+  "🌀 失序世界榜：打倒「不存在之物」時在第幾層；同層比難度，再比整局花的時間。本週從 {0} 開始，每週一 00:00（台灣時間）重置": "🌀 Disorder World Board: which floor you're on when you defeat \"That Which Does Not Exist\"; same floor compares difficulty, then total run time. This week starts {0}, resets every Monday 00:00 (Taiwan time)",
+  "這週還沒有人上榜：打倒幽幽之王後進入失序世界，擊敗「不存在之物」就能上榜！": "No one's on the board this week yet: enter the Disorder World after beating the King of Wisps, then defeat \"That Which Does Not Exist\" to get on it!",
+  "<b>{0}</b><span></span><small>{1}　{2}</small><i>第 {3} 層</i>": "<b>{0}</b><span></span><small>{1}　{2}</small><i>Floor {3}</i>",
+  "🌀 失序世界": "🌀 Disorder World",
+});
+
+// 2026-12-16 tools/auto_translate.js 自動翻譯（DeepSeek）9 條
+Object.assign(window.ABYSS_EN, {
+  "燃燒": "Burn",
+  "其他（道具、尖刺、衝撞、召喚物…）": "Other (items, spikes, rams, summons…)",
+  "⚔ 總傷害 {0}　平均每秒 {1}": "⚔ Total Damage {0}　Avg/sec {1}",
+  "⚔ 總傷害 {0}　平均每秒 {1}　最高一擊 {2}": "⚔ Total Damage {0}　Avg/sec {1}　Best Hit {2}",
+  "其他武器": "Other Weapons",
+  "連線房客只統計總傷害。平均每秒＝總傷害 ÷ 戰鬥時間 {0}:{1}": "Online guests only track total damage. Avg/sec = total damage ÷ combat time {0}:{1}",
+  "平均每秒＝總傷害 ÷ 戰鬥時間 {0}:{1}（房間裡有怪的時間）": "Avg/sec = total damage ÷ combat time {0}:{1} (time with enemies in the room)",
+  "每秒傷害（DPS）": "Damage per Second (DPS)",
+  "隱藏": "Hide",
+});
+
+// 2026-12-16 tools/auto_translate.js 自動翻譯（DeepSeek）12 條
+Object.assign(window.ABYSS_EN, {
+  "怪物強度 {0}（強度倍率 {1}%，含難度共 {2}%）": "Monster Power {0} (Power ×{1}%, {2}% with difficulty)",
+  "本局結晶 {0}。撤離就全部帶走；繼續深入怪物會更強（現在{1}），倒下會失去 {2} 結晶（只剩 30%）。": "Crystals this run: {0}. Extract to keep them all; go deeper and monsters get stronger (now {1}); if you fall you lose {2} Crystals (only 30% left).",
+  "<div class=\"ic\">⇧</div><b>結算並返回大廳</b><span>穩穩帶走 {0} 結晶，結束這一局</span>": "<div class=\"ic\">⇧</div><b>Cash Out and Return to Lobby</b><span>Keep {0} Crystals and end this run</span>",
+  "<div class=\"ic\">{0}</div><b>{1}</b><span>怪物強度 +{2}：{3} → {4}（強度倍率 {5}%，含難度共 {6}%）{7}</span><span style=\"color:#ff9a9a\">倒下只剩 {8} 結晶</span>": "<div class=\"ic\">{0}</div><b>{1}</b><span>Monster Power +{2}: {3} → {4} (Power ×{5}%, {6}% with difficulty){7}</span><span style=\"color:#ff9a9a\">If you fall, only {8} Crystals left</span>",
+  "以目前狀態進入下一層": "Enter the next floor as you are",
+  "。前往第 {0} 層：回到苔石地窖開始第 {1} 輪（地圖重來、怪物更強，天賦和結晶都保留）": ". Go to Floor {0}: back to Mossstone Cellar for round {1} (map resets, monsters stronger, Relics and Crystals kept)",
+  "。前往第 {0} 層": ". Go to Floor {0}",
+  "以精英狀態進入下一層": "Enter the next floor as an elite",
+  "無盡模式：已經到第 {0} 層。撤離就帶走 {1} 結晶；繼續往下，敵人會更強（現在{2}），你也會繼續成長。": "Endless Mode: you're on Floor {0}. Extract to keep {1} Crystals; go deeper and enemies get stronger (now {2}), but you keep growing too.",
+  "<div class=\"ic\">⇩</div><b>深入：{0}</b><span>{1}</span><span>怪物強度 +1（等於「以目前狀態」再加這個修飾）</span><span style=\"color:#ff9a9a\">倒下只剩 {2} 結晶</span>": "<div class=\"ic\">⇩</div><b>Go Deeper: {0}</b><span>{1}</span><span>Monster Power +1 (on top of \"as you are\")</span><span style=\"color:#ff9a9a\">If you fall, only {2} Crystals left</span>",
+  "☠ 怪物強度 {0}（強度倍率 {1}%）": "☠ Monster Power {0} (Power ×{1}%)",
+  "☠強度{0}": "☠Power {0}",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "<div class=\"ic\">{0}</div><b>{1}</b><span>怪物強度 +{2}：{3} → {4}（強度倍率 {5}%，含難度共 {6}%）{7}</span><span>結晶倍率 ×{8}</span><span style=\"color:#ff9a9a\">倒下只剩 {9} 結晶</span>": "<div class=\"ic\">{0}</div><b>{1}</b><span>Monster Strength +{2}: {3} → {4} (strength ×{5}%, {6}% with difficulty){7}</span><span>Crystal multiplier ×{8}</span><span style=\"color:#ff9a9a\">Down to {9} Crystals if you fall</span>",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）39 條
+Object.assign(window.ABYSS_EN, {
+  "分身！": "Clone!",
+  "💨 空包彈！": "💨 Blank Shot!",
+  "🏺 獵魂瓶裝滿了！": "🏺 Soulhunter Bottle is full!",
+  "✨ 組合技「{0}{1}」：{2}": "✨ Combo \"{0}{1}\": {2}",
+  "<span style=\"color:#ffe07a\">✨ 湊齊組合技：{0}</span>": "<span style=\"color:#ffe07a\">✨ Combo complete: {0}</span>",
+  "（已啟動）": "(Active)",
+  "✨ 組合技 {0}{1}（＋{2}）：{3}{4}": "✨ Combo {0}{1} (+{2}): {3}{4}",
+  "節拍器": "Metronome",
+  "連續命中、沒被打到，每次命中傷害 +2%（最多 +40%）；被打到就歸零（多個是相加）": "Land hits without getting hit: +2% damage per hit (max +40%). Getting hit resets it (stacks add up)",
+  "開場重擊": "Opening Strike",
+  "對血量還有 90% 以上的敵人，傷害 +60%（多個是相加）": "+60% damage to enemies still above 90% HP (stacks add up)",
+  "站樁準星": "Standing Reticle",
+  "站著不動 0.6 秒後傷害 +30%（可以邊站邊打），一移動就沒了（多個是相加）": "Stand still for 0.6s for +30% damage (you can still shoot while standing). Moving cancels it (stacks add up)",
+  "空包彈": "Blank Shot",
+  "每間房第一次被打到時，清掉畫面上所有敵人子彈、把身邊的怪震開（多個＝每間房多觸發一次）": "The first time you get hit in each room, clear all enemy bullets on screen and knock nearby enemies back (stacks = one extra trigger per room)",
+  "殉爆火藥": "Chain Powder",
+  "打倒敵人時牠會小爆炸，傷到旁邊的怪（多個：爆炸傷害相加）": "Killed enemies explode a little, hurting nearby enemies (stacks add up explosion damage)",
+  "獵魂瓶": "Soulhunter Bottle",
+  "（稀有，只能拿一次）每打倒 1 隻敵人，這一局傷害永久 +0.5%（最多 +50%）": "(Rare, one only) Each enemy killed gives +0.5% permanent damage for this run (max +50%)",
+  "冰火反應": "Ice-Fire Reaction",
+  "燃燒中的敵人被冰凍時，會炸開傷到旁邊的怪": "Burning enemies that get frozen explode, hurting nearby enemies",
+  "全距離": "All Range",
+  "不管離敵人多遠，傷害至少 +20%": "At least +20% damage no matter how far the enemy is",
+  "彈跳穿刺": "Bounce Pierce",
+  "子彈碰牆反彈之後，傷害 +30%": "+30% damage after a bullet bounces off a wall",
+  "蜂群": "Swarm",
+  "子彈追蹤更強，傷害 +10%": "Stronger bullet homing, +10% damage",
+  "生命共鳴": "Life Resonance",
+  "擊殺回血機率再 +10%（可以超過上限）": "+10% more kill-heal chance (can go over the cap)",
+  "財神": "Fortune God",
+  "存錢筒的加成上限從 +30% 變成 +45%": "Piggy bank bonus cap goes from +30% to +45%",
+  "疾影": "Shadowstep",
+  "翻滾結束後，再多 0.3 秒不會被打到": "0.3s more invulnerability after a dash ends",
+  "破釜沉舟": "Last Stand",
+  "殘血時，護盾回充速度變兩倍": "Shield recharge is twice as fast at low HP",
+  "分身": "Clone",
+  "火痕": "Fire Trail",
+  "磁暴": "Magnetic Storm",
+  "守護": "Guardian",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）9 條
+Object.assign(window.ABYSS_EN, {
+  "🌱 田園": "🌱 Garden",
+  "🔧 工坊": "🔧 Workshop",
+  "（空的展示台）": "(Empty display stand)",
+  "還在整理中，下次更新就能種田": "Still being set up. You can farm in the next update.",
+  "還在整理中，下次更新就能製作": "Still being set up. You can craft in the next update.",
+  "往右走回大廳 →": "Walk right to return to the lobby →",
+  "← 往左走回大廳": "← Walk left to return to the lobby",
+  "左半邊拖曳移動・點門口直接走回大廳": "Drag on the left half to move · Tap the doorway to walk back to the lobby",
+  "WASD 移動・也可以直接點門口走回大廳": "WASD to move · Or tap the doorway to walk back to the lobby",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）25 條
+Object.assign(window.ABYSS_EN, {
+  "種田教學": "Farming Guide",
+  "🌱 園丁": "🌱 Gardener",
+  "鐵砧": "Anvil",
+  "🔨 工匠": "🔨 Blacksmith",
+  "🌱 種子櫃": "🌱 Seed Cabinet",
+  "🌸 靈花祭壇": "🌸 Spirit Flower Altar",
+  "換一次性遺物": "Trade for one-time Relics",
+  "🌱 田地": "🌱 Field",
+  "亮的 4 塊可種，其他用結晶開": "4 lit plots are plantable; unlock the rest with Crystals",
+  "🔥 熔爐": "🔥 Furnace",
+  "製作坐騎・機甲": "Craft mounts & mechs",
+  "📐 製圖桌": "📐 Drafting Table",
+  "畫藍圖": "Draw blueprints",
+  "⭐ 展示台": "⭐ Display Stand",
+  "做好的坐騎・機甲停這裡": "Finished mounts & mechs park here",
+  "📦 倉庫": "📦 Storage",
+  "材料・作物": "Materials & crops",
+  "🔧 組裝台": "🔧 Assembly Bench",
+  "花真實時間・時之砂加速": "Takes real time; Time Sand speeds it up",
+  "🌱 田園 ←": "🌱 Farm ←",
+  "← 回大廳": "← Back to Lobby",
+  "工坊 🔧 →": "Workshop 🔧 →",
+  "回大廳 →": "Back to Lobby →",
+  "園丁：「田地還在整理，下次更新就能種了。前面亮著的四塊先給你種，後面長滿藤蔓的要用結晶開墾。種出來的靈花可以拿去祭壇換一次性遺物。」": "Gardener: \"The field's still being cleared. You can plant in the next update. The 4 lit plots are open now; the vine-covered ones need Crystals to clear. Spirit Flowers you grow can be traded at the altar for one-time Relics.\"",
+  "工匠：「熔爐剛生好火。等下次更新，就能在製圖桌畫藍圖、在組裝台組坐騎和機甲；Boss 掉的時之砂可以讓組裝快一點。」": "Blacksmith: \"The furnace just got lit. Next update you'll be able to draw blueprints at the Drafting Table and build mounts and mechs at the Assembly Bench. Time Sand from Bosses speeds up assembly.\"",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）41 條
+Object.assign(window.ABYSS_EN, {
+  "全部成就一覽": "All Achievements",
+  "🏆 榮譽獎盃": "🏆 Trophy Hall",
+  "你的冒險數字": "Your Adventure Stats",
+  "📊 紀錄石碑": "📊 Record Stone",
+  "館長 伊索": "Curator Iso",
+  "🗝 快要達成的": "🗝 Almost There",
+  "新 +{0}": "New +{0}",
+  "🏆 成就展示廳 ↓": "🏆 Achievement Hall ↓",
+  "↑ 回大廳": "↑ Back to Lobby",
+  "有新成就可以看": "New achievements to see",
+  "按按鈕看": "Press the button to view",
+  "E 查看": "E View",
+  "{0} {1} / {2}　{3}": "{0} {1} / {2}　{3}",
+  "左半邊拖曳移動・點牆上的成就牌直接走過去": "Drag on the left side to move · Tap a plaque on the wall to walk there",
+  "WASD 移動・E 查看・也可以直接點牆上的成就牌": "WASD to move · E to view · Or tap a plaque on the wall",
+  "<em>新！</em>": "<em>New!</em>",
+  "已達成　+1 🔴": "Unlocked　+1 🔴",
+  "{0}　{1} / {2}": "{0}　{1} / {2}",
+  "這一類全部拿到了！牌子換成了金色的月桂框，頂上鑲著一顆紅寶石。": "All of this category unlocked! The plaque now has a gold laurel frame with a ruby on top.",
+  "牌子上每一枚金章就是一個拿到的成就（每個 +1 顆紅寶石）。暗著的凹槽，就是還在等你的。": "Each gold medal on a plaque is an achievement you've earned (+1 Ruby each). Dark slots are still waiting for you.",
+  "你在深淵裡做到的每一件事，都刻在這座獎盃底下。點一類看詳細。": "Everything you've done in the Abyss is carved under this trophy. Tap a category for details.",
+  "已達成 {0} / {1}": "Unlocked {0} / {1}",
+  "石碑上的字會自己長出來。每一局結束，它就多記下一點。": "The words on the stone write themselves. Every run adds a little more.",
+  "冒險次數": "Runs",
+  "{0} 局": "{0} runs",
+  "通關": "Clears",
+  "{0} 次": "{0} times",
+  "最深到過": "Deepest Floor",
+  "無盡模式最深": "Endless Mode Deepest",
+  "待在深淵的時間": "Time in the Abyss",
+  "{0} 小時 {1} 分": "{0}h {1}m",
+  "打倒的怪物": "Monsters Defeated",
+  "打倒的精英": "Elites Defeated",
+  "打倒的首領": "Bosses Defeated",
+  "造成的傷害": "Damage Dealt",
+  "開過的寶箱": "Chests Opened",
+  "撿到的金幣": "Gold Collected",
+  "找到的紙條": "Notes Found",
+  "🗝 館長 伊索": "🗝 Curator Iso",
+  "伊索：「牆上每一塊牌子是一類成就，拿到的會亮起一枚金章。你已經點亮 {0} 枚了。要我說的話……下面這幾個，你已經快摸到了。」": "Iso: \"Each plaque on the wall is an achievement category. Earned ones light up a gold medal. You've lit {0} so far. If you ask me... these few below are almost within reach.\"",
+  "伊索：「……全部？你把整面牆都點亮了。我在這裡看守了這麼久，你是第一個。」": "Iso: \"...All of them? You lit up the whole wall. I've been guarding this place a long time, and you're the first.\"",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）10 條
+Object.assign(window.ABYSS_EN, {
+  "櫃子裡一格一格放著各種種子。種田下次更新開放：在這裡挑種子，拿去前面的田地種。": "The cabinet has a slot for every kind of seed. Farming opens in the next update: pick seeds here and plant them in the field ahead.",
+  "把種出來的靈花放上祭壇，就能換一個一次性遺物，下一局開場帶著走。種田開放後就能用。": "Put a grown spirit flower on the altar to trade it for a one-time relic you carry into the next run. Available once farming opens.",
+  "前面亮著的 4 塊田可以直接種，後面長滿藤蔓的要用結晶開墾。種田下次更新開放。": "The 4 lit plots ahead can be planted right away; the vine-covered ones behind need Crystals to clear. Farming opens in the next update.",
+  "做坐騎和機甲的地方：材料丟進熔爐，照藍圖做出零件。製作功能之後開放。": "Where mounts and mechs are made: drop materials into the furnace and build parts from blueprints. Crafting opens later.",
+  "在這裡畫藍圖：決定要做哪一台坐騎或機甲、需要哪些材料。之後開放。": "Draw blueprints here: choose which mount or mech to build and what materials it needs. Opens later.",
+  "做好的坐騎、機甲會停在這裡，可以挑一台帶出門。之後開放。": "Finished mounts and mechs park here, and you can pick one to take out. Opens later.",
+  "放材料和作物的箱子。種田、製作開放後，收成和材料都會收在這裡。": "A chest for materials and crops. Once farming and crafting open, harvests and materials go in here.",
+  "照藍圖組裝要花真實時間；Boss 掉的時之砂可以讓它快一點。之後開放。": "Assembling from a blueprint takes real time; Time Sand from Bosses speeds it up. Opens later.",
+  "WASD 移動・E 互動・也可以直接點門口走回大廳": "WASD to move · E to interact · or just click the doorway to walk back to the hall",
+  "{0}（準備中）": "{0} (Coming soon)",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）79 條
+Object.assign(window.ABYSS_EN, {
+  "{0} 分 {1} 秒": "{0}m {1}s",
+  "{0} 秒": "{0}s",
+  "新手種子已經領過了": "Starter seeds already claimed",
+  "這塊田還沒開墾": "This plot isn't cleared yet",
+  "這塊田已經種了東西": "Something's already planted here",
+  "沒有這種種子了": "No seeds like that",
+  "還沒長好": "Not ready yet",
+  "田都開墾完了": "All plots are cleared",
+  "倉庫裡沒有這種靈花": "No Spirit Flowers like that in storage",
+  "這朵靈花換不到這個遺物": "This Spirit Flower can't get that relic",
+  "包包裡已經有一個祭壇換的遺物了，先去冒險用掉再來": "You already have an altar relic in your bag. Use it on a run first.",
+  "連不到進度伺服器，現在不能種田": "Can't reach the progress server. Farming is off for now.",
+  "{0} 撿到 {1}的種子": "{0} found {1} seeds",
+  "🌸 撿到 {0}的種子！回大廳左邊的田園種下，長出來可以放上靈花祭壇換遺物": "🌸 Found {0} seeds! Plant them in the garden left of the lobby. When they grow, put them on the Spirit Flower Altar for a relic.",
+  "<div style=\"margin:6px 0 2px;color:#a8f0b8\">🌱 帶回種子：{0}（大廳左邊的田園可以種）</div>": "<div style=\"margin:6px 0 2px;color:#a8f0b8\">🌱 Seeds brought back: {0} (plant them in the garden left of the lobby)</div>",
+  "🌱 種子櫃・倉庫": "🌱 Seed Cabinet · Storage",
+  "💎{0} 開墾": "💎{0} Clear",
+  "✿ 可以收成": "✿ Ready to harvest",
+  "🌱 可以種": "🌱 Ready to plant",
+  "按按鈕": "Press button",
+  "{0} 開墾（💎{1}）": "{0} Clear (💎{1})",
+  "{0} 種田": "{0} Plant",
+  "{0}長好了！{1} 收成": "{0} is ready! {1} Harvest",
+  "{0} 還要 {1}": "{0} {1} left",
+  "還沒有長好的": "Nothing ready to harvest",
+  "（種子還你 {0} 顆）": "(Seeds returned: {0})",
+  "🧺 收成：{0}{1}": "🧺 Harvest: {0}{1}",
+  "🌸 靈花": "🌸 Spirit Flower",
+  "的作物": " crops",
+  "🎁 領新手種子（{0}）": "🎁 Claim starter seeds ({0})",
+  "🎁 拿到新手種子了！找一塊亮著的田種下去吧": "🎁 Got starter seeds! Plant them in a lit plot.",
+  "怎麼拿種子：在深淵清完房間有機會撿到這一關的作物種子；打倒每一關的守護者一定掉一顆，還有機會掉靈花種子。倒下也帶得回來（每日挑戰、連線當隊友不會掉）。": "How to get seeds: clearing rooms in the Abyss can drop seeds for that floor's crops. Beating each floor's guardian always drops one, and may drop Spirit Flower seeds. You keep them even if you go down (not in Daily Challenge or as a co-op teammate).",
+  "園丁：「種子種下去，就算你去冒險、把網頁關掉，它也會照真實時間慢慢長。一般作物收成時會還你一顆種子，田不會斷種；靈花只能靠守護者掉的種子，長出來可以拿去祭壇換遺物。」": "Gardener: \"Once planted, crops grow in real time even while you're on a run or the page is closed. Normal crops return one seed when harvested, so you never run out. Spirit Flowers only come from guardian seeds, and you can trade them at the altar for relics.\"",
+  "櫃子裡收著你的種子，旁邊的箱子放收成。作物之後可以拿去料理、做裝備（之後的更新）；靈花現在就能拿去祭壇換遺物。": "The cabinet holds your seeds, and the box next to it holds your harvest. Crops will be used for cooking and gear later (future update); Spirit Flowers can be traded at the altar for relics right now.",
+  "把靈花放上祭壇，換一個遺物：它會放進流浪商人的包包，下一局開場帶著（用一次就沒了）。包包裡同時只能放一個祭壇換的遺物。": "Put a Spirit Flower on the altar to get a relic. It goes into the Wandering Merchant's bag and comes with you at the start of your next run (one use). You can only hold one altar relic in your bag at a time.",
+  "田都開墾完了。": "All plots are cleared.",
+  "後面長滿藤蔓的石花台，用結晶清乾淨就能種。現在開了 {0} / {1} 塊（照順序開：前排先、後排後）。": "The stone planters in back are overgrown with vines. Clear them with Crystals to plant. {0} / {1} open now (in order: front row first, back row last).",
+  "確定花 💎{0} 開墾？": "Clear for 💎{0}?",
+  "💎 {0} 開墾第 {1} 塊田": "💎 {0} Clear plot {1}",
+  "🌱 開墾好了！現在有 {0} 塊田": "🌱 Cleared! You now have {0} plots",
+  "還要 {0}（全部要 {1}）": "Need {0} more ({1} total)",
+  "長好收成 1 朵靈花，可以拿去祭壇換遺物。": "Harvested 1 Spirit Flower. Trade it at the altar for a Relic.",
+  "長好收成 ×{0}，再還你 1 顆種子。": "Harvested ×{0}, and you get 1 seed back.",
+  "🧺 收成其他長好的（{0} 塊）": "🧺 Harvest the rest ({0} plots)",
+  "要種什麼？種下去就開始照真實時間長，去冒險、關掉網頁都照樣長。": "What to plant? Once planted, it grows in real time—even while you're adventuring or the page is closed.",
+  "你還沒有種子。": "You have no seeds.",
+  "長出 1 朵靈花": "Grows 1 Spirit Flower",
+  "收成 ×{0}＋還 1 顆種子": "Harvest ×{0} + 1 seed back",
+  "有 {0} 顆・要長 {1}・{2}": "{0} seeds · takes {1} · {2}",
+  "🌱 種下": "🌱 Plant",
+  "🌱 種下了{0}，{1}後回來收": "🌱 Planted {0}. Come back in {1} to harvest.",
+  "，{0} 塊長好了": ", {0} plots ready",
+  "你的田：開了 {0} / {1} 塊，種著 {2} 塊{3}。\n1. 走到亮著的田旁邊按互動，挑種子種下。\n2. 等它長大（10 分鐘～1 小時，看種類）。\n3. 長好了走過去按互動就收成，收成放在種子櫃旁邊的倉庫。\n4. 靈花拿去右邊的靈花祭壇換遺物。": "Your field: {0} / {1} plots open, {2} planted{3}.\n1. Walk up to a lit plot and press Interact to pick a seed and plant it.\n2. Wait for it to grow (10 min–1 hr, depending on type).\n3. When it's ready, walk over and press Interact to harvest. Harvests go to the storage next to the seed cabinet.\n4. Trade Spirit Flowers at the Spirit Flower Altar on the right for Relics.",
+  "🧺 全部收成（{0} 塊）": "🧺 Harvest All ({0} plots)",
+  "🌱 種子": "🌱 Seeds",
+  "{0} 顆・要長 {1}": "{0} seeds · takes {1}",
+  "還沒有種子。": "No seeds yet.",
+  "🧺 倉庫（收成）": "🧺 Storage (Harvests)",
+  "朵": "flowers",
+  "可以拿去靈花祭壇換遺物": "Trade at the Spirit Flower Altar for Relics",
+  "之後可以拿去料理、做裝備": "Can be used later for cooking and crafting",
+  "還沒有收成。": "No harvests yet.",
+  "空的": "Empty",
+  "包包裡已經有一個祭壇換的遺物了，先去冒險用掉再來。": "You already have an altar Relic in your bag. Use it on a run first, then come back.",
+  "{0}　×{1}": "{0}　×{1}",
+  "選一個要換的遺物：": "Pick a Relic to trade for:",
+  "還沒有。{0}的守護者有機會掉它的種子，種 {1} 就開花。": "None yet. The guardian of {0} can drop its seed. Plant it and wait {1} for it to bloom.",
+  "確定用 1 朵{0}換？": "Trade 1 {0} for this?",
+  "🌸 換這個": "🌸 Trade",
+  "🌸 {0}放進包包了，下一局開場帶著": "🌸 {0} added to your bag. It'll be with you at the start of your next run.",
+  "鈴光草": "Bellgrass",
+  "金穗": "Goldspike",
+  "晶芽": "Crystal Sprout",
+  "霜鈴莓": "Frostberry",
+  "赤焰菇": "Flamecap",
+  "熔岩椒": "Magma Pepper",
+  "苔光靈花": "Mosslight Spirit Flower",
+  "霜息靈花": "Frostbreath Spirit Flower",
+  "焰心靈花": "Flameheart Spirit Flower",
+});
+
+// 2026-12-17 tools/auto_translate.js 自動翻譯（DeepSeek）2 條
+Object.assign(window.ABYSS_EN, {
+  "{0} 小時": "{0}h",
+  "{0} 分鐘": "{0}m",
+});
+
+// 2026-12-18 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "🎁 園丁送你新手種子：鈴光草 ×2、金穗 ×2！找一塊空田種下去吧": "🎁 The Gardener gave you starter seeds: Bellglow Grass ×2, Golden Ear ×2! Find an empty plot and plant them",
+});
+
+// 2026-12-18 tools/auto_translate.js 自動翻譯（DeepSeek）42 條
+Object.assign(window.ABYSS_EN, {
+  "不認得的料理": "Unknown dish",
+  "這道料理放滿了": "This dish is full of",
+  "材料不夠": "Not enough ingredients",
+  "沒有這道料理": "No such dish",
+  "🍲 吃了{0}：{1}": "🍲 Ate {0}: {1}",
+  "🍲 料理鍋": "🍲 Cooking Pot",
+  "下一局帶：{0}（還有 {1} 份）": "Next run: {0} ({1} left)",
+  "下一局沒有帶料理": "No dish for next run",
+  "煮好的料理按「帶這道」，下一局開場就會吃掉它。": "Tap \"Take This\" on a cooked dish to eat it at the start of your next run.",
+  "不帶了": "Take none",
+  "下一局不帶料理": "No dish for next run",
+  "有 {0} 份": "{0} servings",
+  "還沒煮過": "Not cooked yet",
+  "材料：": "Ingredients:",
+  "🍲 煮 1 份": "🍲 Cook 1",
+  "🍲 煮好了{0}！": "🍲 Cooked {0}!",
+  "煮 5 份": "Cook 5",
+  "🍲 煮好了 5 份{0}！": "🍲 Cooked 5 {0}!",
+  "🎒 帶這道": "🎒 Take This",
+  "🎒 下一局開場吃{0}：{1}": "🎒 Next run starts with {0}: {1}",
+  "✔ 下一局帶這道": "✔ Taken for next run",
+  "作物不夠的話：去田地種、長好收成，收成都在種子櫃旁邊的倉庫。": "Short on crops? Plant them in the field, wait for them to grow, and harvest. Harvests go to the storage next to the seed cabinet.",
+  "把倉庫裡的作物煮成料理。下一局開場可以帶 1 道，只在那一局有效，吃了就沒了（每日挑戰、連線當隊友時不會吃掉）。": "Cook crops from storage into dishes. You can take 1 dish into your next run — it only lasts that run and is gone once eaten (not consumed in Daily Challenge or when joining as a teammate).",
+  "你的田：開了 {0} / {1} 塊，種著 {2} 塊{3}。\n1. 走到亮著的田旁邊按互動，挑種子種下。\n2. 等它長大（10 分鐘～1 小時，看種類）。\n3. 長好了走過去按互動就收成，收成放在種子櫃旁邊的倉庫。\n4. 靈花拿去右邊的靈花祭壇換遺物。\n5. 一般作物拿去右下角的料理鍋煮成料理，下一局開場帶 1 道。": "Your field: {0} / {1} plots open, {2} planted{3}.\n1. Walk up to a lit plot and press Interact to pick a seed and plant it.\n2. Wait for it to grow (10 min–1 hr, depending on type).\n3. When it's ready, walk up and press Interact to harvest. Harvests go to the storage next to the seed cabinet.\n4. Trade Spirit Flowers at the Spirit Flower Altar on the right for Relics.\n5. Cook regular crops at the Cooking Pot in the bottom right, then take 1 dish into your next run.",
+  "可以拿去料理鍋煮料理": "Can be cooked into dishes at the Cooking Pot",
+  "🍲 料理": "🍲 Dishes",
+  "{0} 份・{1}": "{0} servings · {1}",
+  "🍲 帶著 <b style=\"color:#ffb070\">{0}</b>": "🍲 Carrying <b style=\"color:#ffb070\">{0}</b>",
+  "鈴光湯": "Belllight Soup",
+  "這局最大生命 +2": "+2 Max HP this run",
+  "金穗麵包": "Golden Wheat Bread",
+  "這局開場多 30 金幣": "+30 Gold at the start of this run",
+  "晶芽沙拉": "Crystal Sprout Salad",
+  "這局最大護盾 +2": "+2 Max Shield this run",
+  "霜莓凍": "Frostberry Jelly",
+  "這局移動速度 +10%": "+10% Move Speed this run",
+  "赤焰菇燉肉": "Red Flame Mushroom Stew",
+  "這局傷害 +10%": "+10% Damage this run",
+  "熔岩椒炒": "Magma Pepper Stir-Fry",
+  "這局射速 +10%": "+10% Fire Rate this run",
+  "豐收拼盤": "Harvest Platter",
+  "這局掉種子的機率 ×2": "Seed drop chance ×2 this run",
+});
+
+// 2026-12-18 tools/auto_translate.js 自動翻譯（DeepSeek）1 條
+Object.assign(window.ABYSS_EN, {
+  "這局自動攻擊：有怪就自己朝最近的打，按住攻擊鍵還是可以自己瞄": "Auto-attack this run: it fires at the nearest enemy on its own, but holding the attack button still lets you aim yourself",
+});
+
 Object.assign(window.ABYSS_EN, {
   "高對比敵彈": "High-contrast enemy shots",
   "減少閃光": "Reduce flashes",

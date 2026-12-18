@@ -60,7 +60,10 @@ setTimeout(() => { const A = window.__abyss; try {
   A.boss(); const gk2 = A.enemies.find((e) => e.ghost && !e.dead); for (let i = 0; i < 200; i++) hitMe(); ok(!A.R.stolen && P().weapons.join() === "pistol", "starterNeverStolen", P().weapons);
   A.hurt(gk2, 1e9, true); A.step(0.02);
   // 4) 第四關打完 → 通關
-  A.floorDone(); ok(A.state === "over", "winAfterGhost", A.state);
+  A.floorDone();
+  const exitGhost = document.querySelector("#extractBody .safe");
+  ok(A.state === "extract" && exitGhost?.textContent.includes("通關") && document.querySelector("#extractBody .risk")?.textContent.includes("失序世界"), "ghostBranch", A.state);
+  exitGhost.click(); ok(A.state === "over", "winAfterGhost", A.state);
   // 5) 無盡模式：第三關打完選單也有挑戰按鈕，而且同一層只能挑戰一次
   A.startRun(true); A.setAuto(); for (let i = 0; i < 10; i++) A.giveRelic("haste"); b = toGhost(20); ok(!!b && !b.disabled, "endlessHasGhost", !!b);
   b.click(); const gk3 = A.enemies.find((e) => e.ghost); gk3.spawn = 0; A.hurt(gk3, 1e9, true); ok(gk3.dead, "endlessGhostKilled", gk3.dead); A.step(0.02); A.floorDone();

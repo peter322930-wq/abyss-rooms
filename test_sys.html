@@ -147,7 +147,7 @@ setTimeout(() => { const A = window.__abyss; try {
   // 10) 一般無盡不受影響：第一關打完照樣有撤離畫面、沒有系統欄位、死亡留 30%
   try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "normal"; M.crystals = 40; A.sysGate(() => A.startRun(true)); A.setAuto();
   ok(!A.R.sys && A.R.diff === "normal" && M.crystals === 40, "normalEndlessUntouched", [A.R.sys, A.R.diff, M.crystals]);
-  A.goRoom(bossRoom(), null); ok(bosses().length === 1, "normalOneBoss", bosses().length); kill(bosses()[0]); A.step(1 / 60); A.floorDone(); ok(A.state === "extract" && !!btn("撤離"), "normalExtractOnFloor1", A.state);
+  A.goRoom(bossRoom(), null); ok(bosses().length === 1, "normalOneBoss", bosses().length); kill(bosses()[0]); A.step(1 / 60); A.floorDone(); ok(A.state === "extract" && !!btn("結算並返回大廳") && !!btn("以目前狀態進入下一層") && !!btn("以精英狀態進入下一層"), "normalExtractOnFloor1", A.state);
   A.setState("play"); A.R.crystals = 100; A.endRun(false, false); ok(A.R.got === 30 && M.crystals === 70, "normalDeathKeeps30", [A.R.got, M.crystals]);
   try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { } M.diff = "normal"; M.crystals = 0; A.sysGate(() => A.startRun(true)); A.setAuto(); A.R.crystals = 5e9; A.endRun(false, true);
   ok(A.R.got === 1e9 && M.crystals === 1e9, "normalStillCapped1e9", [A.R.got, M.crystals]);
