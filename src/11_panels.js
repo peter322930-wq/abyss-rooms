@@ -109,7 +109,7 @@ function layoutBtnTut() {
     const free = right ? innerWidth - q.right : q.left;
     if (free > innerWidth * 0.32) roomForText = Math.min(roomForText, free - 34);
     rings += `<div class="ring" style="left:${q.left - 4}px;top:${q.top - 4}px;width:${q.width + 2}px;height:${q.height + 2}px"></div><span class="ringN" style="left:${q.left}px;top:${q.top}px">${n}</span>`;
-    rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png?v=moon4" alt=""><span><b>${name}</b>${desc}</span></div>`;
+    rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png?v=202612181937" alt=""><span><b>${name}</b>${desc}</span></div>`;
   }
   ov.innerHTML = `${rings}<div class="btBox"><h3>按鍵說明</h3><div class="btRow"><span class="btNum">←</span><span>左半邊畫面：手指按住拖曳＝移動</span></div>${rows}<div class="btGo">點任何地方開始</div></div>`;
   tutGoal(ov);
@@ -454,7 +454,7 @@ function renderJournal(readId) {
     for (const f of list) {
       const got = ch < last ? have.has(f.id) : have.size >= B.N, b = document.createElement("button");
       b.className = "jcard" + (got ? " got" : "") + (readId === f.id ? " on" : "");
-      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png?v=moon4" alt="">` : ""}<b></b>` : `<b>？？？</b><span></span>`;
+      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png?v=202612181937" alt="">` : ""}<b></b>` : `<b>？？？</b><span></span>`;
       if (got) /** @type {any} */ (b.querySelector("b")).textContent = f.t;
       else /** @type {any} */ (b.querySelector("span")).textContent = ch === last ? `集齊 ${B.N} 張後解鎖` : f.gate > have.size ? "還不是時候" : (B.HINT[f.where] ?? "");
       if (got) b.onclick = () => renderJournal(f.id);
@@ -589,11 +589,11 @@ function renderCodex() {
   rd.appendChild(txt);
 }
 onClick("bCodex", () => { CX.shop = false; openPanel("codex"); });
-// 12-04 玩家社區（封閉測試）：只在測試網址 rogue_comm／本機顯示入口，點了跳到社區頁
-if ($("bComm") && COMM_ON) { $("bComm").style.display = "";
+// 離線啟動器未包含社區頁。關閉 API 時也不排程下載動態。
+if ($("bComm") && COMM_ON && new URLSearchParams(location.search).get("localplay") !== "1") { $("bComm").style.display = "";
   // 12-04 大廳社區動態：本週最多讚那一篇的小圖＋讚數（抓一次就好，失敗就不顯示）
   const commLater = (/** @type {() => void} */ f) => { if (document.readyState === "complete") setTimeout(f, 4000); else addEventListener("load", () => setTimeout(f, 4000), { once: true }); };   // 12-05 等遊戲都載完再抓（貼文圖不要跟開場搶網路）
-  commLater(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
+  if (ACC.on) commLater(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
     const p = j && j.posts && j.posts[0]; if (!p || !p.likes) return; const im = /** @type {HTMLImageElement} */ ($("commTop")); im.src = p.img; im.hidden = false; $("commTopTxt").textContent = "♥" + p.likes; }).catch(() => { }); }); }
 onClick("bComm", () => { location.href = "community/"; }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店
 onClick("bCxBack", panelBack);

@@ -269,7 +269,7 @@ function breakCrate(tx, ty) {
 const PFX = { on: (() => { try { const q = new URLSearchParams(location.search).get("pfx"); return q !== "0"; } catch (e) { return true; } })(),   /* 12-07 主人看過編號影片：四個都留、上正式版 → 預設開（?pfx=0 關） */
   list: /** @type {any[]} */ ([]), room: /** @type {any} */ (null), critT: 0, img: /** @type {any} */ ({}),
   def: /** @type {any} */ ({ crit: { w: 216, h: 136, n: 11, cols: 4, ax: 84, ay: 80, fps: 15 }, boom: { w: 224, h: 200, n: 13, cols: 5, ax: 112, ay: 100, fps: 15 }, pick: { w: 112, h: 108, n: 16, cols: 4, ax: 56, ay: 54, fps: 15 } }) };
-if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=moon4`; PFX.img[k] = im; }
+if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=202612181937`; PFX.img[k] = im; }
 // 這個特效現在要不要放：沒開、沒這種、省電畫質不放暴擊、暴擊每 0.12 秒最多一個（連射暴擊不要蓋滿畫面）
 function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.particleTier === 0 || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
 function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.maxPfx ?? 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }

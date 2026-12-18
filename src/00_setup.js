@@ -156,7 +156,7 @@ for (const [set, def] of Object.entries(ART_SETS)) {
     ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 登記後即可使用，切圖延至首次繪製。
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
     const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height, key }; };
-    const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p + "?v=moon4"; };
+    const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p + "?v=202612181937"; };
     // 一張表只註冊位置。第一次取 img 才切出小圖，之後直接讀快取；
     // 保留現有 blit、著色、圖鑑及自訂武器都依賴的獨立圖片座標。
     const files = Array.isArray(at?.sheets) ? at.sheets : [];
@@ -210,7 +210,7 @@ function icNode(root) {
     const p = n.parentElement, s = n.nodeValue; if (!p || !s || p.closest("script,style,textarea,input,option,title,#hud-touch")) continue;
     ICON_RE.lastIndex = 0; if (!ICON_RE.test(s)) continue;
     const frag = document.createDocumentFragment(); let last = 0, m; ICON_RE.lastIndex = 0;
-    while ((m = ICON_RE.exec(s))) { if (m.index > last) frag.append(s.slice(last, m.index)); const img = document.createElement("img"); img.className = "ic1"; img.src = base + "icons/" + ICON[m[1]] + ".png?v=moon4"; img.alt = m[1]; frag.append(img); last = m.index + m[0].length; }
+    while ((m = ICON_RE.exec(s))) { if (m.index > last) frag.append(s.slice(last, m.index)); const img = document.createElement("img"); img.className = "ic1"; img.src = base + "icons/" + ICON[m[1]] + ".png?v=202612181937"; img.alt = m[1]; frag.append(img); last = m.index + m[0].length; }
     if (last < s.length) frag.append(s.slice(last)); n.replaceWith(frag);
   }
 }
@@ -238,7 +238,7 @@ function fillTextIc(t, x, y, size = parseInt(cx.font) || 14) {
 }
 const icSpr = (g) => ICON[g] ? spr("icons/" + ICON[g]) : null;
 function icDraw(g, x, y, size) { const s = icSpr(g); if (s) { cx.drawImage(s.img, 0, 0, s.w, s.h, Math.round(x), Math.round(y), size, size); return size; } cx.fillText(g, x, y + size * 0.8); return cx.measureText(g).width; }   // 畫在 (x, y) 左上角；回傳佔的寬度
-function icHtml(g, cls = "pic") { return ICON[g] && ART.ok[ART.mode] ? `<img class="${cls}" src="${ART_SETS[ART.mode].base}icons/${ICON[g]}.png?v=moon4" alt="${g}">` : g; }
+function icHtml(g, cls = "pic") { return ICON[g] && ART.ok[ART.mode] ? `<img class="${cls}" src="${ART_SETS[ART.mode].base}icons/${ICON[g]}.png?v=202612181937" alt="${g}">` : g; }
 const tintCache = new Map();
 function tinted(s, color) {   // solid-color silhouette (hit flash / wind-up blink / player bullet colors), cached per sprite+color
   const key = (s.key || s.img.src) + color;   /* 12-04 atlas 切出來的圖是 canvas，沒有 src */ let c = tintCache.get(key); if (c) return c;

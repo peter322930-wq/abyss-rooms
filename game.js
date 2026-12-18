@@ -157,7 +157,7 @@ for (const [set, def] of Object.entries(ART_SETS)) {
     ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 登記後即可使用，切圖延至首次繪製。
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
     const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height, key }; };
-    const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p + "?v=moon4"; };
+    const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p + "?v=202612181937"; };
     // 一張表只註冊位置。第一次取 img 才切出小圖，之後直接讀快取；
     // 保留現有 blit、著色、圖鑑及自訂武器都依賴的獨立圖片座標。
     const files = Array.isArray(at?.sheets) ? at.sheets : [];
@@ -211,7 +211,7 @@ function icNode(root) {
     const p = n.parentElement, s = n.nodeValue; if (!p || !s || p.closest("script,style,textarea,input,option,title,#hud-touch")) continue;
     ICON_RE.lastIndex = 0; if (!ICON_RE.test(s)) continue;
     const frag = document.createDocumentFragment(); let last = 0, m; ICON_RE.lastIndex = 0;
-    while ((m = ICON_RE.exec(s))) { if (m.index > last) frag.append(s.slice(last, m.index)); const img = document.createElement("img"); img.className = "ic1"; img.src = base + "icons/" + ICON[m[1]] + ".png?v=moon4"; img.alt = m[1]; frag.append(img); last = m.index + m[0].length; }
+    while ((m = ICON_RE.exec(s))) { if (m.index > last) frag.append(s.slice(last, m.index)); const img = document.createElement("img"); img.className = "ic1"; img.src = base + "icons/" + ICON[m[1]] + ".png?v=202612181937"; img.alt = m[1]; frag.append(img); last = m.index + m[0].length; }
     if (last < s.length) frag.append(s.slice(last)); n.replaceWith(frag);
   }
 }
@@ -239,7 +239,7 @@ function fillTextIc(t, x, y, size = parseInt(cx.font) || 14) {
 }
 const icSpr = (g) => ICON[g] ? spr("icons/" + ICON[g]) : null;
 function icDraw(g, x, y, size) { const s = icSpr(g); if (s) { cx.drawImage(s.img, 0, 0, s.w, s.h, Math.round(x), Math.round(y), size, size); return size; } cx.fillText(g, x, y + size * 0.8); return cx.measureText(g).width; }   // 畫在 (x, y) 左上角；回傳佔的寬度
-function icHtml(g, cls = "pic") { return ICON[g] && ART.ok[ART.mode] ? `<img class="${cls}" src="${ART_SETS[ART.mode].base}icons/${ICON[g]}.png?v=moon4" alt="${g}">` : g; }
+function icHtml(g, cls = "pic") { return ICON[g] && ART.ok[ART.mode] ? `<img class="${cls}" src="${ART_SETS[ART.mode].base}icons/${ICON[g]}.png?v=202612181937" alt="${g}">` : g; }
 const tintCache = new Map();
 function tinted(s, color) {   // solid-color silhouette (hit flash / wind-up blink / player bullet colors), cached per sprite+color
   const key = (s.key || s.img.src) + color;   /* 12-04 atlas 切出來的圖是 canvas，沒有 src */ let c = tintCache.get(key); if (c) return c;
@@ -265,7 +265,7 @@ function moonPlateReady(stage) {
   let im = MOON_BG.get(stage);
   if (!im) {
     im = new Image(); im.decoding = "async";
-    im.src = "art/moon/" + MOON_SCENES[stage] + ".webp";
+    im.src = "art/moon/" + MOON_SCENES[stage] + ".webp?v=202612181937";
     if (MOON_BG.size >= 2) MOON_BG.delete(MOON_BG.keys().next().value);
     MOON_BG.set(stage, im);
   }
@@ -3151,7 +3151,7 @@ function breakCrate(tx, ty) {
 const PFX = { on: (() => { try { const q = new URLSearchParams(location.search).get("pfx"); return q !== "0"; } catch (e) { return true; } })(),   /* 12-07 主人看過編號影片：四個都留、上正式版 → 預設開（?pfx=0 關） */
   list: /** @type {any[]} */ ([]), room: /** @type {any} */ (null), critT: 0, img: /** @type {any} */ ({}),
   def: /** @type {any} */ ({ crit: { w: 216, h: 136, n: 11, cols: 4, ax: 84, ay: 80, fps: 15 }, boom: { w: 224, h: 200, n: 13, cols: 5, ax: 112, ay: 100, fps: 15 }, pick: { w: 112, h: 108, n: 16, cols: 4, ax: 56, ay: 54, fps: 15 } }) };
-if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=moon4`; PFX.img[k] = im; }
+if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=202612181937`; PFX.img[k] = im; }
 // 這個特效現在要不要放：沒開、沒這種、省電畫質不放暴擊、暴擊每 0.12 秒最多一個（連射暴擊不要蓋滿畫面）
 function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.particleTier === 0 || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
 function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.maxPfx ?? 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }
@@ -3912,7 +3912,7 @@ function renderSkins() {
   $("skinInfo").textContent = _L`💎 結晶 ${meta.crystals}　🔴 紅寶石 ${rubies()}（達成成就獲得）　造型只改外觀和技能特效，不影響數值；連線時隊友也看得到。`;
   for (const [k, S] of Object.entries(SKINS)) {
     const own = S.cost === 0 || meta.skins[k], b = document.createElement("button"); b.className = "skin" + (k === cur ? " on" : "") + (S.cur === "r" ? " rare" : "");
-    const img = ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=moon4" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
+    const img = ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612181937" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
     const price = S.cur === "r" ? `🔴${S.cost}` : `💎${S.cost}`;
     b.innerHTML = `<div class="pv">${img}</div><b>${S.icon} ${S.name}</b><span>${k === cur ? _L("✔ 穿著中") : own ? _L("點一下換上") : _L`${price} 購買`}</span><small>${S.desc}</small>`;
     b.onclick = () => {
@@ -4021,7 +4021,7 @@ function layoutBtnTut() {
     const free = right ? innerWidth - q.right : q.left;
     if (free > innerWidth * 0.32) roomForText = Math.min(roomForText, free - 34);
     rings += `<div class="ring" style="left:${q.left - 4}px;top:${q.top - 4}px;width:${q.width + 2}px;height:${q.height + 2}px"></div><span class="ringN" style="left:${q.left}px;top:${q.top}px">${n}</span>`;
-    rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png?v=moon4" alt=""><span><b>${name}</b>${desc}</span></div>`;
+    rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png?v=202612181937" alt=""><span><b>${name}</b>${desc}</span></div>`;
   }
   ov.innerHTML = _L`${rings}<div class="btBox"><h3>按鍵說明</h3><div class="btRow"><span class="btNum">←</span><span>左半邊畫面：手指按住拖曳＝移動</span></div>${rows}<div class="btGo">點任何地方開始</div></div>`;
   tutGoal(ov);
@@ -4366,7 +4366,7 @@ function renderJournal(readId) {
     for (const f of list) {
       const got = ch < last ? have.has(f.id) : have.size >= B.N, b = document.createElement("button");
       b.className = "jcard" + (got ? " got" : "") + (readId === f.id ? " on" : "");
-      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png?v=moon4" alt="">` : ""}<b></b>` : _L`<b>？？？</b><span></span>`;
+      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png?v=202612181937" alt="">` : ""}<b></b>` : _L`<b>？？？</b><span></span>`;
       if (got) /** @type {any} */ (b.querySelector("b")).textContent = f.t;
       else /** @type {any} */ (b.querySelector("span")).textContent = ch === last ? _L`集齊 ${B.N} 張後解鎖` : f.gate > have.size ? _L("還不是時候") : (B.HINT[f.where] ?? "");
       if (got) b.onclick = () => renderJournal(f.id);
@@ -4501,11 +4501,11 @@ function renderCodex() {
   rd.appendChild(txt);
 }
 onClick("bCodex", () => { CX.shop = false; openPanel("codex"); });
-// 12-04 玩家社區（封閉測試）：只在測試網址 rogue_comm／本機顯示入口，點了跳到社區頁
-if ($("bComm") && COMM_ON) { $("bComm").style.display = "";
+// 離線啟動器未包含社區頁。關閉 API 時也不排程下載動態。
+if ($("bComm") && COMM_ON && new URLSearchParams(location.search).get("localplay") !== "1") { $("bComm").style.display = "";
   // 12-04 大廳社區動態：本週最多讚那一篇的小圖＋讚數（抓一次就好，失敗就不顯示）
   const commLater = (/** @type {() => void} */ f) => { if (document.readyState === "complete") setTimeout(f, 4000); else addEventListener("load", () => setTimeout(f, 4000), { once: true }); };   // 12-05 等遊戲都載完再抓（貼文圖不要跟開場搶網路）
-  commLater(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
+  if (ACC.on) commLater(() => { fetch("/api/abyss/comm/feed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sort: "top", limit: 1 }) }).then((r) => r.json()).then((j) => {
     const p = j && j.posts && j.posts[0]; if (!p || !p.likes) return; const im = /** @type {HTMLImageElement} */ ($("commTop")); im.src = p.img; im.hidden = false; $("commTopTxt").textContent = "♥" + p.likes; }).catch(() => { }); }); }
 onClick("bComm", () => { location.href = "community/"; }); onClick("bArtShop", () => { CX.shop = true; CX.tab = "a"; openPanel("codex"); });   // 12-04 神器商店
 onClick("bCxBack", panelBack);
@@ -9255,7 +9255,7 @@ function hubCss() {
   s.textContent = `#hubUI{position:fixed;inset:0;pointer-events:none;z-index:5;font-family:Cubic11,sans-serif}
 #hubUI .hb{pointer-events:auto;position:absolute;background:rgba(20,16,30,.88);color:#f0e6c8;border:2px solid #c9a45a;padding:6px 12px;font:14px Cubic11,sans-serif;cursor:pointer;box-shadow:0 2px 0 #000}
 #hubCry{position:absolute;left:10px;top:10px;background:rgba(10,10,20,.75);color:#7ae8ff;padding:5px 10px;border:1px solid #33385a;font-size:15px}
-#hubMenu{right:10px;top:10px}#hubUse{right:max(24px,env(safe-area-inset-right));bottom:24px;width:84px;height:84px;padding:0!important;border:0!important;display:flex;align-items:center;justify-content:center;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);background-image:linear-gradient(rgba(60,44,10,.35),rgba(30,20,6,.6)),url("art/claude/tiles/s1_wall_top.png?v=moon4")!important;background-size:auto,36px 36px;background-color:rgba(255,210,90,.3)!important;image-rendering:pixelated;box-shadow:inset 0 3px 0 rgba(255,255,255,.22),inset 0 -4px 0 rgba(0,0,0,.35)!important}#hubUse img{width:58%;image-rendering:pixelated;pointer-events:none}#hubUse:active{transform:scale(.94)}
+#hubMenu{right:10px;top:10px}#hubUse{right:max(24px,env(safe-area-inset-right));bottom:24px;width:84px;height:84px;padding:0!important;border:0!important;display:flex;align-items:center;justify-content:center;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);background-image:linear-gradient(rgba(60,44,10,.35),rgba(30,20,6,.6)),url("art/claude/tiles/s1_wall_top.png?v=202612181937")!important;background-size:auto,36px 36px;background-color:rgba(255,210,90,.3)!important;image-rendering:pixelated;box-shadow:inset 0 3px 0 rgba(255,255,255,.22),inset 0 -4px 0 rgba(0,0,0,.35)!important}#hubUse img{width:58%;image-rendering:pixelated;pointer-events:none}#hubUse:active{transform:scale(.94)}
 .hubModal{position:fixed;inset:0;background:rgba(4,3,10,.62);display:flex;align-items:center;justify-content:center;z-index:30;animation:hubIn .16s ease-out}
 @keyframes hubIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .hubCard{width:min(680px,94vw);max-height:88vh;overflow:auto;background:linear-gradient(#221a30,#151220);border:3px solid #c9a45a;box-shadow:0 0 0 3px #000,0 10px 40px rgba(0,0,0,.6);color:#e8e0d0;padding:14px 16px;font-family:Cubic11,sans-serif}
@@ -9287,7 +9287,7 @@ function hubCss() {
 function hubUiInit() {
   if (HUB.ui || !HUB.on) return; hubCss();
   const u = document.createElement("div"); u.id = "hubUI"; u.style.display = "none";
-  u.innerHTML = `<div id="hubCry"></div><button class="hb" id="hubMenu"></button><button class="hb" id="hubUse"><img src="art/claude/ui/btn_swap.png?v=moon4" alt=""></button>`; /** @type {any} */ (u.querySelector("#hubMenu")).textContent = _L("☰ 更多"); /** @type {any} */ (u.querySelector("#hubUse")).setAttribute("aria-label", _L("互動"));
+  u.innerHTML = `<div id="hubCry"></div><button class="hb" id="hubMenu"></button><button class="hb" id="hubUse"><img src="art/claude/ui/btn_swap.png?v=202612181937" alt=""></button>`; /** @type {any} */ (u.querySelector("#hubMenu")).textContent = _L("☰ 更多"); /** @type {any} */ (u.querySelector("#hubUse")).setAttribute("aria-label", _L("互動"));
   document.body.appendChild(u); HUB.ui = u;
   /** @type {any} */ (u.querySelector("#hubMenu")).onclick = () => hubOpen("more");
   /** @type {any} */ (u.querySelector("#hubUse")).onclick = () => hubUse();

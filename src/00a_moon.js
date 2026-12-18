@@ -11,7 +11,7 @@ function moonPlateReady(stage) {
   let im = MOON_BG.get(stage);
   if (!im) {
     im = new Image(); im.decoding = "async";
-    im.src = "art/moon/" + MOON_SCENES[stage] + ".webp";
+    im.src = "art/moon/" + MOON_SCENES[stage] + ".webp?v=202612181937";
     if (MOON_BG.size >= 2) MOON_BG.delete(MOON_BG.keys().next().value);
     MOON_BG.set(stage, im);
   }
