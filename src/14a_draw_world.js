@@ -10,7 +10,7 @@ import { orbPos } from './06b_weapons.js';
 import { pfxDraw } from './06c_damage.js';
 import { drawPet } from './08_player.js';
 import { drawPart } from './10_skins.js';
-import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entities.js';
+import { drawEnemy, drawEnemyWarning, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entities.js';
 import { drawBigMap, drawHud } from './14c_draw_hud.js';
 import { anaErr } from './14d_analytics.js';
 import { modDraw } from './16_mods.js';
@@ -79,11 +79,11 @@ function bulletSprite(s, img, x, y, frame, w) {
   const h = w * s.h / s.w;
   cx.drawImage(img, (frame % s.frames) * s.w, 0, s.w, s.h, x - w / 2, y - h / 2, w, h);
 }
-function drawBullets() {
+function drawFriendlyBullets() {
   const bullets = G.bullets;
   cx.globalAlpha = 1;
   if (!bullets.length) return;
-  const player = spr("fx/bullet_player"), enemy = spr("fx/bullet_enemy"), frost = spr("fx/bullet_frost") || enemy;
+  const player = spr("fx/bullet_player");
   const frame = animF(10), playerScale = player ? 1.4 * Math.max(1, player.h / player.w) : 1;
   // 敵彈最後畫。友方透明度仍由整間房的數量決定，不會因為移動鏡頭而閃爍。
   let mine = 0;
@@ -106,6 +106,13 @@ function drawBullets() {
     }
   }
   cx.globalAlpha = 1;
+}
+// 敵彈輪廓和核心在裝飾及飄字上方，不用增生粒子或提高泛光。
+function drawBullets() {
+  const bullets = G.bullets;
+  if (!bullets.length) return;
+  const enemy = spr("fx/bullet_enemy"), frost = spr("fx/bullet_frost") || enemy;
+  const frame = animF(10);
   let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][G.visualTier] : 0;
   if (!CTRL.contrast) { cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; }
   for (const b of bullets) {
@@ -169,22 +176,9 @@ function draw() {
   if (G.ME) withP(G.ME, drawPlayer);
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
   if (G.bloomK) courtLightPass();
-  drawBullets();
+  drawFriendlyBullets();
   cx.shadowBlur = 0;
   anomDrawOver();   // 12-15 失序世界：迴廊影子、時間殘影
-  for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
-    if (l.tg) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
-    else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
-      const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; cx.fillStyle = "#143214"; for (let d = 18, k = 0; d < L; d += 26, k++) { const s = k % 2 ? 1 : -1, bx = l.x0 + dx / L * d + nx * s * (l.w / 2 + 3), by = l.y0 + dy / L * d + ny * s * (l.w / 2 + 3); cx.fillRect(Math.round(bx) - 2, Math.round(by) - 2, 5, 5); }   /* 刺 */
-      cx.globalAlpha = 1; cx.lineCap = "butt"; }
-  }
-  for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
-    const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
-    cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1);
-    if (G.bloomK) { cx.globalAlpha = al * .35 * G.bloomK; cx.lineWidth = l.w * 2; cx.stroke(); }
-    cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
-    cx.globalAlpha = 1; cx.lineCap = "butt";
-  }
   for (const d of G.drones) {   // 11-29 electro shuriken: spinning 4-point star with a zap ring
     const a = performance.now() / 90, blink = !CTRL.dimFlash && d.life < 2 && Math.floor(d.life * 8) % 2 === 0;
     cx.save(); cx.translate(d.x, d.y); cx.globalAlpha = blink ? 0.4 : 1;
@@ -209,6 +203,23 @@ function draw() {
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   drawTexts();
   cx.globalAlpha = 1;
+  cx.shadowBlur = 0;
+  cx.lineCap = "butt";
+  for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
+    if (l.tg) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
+    else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
+      const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; cx.fillStyle = "#143214"; for (let d = 18, k = 0; d < L; d += 26, k++) { const s = k % 2 ? 1 : -1, bx = l.x0 + dx / L * d + nx * s * (l.w / 2 + 3), by = l.y0 + dy / L * d + ny * s * (l.w / 2 + 3); cx.fillRect(Math.round(bx) - 2, Math.round(by) - 2, 5, 5); }   /* 刺 */
+      cx.globalAlpha = 1; cx.lineCap = "butt"; }
+  }
+  for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
+    const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
+    cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1);
+    if (G.bloomK) { cx.globalAlpha = al * .35 * G.bloomK; cx.lineWidth = l.w * 2; cx.stroke(); }
+    cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
+    cx.globalAlpha = 1; cx.lineCap = "butt";
+  }
+  for (const e of G.enemies) drawEnemyWarning(e);
+  drawBullets();
   cx.restore();
   if (gfxOn()) gfxGrade();
   feelFx();

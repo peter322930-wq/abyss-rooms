@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#071a1c">
 <!-- 12-05 載入加速：網頁一到就開始抓美術（manifest／atlas 和大圖），不用等 game.js 下載完；遊戲在 00_setup 接手。版本號跟著 game.js?v= 一起換 -->
-<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612190151".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&Array.isArray(at.sheets))window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
+<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612190320".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&Array.isArray(at.sheets))window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
-<link rel="preload" as="script" href="game.js?v=202612190151">
+<link rel="preload" as="script" href="game.js?v=202612190320">
 <link rel="manifest" href="manifest.webmanifest?v=202612181937">
 <link rel="icon" href="/favicon.ico?v=202612181937" sizes="any">
 <link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png?v=202612181937">
@@ -850,6 +850,6 @@ setTimeout(function () {
 <script src="moon-skins.js?v=202612190126"></script>
 <script src="gen.js?v=202612181937"></script>
 <script src="net.js?v=202612181937"></script>
-<script src="game.js?v=202612190151"></script>
+<script src="game.js?v=202612190320"></script>
 </body>
 </html>

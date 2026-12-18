@@ -40,7 +40,8 @@ async function runPage(browser, name, budget = 120000) {
     let output = ''
     // 讀到結果立即結束，避免測試完成後仍在背景跑數千次繪圖。
     for (let remaining = budget; remaining > 0;) {
-      const ms = Math.min(remaining, /^test_bot/.test(name) ? 30000 : 3500)
+      // 把虛擬時間分段，讓軟體繪圖的機器定期回報進度。總遊玩時間與檢查條件不變。
+      const ms = Math.min(remaining, /^test_bot/.test(name) ? 5000 : 3500)
       const done = new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(name + ' timed out')), 120000)
         session.once('Emulation.virtualTimeBudgetExpired', () => { clearTimeout(timer); resolve() })

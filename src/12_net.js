@@ -9,6 +9,7 @@ import { floorKind, inRoom, locked, rmOf, roomsSplit } from './05_rooms.js';
 import { move } from './06a_collision.js';
 import { nearestEnemy } from './06b_weapons.js';
 import { burst, dmgHtml, ghostCurse, hurtPlayer } from './06c_damage.js';
+import { beamLength } from './07_enemies.js';
 import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } from './08_player.js';
 import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { broomCast } from './14e_artifact_fx.js';
@@ -93,6 +94,15 @@ function hostOnData(link, m) {
   }
   if (m.rn && m.rn !== NET.round) return;
   const p = g?.p; if (!p || !G.R || !G.PL.includes(p)) return;
+  // 無序通道上只接受最新的翻滾或取消事件。未帶序號的舊版仍可加入。
+  if (m.t === "rollCancel" || (m.t === "act" && m.a === "roll" && m.rs != null)) {
+    if (!Number.isSafeInteger(m.rs) || m.rs <= (g.rollSeq ?? 0)) return;
+    g.rollSeq = m.rs;
+    G.rollIntents?.delete(p);
+    if (m.t === "rollCancel") return;
+    const room = rmOf(p);
+    if (m.rd !== G.R.depth || !room || m.rm !== GEN.key(room.x, room.y)) return;
+  }
   if (m.t === "in") {
     if (m.q && m.q <= (p.inQ || 0)) return;  // 晚到的舊輸入不要蓋掉新的
     g.lastInput = performance.now();
@@ -197,9 +207,18 @@ function makeSnap(sub = false, noB = false) {   // 12-06 noB＝不打包子彈�
 function packE(e) {
   const o = { i: e.id, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), st: e.st, gh: e.hitsN || 0, gr: e.rollsN || 0, gp: Math.round(e.grip || 0), sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 };
   for (const k in o) if (k !== "i" && k !== "x" && k !== "y" && !o[k]) delete o[k];
+  // 招式欄位只在鎖定期間附加。傳送房主端截線長度，避免浮點取整使掩體邊緣失準。
+  if (e.boss && e.st === "beam") {
+    o.bk = e.k ?? 0;
+    o.aa = Math.round((e.aimA || 0) * 10000) / 10000;
+    if (e.k === 1) o.bl = beamLength(e);
+  }
+  if (e.bh) o.bh = 1;
   return o;
 }
-const eStatic = (e) => [e.type, e.boss ? 1 : 0, e.name, e.boss ? e.d.color : 0, e.elite ?? 0];
+const eStatic = (e) => e.boss
+  ? [e.type, 1, e.name, e.d.color, e.elite ?? 0, e.d.touch ?? 0, e.reach ?? 0]
+  : [e.type, 0, e.name, 0, e.elite ?? 0];
 // 子彈：顏色改成編號（每份快照附一張色表），敵人子彈全送（要閃），自己人的子彈最多送 160 顆（只是畫面，平均抽樣）
 const B_MINE_CAP = 160, B_ENEMY_CAP = 400;
 function packB() {
@@ -302,7 +321,7 @@ function hostNet(dt, away = false) {
     if (full) g.eSent.clear();
     /** @type {any} */ const s = { ...gs, aw: away ? 1 : 0, fx: pd.fx, sfx: pd.sfx, kf: pd.kf, sn: NET.snapN, ht: Math.round(NET.hclk * 1000), iv: Math.round((NET.iv || SNAP_IV) * 1000), hf: Math.round(NET.fps || 0) };
     if (g.bd) { s.Bd = bulletDelta(g, gbul); delete s.B; delete s.BC; }   // 12-06 子彈只送新的／變向的＋消失的編號
-    const ES = {}; let es = 0; if (!isSub) for (const e of G.enemies) if (!g.eSent.has(e.id)) { ES[e.id] = eStatic(e); g.eSent.add(e.id); es++; }
+    const ES = {}; let es = 0; if (!isSub) for (const e of G.enemies) if (!g.eSent.has(e.id) || (e.boss && e.st === "beam" && e.k === 1)) { ES[e.id] = eStatic(e); g.eSent.add(e.id); es++; }
     if (es) s.ES = ES;
     const X = []; for (const t of gtexts) if (t._sn > g.txN) X.push([Math.round(t.x), Math.round(t.y), t.t, t.c, rd(t.life)]);
     g.txN = NET.txN; if (X.length) s.X = X.slice(-40);
@@ -409,7 +428,12 @@ function applyMap(s) {
   }
   NET.mapDepth = floorKey; NET.mapSn = s.sn || 0;
 }
-function setEStatic(e, st) { const [ty, b, n, c, el] = st; Object.assign(e, { type: ty, boss: !!b, name: i18nAny(n), elite: el || undefined, d: b ? { name: i18nAny(n), color: c } : DATA.enemies[ty] }); }
+function setEStatic(e, st) {
+  // 舊房主只送五個欄位。普通頭目的接觸值與 spawnBoss 相同，缺延伸量視為零。
+  const [ty, b, n, c, el, touch = 2, reach = 0] = st;
+  Object.assign(e, { type: ty, boss: !!b, name: i18nAny(n), elite: el || undefined, reach,
+    d: b ? { name: i18nAny(n), color: c, touch } : DATA.enemies[ty] });
+}
 function snapEvents(s) {   // 一次性的東西（飄字、特效、音效）：快照晚到也照樣播
   for (const [x, y, t, c, life] of s.X ?? []) G.texts.push({ x, y, t: i18nAny(t), c, life });   // 12-01 房主的語言 → 自己的語言；12-04 只送新的字，飄字自己算
   if (G.texts.length > 80) G.texts.splice(0, G.texts.length - 80);
@@ -470,7 +494,11 @@ function applySnap(s) {
   G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? NET.eKnown.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; const st = ES[q.i];
     if (st) { setEStatic(e, st); NET.eKnown.set(q.i, e); }
     Object.assign(e, { tx: q.x, ty: q.y, r: q.r ?? 0, hp: q.hp ?? 0, maxHp: q.mh ?? 0, st: q.st, hitsN: q.gh ?? 0, rollsN: q.gr ?? 0, grip: q.gp ?? 0, stT: q.sT ?? 0, t: q.tt ?? 0, flash: q.fl ? 0.05 : 0, spawn: q.sp ?? 0, frozenT: q.fz ?? 0, slowT: q.sw ?? 0, burn: q.bu ?? 0, aimA: q.aa ?? 0, shield: q.sd ?? 0, maxShield: q.msd ?? 0, bz: q.bz ?? 0, hasteT: q.hs ? 1 : 0, curse: q.cu ?? 0 });
-    if (newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
+    // 混版時用舊的剩餘時間保守提示。新資料明確區分未鎖定、瞄準與已開火。
+    e.k = q.st === "beam" ? (q.bk ?? (q.sT >= 0.8 ? 1 : 2)) : 0;
+    e.beamLen = e.k === 1 ? q.bl : undefined;
+    e.bh = !!q.bh;
+    if (e.k === 1 || newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
   if (newRoom || NET.eKnown.size > 400) { const live = new Set(s.E.map((q) => q.i)); for (const k of NET.eKnown.keys()) if (!live.has(k)) NET.eKnown.delete(k); }
   const BC = s.BC ?? [];
   if (s.Bd) applyBd(s); else if (s.B) { NET.bMap = new Map(); G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 })); }
@@ -565,7 +593,13 @@ function guestHits(dt) {
     netSend({ t: "hit", k: "b", d: b.dmg ?? 1, x: Math.round(b.x), y: Math.round(b.y), sl: b.slow ? 1 : 0, fz: b.freeze || 0, bn: b.burnE || 0, cu: b.curse ? 1 : 0, s: b.src || 0 });
     b.life = 0; b.x = -9999; NET.hitCd = 0.4; return;
   }
-  for (const e of G.enemies) if (!e.dead && !(e.spawn > 0) && e.d?.touch && Math.hypot(me.x - e.x, me.y - e.y) < (e.r || 12) + me.r - 2) { netSend({ t: "hit", k: "t", e: e.id }); NET.hitCd = 0.4; return; }
+  for (const e of G.enemies) {
+    if (e.dead || e.spawn > 0 || !e.d?.touch || e.bh) continue;
+    const d = G.room?.wrapY ? wdist(me, e) : dist(me, e);
+    if (d < (e.r || 12) + me.r - 2 + (e.reach ?? 0)) {
+      netSend({ t: "hit", k: "t", e: e.id }); NET.hitCd = 0.4; return;
+    }
+  }
 }
 // 房主收到房客的中彈：子彈→找房主這邊離那個位置最近的敵人子彈（拿它的效果，並讓它消失），找不到就用房客送來的數值；身體→那隻怪要還在、而且離得不會太遠
 function hostGuestHit(p, m) {
@@ -575,7 +609,8 @@ function hostGuestHit(p, m) {
     const b = hb ?? { dmg: clamp(+m.d || 1, 1, 30), slow: m.sl ? 1 : 0, freeze: clamp(+m.fz || 0, 0, 3), burnE: clamp(+m.bn || 0, 0, 10), curse: !!m.cu, src: m.s | 0, life: 1 };
     bulletHitPlayer(p, b);
   } else if (m.k === "t") {
-    const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch && !q.bh); if (!e || dist(e, p) > e.r + p.r + 140) return;
+    const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch && !q.bh);
+    if (!e || (G.room.wrapY ? wdist(e, p) : dist(e, p)) > e.r + p.r + (e.reach ?? 0) + 140) return;
     if (G.R.mana && (p.ramUntil ?? 0) > G.R.t) return;
     withP(p, () => { if (hurtPlayer(e.d.touch) && !p.down) { if (e.curse) p.curseT = 3; ghostCurse(p, e); } });
   }

@@ -64,6 +64,9 @@ function roomArrive(c) {
   c.seen = true;
   if (!c.cleared) {
     if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else if (c.waves) { c.wave = 1; spawnWave(c, 1); }   /* 12-15 失序世界最後一間：好幾波 */ else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner("⚔ 試煉之間：先打倒這一波敵人"); } else spawnWave(c);
+    if (first && c.type === "normal" && G.R.floor < 4 && !c.rift && !c.waves && !G.R.endless && !G.R.modRun && !G.R.sys && !G.R.daily) {
+      if (!placeWaveEnemies(c)) c.spawnFallback = true;
+    }
     if (G.enemies.length) SFX.door();
   }
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
@@ -86,6 +89,51 @@ function spawnWave(c, wave = 0) {
   for (let k = 0; k < (wave >= 2 ? 2 : 1); k++) if (r() < DF().support) {
     for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
   }
+}
+// 只調整進房首波。保留原抽樣的順序、數量和菁英，並先替每格第一隻合規的怪保留位置。
+function placeWaveEnemies(c) {
+  const players = G.PL.filter((p) => rmOf(p) === c);
+  const occupied = new Set(), pending = [];
+  const safe = (e, x, y) => {
+    const radius = e.d.support ? 220 : 170;
+    for (const p of players) if ((p.x - x) ** 2 + (p.y - y) ** 2 <= radius * radius) return false;
+    return true;
+  };
+  for (const e of G.enemies) {
+    const tx = Math.floor(e.x / T), ty = Math.floor(e.y / T), cell = ty * RW + tx;
+    if (occupied.has(cell) || !safe(e, e.x, e.y) || !waveCellFits(c.grid, tx, ty, e)) pending.push(e);
+    else occupied.add(cell);
+  }
+  // 先安排距離門檻較大的支援怪。同距離固定由上到下、由左到右，不消耗任何亂數。
+  pending.sort((a, b) => Number(!!b.d.support) - Number(!!a.d.support));
+  const moves = [];
+  for (const e of pending) {
+    let best = -1, distance = Infinity;
+    for (let ty = 2; ty < RH - 2; ty++) for (let tx = 2; tx < RW - 2; tx++) {
+      const cell = ty * RW + tx;
+      if (occupied.has(cell)) continue;
+      const x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = (x - e.x) ** 2 + (y - e.y) ** 2;
+      if (d >= distance || !safe(e, x, y) || !waveCellFits(c.grid, tx, ty, e)) continue;
+      best = cell; distance = d;
+    }
+    if (best < 0) return false;   // 狹小地圖無可用格，整波保留原座標，避免少刷或只搬一部分。
+    occupied.add(best);
+    moves.push({ e, x: (best % RW + 0.5) * T, y: (Math.floor(best / RW) + 0.5) * T });
+  }
+  for (const { e, x, y } of moves) { e.x = x; e.y = y; }
+  return true;
+}
+// 首波只在內圈空地格心生成，此時沒有臨時牆。依 hits() 的嚴格相交規則，
+// 巨型菁英（半徑最大 30）到相鄰直格的距離是 T/2，斜格是 T/√2。
+function waveCellFits(grid, tx, ty, e) {
+  if (grid[ty][tx] !== 0) return false;
+  if (e.r <= T / 2) return true;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (dx && dy && e.r ** 2 <= T * T / 2) continue;
+    const v = grid[ty + dy][tx + dx];
+    if (v === 1 || v === 6 || (!e.d.ghost && (v === 2 || v === 3))) return false;
+  }
+  return true;
 }
 function pickElite(r) {
   const cand = Object.entries(DATA.elites).filter(([, e]) => e.minFloor <= G.R.floor);

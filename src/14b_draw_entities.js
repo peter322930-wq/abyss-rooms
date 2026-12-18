@@ -7,6 +7,7 @@ import { rerollCost } from './05_rooms.js';
 import { artifactFX } from './14e_artifact_fx.js';
 import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { lowHpP } from './06c_damage.js';
+import { beamLength } from './07_enemies.js';
 import { simOn, validPickup } from './08_player.js';
 import { npcLines } from './09_story.js';
 import { SKINS } from './10_skins.js';
@@ -190,8 +191,6 @@ function drawEnemy(e) {
   if (e.frozenT > 0) { cx.fillStyle = "rgba(170,230,255,0.55)"; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.fill(); cx.strokeStyle = "#e8faff"; cx.lineWidth = 2; cx.stroke(); }
   else if (e.slowT > 0) { cx.strokeStyle = "rgba(154,223,255,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.stroke(); }
   if (e.burn > 0 && canEmitAmbient() && Math.random() < 0.4) G.parts.push({ x: e.x + (Math.random() - 0.5) * e.r, y: e.y - e.r * 0.5, vx: 0, vy: -50, life: 0.3, c: "#ff8a2a", s: 3 });
-  if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
-  if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
   if (!e.boss && e.hp < e.maxHp) { cx.fillStyle = "#000"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32, 4); cx.fillStyle = e.elite ? "#ffd25a" : "#ff5a5a"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32 * e.hp / e.maxHp, 4); }
   if (e.elite) { cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffd25a"; cx.fillText(e.elite.map((k) => DATA.elites[k].name).join("·"), e.x, e.y - e.r - 14); }
   if (e.shield > 0) { cx.strokeStyle = "rgba(122,208,255,0.9)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(e.x, e.y, e.r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, e.shield / (e.maxShield || e.shield))); cx.stroke(); }
@@ -209,9 +208,25 @@ function drawEnemy(e) {
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center";
     cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, sx, sy+4, 11);
   }
-  if (e.boss && e.st === "beam" && e.k === 1) { cx.strokeStyle = `rgba(255,74,216,${0.35 + 0.3 * Math.sin(performance.now() / 50)})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 1100, e.y + Math.sin(e.aimA) * 1100); cx.stroke(); cx.setLineDash([]); }   // 11-30 激光預警
   if (e.boss && G.R.floor === 4 && G.R.stolen) { const ws = spr("weapons/" + G.R.stolen.id), y = e.y - e.r - 34 + Math.sin(performance.now() / 300) * 3; cx.save(); cx.shadowColor = "#d8c8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; if (ws) cx.drawImage(ws.img, 0, 0, ws.w, ws.h, e.x - ws.w, y - ws.h, ws.w * 2, ws.h * 2); else { cx.fillStyle = DATA.weapons[G.R.stolen.id]?.color ?? "#fff"; cx.fillRect(e.x - 12, y - 4, 24, 8); } cx.restore(); }   // 11-30 被奪走的武器飄在王頭上
   if (e.boss && (e.inv ?? 0) > 0) { cx.strokeStyle = "rgba(255,255,255,0.8)"; cx.lineWidth = 4; cx.beginPath(); cx.arc(e.x, e.y, e.r + 10, 0, TAU); cx.stroke(); }
+}
+// 這些預警在友方特效、粒子和傷害數字上方繪製，避免被高亮爆發蓋掉。
+function drawEnemyWarning(e) {
+  if (e.dead || e.spawn > 0 || e.projG) return;
+  if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
+  if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
+  if (e.boss && e.st === "beam" && e.k === 1) {
+    const len = e.beamLen ?? beamLength(e);
+    const alpha = CTRL.dimFlash || CTRL.contrast ? 1 : 0.78 + 0.18 * Math.sin(performance.now() / 95);
+    cx.strokeStyle = CTRL.contrast ? "#fff368" : `rgba(255,122,215,${alpha})`;
+    cx.lineWidth = CTRL.contrast ? 4 : 3;
+    cx.lineCap = "butt"; cx.beginPath(); cx.moveTo(e.x, e.y);
+    cx.lineTo(e.x + Math.cos(e.aimA) * len, e.y + Math.sin(e.aimA) * len);
+    const color = cx.strokeStyle, width = cx.lineWidth;
+    cx.strokeStyle = "rgba(25,7,26,0.74)"; cx.lineWidth = width + 2; cx.stroke();
+    cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]);
+  }
 }
 // 11-29 光劍 swing: blade sweeps across the arc over 160 ms (alternating direction) and leaves a crescent trail
 function swingPose(w) {
@@ -322,4 +337,4 @@ function drawPlayerBody() {
   cx.restore();
   if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 5, 0, TAU); cx.stroke(); }
 }
-export { drawEnemy, drawItem, drawPlayer, drawStoryFx, itemRarity };
+export { drawEnemy, drawEnemyWarning, drawItem, drawPlayer, drawStoryFx, itemRarity };

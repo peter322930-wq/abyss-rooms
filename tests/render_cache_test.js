@@ -21,8 +21,8 @@ const deps = {
   spr: key => ({ key, img: key, w: 8, h: 8, frames: 2 })
 }
 const read = (file, names) => new Function(...Object.keys(deps), source(file) + '\nreturn {' + names + '}')(...Object.values(deps))
-const { setDrawBounds, outsideView, drawBullets, roomCached, BGC, feelFx } =
-  read('14a_draw_world', 'setDrawBounds, outsideView, drawBullets, roomCached, BGC, feelFx')
+const { setDrawBounds, outsideView, drawFriendlyBullets, drawBullets, roomCached, BGC, feelFx } =
+  read('14a_draw_world', 'setDrawBounds, outsideView, drawFriendlyBullets, drawBullets, roomCached, BGC, feelFx')
 const { canEmitAmbient, drawItem } = read('14b_draw_entities', 'canEmitAmbient, drawItem')
 
 // A replacing network snapshot must not force a rebuild. A change in place must.
@@ -51,14 +51,14 @@ setDrawBounds(0)
 assert.ok(outsideView(184, 200, 4))
 const bullet = (own, x) => Object.freeze({ own, x, y: 200, color: 'tint', r: 4 })
 G.bullets = Object.freeze([bullet('e', 610), bullet('e', 620), bullet('p', 200), ...Array(40).fill(bullet('p', 750))])
-drawBullets()
+drawFriendlyBullets(); drawBullets()
 assert.deepEqual(calls.map(c => c[0]), ['tint', 'fx/bullet_player', 'stroke', 'fx/bullet_enemy'])
 assert.equal(calls[0][1], 0.5)
 assert.equal(calls[0][2], 8)
 assert.equal(calls.at(-1)[1], 1)
 CTRL.contrast = true
 calls.length = 0
-drawBullets()
+drawFriendlyBullets(); drawBullets()
 assert.deepEqual(calls.map(c => c[0]), ['tint', 'fx/bullet_player', 'stroke', 'stroke', 'fx/bullet_enemy', 'rect'])
 
 // Accessibility flags affect drawing only. Keep the flash timer moving.

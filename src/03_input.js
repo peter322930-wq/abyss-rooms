@@ -1,4 +1,5 @@
 import { $, G, VH, VW, ctlScale, cv, isTouch, stickOnRight } from './00_setup.js';
+import { NET, netSend } from './12_net.js';
 import { doAct } from './08_player.js';
 import { panelBack, renderLobby, setState, togglePause } from './11_panels.js';
 import { readLocalInput } from './13_update.js';
@@ -17,12 +18,21 @@ G.usingMouse = !isTouch;
 const CODE = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyQ: "q", KeyE: "e", KeyJ: "j", KeyR: "r", Space: " ", Escape: "escape", ArrowUp: "arrowup", ArrowDown: "arrowdown", ArrowLeft: "arrowleft", ArrowRight: "arrowright" };
 const keyName = (e) => CODE[e.code] ?? (e.key || "").toLowerCase();
 const typingTarget = (el) => el instanceof Element && !!el.closest("input,textarea,select,[contenteditable]:not([contenteditable=false])");
+// 僅取消自己的輸入。序號讓房主也能略過比取消事件更晚到達的舊按鍵。
+function cancelLocalRoll() {
+  G.rollIntents?.delete(G.ME);
+  if (NET.role === "guest" && NET.rollSent) {
+    NET.rollSent = false;
+    netSend({ t: "rollCancel", rs: ++NET.rollSeq });
+  }
+}
 // 方向鍵／搖桿剛轉向就翻滾時，上一幀的移動方向可能還沒更新。沿用每幀輸入的死區、詛咒反向和滑鼠瞄準。
 function pressRoll() {
   if (!G.ME?.inp || G.state !== "play") return;
   const input = readLocalInput(G.ME), len = Math.hypot(input.mx, input.my);
   const aim = input.hasAim ? input.aim : G.ME.aim;
-  doAct("roll", len ? { mx: input.mx / len, my: input.my / len } : { mx: Math.cos(aim), my: Math.sin(aim) });
+  const dir = len ? { mx: input.mx / len, my: input.my / len } : { mx: Math.cos(aim), my: Math.sin(aim) };
+  doAct("roll", dir);
 }
 addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || typingTarget(e.target) || G.mapBig) return;
@@ -43,7 +53,7 @@ addEventListener("keydown", (e) => {
   else if (G.state === "skins" && k === "escape") { renderLobby(); setState("lobby"); }
 });
 addEventListener("keyup", (e) => keys.delete(keyName(e)), true);
-const releaseAll = () => { keys.clear(); mouse.down = false; resetTouch(); };
+const releaseAll = () => { cancelLocalRoll(); keys.clear(); mouse.down = false; resetTouch(); };
 for (const name of ["blur", "orientationchange", "pagehide"]) addEventListener(name, releaseAll);
 document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
 // 同一版面重用矩形，避免高回報率滑鼠每次移動都要求瀏覽器重排。
@@ -117,6 +127,9 @@ document.addEventListener("touchmove", (e) => {
   }
 }, { passive: true });
 for (const name of ["touchend", "touchcancel"]) document.addEventListener(name, reconcileTouches, { capture: true, passive: true });
+document.addEventListener("touchcancel", (e) => {
+  for (const t of e.changedTouches) if (onBtn(t, "#bRoll")) cancelLocalRoll();
+}, { capture: true, passive: true });
 function holdBtn(id, on) {
   const b = $(id);
   b.addEventListener("touchstart", (e) => {

@@ -11,8 +11,8 @@ const step = (name, fn) => { process.stdout.write(`▶ ${name} … `); try { con
 
 step('src/ 與 game.js 一致', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'build.js'), '--check'], { cwd: R, stdio: 'pipe' }) })
 step('戰鬥、操控、連線、繪製及進度回歸', () => {
-  for (const file of ['room_regression_test.js', 'save_retry_test.js', 'registration_test.js', 'defense_test.js',
-    'combat_regression_test.js', 'controls_regression_test.js', 'network_regression_test.js', 'progress_regression_test.js', 'render_cache_test.js']) {
+  for (const file of ['room_regression_test.js', 'spawn_placement_test.cjs', 'save_retry_test.js', 'registration_test.js', 'defense_test.js',
+    'combat_regression_test.js', 'controls_regression_test.js', 'network_regression_test.js', 'abc_network_test.cjs', 'progress_regression_test.js', 'render_cache_test.js']) {
     execFileSync(process.execPath, [path.join(R, 'tests', file)], { cwd: R, stdio: 'inherit' })
   }
 })
@@ -35,6 +35,7 @@ step('瀏覽器介面與多指操作', () => {
   execFileSync(process.execPath, [path.join(R, 'tests', 'moon_test.js')], { cwd: R, stdio: 'inherit', timeout: 90000 })
   execFileSync(process.execPath, [path.join(R, 'tests', 'moon_rooms_test.js')], { cwd: R, stdio: 'inherit', timeout: 90000 })
   execFileSync(process.execPath, [path.join(R, 'tests', 'moon_hub_test.js')], { cwd: R, stdio: 'inherit', timeout: 90000 })
+  execFileSync(process.execPath, [path.join(R, 'tests', 'abc_layers.cjs')], { cwd: R, stdio: 'inherit', timeout: 90000 })
 })
 step('機器人實玩（無頭瀏覽器）', () => {
   execFileSync(process.execPath, [path.join(R, 'tools', 'run_pages.js'), 'test_bot.html'], { cwd: R, stdio: 'inherit', timeout: 360000 })

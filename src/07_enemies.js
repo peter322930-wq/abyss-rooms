@@ -142,6 +142,17 @@ function bossPhase(e) {
   const ult3 = e.patterns.includes("pull") ? `⚠⚠ ${e.name} 最終階段！小心藤蔓拉扯` : e.patterns.includes("icetomb") ? `⚠⚠ ${e.name} 最終階段！小心整個房間結冰` : `⚠⚠ ${e.name} 最終階段！小心全場轟炸`;
   banner(ph === 2 ? `⚠ ${e.name} 進入第二階段！` : ult3);
 }
+// 預警、實際光束和傷害沿用同一個取樣間距，只有頭目房掩體會攔截。
+function beamLength(e) {
+  const dx = Math.cos(e.aimA), dy = Math.sin(e.aimA);
+  let len = 0;
+  while (len < 1100) {
+    const gx = Math.floor((e.x + dx * len) / T), gy = Math.floor((e.y + dy * len) / T);
+    if (G.room.grid?.[gy]?.[gx] === 6) break;
+    len += 8;
+  }
+  return len;
+}
 function updateBoss(e, dt, toP) {
   bossPhase(e); e.inv = (e.inv ?? 0) - dt;
   e.stT -= dt; e.ang += dt;
@@ -193,7 +204,7 @@ function updateBoss(e, dt, toP) {
     // final phase ultimate: the whole room is bombarded except a few safe circles
     case "nuke": if (e.k === 0) { e.k = 1; const zones = []; for (let t = 0; t < 40 && zones.length < 3; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (G.room.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && zones.every((z) => Math.hypot(z.x - x, z.y - y) > 160)) zones.push({ x, y }); } for (const z of zones) G.pickups.push({ kind: "safe", x: z.x, y: z.y, r: 46, t: 2.2 }); G.pickups.push({ kind: "nuke", x: VW / 2, y: VH / 2, r: 0, t: 2.2 }); banner("☢ 全場轟炸！快躲進綠色安全圈"); } break;
     // 11-30 幽幽之王吸收聚能透鏡後學會：先瞄準（地上一條細線），0.8 秒後整條線打一次
-    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); let L = 0; while (L < 1100) { const gx = Math.floor((e.x + cA * L) / T), gy = Math.floor((e.y + sA * L) / T); if (G.room.grid[gy]?.[gx] === 6) break; L += 8; }   /* 12-04 光束打到 Boss 房掩體就停 */ G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
+    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); const L = beamLength(e); G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
       for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA, d = Math.abs(px * sA - py * cA); if (t > 0 && t < L + p.r && d < 16 + p.r) withP(p, () => hurtPlayer(1)); } } break;
     case "summon": if (e.k === 0) { e.k = 1; const th = e.theme ?? G.R.floor, pool = DATA.bosses[th]?.summon ?? DATA.floors[G.R.floor].pool; for (let i = 0; i < 2 + th && G.enemies.filter((q) => !q.dead).length < BR.summonCap; i++) addEnemy(pool[i % pool.length], e.x + Math.cos(i * 2) * 70, e.y + Math.sin(i * 2) * 70, Math.random, { noElite: true }); } break;
   }
@@ -284,4 +295,4 @@ function bossDown(e) {
   }
 }
 
-export { bossDown, updateEnemy };
+export { beamLength, bossDown, updateEnemy };

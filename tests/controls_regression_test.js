@@ -24,6 +24,7 @@ const p = { x: 400, y: 240, mx: 1, my: 0, aim: 0, inp: {}, rollCd: 1 }
 const G = {}
 const NET = {}, packets = []
 const scope = {
+  location:{hostname:'127.0.0.1'}, QS:new URLSearchParams(), ACC:{on:false},
   G, NET, cv, Element, document:doc, $: id => els[id], VW:800, VH:480, isTouch:true,
   addEventListener: win.addEventListener.bind(win), requestAnimationFrame:fn=>fn(), innerWidth:800, ctlScale:()=>1,
   stickOnRight:()=>right, hubActive:()=>false, playFx(){}, beep(){}, netSend:m=>packets.push(m)
@@ -31,7 +32,7 @@ const scope = {
 const code = ['03_input','04_run','08_player','13_update','14c_draw_hud'].map(file =>
   fs.readFileSync(path.join(__dirname, '../src', file+'.js'), 'utf8').replace(/^(?:import|export) .*$/gm, '')
 ).join('\n')
-const A = new Function(...Object.keys(scope), code+'\nreturn { readLocalInput, releaseAll, mouse, stick, keys, touchBtn, HL }')(...Object.values(scope))
+const A = new Function(...Object.keys(scope), code+'\nreturn { readLocalInput, releaseAll, consumeRoll, mouse, stick, keys, touchBtn, HL }')(...Object.values(scope))
 // 04_run initializes the lobby. Install the active player after loading its real withP and hasSyn.
 Object.assign(G, { state:'play', P:p, ME:p, R:{}, floorMap:new Map(), cam:{on:true, x:60, y:70, z:2} })
 const key = (code, args={}) => win.send('keydown', {code, ...args})
@@ -97,5 +98,73 @@ check('left-handed mode, deadzone, same-frame touch roll and pagehide', () => {
   doc.send('touchmove',{changedTouches:[touch(0,400)],touches:[a]}); start(b,[a,b])
   assert.equal(p.rx,-1); assert.equal(p.ry,0)
   win.send('pagehide'); assert.equal(A.stick.id,null); assert.equal(Math.abs(A.stick.dx),0)
+})
+// 冷卻內快速輕點、雙指轉向及輸入取消。正式版固定 60 ms，鍵盤和雙指各測 59、60、61 ms。
+check('roll buffer keyboard and touch boundaries', () => {
+  const up = code => win.send('keyup',{code})
+  for (const query of [null, "0", "90"]) {
+    const ms=60
+    if(query==null)scope.QS.delete('rollbuf');else scope.QS.set('rollbuf',query)
+    for (let i=0;i<30;i++) {
+      A.releaseAll()
+      const remaining=(ms+(i%3)-1)/1000
+      p.rollT=0; p.rollCdT=remaining; p.aim=0
+      if(i%2===0) {
+        key('KeyA'); key('Space'); up('Space'); up('KeyA')
+      } else {
+        right=false
+        const a=touch(0,200),b=touch(1,600,els.bRoll)
+        start(a,[a]); doc.send('touchmove',{changedTouches:[touch(0,100)],touches:[a]})
+        start(b,[a,b]); doc.send('touchend',{changedTouches:[a,b],touches:[]})
+      }
+      const buffered=remaining>0 && remaining<=ms/1000
+      assert.equal(!!G.rollIntents?.has(p),buffered)
+      if (buffered) { A.consumeRoll(p); assert.equal(p.rollT,0) }
+      p.rollCdT=Math.min(0,p.rollCdT)
+      A.consumeRoll(p)
+      assert.equal(p.rollT>0,remaining<=ms/1000)
+      if (p.rollT>0) assert.equal(p.rx,-1)
+      p.rollT=0; A.consumeRoll(p); assert.equal(p.rollT,0)
+    }
+  }
+})
+check('last press wins and a held key cannot queue twice', () => {
+  p.rollCdT=.04; key('KeyW'); key('Space'); win.send('keyup',{code:'KeyW'})
+  key('KeyD'); key('Space'); key('KeyW'); key('Space',{repeat:true})
+  p.rollCdT=-.001; A.consumeRoll(p)
+  assert.equal(p.rx,1); assert.equal(p.ry,0)
+  assert.equal(p.rollCdT,.9); assert.equal(p.rollT,.24)
+})
+check('cancels across room, menu, blur, freeze, cancel and network', () => {
+  for (const act of [
+    ()=>win.send('blur'),()=>win.send('pagehide'),()=>{G.room={}},()=>{G.R={}},
+    ()=>{G.state='pause'},()=>{p.jumpT=.1},()=>{p.grabId=1},()=>{p.frozenT=.1},()=>{p.down=true},
+    ()=>{G.mapBig=true},()=>{NET.role='host'},()=>{G.state='netwait'},
+    ()=>doc.send('touchcancel',{changedTouches:[touch(8,650,els.bRoll)],touches:[]})
+  ]){
+    A.releaseAll(); Object.assign(p,{rollT:0,rollCdT:.05,jumpT:0,grabId:0,frozenT:0,down:false})
+    NET.role=null;scope.ACC.on=false;G.state='play';G.mapBig=false
+    key('Space');assert.ok(G.rollIntents?.has(p));act()
+    p.rollCdT=0; A.consumeRoll(p)
+    assert.equal(p.rollT,0);assert.ok(!G.rollIntents?.has(p))
+  }
+})
+check('60 ms for accounts, host and daily even without URL options',()=>{
+  scope.location.hostname='abyss.wujiegames.com';scope.ACC.on=true;scope.QS.delete('rollbuf')
+  for(const role of [null,'host']) for(const daily of [false,true]) {
+    NET.role=role; G.R.daily=daily; p.rollCdT=.06;p.rollT=0;key('KeyD');key('Space')
+    assert.ok(G.rollIntents.has(p));p.rollCdT=0;A.consumeRoll(p)
+    assert.equal(p.rollT,.24);assert.equal(p.rollCdT,.9)
+    p.rollT=0;p.rollCdT=.061;key('Space');assert.ok(!G.rollIntents.has(p))
+  }
+  NET.role=null;delete G.R.daily
+})
+check('guest immediately sends direction and ordered cancel',()=>{
+  NET.role='guest'; NET.curRm='2,4'; G.R.depth=3; p.rollCdT=.1
+  key('KeyA');key('Space');const m=packets.pop()
+  assert.equal(m.a,'roll');assert.equal(m.dx,-1);assert.equal(m.rm,'2,4');assert.equal(m.rd,3)
+  win.send('blur');const cancel=packets.pop()
+  assert.equal(cancel.t,'rollCancel');assert.ok(cancel.rs>m.rs);assert.ok(!G.rollIntents.has(p))
+  NET.role=null
 })
 console.log('Controls regressions passed:', n)

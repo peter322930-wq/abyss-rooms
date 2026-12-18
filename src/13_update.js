@@ -12,7 +12,7 @@ import { distSq, hitCircle, hits, iceAt, move, solidAt, unstick } from './06a_co
 import { bholeTick, jumpTick, makeBhole, makePortal, makeWall, nearestEnemy, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins } from './06b_weapons.js';
 import { artHit, breakCrate, burst, damageEnemy, explode, ghostCurse, healP, hurtPlayer, lowHpP } from './06c_damage.js';
 import { updateEnemy } from './07_enemies.js';
-import { nearItem, petHit, petHurt, petTick, simOn, validPickup } from './08_player.js';
+import { consumeRoll, nearItem, petHit, petHurt, petTick, simOn, validPickup } from './08_player.js';
 import { loreGain, loreRoomCleared, npcLines, stAdd } from './09_story.js';
 import { playFx } from './10_skins.js';
 import { NET } from './12_net.js';
@@ -45,6 +45,7 @@ function update(dt) {
   if (G.R.sys && sysTick()) return;   // 12-09 系統模式：換層、戰鬥中旗標、系統任務
   G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
   if (G.saveT > 0) { G.saveT -= dt; if (G.saveT <= 0) saveNow(); }
+  if (G.rollIntents) for (const p of G.PL) if (p.down || NET.pick?.p === p) G.rollIntents.delete(p);
   readLocalInput(G.ME);
   // 12-03 連線：房主在選單裡（選遺物／撤離）時世界照跑 → 房主原地不動、暫時無敵；正在選遺物的房客也無敵
   if (G.state !== "play") { const i = G.ME.inp; i.mx = 0; i.my = 0; i.fire = false; G.ME.inv = Math.max(G.ME.inv || 0, 0.3); }
@@ -94,6 +95,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   const { mx, my } = P.inp, m = Math.hypot(mx, my);
   P.mx = mx; P.my = my;
   P.inv -= dt; P.rollCdT -= dt; P.buffT -= dt;
+  if (G.rollIntents) consumeRoll(P);
   if (G.R?.mana) {   // 12-05 主人：藍量模式冥想——不移動、不攻擊、不翻滾 1 秒後快速回藍；被打就中斷（hurtPlayer 歸零）
     const M = DATA.mana.meditate, still = m < 0.15 && !P.inp.fire && !(P.rollT > 0) && !(P.jumpT > 0);
   if (P.steady) { const was = P.steadyT ?? 0; P.steadyT = m < 0.15 && !(P.rollT > 0) && !(P.jumpT > 0) ? was + dt : 0; if (was < DATA.amp2.steady.t && P.steadyT >= DATA.amp2.steady.t) burst(P.x, P.y + 10, "#b8ffb0", 8); }   // 12-17 站樁準星（可以邊站邊打）

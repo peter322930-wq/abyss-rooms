@@ -801,12 +801,21 @@ G.usingMouse = !isTouch;
 const CODE = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyQ: "q", KeyE: "e", KeyJ: "j", KeyR: "r", Space: " ", Escape: "escape", ArrowUp: "arrowup", ArrowDown: "arrowdown", ArrowLeft: "arrowleft", ArrowRight: "arrowright" };
 const keyName = (e) => CODE[e.code] ?? (e.key || "").toLowerCase();
 const typingTarget = (el) => el instanceof Element && !!el.closest("input,textarea,select,[contenteditable]:not([contenteditable=false])");
+// 僅取消自己的輸入。序號讓房主也能略過比取消事件更晚到達的舊按鍵。
+function cancelLocalRoll() {
+  G.rollIntents?.delete(G.ME);
+  if (NET.role === "guest" && NET.rollSent) {
+    NET.rollSent = false;
+    netSend({ t: "rollCancel", rs: ++NET.rollSeq });
+  }
+}
 // 方向鍵／搖桿剛轉向就翻滾時，上一幀的移動方向可能還沒更新。沿用每幀輸入的死區、詛咒反向和滑鼠瞄準。
 function pressRoll() {
   if (!G.ME?.inp || G.state !== "play") return;
   const input = readLocalInput(G.ME), len = Math.hypot(input.mx, input.my);
   const aim = input.hasAim ? input.aim : G.ME.aim;
-  doAct("roll", len ? { mx: input.mx / len, my: input.my / len } : { mx: Math.cos(aim), my: Math.sin(aim) });
+  const dir = len ? { mx: input.mx / len, my: input.my / len } : { mx: Math.cos(aim), my: Math.sin(aim) };
+  doAct("roll", dir);
 }
 addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || typingTarget(e.target) || G.mapBig) return;
@@ -827,7 +836,7 @@ addEventListener("keydown", (e) => {
   else if (G.state === "skins" && k === "escape") { renderLobby(); setState("lobby"); }
 });
 addEventListener("keyup", (e) => keys.delete(keyName(e)), true);
-const releaseAll = () => { keys.clear(); mouse.down = false; resetTouch(); };
+const releaseAll = () => { cancelLocalRoll(); keys.clear(); mouse.down = false; resetTouch(); };
 for (const name of ["blur", "orientationchange", "pagehide"]) addEventListener(name, releaseAll);
 document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
 // 同一版面重用矩形，避免高回報率滑鼠每次移動都要求瀏覽器重排。
@@ -901,6 +910,9 @@ document.addEventListener("touchmove", (e) => {
   }
 }, { passive: true });
 for (const name of ["touchend", "touchcancel"]) document.addEventListener(name, reconcileTouches, { capture: true, passive: true });
+document.addEventListener("touchcancel", (e) => {
+  for (const t of e.changedTouches) if (onBtn(t, "#bRoll")) cancelLocalRoll();
+}, { capture: true, passive: true });
 function holdBtn(id, on) {
   const b = $(id);
   b.addEventListener("touchstart", (e) => {
@@ -2165,6 +2177,9 @@ function roomArrive(c) {
   c.seen = true;
   if (!c.cleared) {
     if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner(_L("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！")); } else if (c.waves) { c.wave = 1; spawnWave(c, 1); }   /* 12-15 失序世界最後一間：好幾波 */ else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner(_L("⚔ 試煉之間：先打倒這一波敵人")); } else spawnWave(c);
+    if (first && c.type === "normal" && G.R.floor < 4 && !c.rift && !c.waves && !G.R.endless && !G.R.modRun && !G.R.sys && !G.R.daily) {
+      if (!placeWaveEnemies(c)) c.spawnFallback = true;
+    }
     if (G.enemies.length) SFX.door();
   }
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
@@ -2187,6 +2202,51 @@ function spawnWave(c, wave = 0) {
   for (let k = 0; k < (wave >= 2 ? 2 : 1); k++) if (r() < DF().support) {
     for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
   }
+}
+// 只調整進房首波。保留原抽樣的順序、數量和菁英，並先替每格第一隻合規的怪保留位置。
+function placeWaveEnemies(c) {
+  const players = G.PL.filter((p) => rmOf(p) === c);
+  const occupied = new Set(), pending = [];
+  const safe = (e, x, y) => {
+    const radius = e.d.support ? 220 : 170;
+    for (const p of players) if ((p.x - x) ** 2 + (p.y - y) ** 2 <= radius * radius) return false;
+    return true;
+  };
+  for (const e of G.enemies) {
+    const tx = Math.floor(e.x / T), ty = Math.floor(e.y / T), cell = ty * RW + tx;
+    if (occupied.has(cell) || !safe(e, e.x, e.y) || !waveCellFits(c.grid, tx, ty, e)) pending.push(e);
+    else occupied.add(cell);
+  }
+  // 先安排距離門檻較大的支援怪。同距離固定由上到下、由左到右，不消耗任何亂數。
+  pending.sort((a, b) => Number(!!b.d.support) - Number(!!a.d.support));
+  const moves = [];
+  for (const e of pending) {
+    let best = -1, distance = Infinity;
+    for (let ty = 2; ty < RH - 2; ty++) for (let tx = 2; tx < RW - 2; tx++) {
+      const cell = ty * RW + tx;
+      if (occupied.has(cell)) continue;
+      const x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = (x - e.x) ** 2 + (y - e.y) ** 2;
+      if (d >= distance || !safe(e, x, y) || !waveCellFits(c.grid, tx, ty, e)) continue;
+      best = cell; distance = d;
+    }
+    if (best < 0) return false;   // 狹小地圖無可用格，整波保留原座標，避免少刷或只搬一部分。
+    occupied.add(best);
+    moves.push({ e, x: (best % RW + 0.5) * T, y: (Math.floor(best / RW) + 0.5) * T });
+  }
+  for (const { e, x, y } of moves) { e.x = x; e.y = y; }
+  return true;
+}
+// 首波只在內圈空地格心生成，此時沒有臨時牆。依 hits() 的嚴格相交規則，
+// 巨型菁英（半徑最大 30）到相鄰直格的距離是 T/2，斜格是 T/√2。
+function waveCellFits(grid, tx, ty, e) {
+  if (grid[ty][tx] !== 0) return false;
+  if (e.r <= T / 2) return true;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (dx && dy && e.r ** 2 <= T * T / 2) continue;
+    const v = grid[ty + dy][tx + dx];
+    if (v === 1 || v === 6 || (!e.d.ghost && (v === 2 || v === 3))) return false;
+  }
+  return true;
 }
 function pickElite(r) {
   const cand = Object.entries(DATA.elites).filter(([, e]) => e.minFloor <= G.R.floor);
@@ -3335,6 +3395,17 @@ function bossPhase(e) {
   const ult3 = e.patterns.includes("pull") ? _L`⚠⚠ ${e.name} 最終階段！小心藤蔓拉扯` : e.patterns.includes("icetomb") ? _L`⚠⚠ ${e.name} 最終階段！小心整個房間結冰` : _L`⚠⚠ ${e.name} 最終階段！小心全場轟炸`;
   banner(ph === 2 ? _L`⚠ ${e.name} 進入第二階段！` : ult3);
 }
+// 預警、實際光束和傷害沿用同一個取樣間距，只有頭目房掩體會攔截。
+function beamLength(e) {
+  const dx = Math.cos(e.aimA), dy = Math.sin(e.aimA);
+  let len = 0;
+  while (len < 1100) {
+    const gx = Math.floor((e.x + dx * len) / T), gy = Math.floor((e.y + dy * len) / T);
+    if (G.room.grid?.[gy]?.[gx] === 6) break;
+    len += 8;
+  }
+  return len;
+}
 function updateBoss(e, dt, toP) {
   bossPhase(e); e.inv = (e.inv ?? 0) - dt;
   e.stT -= dt; e.ang += dt;
@@ -3386,7 +3457,7 @@ function updateBoss(e, dt, toP) {
     // final phase ultimate: the whole room is bombarded except a few safe circles
     case "nuke": if (e.k === 0) { e.k = 1; const zones = []; for (let t = 0; t < 40 && zones.length < 3; t++) { const x = T * (2 + Math.floor(Math.random() * (RW - 4))) + 20, y = T * (2 + Math.floor(Math.random() * (RH - 4))) + 20; if (G.room.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && zones.every((z) => Math.hypot(z.x - x, z.y - y) > 160)) zones.push({ x, y }); } for (const z of zones) G.pickups.push({ kind: "safe", x: z.x, y: z.y, r: 46, t: 2.2 }); G.pickups.push({ kind: "nuke", x: VW / 2, y: VH / 2, r: 0, t: 2.2 }); banner(_L("☢ 全場轟炸！快躲進綠色安全圈")); } break;
     // 11-30 幽幽之王吸收聚能透鏡後學會：先瞄準（地上一條細線），0.8 秒後整條線打一次
-    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); let L = 0; while (L < 1100) { const gx = Math.floor((e.x + cA * L) / T), gy = Math.floor((e.y + sA * L) / T); if (G.room.grid[gy]?.[gx] === 6) break; L += 8; }   /* 12-04 光束打到 Boss 房掩體就停 */ G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
+    case "beam": if (e.k === 0) { e.k = 1; e.aimA = toP; } else if (e.k === 1 && e.stT < 0.8) { e.k = 2; const cA = Math.cos(e.aimA), sA = Math.sin(e.aimA); const L = beamLength(e); G.lines.push({ x0: e.x, y0: e.y, x1: e.x + cA * L, y1: e.y + sA * L, life: 0.3, c: "#ff4ad8", w: 10 }); G.shake = Math.max(G.shake, 8);
       for (const p of alivePL()) { const px = p.x - e.x, py = p.y - e.y, t = px * cA + py * sA, d = Math.abs(px * sA - py * cA); if (t > 0 && t < L + p.r && d < 16 + p.r) withP(p, () => hurtPlayer(1)); } } break;
     case "summon": if (e.k === 0) { e.k = 1; const th = e.theme ?? G.R.floor, pool = DATA.bosses[th]?.summon ?? DATA.floors[G.R.floor].pool; for (let i = 0; i < 2 + th && G.enemies.filter((q) => !q.dead).length < BR.summonCap; i++) addEnemy(pool[i % pool.length], e.x + Math.cos(i * 2) * 70, e.y + Math.sin(i * 2) * 70, Math.random, { noElite: true }); } break;
   }
@@ -3485,15 +3556,42 @@ function doAct(a, dir = null) {
   }
   if (NET.role === "guest") {
     // 翻滾與方向一起送，避免房主先收到翻滾、稍後才收到轉向。舊房主會略過新增欄位。
-    netSend(a === "roll" && dir ? { t: "act", a, dx: dir.mx, dy: dir.my } : { t: "act", a });
+    if (a === "roll" && dir) {
+      NET.rollSeq = (NET.rollSeq ?? 0) + 1; NET.rollSent = true;
+      netSend({ t: "act", a, dx: dir.mx, dy: dir.my, rs: NET.rollSeq, rd: G.R.depth, rm: NET.curRm });
+    } else netSend({ t: "act", a });
     return;
   }
   withP(G.ME, { roll: () => roll(dir), swap: swapWeapon, use: interact, skill: useSkill }[a]);
 }
 function simOn() { return G.state === "play" || (NET.role === "host" && (["pause", "journal", "ach"].includes(G.state) || (NET.guests.length > 0 && ["choice", "extract", "netwait"].includes(G.state)))); }   // 12-03 主人：連線時房主選遺物／選撤離，遊戲照跑，房客可以自由移動   // co-op: the host's pause menu does not stop the game
-function roll(dir = null) { if (!simOn() || G.P.down) return;
+// 翻滾冷卻用遊戲秒數，房主以每位玩家各自的計時器判定。暫存不進玩家存檔。
+function consumeRoll(p) {
+  const pending = G.rollIntents?.get(p);
+  if (!pending) return;
+  if (pending.run !== G.R || pending.room !== G.room || pending.role !== NET.role ||
+      p.down || p.frozenT > 0 || p.jumpT > 0 || p.grabId || p.rollCdT > pending.remaining ||
+      (p === G.ME ? G.mapBig || G.state !== "play" : NET.pick?.p === p)) {
+    G.rollIntents.delete(p);
+    return;
+  }
+  if (p.rollCdT <= 0) roll(pending.dir);
+}
+function roll(dir = null) {
+  const p = G.P;
+  G.rollIntents?.delete(p);
+  if (!simOn() || p.down || (p !== G.ME && NET.pick?.p === p)) return;
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && q.st === "grab"); if (v) { v.rollsN = (v.rollsN ?? 0) + 1; v.grip = (v.grip ?? 0) + DATA.ai.vine.rollPow; G.shake = Math.max(G.shake, 4); burst(G.P.x, G.P.y, "#9aff7a", 8); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("掙扎！"), c: "#9aff7a", life: 0.6 }); beep(300, 0.06, "square", 0.03, 120); return; } G.P.grabId = 0; }   // 11-30
-  if (G.P.frozenT > 0 || G.P.rollCdT > 0) return; let dx = dir?.mx ?? G.P.mx, dy = dir?.my ?? G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; G.P.rollHit = []; if (hasSyn(G.P, "phantom")) G.P.inv = Math.max(G.P.inv || 0, G.P.rollT + DATA.amp2.syn.phantom);   /* 12-17 組合技「疾影」 */ if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
+  if (p.frozenT > 0) return;
+  if (p.rollCdT > 0) {
+    if (p.rollCdT <= 0.060 && !(p.jumpT > 0) && !(p === G.ME && (G.mapBig || G.state !== "play"))) {
+      const facing = dir ?? (p.mx || p.my ? { mx: p.mx, my: p.my } : { mx: Math.cos(p.aim), my: Math.sin(p.aim) });
+      G.rollIntents ??= new WeakMap();
+      G.rollIntents.set(p, { dir: facing, room: G.room, run: G.R, remaining: p.rollCdT, role: NET.role });
+    }
+    return;
+  }
+  let dx = dir?.mx ?? G.P.mx, dy = dir?.my ?? G.P.my; if (!dx && !dy) { dx = Math.cos(G.P.aim); dy = Math.sin(G.P.aim); } const m = Math.hypot(dx, dy); G.P.rx = dx / m; G.P.ry = dy / m; G.P.rollT = G.P.char === "walker" && G.P.skillT > 0 ? 0.48 : 0.24; if (G.P.char === "walker" && G.P.skillT > 0) G.P.rollDmgT = G.P.rollT + 2; G.P.rollCdT = 0.9 * G.P.rollCd; G.P.rollHit = []; if (hasSyn(G.P, "phantom")) G.P.inv = Math.max(G.P.inv || 0, G.P.rollT + DATA.amp2.syn.phantom);   /* 12-17 組合技「疾影」 */ if (G.P.rollBuff) G.P.buffT = 1.2; playFx(G.P.skin, "roll", G.P.x, G.P.y); beep(400, 0.08, "triangle", 0.04, -200); }
 function swapWeapon() { if (!simOn() || G.P.down || G.P.weapons.length < 2) return; G.P.wi = (G.P.wi + 1) % G.P.weapons.length; G.P.fireT = 0.15; G.texts.push({ x: G.P.x, y: G.P.y - 24, t: weapon().name, c: weapon().color, life: 0.9 }); }
 // 舊存檔可能有已下架的物品，顯示提示和扣錢之前先排除。
 function validPickup(it) {
@@ -5033,6 +5131,15 @@ function hostOnData(link, m) {
   }
   if (m.rn && m.rn !== NET.round) return;
   const p = g?.p; if (!p || !G.R || !G.PL.includes(p)) return;
+  // 無序通道上只接受最新的翻滾或取消事件。未帶序號的舊版仍可加入。
+  if (m.t === "rollCancel" || (m.t === "act" && m.a === "roll" && m.rs != null)) {
+    if (!Number.isSafeInteger(m.rs) || m.rs <= (g.rollSeq ?? 0)) return;
+    g.rollSeq = m.rs;
+    G.rollIntents?.delete(p);
+    if (m.t === "rollCancel") return;
+    const room = rmOf(p);
+    if (m.rd !== G.R.depth || !room || m.rm !== GEN.key(room.x, room.y)) return;
+  }
   if (m.t === "in") {
     if (m.q && m.q <= (p.inQ || 0)) return;  // 晚到的舊輸入不要蓋掉新的
     g.lastInput = performance.now();
@@ -5137,9 +5244,18 @@ function makeSnap(sub = false, noB = false) {   // 12-06 noB＝不打包子彈�
 function packE(e) {
   const o = { i: e.id, x: rd(e.x), y: rd(e.y), r: e.r, hp: Math.ceil(e.hp), mh: Math.ceil(e.maxHp), st: e.st, gh: e.hitsN || 0, gr: e.rollsN || 0, gp: Math.round(e.grip || 0), sT: rd(e.stT || 0), tt: rd(e.t || 0), fl: e.flash > 0 ? 1 : 0, sp: rd(e.spawn || 0), fz: rd(e.frozenT || 0), sw: rd(e.slowT || 0), bu: e.burn > 0 ? 1 : 0, aa: rd(e.aimA || 0), sd: Math.ceil(e.shield || 0), msd: Math.ceil(e.maxShield || 0), bz: e.bz ? 1 : 0, hs: e.hasteT > 0 ? 1 : 0, cu: e.curse ? 1 : 0 };
   for (const k in o) if (k !== "i" && k !== "x" && k !== "y" && !o[k]) delete o[k];
+  // 招式欄位只在鎖定期間附加。傳送房主端截線長度，避免浮點取整使掩體邊緣失準。
+  if (e.boss && e.st === "beam") {
+    o.bk = e.k ?? 0;
+    o.aa = Math.round((e.aimA || 0) * 10000) / 10000;
+    if (e.k === 1) o.bl = beamLength(e);
+  }
+  if (e.bh) o.bh = 1;
   return o;
 }
-const eStatic = (e) => [e.type, e.boss ? 1 : 0, e.name, e.boss ? e.d.color : 0, e.elite ?? 0];
+const eStatic = (e) => e.boss
+  ? [e.type, 1, e.name, e.d.color, e.elite ?? 0, e.d.touch ?? 0, e.reach ?? 0]
+  : [e.type, 0, e.name, 0, e.elite ?? 0];
 // 子彈：顏色改成編號（每份快照附一張色表），敵人子彈全送（要閃），自己人的子彈最多送 160 顆（只是畫面，平均抽樣）
 const B_MINE_CAP = 160, B_ENEMY_CAP = 400;
 function packB() {
@@ -5242,7 +5358,7 @@ function hostNet(dt, away = false) {
     if (full) g.eSent.clear();
     /** @type {any} */ const s = { ...gs, aw: away ? 1 : 0, fx: pd.fx, sfx: pd.sfx, kf: pd.kf, sn: NET.snapN, ht: Math.round(NET.hclk * 1000), iv: Math.round((NET.iv || SNAP_IV) * 1000), hf: Math.round(NET.fps || 0) };
     if (g.bd) { s.Bd = bulletDelta(g, gbul); delete s.B; delete s.BC; }   // 12-06 子彈只送新的／變向的＋消失的編號
-    const ES = {}; let es = 0; if (!isSub) for (const e of G.enemies) if (!g.eSent.has(e.id)) { ES[e.id] = eStatic(e); g.eSent.add(e.id); es++; }
+    const ES = {}; let es = 0; if (!isSub) for (const e of G.enemies) if (!g.eSent.has(e.id) || (e.boss && e.st === "beam" && e.k === 1)) { ES[e.id] = eStatic(e); g.eSent.add(e.id); es++; }
     if (es) s.ES = ES;
     const X = []; for (const t of gtexts) if (t._sn > g.txN) X.push([Math.round(t.x), Math.round(t.y), t.t, t.c, rd(t.life)]);
     g.txN = NET.txN; if (X.length) s.X = X.slice(-40);
@@ -5349,7 +5465,12 @@ function applyMap(s) {
   }
   NET.mapDepth = floorKey; NET.mapSn = s.sn || 0;
 }
-function setEStatic(e, st) { const [ty, b, n, c, el] = st; Object.assign(e, { type: ty, boss: !!b, name: i18nAny(n), elite: el || undefined, d: b ? { name: i18nAny(n), color: c } : DATA.enemies[ty] }); }
+function setEStatic(e, st) {
+  // 舊房主只送五個欄位。普通頭目的接觸值與 spawnBoss 相同，缺延伸量視為零。
+  const [ty, b, n, c, el, touch = 2, reach = 0] = st;
+  Object.assign(e, { type: ty, boss: !!b, name: i18nAny(n), elite: el || undefined, reach,
+    d: b ? { name: i18nAny(n), color: c, touch } : DATA.enemies[ty] });
+}
 function snapEvents(s) {   // 一次性的東西（飄字、特效、音效）：快照晚到也照樣播
   for (const [x, y, t, c, life] of s.X ?? []) G.texts.push({ x, y, t: i18nAny(t), c, life });   // 12-01 房主的語言 → 自己的語言；12-04 只送新的字，飄字自己算
   if (G.texts.length > 80) G.texts.splice(0, G.texts.length - 80);
@@ -5410,7 +5531,11 @@ function applySnap(s) {
   G.enemies = s.E.map((q) => { const e = oldE.get(q.i) ?? NET.eKnown.get(q.i) ?? { id: q.i, x: q.x, y: q.y, ang: 0 }; const st = ES[q.i];
     if (st) { setEStatic(e, st); NET.eKnown.set(q.i, e); }
     Object.assign(e, { tx: q.x, ty: q.y, r: q.r ?? 0, hp: q.hp ?? 0, maxHp: q.mh ?? 0, st: q.st, hitsN: q.gh ?? 0, rollsN: q.gr ?? 0, grip: q.gp ?? 0, stT: q.sT ?? 0, t: q.tt ?? 0, flash: q.fl ? 0.05 : 0, spawn: q.sp ?? 0, frozenT: q.fz ?? 0, slowT: q.sw ?? 0, burn: q.bu ?? 0, aimA: q.aa ?? 0, shield: q.sd ?? 0, maxShield: q.msd ?? 0, bz: q.bz ?? 0, hasteT: q.hs ? 1 : 0, curse: q.cu ?? 0 });
-    if (newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
+    // 混版時用舊的剩餘時間保守提示。新資料明確區分未鎖定、瞄準與已開火。
+    e.k = q.st === "beam" ? (q.bk ?? (q.sT >= 0.8 ? 1 : 2)) : 0;
+    e.beamLen = e.k === 1 ? q.bl : undefined;
+    e.bh = !!q.bh;
+    if (e.k === 1 || newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
   if (newRoom || NET.eKnown.size > 400) { const live = new Set(s.E.map((q) => q.i)); for (const k of NET.eKnown.keys()) if (!live.has(k)) NET.eKnown.delete(k); }
   const BC = s.BC ?? [];
   if (s.Bd) applyBd(s); else if (s.B) { NET.bMap = new Map(); G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 })); }
@@ -5505,7 +5630,13 @@ function guestHits(dt) {
     netSend({ t: "hit", k: "b", d: b.dmg ?? 1, x: Math.round(b.x), y: Math.round(b.y), sl: b.slow ? 1 : 0, fz: b.freeze || 0, bn: b.burnE || 0, cu: b.curse ? 1 : 0, s: b.src || 0 });
     b.life = 0; b.x = -9999; NET.hitCd = 0.4; return;
   }
-  for (const e of G.enemies) if (!e.dead && !(e.spawn > 0) && e.d?.touch && Math.hypot(me.x - e.x, me.y - e.y) < (e.r || 12) + me.r - 2) { netSend({ t: "hit", k: "t", e: e.id }); NET.hitCd = 0.4; return; }
+  for (const e of G.enemies) {
+    if (e.dead || e.spawn > 0 || !e.d?.touch || e.bh) continue;
+    const d = G.room?.wrapY ? wdist(me, e) : dist(me, e);
+    if (d < (e.r || 12) + me.r - 2 + (e.reach ?? 0)) {
+      netSend({ t: "hit", k: "t", e: e.id }); NET.hitCd = 0.4; return;
+    }
+  }
 }
 // 房主收到房客的中彈：子彈→找房主這邊離那個位置最近的敵人子彈（拿它的效果，並讓它消失），找不到就用房客送來的數值；身體→那隻怪要還在、而且離得不會太遠
 function hostGuestHit(p, m) {
@@ -5515,7 +5646,8 @@ function hostGuestHit(p, m) {
     const b = hb ?? { dmg: clamp(+m.d || 1, 1, 30), slow: m.sl ? 1 : 0, freeze: clamp(+m.fz || 0, 0, 3), burnE: clamp(+m.bn || 0, 0, 10), curse: !!m.cu, src: m.s | 0, life: 1 };
     bulletHitPlayer(p, b);
   } else if (m.k === "t") {
-    const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch && !q.bh); if (!e || dist(e, p) > e.r + p.r + 140) return;
+    const e = G.enemies.find((q) => q.id === m.e && !q.dead && q.spawn <= 0 && q.d?.touch && !q.bh);
+    if (!e || (G.room.wrapY ? wdist(e, p) : dist(e, p)) > e.r + p.r + (e.reach ?? 0) + 140) return;
     if (G.R.mana && (p.ramUntil ?? 0) > G.R.t) return;
     withP(p, () => { if (hurtPlayer(e.d.touch) && !p.down) { if (e.curse) p.curseT = 3; ghostCurse(p, e); } });
   }
@@ -5591,6 +5723,7 @@ function update(dt) {
   if (G.R.sys && sysTick()) return;   // 12-09 系統模式：換層、戰鬥中旗標、系統任務
   G.runSaveT -= dt; if (G.runSaveT <= 0) { G.runSaveT = 4; saveRun(); }
   if (G.saveT > 0) { G.saveT -= dt; if (G.saveT <= 0) saveNow(); }
+  if (G.rollIntents) for (const p of G.PL) if (p.down || NET.pick?.p === p) G.rollIntents.delete(p);
   readLocalInput(G.ME);
   // 12-03 連線：房主在選單裡（選遺物／撤離）時世界照跑 → 房主原地不動、暫時無敵；正在選遺物的房客也無敵
   if (G.state !== "play") { const i = G.ME.inp; i.mx = 0; i.my = 0; i.fire = false; G.ME.inv = Math.max(G.ME.inv || 0, 0.3); }
@@ -5640,6 +5773,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   const { mx, my } = P.inp, m = Math.hypot(mx, my);
   P.mx = mx; P.my = my;
   P.inv -= dt; P.rollCdT -= dt; P.buffT -= dt;
+  if (G.rollIntents) consumeRoll(P);
   if (G.R?.mana) {   // 12-05 主人：藍量模式冥想——不移動、不攻擊、不翻滾 1 秒後快速回藍；被打就中斷（hurtPlayer 歸零）
     const M = DATA.mana.meditate, still = m < 0.15 && !P.inp.fire && !(P.rollT > 0) && !(P.jumpT > 0);
   if (P.steady) { const was = P.steadyT ?? 0; P.steadyT = m < 0.15 && !(P.rollT > 0) && !(P.jumpT > 0) ? was + dt : 0; if (was < DATA.amp2.steady.t && P.steadyT >= DATA.amp2.steady.t) burst(P.x, P.y + 10, "#b8ffb0", 8); }   // 12-17 站樁準星（可以邊站邊打）
@@ -6468,11 +6602,11 @@ function bulletSprite(s, img, x, y, frame, w) {
   const h = w * s.h / s.w;
   cx.drawImage(img, (frame % s.frames) * s.w, 0, s.w, s.h, x - w / 2, y - h / 2, w, h);
 }
-function drawBullets() {
+function drawFriendlyBullets() {
   const bullets = G.bullets;
   cx.globalAlpha = 1;
   if (!bullets.length) return;
-  const player = spr("fx/bullet_player"), enemy = spr("fx/bullet_enemy"), frost = spr("fx/bullet_frost") || enemy;
+  const player = spr("fx/bullet_player");
   const frame = animF(10), playerScale = player ? 1.4 * Math.max(1, player.h / player.w) : 1;
   // 敵彈最後畫。友方透明度仍由整間房的數量決定，不會因為移動鏡頭而閃爍。
   let mine = 0;
@@ -6495,6 +6629,13 @@ function drawBullets() {
     }
   }
   cx.globalAlpha = 1;
+}
+// 敵彈輪廓和核心在裝飾及飄字上方，不用增生粒子或提高泛光。
+function drawBullets() {
+  const bullets = G.bullets;
+  if (!bullets.length) return;
+  const enemy = spr("fx/bullet_enemy"), frost = spr("fx/bullet_frost") || enemy;
+  const frame = animF(10);
   let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][G.visualTier] : 0;
   if (!CTRL.contrast) { cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; }
   for (const b of bullets) {
@@ -6558,22 +6699,9 @@ function draw() {
   if (G.ME) withP(G.ME, drawPlayer);
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
   if (G.bloomK) courtLightPass();
-  drawBullets();
+  drawFriendlyBullets();
   cx.shadowBlur = 0;
   anomDrawOver();   // 12-15 失序世界：迴廊影子、時間殘影
-  for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
-    if (l.tg) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
-    else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
-      const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; cx.fillStyle = "#143214"; for (let d = 18, k = 0; d < L; d += 26, k++) { const s = k % 2 ? 1 : -1, bx = l.x0 + dx / L * d + nx * s * (l.w / 2 + 3), by = l.y0 + dy / L * d + ny * s * (l.w / 2 + 3); cx.fillRect(Math.round(bx) - 2, Math.round(by) - 2, 5, 5); }   /* 刺 */
-      cx.globalAlpha = 1; cx.lineCap = "butt"; }
-  }
-  for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
-    const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
-    cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1);
-    if (G.bloomK) { cx.globalAlpha = al * .35 * G.bloomK; cx.lineWidth = l.w * 2; cx.stroke(); }
-    cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
-    cx.globalAlpha = 1; cx.lineCap = "butt";
-  }
   for (const d of G.drones) {   // 11-29 electro shuriken: spinning 4-point star with a zap ring
     const a = performance.now() / 90, blink = !CTRL.dimFlash && d.life < 2 && Math.floor(d.life * 8) % 2 === 0;
     cx.save(); cx.translate(d.x, d.y); cx.globalAlpha = blink ? 0.4 : 1;
@@ -6598,6 +6726,23 @@ function draw() {
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   drawTexts();
   cx.globalAlpha = 1;
+  cx.shadowBlur = 0;
+  cx.lineCap = "butt";
+  for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
+    if (l.tg) { const pu = CTRL.dimFlash ? 0.8 : 0.5 + 0.5 * Math.sin(performance.now() / 60); cx.lineCap = "butt"; cx.strokeStyle = `rgba(122,223,90,${0.14 + 0.12 * pu})`; cx.lineWidth = l.tg; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.strokeStyle = `rgba(200,255,160,${0.5 + 0.4 * pu})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]); }
+    else if (l.v) { const al = Math.min(1, l.life * 6); cx.globalAlpha = al; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.strokeStyle = "#143214"; cx.lineWidth = l.w + 5; cx.stroke(); cx.strokeStyle = l.c; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#9aef6a"; cx.lineWidth = Math.max(2, l.w * 0.3); cx.stroke();
+      const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; cx.fillStyle = "#143214"; for (let d = 18, k = 0; d < L; d += 26, k++) { const s = k % 2 ? 1 : -1, bx = l.x0 + dx / L * d + nx * s * (l.w / 2 + 3), by = l.y0 + dy / L * d + ny * s * (l.w / 2 + 3); cx.fillRect(Math.round(bx) - 2, Math.round(by) - 2, 5, 5); }   /* 刺 */
+      cx.globalAlpha = 1; cx.lineCap = "butt"; }
+  }
+  for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
+    const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
+    cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1);
+    if (G.bloomK) { cx.globalAlpha = al * .35 * G.bloomK; cx.lineWidth = l.w * 2; cx.stroke(); }
+    cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
+    cx.globalAlpha = 1; cx.lineCap = "butt";
+  }
+  for (const e of G.enemies) drawEnemyWarning(e);
+  drawBullets();
   cx.restore();
   if (gfxOn()) gfxGrade();
   feelFx();
@@ -7396,8 +7541,6 @@ function drawEnemy(e) {
   if (e.frozenT > 0) { cx.fillStyle = "rgba(170,230,255,0.55)"; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.fill(); cx.strokeStyle = "#e8faff"; cx.lineWidth = 2; cx.stroke(); }
   else if (e.slowT > 0) { cx.strokeStyle = "rgba(154,223,255,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r + 3, 0, TAU); cx.stroke(); }
   if (e.burn > 0 && canEmitAmbient() && Math.random() < 0.4) G.parts.push({ x: e.x + (Math.random() - 0.5) * e.r, y: e.y - e.r * 0.5, vx: 0, vy: -50, life: 0.3, c: "#ff8a2a", s: 3 });
-  if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
-  if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
   if (!e.boss && e.hp < e.maxHp) { cx.fillStyle = "#000"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32, 4); cx.fillStyle = e.elite ? "#ffd25a" : "#ff5a5a"; cx.fillRect(e.x - 16, e.y - e.r - 10, 32 * e.hp / e.maxHp, 4); }
   if (e.elite) { cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffd25a"; cx.fillText(e.elite.map((k) => DATA.elites[k].name).join("·"), e.x, e.y - e.r - 14); }
   if (e.shield > 0) { cx.strokeStyle = "rgba(122,208,255,0.9)"; cx.lineWidth = 3; cx.beginPath(); cx.arc(e.x, e.y, e.r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, e.shield / (e.maxShield || e.shield))); cx.stroke(); }
@@ -7415,9 +7558,25 @@ function drawEnemy(e) {
     cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center";
     cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, sx, sy+4, 11);
   }
-  if (e.boss && e.st === "beam" && e.k === 1) { cx.strokeStyle = `rgba(255,74,216,${0.35 + 0.3 * Math.sin(performance.now() / 50)})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 1100, e.y + Math.sin(e.aimA) * 1100); cx.stroke(); cx.setLineDash([]); }   // 11-30 激光預警
   if (e.boss && G.R.floor === 4 && G.R.stolen) { const ws = spr("weapons/" + G.R.stolen.id), y = e.y - e.r - 34 + Math.sin(performance.now() / 300) * 3; cx.save(); cx.shadowColor = "#d8c8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; if (ws) cx.drawImage(ws.img, 0, 0, ws.w, ws.h, e.x - ws.w, y - ws.h, ws.w * 2, ws.h * 2); else { cx.fillStyle = DATA.weapons[G.R.stolen.id]?.color ?? "#fff"; cx.fillRect(e.x - 12, y - 4, 24, 8); } cx.restore(); }   // 11-30 被奪走的武器飄在王頭上
   if (e.boss && (e.inv ?? 0) > 0) { cx.strokeStyle = "rgba(255,255,255,0.8)"; cx.lineWidth = 4; cx.beginPath(); cx.arc(e.x, e.y, e.r + 10, 0, TAU); cx.stroke(); }
+}
+// 這些預警在友方特效、粒子和傷害數字上方繪製，避免被高亮爆發蓋掉。
+function drawEnemyWarning(e) {
+  if (e.dead || e.spawn > 0 || e.projG) return;
+  if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
+  if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
+  if (e.boss && e.st === "beam" && e.k === 1) {
+    const len = e.beamLen ?? beamLength(e);
+    const alpha = CTRL.dimFlash || CTRL.contrast ? 1 : 0.78 + 0.18 * Math.sin(performance.now() / 95);
+    cx.strokeStyle = CTRL.contrast ? "#fff368" : `rgba(255,122,215,${alpha})`;
+    cx.lineWidth = CTRL.contrast ? 4 : 3;
+    cx.lineCap = "butt"; cx.beginPath(); cx.moveTo(e.x, e.y);
+    cx.lineTo(e.x + Math.cos(e.aimA) * len, e.y + Math.sin(e.aimA) * len);
+    const color = cx.strokeStyle, width = cx.lineWidth;
+    cx.strokeStyle = "rgba(25,7,26,0.74)"; cx.lineWidth = width + 2; cx.stroke();
+    cx.strokeStyle = color; cx.lineWidth = width; cx.setLineDash([10, 6]); cx.stroke(); cx.setLineDash([]);
+  }
 }
 // 11-29 光劍 swing: blade sweeps across the arc over 160 ms (alternating direction) and leaves a crescent trail
 function swingPose(w) {
