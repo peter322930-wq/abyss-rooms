@@ -155,7 +155,7 @@ for (const [set, def] of Object.entries(ART_SETS)) {
     if (!m || typeof m !== "object") return;
     ART.ok[set] = true; artLabel?.(); ART.total = Object.keys(m).length; ART.done = 0;   // 登記後即可使用，切圖延至首次繪製。
     const fin = () => { if (++ART.done >= ART.total && !ART.doneAt) ART.doneAt = Math.round(performance.now()); };
-    const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, blink: /^player\/skin_(foxfire|stardust|lily)_idle$/.test(key), w: info.w || img.width / fr, h: info.h || img.height, key }; };
+    const put = (p, info, img) => { const fr = info.frames || Math.max(1, Math.round(img.width / (info.w || img.height))); const key = p.replace(/\.png$/i, ""); ART.S[set][key] = { img, frames: fr, w: info.w || img.width / fr, h: info.h || img.height, key }; };
     const single = (p, info) => { const img = new Image(); img.onerror = fin; img.onload = () => { put(p, info, img); fin(); }; img.src = def.base + p + "?v=202612181937"; };
     // 一張表只註冊位置。第一次取 img 才切出小圖，之後直接讀快取；
     // 保留現有 blit、著色、圖鑑及自訂武器都依賴的獨立圖片座標。
@@ -249,12 +249,7 @@ function tinted(s, color) {   // solid-color silhouette (hit flash / wind-up bli
 }
 // draw frame `f` of sprite s centred on (x,y) at width `dw` (keeps aspect); flip = mirror horizontally
 function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
-  const dh = dw * s.h / s.w;
-  // 第四格是閉眼。只在呼吸動畫結尾短暫顯示，避免每四格就長時間閉眼。
-  if (s.blink) {
-    const t = (performance.now() + (s.key === "player/skin_stardust_idle" ? 1200 : s.key === "player/skin_lily_idle" ? 2200 : 0)) % 3200;
-    f = t >= 3072 ? 3 : Math.min(2, Math.floor((t % 1600) / 512));
-  } else f = ((f % s.frames) + s.frames) % s.frames;
+  const dh = dw * s.h / s.w; f = ((f % s.frames) + s.frames) % s.frames;
   cx.save(); cx.translate(x, y); if (flip) cx.scale(-1, 1);
   cx.drawImage(src || s.img, f * s.w, 0, s.w, s.h, -dw / 2, -dh * ay, dw, dh); cx.restore();
 }
