@@ -191,7 +191,10 @@ function codexTick(dt) {
   const add = (k, id) => {
     if (id == null || !codexName(k, id)) return; id = String(id);
     if (cx[k].includes(id) || meta.codex?.[k]?.includes(id)) return;
-    cx[k].push(id); G.texts.push({ x: G.ME.x, y: G.ME.y - 44, t: `📚 圖鑑新增：${codexName(k, id)}`, c: k === "a" ? "#ff5a5a" : "#ffe08a", life: 1.6 });
+    cx[k].push(id);
+    // 只在本人畫面排隊顯示，不佔用角色頭頂或連線共用的戰鬥飄字。
+    if (G.codexNotice?.owner !== cx) G.codexNotice = { owner: cx, names: [] };
+    G.codexNotice.names.push(codexName(k, id));
   };
   for (const w of G.ME.weapons || []) if (!DATA.weapons[w]?.mod) add(DATA.weapons[w]?.artifact ? "a" : "w", w);
   for (const r of G.ME.relics || []) add("r", r);

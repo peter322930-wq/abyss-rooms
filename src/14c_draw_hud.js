@@ -327,7 +327,9 @@ function drawHud() {
   moonRooms(cx, ox, oy, S);
   cx.shadowOffsetX = 1; cx.shadowOffsetY = 1;
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
-    const showInfo = !isTouch || HL.dock || SD || (!G.ftl && now - HL.keyT < 6000 && !G.room?.camp);   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
+    // 開局長橫幅可能延伸到地圖下方，文字錯開顯示，保留地圖本身。
+    const sharingBanner = !HL.dock && !SD && G.bannerT > 0 && !G.ftl;
+    const showInfo = !sharingBanner && (!isTouch || HL.dock || SD || (!G.ftl && now - HL.keyT < 6000 && !G.room?.camp));   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
     HL.mapH = oy0 + BOX + 8 + (showInfo ? 44 : 0);
     if (showInfo && SD) {   // 12-05 側邊黑邊：靠左、一行一件事，太寬就縮字
       const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1), maxW = HL.sW - 16;

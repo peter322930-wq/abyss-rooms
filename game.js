@@ -3857,7 +3857,10 @@ function codexTick(dt) {
   const add = (k, id) => {
     if (id == null || !codexName(k, id)) return; id = String(id);
     if (cx[k].includes(id) || meta.codex?.[k]?.includes(id)) return;
-    cx[k].push(id); G.texts.push({ x: G.ME.x, y: G.ME.y - 44, t: _L`📚 圖鑑新增：${codexName(k, id)}`, c: k === "a" ? "#ff5a5a" : "#ffe08a", life: 1.6 });
+    cx[k].push(id);
+    // 只在本人畫面排隊顯示，不佔用角色頭頂或連線共用的戰鬥飄字。
+    if (G.codexNotice?.owner !== cx) G.codexNotice = { owner: cx, names: [] };
+    G.codexNotice.names.push(codexName(k, id));
   };
   for (const w of G.ME.weapons || []) if (!DATA.weapons[w]?.mod) add(DATA.weapons[w]?.artifact ? "a" : "w", w);
   for (const r of G.ME.relics || []) add("r", r);
@@ -4523,7 +4526,14 @@ let toastUntil = 0;
 function toastTick(dt) {
   G.achT -= dt; if (G.achT <= 0) { G.achT = 2; if (G.R && G.state === "play") achCheck(); }
   const el = $("toast"); if (!el) return; const now = performance.now();
+  // 換局、存檔返回或結算後，清除上一局尚未播完的圖鑑提示。
+  const active = G.R && (G.state === "play" || G.state === "pause");
+  if (G.codexNotice && (!active || G.codexNotice.owner !== G.R.cx)) {
+    G.codexNotice = null;
+    if (el.hasAttribute("data-codex")) toastUntil = 0;
+  }
   if (now < toastUntil) return;
+  if (el.hasAttribute("data-codex")) el.removeAttribute("data-codex");
   // 教學中先保留成就，關閉後再出現。
   if ($("btnTut") || G.mapBig) { el.style.display = "none"; return; }
   if (G.loreToast && now < G.loreToast.until) { el.classList.remove("mini"); el.innerHTML = `<b>${esc(G.loreToast.t)}</b><span>${esc(G.loreToast.sub)}</span>`; el.style.display = "block"; toastUntil = G.loreToast.until; G.loreToast = null; return; }
@@ -4532,6 +4542,14 @@ function toastTick(dt) {
   if (a) { const fight = G.state === "play", more = fight ? achQueue.splice(0).length : 0; el.classList.toggle("mini", fight);
     el.innerHTML = fight ? _L`<b>🏆 ${esc(a.name)}${more ? _L`　＋${more} 個成就` : ""}　+${1 + more} 🔴</b>` : _L`<b>🏆 成就達成：${esc(a.name)}</b><span>${esc(a.desc)}　+1 🔴 紅寶石</span>`;
     el.style.display = "block"; toastUntil = now + (fight ? 2000 : 3800); SFX.pick(); return; }
+  // 先讓出劇情、成就與教學的空間。保留每個新名稱，一次至多兩個。
+  if (G.state === "play" && G.codexNotice?.names.length) {
+    const names = G.codexNotice.names.splice(0, 2).join(" · ");
+    const label = document.createElement("b");
+    label.textContent = _L`📚 圖鑑新增：${names}`;
+    el.replaceChildren(label); el.dataset.codex = "1"; el.classList.add("mini");
+    el.style.display = "block"; toastUntil = now + 2100; return;
+  }
   el.style.display = "none";
 }// 12-09 系統模式：存檔那一局如果是系統模式，蓋掉＝放棄（扣押的結晶拿不回來），要講清楚
 const confirmNew = () => { const s = loadRunSave(); if (!s) return true; if (!confirm(s.R.sys ? _L`「繼續上一局」是系統模式的局。開新的一局＝放棄它：那一局的結晶${s.R.hold ? _L`和扣押的 ${Math.floor(s.R.hold)} 結晶` : ""}全部歸零，確定嗎？` : _L("開新的一局會蓋掉「繼續上一局」的存檔，確定嗎？"))) return false; sysAbandon(s); return true; };
@@ -7246,7 +7264,9 @@ function drawHud() {
   moonRooms(cx, ox, oy, S);
   cx.shadowOffsetX = 1; cx.shadowOffsetY = 1;
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
-    const showInfo = !isTouch || HL.dock || SD || (!G.ftl && now - HL.keyT < 6000 && !G.room?.camp);   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
+    // 開局長橫幅可能延伸到地圖下方，文字錯開顯示，保留地圖本身。
+    const sharingBanner = !HL.dock && !SD && G.bannerT > 0 && !G.ftl;
+    const showInfo = !sharingBanner && (!isTouch || HL.dock || SD || (!G.ftl && now - HL.keyT < 6000 && !G.room?.camp));   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
     HL.mapH = oy0 + BOX + 8 + (showInfo ? 44 : 0);
     if (showInfo && SD) {   // 12-05 側邊黑邊：靠左、一行一件事，太寬就縮字
       const th = threat(), sc = scale(), hpX = sc.hp * DF().hp * th.hp * (altarOn() ? DATA.altar.hp : 1), fmt = (v) => v >= 10 ? Math.round(v) : v.toFixed(1), maxW = HL.sW - 16;
