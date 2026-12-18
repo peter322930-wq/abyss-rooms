@@ -1,4 +1,5 @@
 import { $, ART, ART_SETS, G, TAU, cx } from './00_setup.js';
+import { moonGlow } from './00a_moon.js';
 import { ACC, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { achDone } from './09_story.js';
@@ -10,7 +11,7 @@ const ownedSkin = (k) => (SKINS[k] && (SKINS[k].cost === 0 || meta.skins?.[k]) ?
 const rubies = () => Math.max(0, achDone().length - (meta.rubySpent || 0));
 // effects: "skill" = big burst when the character skill is used, "roll" = small trail, "clear" = flourish when a room is cleared.
 // The host also queues them in NET.kfx so every guest draws the same effect (co-op players see each other's outfits).
-function fxPart(o) { o.l0 = o.life; if (G.parts.length < 700) G.parts.push(o); }
+function fxPart(o) { o.l0 = o.life; if (G.parts.length < (G.particleCap ?? 420)) G.parts.push(o); }
 function playFx(skin, kind, x, y) {
   const S = SKINS[skin]; if (!S) return; const f = S.fx, C = f.c, pick = (i) => C[i % C.length], sh = f.shape === "sq" ? null : f.shape;
   if (NET.role === "host" && NET.kfx.length < 30) { const f = /** @type {any} */ ([skin, kind, Math.round(x), Math.round(y)]); f.rm = G.room; NET.kfx.push(f); }
@@ -37,7 +38,7 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
     case "flame": cx.fillRect(x - s / 2, y - s / 2, s, s); cx.fillStyle = "#fff0a0"; cx.fillRect(x - 1, y - 1, 2, 2); break;
     case "smoke": cx.globalAlpha *= 0.55; cx.beginPath(); cx.arc(x, y, s * (1.4 - p.life * 0.4), 0, TAU); cx.fill(); break;
     case "spark": cx.strokeStyle = p.c; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x - (p.vx ?? 0) * 0.05, y - (p.vy ?? 0) * 0.05 + 3); cx.stroke(); break;
-    case "firefly": { cx.globalAlpha *= 0.5 + 0.5 * Math.sin(performance.now() / 120 + x); const g = cx.createRadialGradient(x, y, 0, x, y, 7); g.addColorStop(0, p.c); g.addColorStop(1, "rgba(200,255,140,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, 7, 0, TAU); cx.fill(); cx.fillStyle = "#ffffe8"; cx.fillRect(x - 1, y - 1, 2, 2); break; }
+    case "firefly": { cx.globalAlpha *= 0.5 + 0.5 * Math.sin(performance.now() / 120 + x); if (G.bloomK) moonGlow(x, y, 8, "200,255,140", .85); cx.fillStyle = "#ffffe8"; cx.fillRect(x - 1, y - 1, 2, 2); break; }
     case "rainbow": cx.fillRect(x - s / 2, y - s / 2, s, s); break;
     case "rune": cx.strokeStyle = p.c; cx.lineWidth = 1.5; cx.strokeRect(x - s / 2, y - s / 2, s, s); cx.beginPath(); cx.moveTo(x - s / 2, y); cx.lineTo(x + s / 2, y); cx.stroke(); break;
     default: cx.fillRect(x - s / 2, y - s / 2, s, s);

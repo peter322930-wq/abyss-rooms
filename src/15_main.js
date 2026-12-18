@@ -1,4 +1,5 @@
 import { CTRL, G, I18N_MISS, QS, RH, RW, T, VH, VW, ctlScale, cv, cx, isTouch, layNow, stickOnRight } from './00_setup.js';
+import { syncVisualSettings } from './00a_moon.js';
 import { ACC, accInit, meta } from './01_save.js';
 import { musicTick } from './02_audio.js';
 import { banner, enterFloor, resumeRun, saveRun, startRun, withP } from './04_run.js';
@@ -21,8 +22,8 @@ import { hubActive, hubDraw, hubOpen, hubTick } from './17_hub.js';
 // ---------------------------------------------------------------- loop + resize
 function resize() {
   HL.mapReady = false;
-  G.lowFx = CTRL.quality === "low" || (CTRL.quality === "auto" && !!G.autoLow);
-  let s = Math.min(innerWidth / VW, innerHeight / VH); const dpr = G.lowFx ? 1 : Math.min(2, devicePixelRatio || 1);
+  syncVisualSettings();
+  let s = Math.min(innerWidth / VW, innerHeight / VH); const dpr = G.lowFx ? 1 : Math.min(G.visualTier === 1 ? 1.5 : 2, devicePixelRatio || 1);
   // 12-04 朋友回報：手機橫向時右下的按鈕會擋住角色 → 把畫面往左靠，左右兩邊的黑邊集中到右邊給按鈕用；
   // 黑邊不夠的話畫面最多縮小 12% 讓出空間，剩下重疊的部分靠「角色靠近按鈕時按鈕變透明」（14c btnFade）
   let lg = null;

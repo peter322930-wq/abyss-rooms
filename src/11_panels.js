@@ -698,11 +698,13 @@ const CTL_OPTS = [
   { lab: "左手模式", key: "left", opts: [[false, "關"], [true, "開"]] },
   { lab: "受傷震動", key: "vib", opts: [[true, "開"], [false, "關"]] },
     { lab: "打擊感", key: "feel", opts: [[true, "開"], [false, "關"]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
-    { lab: "光影效果", key: "gfx", opts: [[true, "開"], [false, "關"]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
+    { lab: "泛光", key: "bloom", opts: [["auto", "自動"], [false, "關"], [true, "開"]] },
+  { lab: "粒子特效", key: "particles", opts: [["auto", "自動"], ["low", "低"], ["mid", "中"], ["high", "高"]] },
+  { lab: "動態光影", key: "gfx", opts: [[true, "開"], [false, "關"]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
   { lab: "高對比敵彈", key: "contrast", opts: [[false, "關"], [true, "開"]] },
   { lab: "減少閃光", key: "dimFlash", opts: [[false, "關"], [true, "開"]] },
-  { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["high", "高"], ["low", "省電"]] },
+  { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["low", "效能"], ["balanced", "均衡"], ["high", "極致"]] },
   { lab: "介面大小", key: "hud", opts: [["m", "中"], ["s", "小"], ["l", "大"]] },   /* 12-11 新手問卷：左上角資訊和小地圖擋畫面，希望能縮放 */
   { lab: "狀態列", key: "hudHide", opts: [[false, "顯示"], [true, "隱藏（受傷時短暫出現）"]] },   /* 12-13 玩家意見 F107 */
   { lab: "對話文字", key: "dlg", opts: [["m", "中"], ["l", "大"], ["s", "小"]] },   /* 12-05 主人：NPC 對話框字的大小 */
@@ -720,10 +722,28 @@ function ctlSliders(row) {
 function renderCtl() {
   for (const row of document.querySelectorAll(".ctlRow")) {
     row.textContent = "";
+    const wrap = document.createElement("label"), slider = document.createElement("input"), label = document.createElement("span");
+    wrap.className = "ctlSize moonBloom"; slider.type = "range"; slider.min = "0"; slider.max = "100"; slider.step = "1";
+    slider.value = String(CTRL.bloomPower); slider.dataset.control = "bloomPower";
+    const refresh = () => {
+      label.textContent = `泛光強度：${slider.value}%`;
+      slider.style.setProperty("--p", slider.value + "%");
+    };
+    slider.oninput = () => {
+      CTRL.bloomPower = Number(slider.value); saveCtrl(); refresh();
+      for (const other of document.querySelectorAll(".moonBloom input")) {
+        if (other === slider) continue;
+        /** @type {HTMLInputElement} */ (other).value = slider.value;
+        /** @type {HTMLElement} */ (other).style.setProperty("--p", slider.value + "%");
+        other.previousElementSibling.textContent = label.textContent;
+      }
+    };
+    refresh(); wrap.append(label, slider); row.appendChild(wrap);
     ctlSliders(row);
     for (const { lab, key, opts } of /** @type {{lab: string, key: string, opts: any[][]}[]} */ (CTL_OPTS)) {
       const i = Math.max(0, opts.findIndex((o) => o[0] === CTRL[key])), b = document.createElement("button");
       b.className = "meta"; b.dataset.control = key; b.textContent = `${lab}：${opts[i][1]}`;
+      if (key === "bloom") b.dataset.mode = String(CTRL.bloom);
       b.onclick = () => { CTRL[key] = opts[(i + 1) % opts.length][0]; if (key === "left") delete CTRL.lay; saveCtrl(); if (key === "vib" && CTRL.vib) try { navigator.vibrate?.(35); } catch { } if (key === "quality" || key === "left" || key === "hud") dispatchEvent(new Event("resize")); renderCtl(); };
       row.appendChild(b);
     }

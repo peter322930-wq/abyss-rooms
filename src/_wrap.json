@@ -3,6 +3,7 @@
   "tail": "})();\n",
   "order": [
     "00_setup.js",
+    "00a_moon.js",
     "01_save.js",
     "02_audio.js",
     "03_input.js",

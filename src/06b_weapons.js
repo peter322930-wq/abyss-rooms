@@ -1,4 +1,5 @@
 import { CTRL, G, RH, RW, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
+import { moonGlow } from './00a_moon.js';
 import { SFX, beep } from './02_audio.js';
 import { here } from './04_run.js';
 import { distSq, hitCircle, hits, iceAt, los, move, solidAt } from './06a_collision.js';
@@ -233,7 +234,7 @@ function drawBholes() {
   for (const h of L) {
     const grow = Math.min(1, h.t * 4), fade = Math.min(1, Math.max(0, h.life) * 2.5), R = 26 * grow * (0.4 + 0.6 * fade), spin = h.t * 5;
     cx.save(); cx.translate(h.x, h.y);
-    const g = cx.createRadialGradient(0, 0, 0, 0, 0, B.pull * 0.55 * grow); g.addColorStop(0, "rgba(90,30,170,0.32)"); g.addColorStop(1, "rgba(90,30,170,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, B.pull * 0.55 * grow, 0, TAU); cx.fill();   // 外圈的引力暈
+    if (G.bloomK) moonGlow(0, 0, B.pull * .55 * grow, "100,44,190", .46);
     if (B.bulletR) { cx.globalAlpha = 0.22 * fade * grow; cx.strokeStyle = "#b080ff"; cx.lineWidth = 2; cx.setLineDash([6, 8]); cx.lineDashOffset = -h.t * 30; cx.beginPath(); cx.arc(0, 0, B.bulletR * grow, 0, TAU); cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1; }   // 12-06 吸子彈範圍的虛線圈
     for (let k = 0; k < 3; k++) {   // 吸積盤：三條旋轉的弧，像素風一格一格畫
       cx.strokeStyle = k === 0 ? "#c890ff" : k === 1 ? "#8a4aff" : "#ff7ad8"; cx.lineWidth = 3 - k * 0.6; cx.globalAlpha = 0.9 * fade;
@@ -265,7 +266,7 @@ function drawPortals() {
   const L = G.portals; if (!L?.length) return; const now = performance.now() / 1000;
   L.forEach((p, i) => { const c = i === 0 && L.length === 2 ? "#7a9aff" : L.length === 2 ? "#ffa040" : "#9a8aff", g = Math.min(1, p.t * 4);
     cx.save(); cx.translate(p.x, p.y); cx.scale(g, g); cx.globalAlpha = 0.25; cx.fillStyle = c; cx.beginPath(); cx.ellipse(0, 0, 20, 26, 0, 0, TAU); cx.fill(); cx.globalAlpha = 1;
-    cx.strokeStyle = c; cx.lineWidth = 3; cx.shadowColor = c; cx.shadowBlur = 12; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, 0, TAU); cx.stroke();
+    cx.strokeStyle = c; cx.lineWidth = 3; cx.shadowColor = c; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, 0, TAU); cx.stroke();
     cx.lineWidth = 2; cx.strokeStyle = "#ffffff"; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, now * 3 + i, now * 3 + i + 1.2); cx.stroke(); cx.restore(); });
 }
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets

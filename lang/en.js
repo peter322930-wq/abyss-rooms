@@ -1635,3 +1635,15 @@ Object.assign(window.ABYSS_EN, {
   "減少閃光": "Reduce flashes",
   "跟著金色箭頭走出房間": "Follow the gold arrows to the next room"
 });
+
+Object.assign(window.ABYSS_EN, {
+  "泛光": "Bloom",
+  "泛光強度：{0}%": "Bloom intensity: {0}%",
+  "粒子特效": "Particles",
+  "動態光影": "Dynamic lighting",
+  "低": "Low",
+  "效能": "Performance",
+  "均衡": "Balanced",
+  "極致": "Ultra",
+  "月影苔庭": "Moonlit Moss Court"
+});

@@ -219,10 +219,10 @@ function breakCrate(tx, ty) {
 const PFX = { on: (() => { try { const q = new URLSearchParams(location.search).get("pfx"); return q !== "0"; } catch (e) { return true; } })(),   /* 12-07 主人看過編號影片：四個都留、上正式版 → 預設開（?pfx=0 關） */
   list: /** @type {any[]} */ ([]), room: /** @type {any} */ (null), critT: 0, img: /** @type {any} */ ({}),
   def: /** @type {any} */ ({ crit: { w: 216, h: 136, n: 11, cols: 4, ax: 84, ay: 80, fps: 15 }, boom: { w: 224, h: 200, n: 13, cols: 5, ax: 112, ay: 100, fps: 15 }, pick: { w: 112, h: 108, n: 16, cols: 4, ax: 56, ay: 54, fps: 15 } }) };
-if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=1`; PFX.img[k] = im; }
+if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=moon1`; PFX.img[k] = im; }
 // 這個特效現在要不要放：沒開、沒這種、省電畫質不放暴擊、暴擊每 0.12 秒最多一個（連射暴擊不要蓋滿畫面）
-function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.lowFx || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
-function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.lowFx ? 6 : 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }
+function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.particleTier === 0 || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
+function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.maxPfx ?? 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }
 // 畫在粒子同一層（14a_draw_world）；用實際時間播，房客不跑 update 也會動
 function pfxDraw() { if (!PFX.list.length) return; if (G.room !== PFX.room) { PFX.list.length = 0; return; } const now = performance.now(); let dead = false;
   for (const f of PFX.list) { const d = PFX.def[f.k], i = Math.floor((now - f.t0) / 1000 * d.fps); if (i >= d.n) { f.dead = dead = true; continue; } const im = PFX.img[f.k]; if (!im || !im.complete || !im.naturalWidth) continue;
@@ -230,7 +230,7 @@ function pfxDraw() { if (!PFX.list.length) return; if (G.room !== PFX.room) { PF
   if (dead) PFX.list = PFX.list.filter((f) => !f.dead); }
 function burst(x, y, c, n) { const pk = c[0] === "@" ? c.slice(1) : ""; if (pk && !pfxOk(pk)) return; if (NET.role === "host" && NET.fx.length < 60) { const f = /** @type {any} */ ([Math.round(x), Math.round(y), c, n]); f.rm = G.room; NET.fx.push(f); }   /* 12-05 分頭探索：記下是哪一間的特效 */
   if (pk) { pfxSpawn(pk, x, y, n); return; }
-  if (G.lowFx) n = Math.ceil(n / 2); n = Math.min(n, (G.lowFx ? 160 : 420) - G.parts.length);   // 11-30 省電畫質：粒子減半＋總數上限
+  n = Math.min(Math.ceil(n * (G.particleRate ?? 1)), (G.particleCap ?? 420) - G.parts.length);
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 40 + Math.random() * 180; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, c, s: 2 + Math.random() * 3 }); } }
 
 // 12-03 究極簡單：傷害數字很大時縮寫（中文 1.2萬／3.4億／5.6兆，英文 1.2K／3.4M／5.6B）

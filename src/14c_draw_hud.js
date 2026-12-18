@@ -448,7 +448,7 @@ function drawFloorTitle() {
     const k = ez((t - 0.2 - i * (chars.length > 6 ? 0.04 : 0.13)) / 0.45), cxp = x + ws[i] / 2;
     cx.globalAlpha = k * out; const yy = y + 10 + (1 - k) * 12;
     cx.lineJoin = "round"; cx.lineWidth = 6; cx.strokeStyle = "rgba(4,4,10,0.9)"; cx.strokeText(c, cxp, yy);
-    cx.shadowColor = F.col; cx.shadowBlur = (4 + 6 * glow) * k; cx.fillStyle = F.col; cx.fillText(c, cxp, yy); cx.shadowBlur = 0;
+    cx.shadowColor = F.col; cx.shadowBlur = (4 + 6 * glow) * k * (G.bloomK || 0); cx.fillStyle = F.col; cx.fillText(c, cxp, yy); cx.shadowBlur = 0;
     cx.globalAlpha = k * out * 0.55; cx.fillStyle = "#ffffff"; cx.fillText(c, cxp, yy - 1); cx.globalAlpha = k * out; cx.fillStyle = F.col; cx.fillText(c, cxp, yy + 1);
     x += ws[i] + gap;
   });

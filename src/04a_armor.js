@@ -1,4 +1,5 @@
 import { G, TAU, VH, VW, cx } from './00_setup.js';
+import { moonGlow } from './00a_moon.js';
 import { ACC, api, meta, saveNow, startingRuns } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { DF, alivePL, banner } from './04_run.js';
@@ -143,7 +144,7 @@ function drawArmIcon(g, set, slot, x, y, px, ghost = false) {
 function drawArmItem(it) {
   const [set, slot] = String(it.id).split("."), S = DATA.gear.sets[set]; if (!S) { it.gone = true; return; }
   const t = performance.now() / 1000, y = it.y + Math.sin(t * 3 + it.x) * 3;
-  const g = cx.createRadialGradient(it.x, y, 2, it.x, y, 40); g.addColorStop(0, S.col + "aa"); g.addColorStop(1, S.col + "00"); cx.fillStyle = g; cx.beginPath(); cx.arc(it.x, y, 40, 0, TAU); cx.fill();
+  if (G.bloomK) moonGlow(it.x, y, 40, set === "moss" ? "120,225,130" : set === "lava" ? "255,110,50" : "126,207,255", .7);
   cx.fillStyle = S.col + "33"; cx.fillRect(Math.round(it.x - 10), Math.round(y - 70), 20, 70);
   drawArmIcon(cx, set, slot, it.x, y, 3);
   cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; const tag = "盔甲・永久", w = cx.measureText(tag).width + 8; cx.fillStyle = "rgba(8,8,16,0.78)"; cx.fillRect(Math.round(it.x - w / 2), Math.round(y - 44), Math.round(w), 14); cx.fillStyle = S.col; cx.fillText(tag, it.x, y - 33);

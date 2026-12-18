@@ -1,4 +1,5 @@
 import { ART, CTRL, G, RH, RW, T, TAU, VH, VW, animF, blit, clamp, cv, cx, fillTextIc, isTouch, setCx, spr, tinted } from './00_setup.js';
+import { courtLightPass, moonGlow } from './00a_moon.js';
 import { here, withP } from './04_run.js';
 import { drawArmTrails } from './04a_armor.js';
 import { floorKind, glazeFree, locked, tombFree } from './05_rooms.js';
@@ -11,7 +12,6 @@ import { drawEnemy, drawItem, drawPlayer, drawStoryFx } from './14b_draw_entitie
 import { drawBigMap, drawHud } from './14c_draw_hud.js';
 import { anaErr } from './14d_analytics.js';
 import { modDraw } from './16_mods.js';
-import { glow } from './17_hub.js';
 import { frame } from './15_main.js';
 // ---------------------------------------------------------------- 12-05 鏡頭跟隨（玩家：畫面能不能跟著角色動）
 // 手機直拿時房間要縮到符合手機寬度、東西很小 → 放大 1.45 倍、鏡頭跟著自己的角色，碰到房間邊緣就停。
@@ -97,7 +97,7 @@ function drawBullets() {
     }
   }
   cx.globalAlpha = 1;
-  const glow = `rgba(255,40,60,${0.22 * (CTRL.dimFlash ? 0.55 : 0.55 + 0.25 * Math.sin(performance.now() / 90))})`;
+  let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][G.visualTier] : 0;
   if (!CTRL.contrast) { cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; }
   for (const b of bullets) {
     if (b.own !== "e") continue;
@@ -109,7 +109,10 @@ function drawBullets() {
       cx.strokeStyle = "#100c1a"; cx.lineWidth = 4; cx.stroke();
       cx.strokeStyle = b.slow || b.freeze ? "#8affff" : "#fff368"; cx.lineWidth = 1.8; cx.stroke();
     } else {
-      cx.fillStyle = glow; cx.beginPath(); cx.arc(b.x, b.y, rr + 4, 0, TAU); cx.fill();
+      if (glowBudget > 0) {
+        --glowBudget;
+        moonGlow(b.x, b.y, rr * 2.7, b.slow ? "76,200,255" : "255,44,95", .86);
+      }
       cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU); cx.stroke();
     }
     if (s) bulletSprite(s, s.img, b.x, b.y, frame, b.r * 2.6);
@@ -134,7 +137,8 @@ function draw() {
   for (const t of G.temps) { if (t.tx < 0 || outsideView(t.tx * T + T / 2, t.ty * T + T / 2, T / 2 + 3)) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } if (t.kind === "pwall") { drawPWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
-  if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
+  if (!lowVisuals()) drawAmbient(F);
+  if (G.bloomK) drawRoomLighting(F);
   if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
   drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
@@ -147,6 +151,7 @@ function draw() {
   for (const p of G.PL) if (p !== G.ME && here(p)) withP(p, drawPlayer);
   if (G.ME) withP(G.ME, drawPlayer);
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
+  if (G.bloomK) courtLightPass();
   drawBullets();
   cx.shadowBlur = 0;
   for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
@@ -157,7 +162,8 @@ function draw() {
   }
   for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
     const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
-    cx.globalAlpha = al * 0.35; cx.lineWidth = l.w * 2; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke();
+    cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1);
+    if (G.bloomK) { cx.globalAlpha = al * .35 * G.bloomK; cx.lineWidth = l.w * 2; cx.stroke(); }
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
@@ -166,8 +172,8 @@ function draw() {
     cx.save(); cx.translate(d.x, d.y); cx.globalAlpha = blink ? 0.4 : 1;
     cx.strokeStyle = "rgba(90,216,255,0.35)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(0, 0, 16 + Math.sin(a) * 2, 0, TAU); cx.stroke();
     const ss = spr("weapons/shuriken");   /* 12-03 改用像素手裡劍圖 */
-    if (ss) { cx.rotate(a); cx.shadowColor = "#5ad8ff"; cx.shadowBlur = 8; cx.imageSmoothingEnabled = false; cx.drawImage(ss.img, 0, 0, ss.w, ss.h, -15, -15, 30, 30); cx.restore(); cx.shadowBlur = 0; continue; }
-    cx.rotate(a); cx.fillStyle = "#5ad8ff"; cx.shadowColor = "#5ad8ff"; cx.shadowBlur = 10; cx.beginPath();
+    if (ss) { cx.rotate(a); cx.shadowColor = "#5ad8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.imageSmoothingEnabled = false; cx.drawImage(ss.img, 0, 0, ss.w, ss.h, -15, -15, 30, 30); cx.restore(); cx.shadowBlur = 0; continue; }
+    cx.rotate(a); cx.fillStyle = "#5ad8ff"; cx.shadowColor = "#5ad8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; cx.beginPath();
     for (let i = 0; i < 8; i++) { const r = i % 2 ? 4 : 13, b = i * Math.PI / 4; i ? cx.lineTo(Math.cos(b) * r, Math.sin(b) * r) : cx.moveTo(r, 0); }
     cx.closePath(); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(0, 0, 3, 0, TAU); cx.fill(); cx.restore(); cx.shadowBlur = 0;
   }
@@ -175,11 +181,12 @@ function draw() {
   for (const p of G.PL) if (p.orbT > 0 && p.orbN && here(p)) {   // 11-29 orbit staff orbs
     const blink = p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
     const os = spr("fx/light_orb");   /* 12-03 像素光球圖，底下留一圈柔光 */
-    for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { const g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rr * 1.8); g.addColorStop(0, "rgba(255,230,90,0.35)"); g.addColorStop(1, "rgba(255,230,90,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(o.x, o.y, rr * 1.8, 0, TAU); cx.fill(); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = 16; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
+    for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { if (G.bloomK) moonGlow(o.x, o.y, rr * 2.1, "255,230,90", .6); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
   for (const l of G.lines) if (!l.w && !l.tg) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
-  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  let left = G.particleCap ?? 420;
+  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; if (--left < 0) break; cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
   cx.globalAlpha = CTRL.dimFlash ? 0.55 : 1; pfxDraw(); cx.globalAlpha = 1;   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   drawTexts();
@@ -303,10 +310,10 @@ function drawRoomLighting(F) {
   // 12-02 四周暗角改在 bakeRoom 畫一次
   cx.save(); cx.globalCompositeOperation = "lighter";
   const gl = glowImg();
-  if (G.ME) { cx.globalAlpha = .28 * (.82 + .18 * Math.sin(sec * 8 + .12)); cx.drawImage(gl, G.ME.x - 165, G.ME.y - 165, 330, 330); }
+  if (G.ME) { cx.globalAlpha = G.bloomK * .22 * (.82 + .18 * Math.sin(sec * 8 + .12)); cx.drawImage(gl, G.ME.x - 165, G.ME.y - 165, 330, 330); }
   for (const [x, y, phase] of BGC.torches) {
     if (outsideView(x, y + 4, 100)) continue;
-    cx.globalAlpha = .16 * (.82 + .18 * Math.sin(sec * 8 + phase)); cx.drawImage(gl, x - 100, y - 96, 200, 200);
+    cx.globalAlpha = G.bloomK * .36 * (.82 + .18 * Math.sin(sec * 8 + phase)); cx.drawImage(gl, x - 100, y - 96, 200, 200);
   }
   cx.restore();
 }
@@ -366,7 +373,7 @@ function gfxDark() {
   for (const p of G.PL) if (p.hp > 0 && here(p)) hole(p.x, p.y, 250, 1);
   for (const [x, y, ph] of BGC.torches) hole(x, y + 6, 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
   for (const [x, y] of BGC.lava) hole(x * T + 20, y * T + 20, 70, 0.55);
-  let n = 0; for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
+  let n = 0; if (G.bloomK && !CTRL.contrast) for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
   for (const it of G.pickups) if (it.kind === "weapon" || it.kind === "crystal" || it.kind === "relic") hole(it.x, it.y, 55, 0.45);
   for (const e of G.enemies) if (e.boss) hole(e.x, e.y, 140, 0.6);
   c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
@@ -563,4 +570,4 @@ function feelFx() {
     G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2);
   }
 }
-export { camApply, draw, drawLoreItem, fireflies };
+export { camApply, draw, drawLoreItem, fireflies, outsideView };

@@ -97,7 +97,7 @@ function updateUiText(el, text) {
   return true;
 }
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", contrast: false, dimFlash: matchMedia("(prefers-reduced-motion: reduce)").matches, shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", hudA: 1, hudHide: false, btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", bloom: /** @type {any} */ ("auto"), bloomPower: 65, particles: "auto", contrast: false, dimFlash: matchMedia("(prefers-reduced-motion: reduce)").matches, shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", hudA: 1, hudHide: false, btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
 // 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
 const LAY_IDS = ["bFire", "bRoll", "bSwap", "bUse", "bSkill", "bPause"];
 function layKey() { return innerWidth >= innerHeight ? "l" : "p"; }
@@ -121,7 +121,7 @@ function applyLayout() {
 }
 /** 搖桿在哪一邊：有自訂配置就看射擊鈕在哪邊（射擊在左＝搖桿在右），沒有就看左手模式 */
 function stickOnRight() { const p = layNow()?.bFire; return p ? p[0] < 0.5 : !!CTRL.left; }
-function applyCtrl() { applyLayout(); document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); document.documentElement.style.setProperty("--ba", String(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)))); }
+function applyCtrl() { syncVisualSettings(); applyLayout(); document.body.classList.toggle("ctl-left", !!CTRL.left); document.documentElement.style.setProperty("--bs", String(ctlScale())); document.documentElement.style.setProperty("--ba", String(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)))); }
 // 12-03 主人：按鈕大小 100%～200% 自由拉；直式手機太窄時自動縮到放得下（不會跑出螢幕外）
 function ctlScale() {
   const requested = clamp(Number(CTRL.size) || 1, 1, 2), wide = innerWidth > innerHeight;
@@ -131,13 +131,14 @@ function ctlScale() {
 }
 addEventListener("resize", () => applyCtrl());
 function saveCtrl() { prefSet("abyss_ctrl", JSON.stringify(CTRL)); applyCtrl(); }
+G.autoLow = !!((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (/** @type {any} */ (navigator).deviceMemory || 8) <= 2);
 applyCtrl(); try { document.fonts?.load?.("16px Cubic11"); } catch { }   // 先載入像素字型，畫布第一幀就用得到
 
 // ---------------------------------------------------------------- 11-29 pixel art v2 (Grok sprites in art/v2/, manifest.json).
 // Any sprite that is missing falls back to the original canvas drawing, so the old look is always one toggle away (?art=classic).
 // 11-29: only Claude's pixel set is kept (owner's choice). Missing sprites still fall back to the old canvas drawing.
 const QS = new URLSearchParams(location.search);
-const ART_SETS = { claude: { label: _L("像素・Claude 版"), base: QS.get("artbase2") || "art/claude/" } };   // artbase2= only for tests
+const ART_SETS = { claude: { label: _L("月影苔庭"), base: QS.get("artbase2") || "art/claude/" } };   // artbase2= only for tests
 const ART = { mode: "claude", S: {}, ok: {}, total: 0, done: 0, doneAt: 0 };
 for (const [set, def] of Object.entries(ART_SETS)) {
   ART.S[set] = {};
@@ -250,6 +251,57 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
+// Moon Court. Device-only preferences never change collision, bullet count or timing.
+function syncVisualSettings() {
+  const tier = CTRL.quality === "low" || (CTRL.quality === "auto" && G.autoLow) ? 0 :
+    CTRL.quality === "balanced" || (CTRL.quality === "auto" && isTouch) ? 1 : 2;
+  G.lowFx = tier === 0;
+  G.visualTier = tier;
+  const amount = Number.isFinite(CTRL.bloomPower) ? clamp(CTRL.bloomPower, 0, 100) : 65;
+  const bloom = CTRL.bloom === "auto" ? tier > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches : CTRL.bloom === true;
+  G.bloomK = bloom ? amount * 0.01 * (CTRL.dimFlash ? 0.6 : 1) : 0;
+  G.particleTier = CTRL.particles === "low" ? 0 : CTRL.particles === "mid" ? 1 : CTRL.particles === "high" ? 2 : tier;
+  G.particleCap = [120, 260, 450][G.particleTier];
+  G.particleRate = [0.35, 0.68, 1][G.particleTier];
+  G.maxPfx = [5, 14, 28][G.particleTier];
+  document.documentElement.dataset.bloom = G.bloomK ? "on" : "off";
+  document.documentElement.style.setProperty("--bloom-power", String(G.bloomK));
+}
+// Selected emissive sources only. No full-frame readback, CPU blur or framebuffer copies.
+// The cached two-scale kernels retain a sharp core. Disabled and 0% never request one.
+const MOON_LIGHTS = new Map();
+function moonKernel(rgb) {
+  let c = MOON_LIGHTS.get(rgb);
+  if (c) return c;
+  c = document.createElement("canvas"); c.width = c.height = 96;
+  const g = c.getContext("2d"), k = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+  for (const [at, a] of [[0, 1], [0.12, .89], [.25, .58], [.46, .26], [.68, .095], [1, 0]]) k.addColorStop(at, "rgba(" + rgb + "," + a + ")");
+  g.fillStyle = k; g.fillRect(0, 0, 96, 96);
+  if (MOON_LIGHTS.size >= 24) MOON_LIGHTS.clear();
+  MOON_LIGHTS.set(rgb, c); return c;
+}
+function moonGlow(x, y, radius, rgb, alpha) {
+  if (!G.bloomK || !(radius > 0) || !(alpha > 0)) return;
+  const a = cx.globalAlpha;
+  cx.globalAlpha = Math.min(1, a * G.bloomK * alpha);
+  cx.drawImage(moonKernel(rgb), x - radius, y - radius, radius * 2, radius * 2);
+  cx.globalAlpha = a;
+}
+function courtLightPass() {
+  if (!G.bloomK) return;
+  const floor = G.R.floor;
+  const lamp = ["", "255,176,57", "112,218,255", "255,94,36", "169,131,255"][floor] || "255,188,95";
+  cx.save(); cx.globalCompositeOperation = "lighter";
+  for (const e of G.enemies) {
+    if (e.dead || e.spawn > 0 || !e.boss || outsideView(e.x, e.y, e.r * 2)) continue;
+    moonGlow(e.x, e.y - e.r * .93, e.r * .72, lamp, .72);
+    moonGlow(e.x, e.y - e.r * .15, e.r * 1.2, lamp, .28);
+  }
+  for (const p of G.PL) if (p.hp > 0 && here(p) && p.recoil > 0 && !CTRL.dimFlash) {
+    moonGlow(p.x + 29 * Math.cos(p.aim), p.y + 29 * Math.sin(p.aim), 26, "255,181,52", Math.min(.9, p.recoil * .22));
+  }
+  cx.restore();
+}
 // ---------------------------------------------------------------- save (meta progression, localStorage, debounced like abyssal-walker's autosave)
 const SAVE_KEY = "abyss_rooms_v1";
 // 11-29 save check code: every save carries "_c" = hash(contents + salt). A save edited by hand (e.g. crystals typed in from the
@@ -1116,7 +1168,7 @@ function drawArmIcon(g, set, slot, x, y, px, ghost = false) {
 function drawArmItem(it) {
   const [set, slot] = String(it.id).split("."), S = DATA.gear.sets[set]; if (!S) { it.gone = true; return; }
   const t = performance.now() / 1000, y = it.y + Math.sin(t * 3 + it.x) * 3;
-  const g = cx.createRadialGradient(it.x, y, 2, it.x, y, 40); g.addColorStop(0, S.col + "aa"); g.addColorStop(1, S.col + "00"); cx.fillStyle = g; cx.beginPath(); cx.arc(it.x, y, 40, 0, TAU); cx.fill();
+  if (G.bloomK) moonGlow(it.x, y, 40, set === "moss" ? "120,225,130" : set === "lava" ? "255,110,50" : "126,207,255", .7);
   cx.fillStyle = S.col + "33"; cx.fillRect(Math.round(it.x - 10), Math.round(y - 70), 20, 70);
   drawArmIcon(cx, set, slot, it.x, y, 3);
   cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; const tag = _L("盔甲・永久"), w = cx.measureText(tag).width + 8; cx.fillStyle = "rgba(8,8,16,0.78)"; cx.fillRect(Math.round(it.x - w / 2), Math.round(y - 44), Math.round(w), 14); cx.fillStyle = S.col; cx.fillText(tag, it.x, y - 33);
@@ -1917,7 +1969,7 @@ function drawBholes() {
   for (const h of L) {
     const grow = Math.min(1, h.t * 4), fade = Math.min(1, Math.max(0, h.life) * 2.5), R = 26 * grow * (0.4 + 0.6 * fade), spin = h.t * 5;
     cx.save(); cx.translate(h.x, h.y);
-    const g = cx.createRadialGradient(0, 0, 0, 0, 0, B.pull * 0.55 * grow); g.addColorStop(0, "rgba(90,30,170,0.32)"); g.addColorStop(1, "rgba(90,30,170,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, B.pull * 0.55 * grow, 0, TAU); cx.fill();   // 外圈的引力暈
+    if (G.bloomK) moonGlow(0, 0, B.pull * .55 * grow, "100,44,190", .46);
     if (B.bulletR) { cx.globalAlpha = 0.22 * fade * grow; cx.strokeStyle = "#b080ff"; cx.lineWidth = 2; cx.setLineDash([6, 8]); cx.lineDashOffset = -h.t * 30; cx.beginPath(); cx.arc(0, 0, B.bulletR * grow, 0, TAU); cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1; }   // 12-06 吸子彈範圍的虛線圈
     for (let k = 0; k < 3; k++) {   // 吸積盤：三條旋轉的弧，像素風一格一格畫
       cx.strokeStyle = k === 0 ? "#c890ff" : k === 1 ? "#8a4aff" : "#ff7ad8"; cx.lineWidth = 3 - k * 0.6; cx.globalAlpha = 0.9 * fade;
@@ -1949,7 +2001,7 @@ function drawPortals() {
   const L = G.portals; if (!L?.length) return; const now = performance.now() / 1000;
   L.forEach((p, i) => { const c = i === 0 && L.length === 2 ? "#7a9aff" : L.length === 2 ? "#ffa040" : "#9a8aff", g = Math.min(1, p.t * 4);
     cx.save(); cx.translate(p.x, p.y); cx.scale(g, g); cx.globalAlpha = 0.25; cx.fillStyle = c; cx.beginPath(); cx.ellipse(0, 0, 20, 26, 0, 0, TAU); cx.fill(); cx.globalAlpha = 1;
-    cx.strokeStyle = c; cx.lineWidth = 3; cx.shadowColor = c; cx.shadowBlur = 12; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, 0, TAU); cx.stroke();
+    cx.strokeStyle = c; cx.lineWidth = 3; cx.shadowColor = c; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, 0, TAU); cx.stroke();
     cx.lineWidth = 2; cx.strokeStyle = "#ffffff"; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, now * 3 + i, now * 3 + i + 1.2); cx.stroke(); cx.restore(); });
 }
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
@@ -2350,10 +2402,10 @@ function breakCrate(tx, ty) {
 const PFX = { on: (() => { try { const q = new URLSearchParams(location.search).get("pfx"); return q !== "0"; } catch (e) { return true; } })(),   /* 12-07 主人看過編號影片：四個都留、上正式版 → 預設開（?pfx=0 關） */
   list: /** @type {any[]} */ ([]), room: /** @type {any} */ (null), critT: 0, img: /** @type {any} */ ({}),
   def: /** @type {any} */ ({ crit: { w: 216, h: 136, n: 11, cols: 4, ax: 84, ay: 80, fps: 15 }, boom: { w: 224, h: 200, n: 13, cols: 5, ax: 112, ay: 100, fps: 15 }, pick: { w: 112, h: 108, n: 16, cols: 4, ax: 56, ay: 54, fps: 15 } }) };
-if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=1`; PFX.img[k] = im; }
+if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=moon1`; PFX.img[k] = im; }
 // 這個特效現在要不要放：沒開、沒這種、省電畫質不放暴擊、暴擊每 0.12 秒最多一個（連射暴擊不要蓋滿畫面）
-function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.lowFx || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
-function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.lowFx ? 6 : 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }
+function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.particleTier === 0 || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
+function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.maxPfx ?? 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }
 // 畫在粒子同一層（14a_draw_world）；用實際時間播，房客不跑 update 也會動
 function pfxDraw() { if (!PFX.list.length) return; if (G.room !== PFX.room) { PFX.list.length = 0; return; } const now = performance.now(); let dead = false;
   for (const f of PFX.list) { const d = PFX.def[f.k], i = Math.floor((now - f.t0) / 1000 * d.fps); if (i >= d.n) { f.dead = dead = true; continue; } const im = PFX.img[f.k]; if (!im || !im.complete || !im.naturalWidth) continue;
@@ -2361,7 +2413,7 @@ function pfxDraw() { if (!PFX.list.length) return; if (G.room !== PFX.room) { PF
   if (dead) PFX.list = PFX.list.filter((f) => !f.dead); }
 function burst(x, y, c, n) { const pk = c[0] === "@" ? c.slice(1) : ""; if (pk && !pfxOk(pk)) return; if (NET.role === "host" && NET.fx.length < 60) { const f = /** @type {any} */ ([Math.round(x), Math.round(y), c, n]); f.rm = G.room; NET.fx.push(f); }   /* 12-05 分頭探索：記下是哪一間的特效 */
   if (pk) { pfxSpawn(pk, x, y, n); return; }
-  if (G.lowFx) n = Math.ceil(n / 2); n = Math.min(n, (G.lowFx ? 160 : 420) - G.parts.length);   // 11-30 省電畫質：粒子減半＋總數上限
+  n = Math.min(Math.ceil(n * (G.particleRate ?? 1)), (G.particleCap ?? 420) - G.parts.length);
   for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 40 + Math.random() * 180; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.4, c, s: 2 + Math.random() * 3 }); } }
 
 // 12-03 究極簡單：傷害數字很大時縮寫（中文 1.2萬／3.4億／5.6兆，英文 1.2K／3.4M／5.6B）
@@ -3000,7 +3052,7 @@ const ownedSkin = (k) => (SKINS[k] && (SKINS[k].cost === 0 || meta.skins?.[k]) ?
 const rubies = () => Math.max(0, achDone().length - (meta.rubySpent || 0));
 // effects: "skill" = big burst when the character skill is used, "roll" = small trail, "clear" = flourish when a room is cleared.
 // The host also queues them in NET.kfx so every guest draws the same effect (co-op players see each other's outfits).
-function fxPart(o) { o.l0 = o.life; if (G.parts.length < 700) G.parts.push(o); }
+function fxPart(o) { o.l0 = o.life; if (G.parts.length < (G.particleCap ?? 420)) G.parts.push(o); }
 function playFx(skin, kind, x, y) {
   const S = SKINS[skin]; if (!S) return; const f = S.fx, C = f.c, pick = (i) => C[i % C.length], sh = f.shape === "sq" ? null : f.shape;
   if (NET.role === "host" && NET.kfx.length < 30) { const f = /** @type {any} */ ([skin, kind, Math.round(x), Math.round(y)]); f.rm = G.room; NET.kfx.push(f); }
@@ -3027,7 +3079,7 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
     case "flame": cx.fillRect(x - s / 2, y - s / 2, s, s); cx.fillStyle = "#fff0a0"; cx.fillRect(x - 1, y - 1, 2, 2); break;
     case "smoke": cx.globalAlpha *= 0.55; cx.beginPath(); cx.arc(x, y, s * (1.4 - p.life * 0.4), 0, TAU); cx.fill(); break;
     case "spark": cx.strokeStyle = p.c; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x - (p.vx ?? 0) * 0.05, y - (p.vy ?? 0) * 0.05 + 3); cx.stroke(); break;
-    case "firefly": { cx.globalAlpha *= 0.5 + 0.5 * Math.sin(performance.now() / 120 + x); const g = cx.createRadialGradient(x, y, 0, x, y, 7); g.addColorStop(0, p.c); g.addColorStop(1, "rgba(200,255,140,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, 7, 0, TAU); cx.fill(); cx.fillStyle = "#ffffe8"; cx.fillRect(x - 1, y - 1, 2, 2); break; }
+    case "firefly": { cx.globalAlpha *= 0.5 + 0.5 * Math.sin(performance.now() / 120 + x); if (G.bloomK) moonGlow(x, y, 8, "200,255,140", .85); cx.fillStyle = "#ffffe8"; cx.fillRect(x - 1, y - 1, 2, 2); break; }
     case "rainbow": cx.fillRect(x - s / 2, y - s / 2, s, s); break;
     case "rune": cx.strokeStyle = p.c; cx.lineWidth = 1.5; cx.strokeRect(x - s / 2, y - s / 2, s, s); cx.beginPath(); cx.moveTo(x - s / 2, y); cx.lineTo(x + s / 2, y); cx.stroke(); break;
     default: cx.fillRect(x - s / 2, y - s / 2, s, s);
@@ -3740,11 +3792,13 @@ const CTL_OPTS = [
   { lab: _L("左手模式"), key: "left", opts: [[false, _L("關")], [true, _L("開")]] },
   { lab: _L("受傷震動"), key: "vib", opts: [[true, _L("開")], [false, _L("關")]] },
     { lab: _L("打擊感"), key: "feel", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
-    { lab: _L("光影效果"), key: "gfx", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
+    { lab: _L("泛光"), key: "bloom", opts: [["auto", _L("自動")], [false, _L("關")], [true, _L("開")]] },
+  { lab: _L("粒子特效"), key: "particles", opts: [["auto", _L("自動")], ["low", _L("低")], ["mid", _L("中")], ["high", _L("高")]] },
+  { lab: _L("動態光影"), key: "gfx", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: _L("畫面震動"), key: "shake", opts: [["mid", _L("中")], ["strong", _L("強")], ["off", _L("關")]] },
   { lab: _L("高對比敵彈"), key: "contrast", opts: [[false, _L("關")], [true, _L("開")]] },
   { lab: _L("減少閃光"), key: "dimFlash", opts: [[false, _L("關")], [true, _L("開")]] },
-  { lab: _L("畫質"), key: "quality", opts: [["auto", _L("自動")], ["high", _L("高")], ["low", _L("省電")]] },
+  { lab: _L("畫質"), key: "quality", opts: [["auto", _L("自動")], ["low", _L("效能")], ["balanced", _L("均衡")], ["high", _L("極致")]] },
   { lab: _L("介面大小"), key: "hud", opts: [["m", _L("中")], ["s", _L("小")], ["l", _L("大")]] },   /* 12-11 新手問卷：左上角資訊和小地圖擋畫面，希望能縮放 */
   { lab: _L("狀態列"), key: "hudHide", opts: [[false, _L("顯示")], [true, _L("隱藏（受傷時短暫出現）")]] },   /* 12-13 玩家意見 F107 */
   { lab: _L("對話文字"), key: "dlg", opts: [["m", _L("中")], ["l", _L("大")], ["s", _L("小")]] },   /* 12-05 主人：NPC 對話框字的大小 */
@@ -3762,10 +3816,28 @@ function ctlSliders(row) {
 function renderCtl() {
   for (const row of document.querySelectorAll(".ctlRow")) {
     row.textContent = "";
+    const wrap = document.createElement("label"), slider = document.createElement("input"), label = document.createElement("span");
+    wrap.className = "ctlSize moonBloom"; slider.type = "range"; slider.min = "0"; slider.max = "100"; slider.step = "1";
+    slider.value = String(CTRL.bloomPower); slider.dataset.control = "bloomPower";
+    const refresh = () => {
+      label.textContent = _L`泛光強度：${slider.value}%`;
+      slider.style.setProperty("--p", slider.value + "%");
+    };
+    slider.oninput = () => {
+      CTRL.bloomPower = Number(slider.value); saveCtrl(); refresh();
+      for (const other of document.querySelectorAll(".moonBloom input")) {
+        if (other === slider) continue;
+        /** @type {HTMLInputElement} */ (other).value = slider.value;
+        /** @type {HTMLElement} */ (other).style.setProperty("--p", slider.value + "%");
+        other.previousElementSibling.textContent = label.textContent;
+      }
+    };
+    refresh(); wrap.append(label, slider); row.appendChild(wrap);
     ctlSliders(row);
     for (const { lab, key, opts } of /** @type {{lab: string, key: string, opts: any[][]}[]} */ (CTL_OPTS)) {
       const i = Math.max(0, opts.findIndex((o) => o[0] === CTRL[key])), b = document.createElement("button");
       b.className = "meta"; b.dataset.control = key; b.textContent = _L`${lab}：${opts[i][1]}`;
+      if (key === "bloom") b.dataset.mode = String(CTRL.bloom);
       b.onclick = () => { CTRL[key] = opts[(i + 1) % opts.length][0]; if (key === "left") delete CTRL.lay; saveCtrl(); if (key === "vib" && CTRL.vib) try { navigator.vibrate?.(35); } catch { } if (key === "quality" || key === "left" || key === "hud") dispatchEvent(new Event("resize")); renderCtl(); };
       row.appendChild(b);
     }
@@ -4951,7 +5023,7 @@ function drawBullets() {
     }
   }
   cx.globalAlpha = 1;
-  const glow = `rgba(255,40,60,${0.22 * (CTRL.dimFlash ? 0.55 : 0.55 + 0.25 * Math.sin(performance.now() / 90))})`;
+  let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][G.visualTier] : 0;
   if (!CTRL.contrast) { cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; }
   for (const b of bullets) {
     if (b.own !== "e") continue;
@@ -4963,7 +5035,10 @@ function drawBullets() {
       cx.strokeStyle = "#100c1a"; cx.lineWidth = 4; cx.stroke();
       cx.strokeStyle = b.slow || b.freeze ? "#8affff" : "#fff368"; cx.lineWidth = 1.8; cx.stroke();
     } else {
-      cx.fillStyle = glow; cx.beginPath(); cx.arc(b.x, b.y, rr + 4, 0, TAU); cx.fill();
+      if (glowBudget > 0) {
+        --glowBudget;
+        moonGlow(b.x, b.y, rr * 2.7, b.slow ? "76,200,255" : "255,44,95", .86);
+      }
       cx.beginPath(); cx.arc(b.x, b.y, rr, 0, TAU); cx.stroke();
     }
     if (s) bulletSprite(s, s.img, b.x, b.y, frame, b.r * 2.6);
@@ -4988,7 +5063,8 @@ function draw() {
   for (const t of G.temps) { if (t.tx < 0 || outsideView(t.tx * T + T / 2, t.ty * T + T / 2, T / 2 + 3)) continue; if (t.kind === "icewall") { drawIceWall(t); continue; } if (t.kind === "pwall") { drawPWall(t); continue; } const px = t.tx * T, py = t.ty * T; const tk = t.kind === "frost" ? "tiles/s2_ice" : "tiles/s3_lava"; let tf = animF(5), ts = t.warn > 0 ? null : spr(tk); if (!ts && t.warn <= 0 && spr(tk + "_0")) { let n = 0; while (spr(tk + "_" + n)) n++; ts = spr(tk + "_" + (tf % n)); tf = 0; } if (ts) { cx.drawImage(ts.img, (tf % ts.frames) * ts.w, 0, ts.w, ts.h, px, py, T, T); continue; } if (t.warn > 0) { cx.strokeStyle = t.kind === "lava" ? "rgba(255,140,60,0.9)" : "rgba(180,230,255,0.9)"; cx.lineWidth = 2; cx.strokeRect(px + 4, py + 4, T - 8, T - 8); } else if (t.kind === "frost") { cx.fillStyle = "rgba(168,220,240,0.6)"; cx.fillRect(px + 1, py + 1, T - 2, T - 2); } else drawLavaTile(px, py, "lava"); }
   drawTorches();
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
-  if (!lowVisuals()) { drawAmbient(F); drawRoomLighting(F); }
+  if (!lowVisuals()) drawAmbient(F);
+  if (G.bloomK) drawRoomLighting(F);
   if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
   drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
@@ -5001,6 +5077,7 @@ function draw() {
   for (const p of G.PL) if (p !== G.ME && here(p)) withP(p, drawPlayer);
   if (G.ME) withP(G.ME, drawPlayer);
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
+  if (G.bloomK) courtLightPass();
   drawBullets();
   cx.shadowBlur = 0;
   for (const l of G.lines) {   // 12-07 一王藤蔓鞭：tg＝預警（半透明綠帶＋虛線），v＝抽下去的藤蔓
@@ -5011,7 +5088,8 @@ function draw() {
   }
   for (const l of G.lines) if (l.w && !l.v) {   // 11-29 laser beam: glow + core
     const al = Math.min(1, l.life * 7); cx.lineCap = "round"; cx.strokeStyle = l.c;
-    cx.globalAlpha = al * 0.35; cx.lineWidth = l.w * 2; cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1); cx.stroke();
+    cx.beginPath(); cx.moveTo(l.x0, l.y0); cx.lineTo(l.x1, l.y1);
+    if (G.bloomK) { cx.globalAlpha = al * .35 * G.bloomK; cx.lineWidth = l.w * 2; cx.stroke(); }
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
@@ -5020,8 +5098,8 @@ function draw() {
     cx.save(); cx.translate(d.x, d.y); cx.globalAlpha = blink ? 0.4 : 1;
     cx.strokeStyle = "rgba(90,216,255,0.35)"; cx.lineWidth = 1; cx.beginPath(); cx.arc(0, 0, 16 + Math.sin(a) * 2, 0, TAU); cx.stroke();
     const ss = spr("weapons/shuriken");   /* 12-03 改用像素手裡劍圖 */
-    if (ss) { cx.rotate(a); cx.shadowColor = "#5ad8ff"; cx.shadowBlur = 8; cx.imageSmoothingEnabled = false; cx.drawImage(ss.img, 0, 0, ss.w, ss.h, -15, -15, 30, 30); cx.restore(); cx.shadowBlur = 0; continue; }
-    cx.rotate(a); cx.fillStyle = "#5ad8ff"; cx.shadowColor = "#5ad8ff"; cx.shadowBlur = 10; cx.beginPath();
+    if (ss) { cx.rotate(a); cx.shadowColor = "#5ad8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.imageSmoothingEnabled = false; cx.drawImage(ss.img, 0, 0, ss.w, ss.h, -15, -15, 30, 30); cx.restore(); cx.shadowBlur = 0; continue; }
+    cx.rotate(a); cx.fillStyle = "#5ad8ff"; cx.shadowColor = "#5ad8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; cx.beginPath();
     for (let i = 0; i < 8; i++) { const r = i % 2 ? 4 : 13, b = i * Math.PI / 4; i ? cx.lineTo(Math.cos(b) * r, Math.sin(b) * r) : cx.moveTo(r, 0); }
     cx.closePath(); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(0, 0, 3, 0, TAU); cx.fill(); cx.restore(); cx.shadowBlur = 0;
   }
@@ -5029,11 +5107,12 @@ function draw() {
   for (const p of G.PL) if (p.orbT > 0 && p.orbN && here(p)) {   // 11-29 orbit staff orbs
     const blink = p.orbT < 2 && Math.floor(p.orbT * 8) % 2 === 0;
     const os = spr("fx/light_orb");   /* 12-03 像素光球圖，底下留一圈柔光 */
-    for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { const g = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rr * 1.8); g.addColorStop(0, "rgba(255,230,90,0.35)"); g.addColorStop(1, "rgba(255,230,90,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(o.x, o.y, rr * 1.8, 0, TAU); cx.fill(); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = 16; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
+    for (let i = 0; i < p.orbN; i++) { const o = orbPos(p, i), rr = p.orbRr || 10; cx.globalAlpha = blink ? 0.45 : 1; if (os) { if (G.bloomK) moonGlow(o.x, o.y, rr * 2.1, "255,230,90", .6); blit(os, o.x, o.y, animF(6), rr * 2.6); continue; } cx.fillStyle = "#fff27a"; cx.shadowColor = "#fff27a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; cx.beginPath(); cx.arc(o.x, o.y, p.orbRr || 10, 0, TAU); cx.fill(); cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(o.x, o.y, (p.orbRr || 10) / 2, 0, TAU); cx.fill(); }
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
   for (const l of G.lines) if (!l.w && !l.tg) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
-  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  let left = G.particleCap ?? 420;
+  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; if (--left < 0) break; cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
   cx.globalAlpha = CTRL.dimFlash ? 0.55 : 1; pfxDraw(); cx.globalAlpha = 1;   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   drawTexts();
@@ -5157,10 +5236,10 @@ function drawRoomLighting(F) {
   // 12-02 四周暗角改在 bakeRoom 畫一次
   cx.save(); cx.globalCompositeOperation = "lighter";
   const gl = glowImg();
-  if (G.ME) { cx.globalAlpha = .28 * (.82 + .18 * Math.sin(sec * 8 + .12)); cx.drawImage(gl, G.ME.x - 165, G.ME.y - 165, 330, 330); }
+  if (G.ME) { cx.globalAlpha = G.bloomK * .22 * (.82 + .18 * Math.sin(sec * 8 + .12)); cx.drawImage(gl, G.ME.x - 165, G.ME.y - 165, 330, 330); }
   for (const [x, y, phase] of BGC.torches) {
     if (outsideView(x, y + 4, 100)) continue;
-    cx.globalAlpha = .16 * (.82 + .18 * Math.sin(sec * 8 + phase)); cx.drawImage(gl, x - 100, y - 96, 200, 200);
+    cx.globalAlpha = G.bloomK * .36 * (.82 + .18 * Math.sin(sec * 8 + phase)); cx.drawImage(gl, x - 100, y - 96, 200, 200);
   }
   cx.restore();
 }
@@ -5220,7 +5299,7 @@ function gfxDark() {
   for (const p of G.PL) if (p.hp > 0 && here(p)) hole(p.x, p.y, 250, 1);
   for (const [x, y, ph] of BGC.torches) hole(x, y + 6, 150 + 8 * Math.sin(sec * 8 + ph), 0.9);
   for (const [x, y] of BGC.lava) hole(x * T + 20, y * T + 20, 70, 0.55);
-  let n = 0; for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
+  let n = 0; if (G.bloomK && !CTRL.contrast) for (const b of G.bullets) { if (n++ > 60) break; hole(b.x, b.y, b.own === "e" ? 45 : 60, 0.5); }
   for (const it of G.pickups) if (it.kind === "weapon" || it.kind === "crystal" || it.kind === "relic") hole(it.x, it.y, 55, 0.45);
   for (const e of G.enemies) if (e.boss) hole(e.x, e.y, 140, 0.6);
   c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
@@ -5417,7 +5496,7 @@ function feelFx() {
     G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2);
   }
 }
-function glowAt(x, y, r, col, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
+function glowAt(x, y, r, col, a) { if (G.bloomK) moonGlow(x, y, r, col, a * 1.8); }
 function drawNpc(it) {
   const x = Math.round(it.x), y = Math.round(it.y), t = performance.now() / 1000;
   { // 11-29 pixel art (story/*.png): people 24x24 drawn x2, feet at +18; the lamp and the camp fire light the cellar around them
@@ -5454,7 +5533,7 @@ function drawNpc(it) {
   cx.fillStyle = "#2a1a1a"; cx.fillRect(x - 3, y - 13, 2, 2); cx.fillRect(x + 2, y - 13, 2, 2);
   if (xh) {   // the firefly lamp beside him, always lit
     const lx = x - 22, ly = y - 2, g = 0.75 + 0.25 * Math.sin(t * 2.3);
-    const gr = cx.createRadialGradient(lx, ly, 2, lx, ly, 46); gr.addColorStop(0, `rgba(210,255,140,${0.35 * g})`); gr.addColorStop(1, "rgba(210,255,140,0)"); cx.fillStyle = gr; cx.beginPath(); cx.arc(lx, ly, 46, 0, TAU); cx.fill();
+    if (G.bloomK) moonGlow(lx, ly, 46, "210,255,140", .5 * g);
     cx.fillStyle = "#4a3a2a"; cx.fillRect(lx - 1, ly - 14, 2, 4); cx.fillRect(lx - 6, ly + 8, 12, 3); cx.fillStyle = `rgba(220,255,150,${g})`; cx.fillRect(lx - 5, ly - 10, 10, 18);
     cx.strokeStyle = "#4a3a2a"; cx.lineWidth = 1; cx.strokeRect(lx - 5.5, ly - 10.5, 11, 19); fireflies(lx, ly - 4, 3, 22);
   }
@@ -5516,7 +5595,7 @@ function drawItem(it) {
     return; }
   if (it.kind === "bless") {   // 12-05 試煉祝福：金色光柱＋圖示＋名字
     const B = DATA.trial.bless[it.id]; if (!B) { it.gone = true; return; } const t = performance.now() / 300, y = it.y + Math.sin(t + it.x) * 3;
-    const g = cx.createRadialGradient(it.x, y, 2, it.x, y, 30); g.addColorStop(0, "rgba(255,225,120,0.55)"); g.addColorStop(1, "rgba(255,200,80,0)"); cx.fillStyle = g; cx.beginPath(); cx.arc(it.x, y, 30, 0, TAU); cx.fill();
+    if (G.bloomK) moonGlow(it.x, y, 30, "255,210,98", .7);
     cx.font = "24px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#fff"; cx.fillText(B.icon, it.x, y + 8);
     cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = "#ffe14a"; cx.fillText(B.name, it.x, it.y + 40);
     cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#fff4cc"; cx.fillText(B.desc.length > 14 ? B.desc.slice(0, 14) + "…" : B.desc, it.x, it.y + 55);
@@ -5529,7 +5608,7 @@ function drawItem(it) {
     if (RA) { const t = performance.now() / 500; cx.fillStyle = RA.col + "2e"; cx.beginPath(); cx.ellipse(it.x, it.y + 14, 22, 9, 0, 0, TAU); cx.fill(); cx.strokeStyle = RA.col; cx.lineWidth = 2; cx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 3); cx.beginPath(); cx.ellipse(it.x, it.y + 14, 22, 9, 0, t, t + TAU * 0.8); cx.stroke(); cx.globalAlpha = 1;
       cx.font = "11px Cubic11, sans-serif"; cx.textAlign = "center"; const w = cx.measureText(RA.tag).width + 8, ty = it.y - 30 + dy; cx.fillStyle = "rgba(8,8,16,0.78)"; cx.fillRect(Math.round(it.x - w / 2), ty - 10, Math.round(w), 14); cx.fillStyle = RA.col; cx.fillRect(Math.round(it.x - w / 2), ty + 3, Math.round(w), 1); cx.fillText(RA.tag, it.x, ty + 1); }
     if (it.kind === "relic") { cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); }
-    if (it.kind === "weapon") { cx.shadowColor = DATA.weapons[it.id].color; cx.shadowBlur = 12; }
+    if (it.kind === "weapon") { cx.shadowColor = DATA.weapons[it.id].color; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; }
     blit(is, it.x, it.y + dy, animF(8, it.x), it.kind === "portal" ? it.r * 2.4 : isp.width || is.w * 2);
     cx.shadowBlur = 0;
     if (it.price) { cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = G.P.coins >= it.price ? "#ffd25a" : "#ff6a6a"; cx.fillText("💰" + it.price, it.x, it.y + 34); }
@@ -5547,7 +5626,7 @@ function drawItem(it) {
     if (it.sx !== undefined) { const bx = it.sx + (it.x - it.sx) * fly, by = it.sy + (it.y - it.sy) * fly - Math.sin(Math.PI * fly) * 70; cx.fillStyle = "#1a1a1a"; cx.beginPath(); cx.arc(bx, by, 7, 0, TAU); cx.fill(); cx.fillStyle = fl ? "#ffd25a" : "#ff5a2a"; cx.fillRect(bx + 3, by - 9, 3, 3); }
     return; }
   if (it.kind === "warn") { cx.strokeStyle = `rgba(255,80,80,${1 - it.t})`; cx.lineWidth = 3; cx.beginPath(); cx.arc(it.x, it.y, it.r * (1 - it.t * 0.5), 0, TAU); cx.stroke(); cx.fillStyle = "rgba(255,60,60,0.15)"; cx.beginPath(); cx.arc(it.x, it.y, it.r, 0, TAU); cx.fill(); return; }
-  if (it.kind === "weapon") { const w = DATA.weapons[it.id]; cx.save(); cx.translate(it.x, it.y + bob); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 12; cx.fillRect(-14, -4, 28, 8); cx.fillRect(-14, 0, 7, 10); cx.restore(); }
+  if (it.kind === "weapon") { const w = DATA.weapons[it.id]; cx.save(); cx.translate(it.x, it.y + bob); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; cx.fillRect(-14, -4, 28, 8); cx.fillRect(-14, 0, 7, 10); cx.restore(); }
   if (it.kind === "relic") { const d = DATA.relics[it.id]; cx.fillStyle = "rgba(255,210,90,0.18)"; cx.beginPath(); cx.arc(it.x, it.y, 18, 0, TAU); cx.fill(); if (icSpr(d.icon)) icDraw(d.icon, it.x - 12, it.y - 12 + bob, 24); else { cx.font = "22px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffd25a"; cx.fillText(d.icon, it.x, it.y + 8 + bob); } }   // 12-01 像素圖示
   if (it.kind === "chest") { cx.fillStyle = "#b8801a"; cx.fillRect(it.x - 20, it.y - 14 + bob, 40, 28); cx.fillStyle = "#ffd25a"; cx.fillRect(it.x - 20, it.y - 4 + bob, 40, 5); cx.fillRect(it.x - 4, it.y - 4 + bob, 8, 10); }
   if (it.kind === "portal") { const t = performance.now() / 400; for (let i = 0; i < 3; i++) { cx.strokeStyle = `hsla(${200 + i * 40},90%,65%,0.8)`; cx.lineWidth = 4; cx.beginPath(); cx.ellipse(it.x, it.y, it.r - i * 7 + Math.sin(t + i) * 3, (it.r - i * 7) * 0.6, t * 0.3, 0, TAU); cx.stroke(); } }
@@ -5555,7 +5634,7 @@ function drawItem(it) {
 }
 // 暫停、單人地圖與結算仍會重繪，這些畫面不一定更新粒子的壽命。
 function canEmitAmbient() {
-  if (G.parts.length >= (G.lowFx ? 160 : 420)) return false;
+  if (G.parts.length >= (G.particleCap ?? 420)) return false;
   if (NET.role === "guest") return G.state !== "over";
   return simOn() && (!G.mapBig || !!NET.role);
 }
@@ -5566,14 +5645,14 @@ function drawEnemy(e) {
   if (es) {
     const pop = e.pop > 0 ? 1 + e.pop : 1; if (e.pop > 0) e.pop = Math.max(0, e.pop - 0.05);   /* 12-03 被打到縮放彈跳 */
     const dw = e.r * (e.boss ? 3.0 : 2.7) * Math.max(1, es.w / es.h) * pop;
-    if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = 16; }
+    if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; }
     if (e.d.ghost) cx.globalAlpha = 0.85;
     if (e.st === "grab") cx.globalAlpha = 0.55;   // 11-30 纏住玩家時半透明，看得到底下的玩家
     blit(es, e.x, e.y, animF(e.boss ? 5 : 7, e.t * 3), dw, G.P.x < e.x, e.flash > 0 && !CTRL.dimFlash ? tinted(es, "#ffffff") : blink ? tinted(es, "#ff5a5a") : null, 0.58);
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   } else {
   cx.save(); cx.translate(e.x, e.y);
-  if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = 16; }
+  if (e.elite) { cx.shadowColor = "#ffd25a"; cx.shadowBlur = G.bloomK ? G.bloomK * 16 : 0; }
   let col = e.flash > 0 && !CTRL.dimFlash ? "#ffffff" : e.d.color;
   if (blink) col = "#ff5a5a";
   cx.fillStyle = col;
@@ -5605,7 +5684,7 @@ function drawEnemy(e) {
   const supIc = { heal: "✚", horn: "♪", alarm: "◉" }[DATA.enemies[e.type]?.support];
   if (supIc && !e.boss) { cx.font = "16px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#000"; cx.fillText(supIc, e.x + 1, e.y + 6); cx.fillStyle = DATA.enemies[e.type].color; cx.fillText(supIc, e.x, e.y + 5); }
   if (e.boss && e.st === "beam" && e.k === 1) { cx.strokeStyle = `rgba(255,74,216,${0.35 + 0.3 * Math.sin(performance.now() / 50)})`; cx.lineWidth = 2; cx.setLineDash([10, 6]); cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 1100, e.y + Math.sin(e.aimA) * 1100); cx.stroke(); cx.setLineDash([]); }   // 11-30 激光預警
-  if (e.boss && G.R.floor === 4 && G.R.stolen) { const ws = spr("weapons/" + G.R.stolen.id), y = e.y - e.r - 34 + Math.sin(performance.now() / 300) * 3; cx.save(); cx.shadowColor = "#d8c8ff"; cx.shadowBlur = 12; if (ws) cx.drawImage(ws.img, 0, 0, ws.w, ws.h, e.x - ws.w, y - ws.h, ws.w * 2, ws.h * 2); else { cx.fillStyle = DATA.weapons[G.R.stolen.id]?.color ?? "#fff"; cx.fillRect(e.x - 12, y - 4, 24, 8); } cx.restore(); }   // 11-30 被奪走的武器飄在王頭上
+  if (e.boss && G.R.floor === 4 && G.R.stolen) { const ws = spr("weapons/" + G.R.stolen.id), y = e.y - e.r - 34 + Math.sin(performance.now() / 300) * 3; cx.save(); cx.shadowColor = "#d8c8ff"; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; if (ws) cx.drawImage(ws.img, 0, 0, ws.w, ws.h, e.x - ws.w, y - ws.h, ws.w * 2, ws.h * 2); else { cx.fillStyle = DATA.weapons[G.R.stolen.id]?.color ?? "#fff"; cx.fillRect(e.x - 12, y - 4, 24, 8); } cx.restore(); }   // 11-30 被奪走的武器飄在王頭上
   if (e.boss && (e.inv ?? 0) > 0) { cx.strokeStyle = "rgba(255,255,255,0.8)"; cx.lineWidth = 4; cx.beginPath(); cx.arc(e.x, e.y, e.r + 10, 0, TAU); cx.stroke(); }
 }
 // 11-29 光劍 swing: blade sweeps across the arc over 160 ms (alternating direction) and leaves a crescent trail
@@ -5623,7 +5702,7 @@ function swingPose(w) {
 function drawSwingTrail(w, sw) {
   if (sw.t >= 1) return;
   const R2 = meleeR(w), A = meleeArc(w), a1 = G.P.aim + sw.off, a0 = sw.spin ? a1 - sw.dir * Math.min(2.2, TAU * sw.t) : G.P.aim - sw.dir * A / 2 * 0.9;   /* 環星儀：拖在刀後面的一段弧 */
-  cx.save(); cx.globalAlpha = sw.spin ? 0.5 * (1 - sw.t * sw.t) : 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 14;
+  cx.save(); cx.globalAlpha = sw.spin ? 0.5 * (1 - sw.t * sw.t) : 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 14 : 0;
   cx.beginPath(); cx.arc(G.P.x, G.P.y, R2, Math.min(a0, a1), Math.max(a0, a1)); cx.arc(G.P.x, G.P.y, R2 * 0.55, Math.max(a0, a1), Math.min(a0, a1), true); cx.closePath(); cx.fill();
   cx.globalAlpha = 0.9 * (1 - sw.t); cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, R2 * 0.95, Math.min(a0, a1), Math.max(a0, a1)); cx.stroke();
   cx.restore();
@@ -5680,7 +5759,7 @@ function drawPlayerBody() {
   const w = weapon();
   const moving = G.P.mx || G.P.my, pose = G.P.rollT > 0 ? "roll" : G.P.inv > 0 && spr("player/player_hurt") ? "hurt" : moving ? "walk" : "idle";
   const ps = (G.P.skin && G.P.skin !== "explorer" && spr(`player/skin_${G.P.skin}_${pose}`)) || spr("player/player_" + pose);
-  { const au = SKINS[G.P.skin]?.fx?.aura; if (au) { const t = performance.now() / 1000, g = cx.createRadialGradient(G.P.x, G.P.y, 4, G.P.x, G.P.y, 34); g.addColorStop(0, `rgba(${au},${0.18 + 0.06 * Math.sin(t * 3)})`); g.addColorStop(1, `rgba(${au},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(G.P.x, G.P.y, 34, 0, TAU); cx.fill(); if (G.P.skin === "lantern" && canEmitAmbient() && Math.random() < 0.08) G.parts.push({ x: G.P.x + (Math.random() - 0.5) * 30, y: G.P.y - 6, vx: (Math.random() - 0.5) * 20, vy: -15, life: 1.2, c: "#e8ff90", s: 3, sh: "firefly" }); } }
+  { const au = SKINS[G.P.skin]?.fx?.aura; if (au) { if (G.bloomK) moonGlow(G.P.x, G.P.y, 40, au, .32 + .06 * Math.sin(performance.now() * .003)); if (G.P.skin === "lantern" && canEmitAmbient() && Math.random() < 0.08) G.parts.push({ x: G.P.x + (Math.random() - 0.5) * 30, y: G.P.y - 6, vx: (Math.random() - 0.5) * 20, vy: -15, life: 1.2, c: "#e8ff90", s: 3, sh: "firefly" }); } }
   if (ps) {
     const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w;   // 11-30: 48x48 detailed skins are drawn 1:1
     cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
@@ -5689,8 +5768,8 @@ function drawPlayerBody() {
     if (G.P.mossSh > 0) { cx.strokeStyle = "rgba(138,208,122,0.85)"; cx.lineWidth = 2; cx.setLineDash([4, 3]); cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 11, 0, TAU); cx.stroke(); cx.setLineDash([]); }   // 苔甲
     const ws = wSpr(G.P.weapons[G.P.wi]), sw = swingPose(w);
     drawSwingTrail(w, sw);
-    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4 - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
-    else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = 8; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
+    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const ww = ws.w * 2, wh = ws.h * 2; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 6 - 4 - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
+    else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
     if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 7, 0, TAU); cx.stroke(); }
     if (G.P.buffT > 0) { cx.strokeStyle = "rgba(184,168,255,0.7)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 10, 0, TAU); cx.stroke(); }
     return;
@@ -5701,7 +5780,7 @@ function drawPlayerBody() {
   cx.fillStyle = "#e8eeff"; cx.beginPath(); cx.arc(G.P.face * 3, -3, 7, 0, TAU); cx.fill();                    // helmet visor
   cx.fillStyle = "#1a2a4a"; cx.fillRect(G.P.face * 3 - 1, -6, 6 * G.P.face, 4);
   const sw0 = swingPose(w); if (w.melee) { cx.translate(-G.P.x, -G.P.y); drawSwingTrail(w, sw0); cx.translate(G.P.x, G.P.y); }
-  cx.rotate(G.P.aim + sw0.off); cx.fillStyle = w.color; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = 10; cx.fillRect(8, -2, 34, 4); cx.shadowBlur = 0; cx.fillStyle = "#888"; cx.fillRect(4, -4, 6, 8); } else cx.fillRect(8, -3, 18, 6);   // gun / blade
+  cx.rotate(G.P.aim + sw0.off); cx.fillStyle = w.color; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; cx.fillRect(8, -2, 34, 4); cx.shadowBlur = 0; cx.fillStyle = "#888"; cx.fillRect(4, -4, 6, 8); } else cx.fillRect(8, -3, 18, 6);   // gun / blade
   cx.restore();
   if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 5, 0, TAU); cx.stroke(); }
 }
@@ -6144,7 +6223,7 @@ function drawFloorTitle() {
     const k = ez((t - 0.2 - i * (chars.length > 6 ? 0.04 : 0.13)) / 0.45), cxp = x + ws[i] / 2;
     cx.globalAlpha = k * out; const yy = y + 10 + (1 - k) * 12;
     cx.lineJoin = "round"; cx.lineWidth = 6; cx.strokeStyle = "rgba(4,4,10,0.9)"; cx.strokeText(c, cxp, yy);
-    cx.shadowColor = F.col; cx.shadowBlur = (4 + 6 * glow) * k; cx.fillStyle = F.col; cx.fillText(c, cxp, yy); cx.shadowBlur = 0;
+    cx.shadowColor = F.col; cx.shadowBlur = (4 + 6 * glow) * k * (G.bloomK || 0); cx.fillStyle = F.col; cx.fillText(c, cxp, yy); cx.shadowBlur = 0;
     cx.globalAlpha = k * out * 0.55; cx.fillStyle = "#ffffff"; cx.fillText(c, cxp, yy - 1); cx.globalAlpha = k * out; cx.fillStyle = F.col; cx.fillText(c, cxp, yy + 1);
     x += ws[i] + gap;
   });
@@ -7330,7 +7409,7 @@ function hubTick(dt) {
 }
 
 // ---------------------------------------------------------------- 畫
-function glow(x, y, r, rgb, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
+function glow(x, y, r, rgb, a) { if (G.bloomK) moonGlow(x, y, r, rgb, a * 1.85); }
 // 12-10 主人：大廳含文字的框框改成像素風的橫橢圓牌子。一格 2px、硬邊不抗鋸齒；銅框＋深色底全部統一，
 // NPC 的代表色只留在第一行字和兩端的小寶石上。OV_N 是橢圓的「方」度（2＝正橢圓，越大越接近圓角方塊；2.4 放字比較不浪費寬度）
 const OV_U = 2, OV_N = 2.4, SIGN_H = 48;
@@ -7719,8 +7798,8 @@ addEventListener("keydown", (e) => { if (!HUB.modal || HUB.modal.dataset.k !== "
 // ---------------------------------------------------------------- loop + resize
 function resize() {
   HL.mapReady = false;
-  G.lowFx = CTRL.quality === "low" || (CTRL.quality === "auto" && !!G.autoLow);
-  let s = Math.min(innerWidth / VW, innerHeight / VH); const dpr = G.lowFx ? 1 : Math.min(2, devicePixelRatio || 1);
+  syncVisualSettings();
+  let s = Math.min(innerWidth / VW, innerHeight / VH); const dpr = G.lowFx ? 1 : Math.min(G.visualTier === 1 ? 1.5 : 2, devicePixelRatio || 1);
   // 12-04 朋友回報：手機橫向時右下的按鈕會擋住角色 → 把畫面往左靠，左右兩邊的黑邊集中到右邊給按鈕用；
   // 黑邊不夠的話畫面最多縮小 12% 讓出空間，剩下重疊的部分靠「角色靠近按鈕時按鈕變透明」（14c btnFade）
   let lg = null;

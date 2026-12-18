@@ -1,4 +1,5 @@
 import { $, G, T, TAU, VH, VW, animF, blit, cv, cx, fillTextIc, icDraw, isTouch, setCx, spr, updateUiText } from './00_setup.js';
+import { moonGlow } from './00a_moon.js';
 import { ACC, accDo, api, meta, saveNow } from './01_save.js';
 import { SFX } from './02_audio.js';
 import { keys, stick } from './03_input.js';
@@ -98,7 +99,7 @@ function hubTick(dt) {
 }
 
 // ---------------------------------------------------------------- 畫
-function glow(x, y, r, rgb, a) { const g = cx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
+function glow(x, y, r, rgb, a) { if (G.bloomK) moonGlow(x, y, r, rgb, a * 1.85); }
 // 12-10 主人：大廳含文字的框框改成像素風的橫橢圓牌子。一格 2px、硬邊不抗鋸齒；銅框＋深色底全部統一，
 // NPC 的代表色只留在第一行字和兩端的小寶石上。OV_N 是橢圓的「方」度（2＝正橢圓，越大越接近圓角方塊；2.4 放字比較不浪費寬度）
 const OV_U = 2, OV_N = 2.4, SIGN_H = 48;
