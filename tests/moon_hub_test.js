@@ -152,6 +152,17 @@ async function main() {
     await close()
 
     await cross(1308,332,'d','main')
+    // 靜態陰影獨立於泛光。用 0 強度啟動大廳時，不應產生加光畫布。
+    await page.evaluate(()=>localStorage.setItem('abyss_ctrl',JSON.stringify({quality:'high',bloom:true,bloomPower:0,gfx:true})))
+    await page.reload()
+    await page.waitForFunction(()=>window.__hub?.HUB.bgs.main?.mul && window.__abyss?.state==='lobby')
+    assert.deepEqual(await page.evaluate(()=>[__abyss.G.bloomK,!!__hub.HUB.bgs.main.add]),[0,false])
+    await page.evaluate(()=>{
+      const slider=document.querySelector('#pause [data-control=bloomPower]')
+      slider.value='60'
+      slider.dispatchEvent(new Event('input',{bubbles:true}))
+    })
+    await page.waitForFunction(()=>window.__hub.HUB.bgs.main.add && __abyss.G.bloomK===.6)
     // Reload verifies the saved dish and the low graphics path in a fresh lobby.
     await page.evaluate(()=>localStorage.setItem('abyss_ctrl',JSON.stringify({quality:'low',bloom:false})))
     await page.reload()

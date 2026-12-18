@@ -67,8 +67,9 @@ function syncVisualSettings() {
   G.particleCap = [120, 260, 450][G.particleTier];
   G.particleRate = [0.35, 0.68, 1][G.particleTier];
   G.maxPfx = [5, 14, 28][G.particleTier];
-  document.documentElement.dataset.bloom = G.bloomK ? "on" : "off";
-  document.documentElement.style.setProperty("--bloom-power", String(G.bloomK));
+  const html = document.documentElement, mode = G.bloomK ? "on" : "off";
+  if (html.dataset.bloom !== mode) html.dataset.bloom = mode;
+  if (html.style.getPropertyValue("--bloom-power") !== String(G.bloomK)) html.style.setProperty("--bloom-power", String(G.bloomK));
 }
 // Selected emissive sources only. No full-frame readback, CPU blur or framebuffer copies.
 // The cached two-scale kernels retain a sharp core. Disabled and 0% never request one.

@@ -99,6 +99,11 @@ function updateUiText(el, text) {
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
 const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", bloom: /** @type {any} */ ("auto"), bloomPower: 65, particles: "auto", contrast: false, dimFlash: matchMedia("(prefers-reduced-motion: reduce)").matches, shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", hudA: 1, hudHide: false, dps: true, btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
 // 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
+// 舊版設定或遭截斷的本機偏好不應讓畫質、控制面板與實際繪圖狀態不一致。
+if (!["auto", false, true].includes(CTRL.bloom)) CTRL.bloom = "auto";
+CTRL.bloomPower = Number.isFinite(CTRL.bloomPower) ? Math.round(Math.max(0, Math.min(100, CTRL.bloomPower))) : 65;
+if (!["auto", "low", "balanced", "high"].includes(CTRL.quality)) CTRL.quality = "auto";
+if (!["auto", "low", "mid", "high"].includes(CTRL.particles)) CTRL.particles = "auto";
 const LAY_IDS = ["bFire", "bRoll", "bSwap", "bUse", "bSkill", "bPause"];
 function layKey() { return innerWidth >= innerHeight ? "l" : "p"; }
 function layNow() { const L = CTRL.lay && CTRL.lay[layKey()];
@@ -316,8 +321,9 @@ function syncVisualSettings() {
   G.particleCap = [120, 260, 450][G.particleTier];
   G.particleRate = [0.35, 0.68, 1][G.particleTier];
   G.maxPfx = [5, 14, 28][G.particleTier];
-  document.documentElement.dataset.bloom = G.bloomK ? "on" : "off";
-  document.documentElement.style.setProperty("--bloom-power", String(G.bloomK));
+  const html = document.documentElement, mode = G.bloomK ? "on" : "off";
+  if (html.dataset.bloom !== mode) html.dataset.bloom = mode;
+  if (html.style.getPropertyValue("--bloom-power") !== String(G.bloomK)) html.style.setProperty("--bloom-power", String(G.bloomK));
 }
 // Selected emissive sources only. No full-frame readback, CPU blur or framebuffer copies.
 // The cached two-scale kernels retain a sharp core. Disabled and 0% never request one.
@@ -8976,14 +8982,14 @@ function hubBakeLight(R) {
       const f = (1 - d) * (1 - d) * (1 + 2 * d) * k, i = (y * W + x) * 3; L[i] += f * c[0]; L[i + 1] += f * c[1]; L[i + 2] += f * c[2];
     }
   }
-  const m = hubCanvas(W, H), a = hubCanvas(W, H), md = m.g.createImageData(W, H), ad = a.g.createImageData(W, H);
+  const m = hubCanvas(W, H), a = G.bloomK ? hubCanvas(W, H) : null, md = m.g.createImageData(W, H), ad = a?.g.createImageData(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const v0 = Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2)), v = 1 - Math.min(1, Math.max(0, v0 - 0.75)) * 0.62, i = y * W + x;
-    for (let ch = 0; ch < 3; ch++) { const l = L[i * 3 + ch] * v; md.data[i * 4 + ch] = Math.min(255, l * 255); ad.data[i * 4 + ch] = Math.max(0, Math.min(255, (l - 1) * 110)); }
-    md.data[i * 4 + 3] = 255; ad.data[i * 4 + 3] = 255;
+    for (let ch = 0; ch < 3; ch++) { const l = L[i * 3 + ch] * v; md.data[i * 4 + ch] = Math.min(255, l * 255); if (ad) ad.data[i * 4 + ch] = Math.max(0, Math.min(255, (l - 1) * 110)); }
+    md.data[i * 4 + 3] = 255; if (ad) ad.data[i * 4 + 3] = 255;
   }
-  m.g.putImageData(md, 0, 0); a.g.putImageData(ad, 0, 0);
-  return { mul: m.c, add: a.c };
+  m.g.putImageData(md, 0, 0); if (a && ad) a.g.putImageData(ad, 0, 0);
+  return { mul: m.c, add: a?.c };
 }
 
 // ---------------------------------------------------------------- 更新
@@ -9107,10 +9113,10 @@ function hallPlaques(lit, t) {
 function hubDraw() {
   const t = performance.now() / 1000, R = HUB.room, rm = hubRm();
   cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH);
-  // 低畫質直接顯示原色。調高畫質時才產生該房間的光影貼圖，切換泛光不用重烘。
+  // 低畫質直接顯示原色。調高畫質時才產生該房間的光影貼圖，關閉泛光進房不會分配加光畫布，首次開啟後沿用快取。
   if (!HUB.bgs[R]) HUB.bgs[R] = { bg: hubBakeRoom(R) };
   const B = HUB.bgs[R], light = !G.lowFx && CTRL.gfx;
-  if (light && !B.mul) Object.assign(B, hubBakeLight(R));
+  if (light && (!B.mul || (G.bloomK && !B.add))) Object.assign(B, hubBakeLight(R));
   HUB.camX = Math.round(Math.max(0, Math.min(rm.w - VW, HUB.x - VW / 2))); HUB.camY = Math.round(Math.max(0, Math.min(rm.h - VH, HUB.y - VH / 2)));
   cx.save(); cx.translate(-HUB.camX, -HUB.camY); const sm = cx.imageSmoothingEnabled; cx.imageSmoothingEnabled = false;
   cx.drawImage(B.bg, 0, 0, rm.w, rm.h);
@@ -9132,7 +9138,7 @@ function hubDraw() {
   if (light) {
     cx.globalCompositeOperation = "multiply"; cx.drawImage(B.mul, 0, 0, rm.w, rm.h);
   }
-  cx.globalCompositeOperation = "lighter";
+  if (G.bloomK) cx.globalCompositeOperation = "lighter";
   if (light && G.bloomK) {
     cx.globalAlpha = G.bloomK;
     cx.drawImage(B.add, 0, 0, rm.w, rm.h);
@@ -9374,7 +9380,7 @@ function farmGlow(t) {
   const fs = farmState();
   FARM_POS.forEach(([x, y], i) => {
     const I = farmPlotInfo(fs.plots[i]); if (!I) return; const X = (x + 39) * 2;
-    if (I.c.spirit && I.p >= 0.4) glow(X, (I.ready ? y - 32 : y - 6) * 2, I.ready ? 62 : 30, I.k === "slava" ? "255,140,60" : I.k === "sfrost" ? "140,170,255" : "90,240,200", 0.22 + 0.06 * Math.sin(t * 3 + i));
+    if (G.bloomK && I.c.spirit && I.p >= 0.4) glow(X, (I.ready ? y - 32 : y - 6) * 2, I.ready ? 62 : 30, I.k === "slava" ? "255,140,60" : I.k === "sfrost" ? "140,170,255" : "90,240,200", 0.22 + 0.06 * Math.sin(t * 3 + i));
     if (I.ready) for (let k = 0; k < 3; k++) { const a = t * 1.5 + k * 2.1 + i; cx.fillStyle = "#fff4b0"; cx.fillRect(Math.round(X + Math.cos(a) * 46), Math.round((y + 4) * 2 + Math.sin(a * 1.3) * 26), 2, 2); }
   });
 }
