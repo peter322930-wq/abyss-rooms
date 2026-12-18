@@ -106,7 +106,7 @@ function layoutBtnTut() {
     const free = right ? innerWidth - q.right : q.left;
     if (free > innerWidth * 0.32) roomForText = Math.min(roomForText, free - 34);
     rings += `<div class="ring" style="left:${q.left - 4}px;top:${q.top - 4}px;width:${q.width + 2}px;height:${q.height + 2}px"></div><span class="ringN" style="left:${q.left}px;top:${q.top}px">${n}</span>`;
-    rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png" alt=""><span><b>${name}</b>${desc}</span></div>`;
+    rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png?v=moon4" alt=""><span><b>${name}</b>${desc}</span></div>`;
   }
   ov.innerHTML = `${rings}<div class="btBox"><h3>按鍵說明</h3><div class="btRow"><span class="btNum">←</span><span>左半邊畫面：手指按住拖曳＝移動</span></div>${rows}<div class="btGo">點任何地方開始</div></div>`;
   tutGoal(ov);
@@ -433,7 +433,7 @@ function renderJournal(readId) {
     for (const f of list) {
       const got = ch < last ? have.has(f.id) : have.size >= B.N, b = document.createElement("button");
       b.className = "jcard" + (got ? " got" : "") + (readId === f.id ? " on" : "");
-      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png" alt="">` : ""}<b></b>` : `<b>？？？</b><span></span>`;
+      b.innerHTML = got ? `${ART.ok.claude ? `<img class="jic" src="${ART_SETS.claude.base}story/frag_${f.id}.png?v=moon4" alt="">` : ""}<b></b>` : `<b>？？？</b><span></span>`;
       if (got) /** @type {any} */ (b.querySelector("b")).textContent = f.t;
       else /** @type {any} */ (b.querySelector("span")).textContent = ch === last ? `集齊 ${B.N} 張後解鎖` : f.gate > have.size ? "還不是時候" : (B.HINT[f.where] ?? "");
       if (got) b.onclick = () => renderJournal(f.id);

@@ -9,12 +9,115 @@ import { roll } from './08_player.js';
 import { NET, netMiss } from './12_net.js';
 import { camApply } from './14a_draw_world.js';
 import { glow } from './17_hub.js';
-// 11-30 像素風 HUD：深色缺角底板、1 像素黑色字影（跟大廳介面同一套風格）
-function pixPanel(x, y, w, h) {
-  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h)
-  cx.fillStyle = "rgba(10,12,16,0.62)"; cx.fillRect(x + 2, y, w - 4, h); cx.fillRect(x, y + 2, w, h - 4)
-  cx.fillStyle = "rgba(138,176,106,0.55)"; cx.fillRect(x + 2, y, w - 4, 1); cx.fillRect(x, y + 2, 1, h - 4)
-  cx.fillStyle = "rgba(0,0,0,0.7)"; cx.fillRect(x + 2, y + h - 1, w - 4, 1); cx.fillRect(x + w - 1, y + 2, 1, h - 4)
+// 角釘、月牙和房間符號共用手繪像素章，只在首次使用時建立。
+const moonSeals = {
+  moon: ["...gggg..","..gyy....",".gyy..m..","gyy..mwm.","gyy...m..","gyyg....g",".gyygggy.","..gyyyy..","...ggg..."],
+  pin: ["....g....","...gyg...","..gkmkg..",".gkmwmkg.","gkmwwwmkg",".gkmwmkg.","..gkmkg..","...gyg...","....g...."],
+  here: ["....k....","...kkk...","...kmk...","..kmwmk..","..kmwmk..",".kmwwwmk.",".kmkkkmk.","kkk...kkk","........."],
+  boss: ["..kkkkk..",".kwwwwwk.","kwrrrrrwk","krrrwrwrk","krkkrkkrk","krkkrkkrk",".krrkrrk.","..krkrk..","..kkkkk.."],
+  treasure: ["....k....","...kyk...","...kwk...","kkkywykkk",".kyyyyyk.","..kyyyk..","..gygyg..",".kygkgyk.",".kk...kk."],
+  shop: ["...kyk...","..kywykk.",".kyyggyk.",".kykkk...","..kyyyk..","...kkkyk.",".kyggyyk.",".kkygyk..","...kgk..."],
+  curse: ["...kkk...","..kwwwk..","..kpppk..","..kpppk..","...kpk...","...kkk...",".........","...kwk...","...kkk..."],
+  trial: ["kk.....kk","kwk...kwk",".kwk.kwk.","..kwkwk..","..kkwk...","kgkwkwkgk",".kgk.kgk.",".g.k.k.g.","g.......g"]
+};
+const moonInk = { k: "#09151c", w: "#fffdf1", m: "#58e3be", g: "#c48a43", y: "#ffdf89", r: "#ff6170", p: "#d489ff" };
+const moonTiles = new Map();
+function moonSeal(c, name, x, y, size = 9) {
+  let img = moonTiles.get(name);
+  if (!img) {
+    img = document.createElement("canvas"); img.width = img.height = 9;
+    const pen = img.getContext("2d");
+    moonSeals[name].forEach((row, j) => {
+      for (let i = 0; i < 9; i++) if (row[i] !== ".") {
+        pen.fillStyle = moonInk[row[i]]; pen.fillRect(i, j, 1, 1);
+      }
+    });
+    moonTiles.set(name, img);
+  }
+  c.drawImage(img, Math.floor(x - size / 2), Math.floor(y - size / 2), size, size);
+}
+// 細框內填一次，避免半透明時邊緣顏色重疊。
+function pixPanel(x, y, w, h, solid = false) {
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  cx.fillStyle = solid ? "#08171e" : "rgba(5,15,22,.89)";
+  cx.fillRect(x + 3, y, w - 6, h); cx.fillRect(x, y + 3, 3, h - 6); cx.fillRect(x + w - 3, y + 3, 3, h - 6);
+  cx.fillStyle = "#467368"; cx.fillRect(x + 4, y + 1, w - 8, 1); cx.fillRect(x + 1, y + 4, 1, h - 8);
+  cx.fillStyle = "#274743"; cx.fillRect(x + 4, y + h - 2, w - 8, 1); cx.fillRect(x + w - 2, y + 4, 1, h - 8);
+  for (const dx of [1, -1]) for (const dy of [1, -1]) {
+    const a = dx > 0 ? x : x + w, b = dy > 0 ? y : y + h;
+    cx.fillStyle = "#bd904f"; cx.fillRect(a + dx * 3, b + dy, dx * 9, dy); cx.fillRect(a + dx, b + dy * 3, dx, dy * 6);
+    cx.fillStyle = "#ffe5a1"; cx.fillRect(a + dx * 2, b + dy * 2, dx * 2, dy * 2);
+  }
+}
+function moonRule(c, x, y, half, ink, icon = "moon") {
+  x = Math.round(x); y = Math.round(y); half = Math.round(half);
+  if (half < 11) return;
+  for (const side of [-1, 1]) {
+    c.fillStyle = "#081017"; c.fillRect(x + 7 * side, y - 1, (half - 7) * side, 3);
+    c.fillStyle = ink; c.fillRect(x + 7 * side, y, (half - 7) * side, 1);
+    c.fillRect(x + (half - 7) * side, y - 1, side * 3, 3);
+  }
+  moonSeal(c, icon, x, y, 9);
+}
+// 大小地圖同步。僅連接兩間已知且有門相通的房間，不洩露隱藏區。
+function moonRooms(c, ox, oy, S) {
+  const g = Math.max(1, Math.round(S * .13)), n = S - 2 * g, bevel = Math.max(1, Math.floor(n * .09));
+  const bridge = Math.max(3, Math.floor(S * .21)), inset = Math.floor((S - bridge) / 2);
+  c.save(); c.imageSmoothingEnabled = false;
+  for (const q of G.floorMap.values()) {
+    if (!q.seen) continue;
+    const X = ox + q.x * S, Y = oy + q.y * S;
+    for (const dir of ["e", "s"]) {
+      if (!q.doors?.[dir]) continue;
+      const [dx, dy] = GEN.DIRS[dir];
+      if (!G.floorMap.get(GEN.key(q.x + dx, q.y + dy))?.seen) continue;
+      c.fillStyle = "#3c585c";
+      c.fillRect(X + (dx ? S - g : inset), Y + (dy ? S - g : inset), dx ? g * 2 : bridge, dy ? g * 2 : bridge);
+      c.fillStyle = "#d1bf85";
+      c.fillRect(X + (dx ? S - g : inset + 1), Y + (dy ? S - g : inset + 1), dx ? g * 2 : 1, dy ? g * 2 : 1);
+      if (S >= 32) {
+        c.fillRect(X + (dx ? S - g : inset + bridge - 2), Y + (dy ? S - g : inset + bridge - 2), dx ? g * 2 : 1, dy ? g * 2 : 1);
+        c.fillStyle = "#233539";
+        for (let step = 1 - g; step < g; step += 4) c.fillRect(X + (dx ? S + step : inset + 2), Y + (dy ? S + step : inset + 2), dx ? 1 : bridge - 4, dy ? 1 : bridge - 4);
+      }
+    }
+    const x = X + g, y = Y + g, current = q === G.room, cursed = q.curse && !q.cleared;
+    const icon = cursed ? "curse" : q.trial && (q.tw ?? 0) < 5 ? "trial" : ["boss", "shop", "treasure"].includes(q.type) ? q.type : current ? "here" : "";
+    c.fillStyle = current ? "#f8c264" : cursed ? "#b78ada" : q.visited ? "#71cbb2" : "#536777";
+    c.fillRect(x + bevel, y, n - 2 * bevel, n); c.fillRect(x, y + bevel, n, n - 2 * bevel);
+    c.fillStyle = current ? "#fffef2" : cursed ? "#572d75" : q.visited ? "#245753" : "#1e2b38";
+    c.fillRect(x + bevel, y + bevel, n - 2 * bevel, n - 2 * bevel);
+    if (S >= 22) {
+      c.fillStyle = current ? "#ffe9a8" : "#ffffff1f";
+      c.fillRect(x + bevel * 2, y + bevel, n - bevel * 4, bevel);
+      c.fillStyle = "#03132266"; c.fillRect(x + bevel, y + n - bevel, n - 2 * bevel, bevel);
+    }
+    if (S >= 32) {
+      // 大地圖保留空間給門和隊友標記，石框用像素鉚釘區分已探索的房間。
+      const d = Math.max(1, Math.floor(bevel * .75));
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const rx = sx > 0 ? x : x + n, ry = sy > 0 ? y : y + n;
+        c.fillStyle = current ? "#af6f2e" : q.visited ? "#ffdc8d" : "#91adad";
+        c.fillRect(rx + sx * bevel, ry + sy * bevel, d * sx, d * sy);
+        c.fillStyle = current ? "#db9440" : q.visited ? "#89d8ae" : "#435865";
+        c.fillRect(rx + sx * (bevel + d), ry + sy * (bevel + d), 2 * d * sx, sy);
+        c.fillRect(rx + sx * (bevel + d), ry + sy * (bevel + d), sx, 2 * d * sy);
+      }
+      if (!icon) {
+        c.fillStyle = q.visited ? "#79bda3" : "#3b5160";
+        c.fillRect(Math.floor(X + S / 2 - d), Math.floor(Y + S / 2 - d), d * 2, d * 2);
+      }
+    }
+    if (icon) moonSeal(c, icon, X + S / 2, Y + S / 2, Math.min(n, Math.max(9, Math.round(n / 14) * 9)));
+  }
+  for (let i = 0; i < G.PL.length; i++) {
+    const peer = G.PL[i], q = peer.rm || G.floorMap.get(peer.rk);
+    if (peer === G.ME || !q?.seen) continue;
+    const size = Math.max(3, Math.min(11, Math.floor(S * .14)));
+    const x = ox + q.x * S + g + (i % 2) * (n - size), y = oy + q.y * S + g + (i > 1 ? n - size : 0);
+    c.fillStyle = "#06070e"; c.fillRect(x-1,y-1,size+2,size+2); c.fillStyle = peer.col || "#70efff"; c.fillRect(x,y,size,size);
+  }
+  c.restore();
 }
 // 12-01 藍量模式：MP 條佔一列（14 像素），下面的東西往下挪
 function MPO() { return G.R?.mana ? 14 : 0; }
@@ -79,9 +182,17 @@ function drawCinema() {
   // 登場：上下黑邊＋名字從左邊滑進來
   if (CIN.intro) { const I = CIN.intro, t = I.t, inA = Math.min(1, t / 0.35), a = Math.min(inA, Math.min(1, (2.4 - t) / 0.4)), bh = Math.round(40 * a), cy = Math.round(VH * 0.3), sl = (1 - inA) * (1 - inA) * -160;
     cx.globalAlpha = 1; cx.fillStyle = "#000"; cx.fillRect(0, 0, VW, bh); cx.fillRect(0, VH - bh, VW, bh);
-    cx.globalAlpha = a; cx.fillStyle = "rgba(0,0,0,0.6)"; cx.fillRect(0, cy - 50, VW, 84); cx.fillStyle = I.c; cx.fillRect(0, cy - 50, VW, 3); cx.fillRect(0, cy + 31, VW, 3);
-    cx.font = "15px Cubic11, sans-serif"; cx.fillStyle = "#cfcfd8"; cx.fillText(I.sub, VW / 2 - sl * 0.6, cy - 24);
-    cx.font = "38px Cubic11, sans-serif"; cx.fillStyle = "#000"; cx.fillText(I.name, VW / 2 + sl + 3, cy + 20); cx.fillStyle = I.c; cx.fillText(I.name, VW / 2 + sl, cy + 17); }
+    cx.globalAlpha = a;
+    const span = Math.round((180 + inA * 46) * 2);
+    pixPanel((VW - span) / 2, cy - 50, span, 84, true);
+    for (const side of [-1, 1]) {
+      const x = VW / 2 + side * (span / 2 - 24);
+      moonSeal(cx, "pin", x, cy - 8, 18);
+      cx.fillStyle = I.c; cx.fillRect(x - 1, cy - 32, 2, 10); cx.fillRect(x - 1, cy + 6, 2, 10);
+    }
+    moonRule(cx, VW / 2, cy + 33, 60 + inA * 90, "#e7bc79");
+    cx.font = "15px Cubic11, sans-serif"; cx.fillStyle = "#e9d8b6"; cx.fillText(I.sub, VW / 2 - sl * 0.6, cy - 24, span - 90);
+    cx.font = "38px Cubic11, sans-serif"; cx.fillStyle = "#000"; cx.fillText(I.name, VW / 2 + sl + 3, cy + 20, span - 86); cx.fillStyle = I.c; cx.fillText(I.name, VW / 2 + sl, cy + 17, span - 86); }
   cx.restore();
 }
 // 12-02 主人的朋友（手機）：角色資訊、暫停、地圖擋畫面 →
@@ -135,14 +246,19 @@ function drawHud() {
   for (const k of G.P.relics) if (DATA.relics[k]) counts.set(k, (counts.get(k) || 0) + 1);
   hudBegin("box");
   const HK = (isTouch ? 1.3 : 1) * hudK(); cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
+  const w = weapon(), weaponLabel = `${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * counts.get("piggy") * 100)}%` : ""}`;
+  let panelW;
   { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; let x = 10;   // 先量遺物排幾行，底板才包得剛好
       for (const [k, n] of counts) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
-    const wp = weapon(); cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 34 + cx.measureText(`🔫 ${wp.name}${G.P.weapons.length > 1 ? "  (2/2)" : ""}`).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, Math.max(G.P.maxShield, G.P.shield || 0) > 14 ? 120 : 26 + Math.max(G.P.maxShield, G.P.shield || 0) * 18, G.R?.mana ? 215 : 0); if (G.P.relics.includes("piggy")) mx += 62;
+    cx.font = "14px Cubic11, sans-serif"; mx = Math.max(mx, 46 + cx.measureText(weaponLabel).width, G.R?.crystals >= 1 ? 135 + cx.measureText(`${Math.floor(G.R.crystals)}${Math.floor(G.R.crystals * 0.3)}`).width : 150, G.P.maxHp > 14 ? 120 : 26 + G.P.maxHp * 18, Math.max(G.P.maxShield, G.P.shield || 0) > 14 ? 120 : 26 + Math.max(G.P.maxShield, G.P.shield || 0) * 18, G.R?.mana ? 215 : 0);
     // 11-30 狀態（緩速／詛咒／冰凍／灼燒）和隊友血量都收進同一個底板裡
     cx.font = "12px Cubic11, sans-serif"; for (const [, s] of states) mx = Math.max(mx, 18 + cx.measureText(s).width);
     if (G.PL.length > 1) mx = Math.max(mx, 210);   // 12-05 隊友血條列固定寬度
     const bottom = (G.P.relics.length ? ry : 86 + MPO()) + 16 * (states.length + Math.max(0, G.PL.length - 1));
-    pixPanel(4, 6, Math.min(316, Math.ceil(mx)), bottom + 10 - 6); HL.boxW = (8 + Math.min(316, Math.ceil(mx))) * HK; HL.boxH = (bottom + 14) * HK; }
+    panelW = Math.min(316, Math.ceil(mx));
+    pixPanel(4, 6, panelW, bottom + 4);
+    moonRule(cx, 4 + panelW / 2, 50 + MPO(), panelW / 2 - 7, "#496862", "pin");
+    HL.boxW = (8 + panelW) * HK; HL.boxH = (bottom + 14) * HK; }
   cx.shadowColor = "#000"; cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; cx.shadowBlur = 0
   // hearts + shield
   cx.font = "18px Cubic11, sans-serif"; cx.textAlign = "left";
@@ -163,7 +279,7 @@ function drawHud() {
   cx.font = "14px Cubic11, sans-serif"; popTxt("💰", `${Math.round(SM.coins)}`, 10, 66 + MPO(), "#ffd25a", "#fff6c0", SM.pc); popTxt("💎", `${Math.floor(SM.cry)}`, 80, 66 + MPO(), "#7ae8ff", "#e0fbff", SM.pk);
   // 12-02 貪心賭注看得見：結晶旁邊顯示「倒下只剩多少」（死亡保留 30%）
   if (G.R && G.R.crystals >= 1 && !G.R.ultraFree) { const w0 = cx.measureText(`${Math.floor(SM.cry)}`).width; cx.font = "11px Cubic11, sans-serif"; cx.fillStyle = "#c98080"; cx.fillText(`☠${G.R.sys ? 0 : Math.floor(G.R.crystals * 0.3 * (G.R.keepMul ?? 1))}`, 80 + 17 + w0 + 6, 66 + MPO()); cx.font = "14px Cubic11, sans-serif"; }
-  const w = weapon(); cx.fillStyle = w.color; let gw; { const ws = wSpr(G.P.weapons[G.P.wi]); if (ws) { const sc = Math.min(24 / ws.w, 14 / ws.h), dw = ws.w * sc, dh = ws.h * sc; cx.save(); cx.imageSmoothingEnabled = false; cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 10 + (24 - dw) / 2, 86 + MPO() - 12 + (14 - dh) / 2, dw, dh); cx.restore(); gw = 24; } else gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); }   /* 12-03 狀態列畫目前武器自己的圖 */ cx.fillText(`${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * counts.get("piggy") * 100)}%` : ""}`, 10 + gw + 4, 86 + MPO());   /* 12-07 存錢筒：武器名字後面顯示現在加了多少 */
+  cx.fillStyle = w.color; let gw; { const ws = wSpr(G.P.weapons[G.P.wi]); if (ws) { const sc = Math.min(24 / ws.w, 14 / ws.h), dw = ws.w * sc, dh = ws.h * sc; cx.save(); cx.imageSmoothingEnabled = false; cx.drawImage(ws.img, 0, 0, ws.w, ws.h, 10 + (24 - dw) / 2, 86 + MPO() - 12 + (14 - dh) / 2, dw, dh); cx.restore(); gw = 24; } else gw = icDraw("🔫", 10, 86 + MPO() - 11, 14); }   /* 12-03 狀態列畫目前武器自己的圖 */ cx.fillText(weaponLabel, 10 + gw + 4, 86 + MPO(), panelW - gw - 18);   /* 12-07 存錢筒：武器名字後面顯示現在加了多少 */
   // 11-29 endless: relics stack (same relic many times) -> show "icon×n" and wrap inside 300 px instead of one endless line
   cx.fillStyle = "#aaa"; cx.font = "12px Cubic11, sans-serif";
   let ry = 104 + MPO(); { let x = 10;
@@ -203,19 +319,12 @@ function drawHud() {
   const SD = !!(HL.side && HL.sCtx), BOX = SD ? Math.min(200, HL.sW - 20) : Math.round((isTouch && !HL.dock ? 112 : 150) * hudK()),   /* 12-11 設定「介面大小」 */ mapL = SD ? VW - HL.sW + 10 : VW - BOX - 8, oy0 = 8;   /* 12-05 側邊黑邊模式：靠左、框放大 */ HL.mapX = mapL - 8;
   let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const c of G.floorMap.values()) if (c.seen) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
   if (x1 < x0) { x0 = x1 = G.room.x; y0 = y1 = G.room.y; }
-  const S = Math.max(9, Math.min(isTouch && !HL.dock ? 24 : 28, Math.floor(BOX / Math.max(x1 - x0 + 1, y1 - y0 + 1, 4))));
+  const S = Math.max(9, Math.min(isTouch && !HL.dock ? 24 : 30, Math.floor((BOX - 10) / Math.max(x1 - x0 + 1, y1 - y0 + 1, 4))));
   const ox = mapL + Math.floor((BOX - (x1 - x0 + 1) * S) / 2) - x0 * S, oy = oy0 + Math.floor((BOX - (y1 - y0 + 1) * S) / 2) - y0 * S;
-  cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; pixPanel(mapL - 5, oy0 - 5, BOX + 10, BOX + 10); cx.shadowOffsetX = 1; cx.shadowOffsetY = 1; HL.mapRect = [mapL - 5, oy0 - 5, BOX + 10, BOX + 10];   // 12-05 點小地圖放大用
-  for (const c of G.floorMap.values()) {
-    if (!c.seen) continue;
-    cx.fillStyle = c === G.room ? "#ffffff" : c.visited ? "#6a7a9a" : "#2e3448";
-    cx.fillRect(ox + c.x * S + 1, oy + c.y * S + 1, S - 2, S - 2);
-    const ic = { boss: "☠", treasure: "★", shop: "$" }[c.type];
-    if (ic) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c.type === "boss" ? "#ff5a5a" : "#ffd25a"; cx.fillText(ic, ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }
-    if (c.curse && !c.cleared) { if (c !== G.room) { cx.fillStyle = "#6a2a9a"; cx.fillRect(ox + c.x * S + 1, oy + c.y * S + 1, S - 2, S - 2); } cx.font = "bold " + Math.max(12, Math.round(S * 0.7)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = c === G.room ? "#8a2ad0" : "#f0d8ff"; cx.fillText("!", ox + c.x * S + S / 2, oy + c.y * S + S * 0.8); }   // 12-04 主人：詛咒房在小地圖標驚嘆號（打完就拿掉）
-    for (const q of G.PL) if (q !== G.ME && !here(q) && (q.rm ?? G.floorMap.get(q.rk)) === c) { const k = G.PL.indexOf(q); cx.fillStyle = q.col || "#fff"; cx.fillRect(ox + c.x * S + 2 + (k % 2) * (S - 8), oy + c.y * S + 2 + (k > 1 ? S - 8 : 0), 4, 4); }   // 12-05 分頭探索：隊友在哪間（小色點）
-    if (c.trial && (c.tw ?? 0) < 5 && c.seen) { cx.font = Math.max(10, Math.round(S * 0.6)) + "px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffb07a"; cx.fillText("⚔", ox + c.x * S + S / 2, oy + c.y * S + S * 0.75); }   // 12-05 試煉之間
-  }
+  cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; pixPanel(mapL - 5, oy0 - 5, BOX + 10, BOX + 10); HL.mapRect = [mapL - 5, oy0 - 5, BOX + 10, BOX + 10];
+  moonRule(cx, mapL + BOX / 2, oy0 + 1, BOX / 4, "#b29154");
+  moonRooms(cx, ox, oy, S);
+  cx.shadowOffsetX = 1; cx.shadowOffsetY = 1;
   { const key = `${G.R.floor}|${G.R.depth}|${G.R.loop ?? 0}`, now = performance.now(); if (key !== HL.key) { HL.key = key; HL.keyT = now; }
     const showInfo = !isTouch || HL.dock || SD || (!G.ftl && now - HL.keyT < 6000 && !G.room?.camp);   // 手機橫向：進新樓層顯示 6 秒（完整資訊在暫停畫面）
     HL.mapH = oy0 + BOX + 8 + (showInfo ? 44 : 0);
@@ -235,17 +344,66 @@ function drawHud() {
       cx.textAlign = "right"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ccc"; cx.fillText(`${G.R.daily ? "📅 每日挑戰 " : ""}[${DF().name}] ${G.R.endless ? "∞ " : ""}${G.R.floor === 4 ? "隱藏關" : `第 ${G.R.depth} 層`} ${DATA.floors[G.R.floor].name}${G.R.endless ? ` 第${G.R.loop + 1}輪` : ""}${G.R.mult > 1 ? `  結晶×${G.R.mult.toFixed(2)}` : ""}`, VW - 8, BOX + 26);
     } }
   cx.textAlign = "left"; hudEnd();
+  const bossY = isTouch && !HL.dock ? 78 : G.waitTxt ? 48 : 26;
   // 11-30 幽幽之王：血條下列出吸收的天賦、被奪的武器
-  { const gk = G.enemies.find((e) => e.ghost && !e.dead); if (gk && gk.absorbed?.length) { const by = (isTouch ? 56 : 24) + 34; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#d8c8ff"; fillTextIc("吸收的天賦：" + gk.absorbed.map(([k, n]) => DATA.relics[k].icon + (n > 1 ? "×" + n : "")).join(" "), VW / 2, by, 12); cx.textAlign = "left"; } }
+  { const gk = G.enemies.find((e) => e.ghost && !e.dead); if (gk && gk.absorbed?.length) { const by = bossY + 34; cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#d8c8ff"; fillTextIc("吸收的天賦：" + gk.absorbed.map(([k, n]) => DATA.relics[k].icon + (n > 1 ? "×" + n : "")).join(" "), VW / 2, by, 12); cx.textAlign = "left"; } }
   // boss bar
   const boss = G.enemies.find((e) => e.boss && !e.dead) ?? G.enemies.find((e) => e.boss);
   const bossAll = G.enemies.filter((e) => e.boss && !e.dead), bossN = bossAll.length;   // 12-09 系統模式一間 1～3 隻王：血條畫全部加起來的，名字後面寫還剩幾隻
-  if (boss) { const by = isTouch ? 56 : 24, f = bossN > 1 ? clamp(bossAll.reduce((s, e) => s + Math.max(0, e.hp), 0) / bossAll.reduce((s, e) => s + e.maxHp, 0), 0, 1) : clamp(boss.hp / boss.maxHp, 0, 1); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "#0a0c10"; cx.fillRect(VW / 2 - 202, by - 2, 404, 20); cx.fillStyle = "rgba(0,0,0,0.65)"; cx.fillRect(VW / 2 - 200, by, 400, 16); cx.fillStyle = "rgba(255,240,220,0.75)"; cx.fillRect(VW / 2 - 198, by + 2, 396 * Math.max(f, SM.bt), 12); cx.fillStyle = boss.d.color; cx.fillRect(VW / 2 - 198, by + 2, 396 * f, 12); cx.strokeStyle = "rgba(255,255,255,0.5)"; cx.lineWidth = 1; for (const t of DATA.bossRules.phaseAt) { cx.beginPath(); cx.moveTo(VW / 2 - 198 + 396 * t, by + 1); cx.lineTo(VW / 2 - 198 + 396 * t, by + 15); cx.stroke(); } cx.font = "13px Cubic11, sans-serif"; cx.textAlign = "center"; const bnm = bossN > 1 ? `${boss.name} ×${bossN}` : boss.name; cx.fillStyle = "#000"; cx.fillText(`${bnm}　${Math.ceil(f * 100)}%`, VW / 2 + 1, by - 4 + 1); cx.fillStyle = "#fff"; cx.fillText(`${bnm}　${Math.ceil(f * 100)}%`, VW / 2, by - 4); }
+  if (boss) {
+    const by = bossY;
+    const f = bossN > 1 ? clamp(bossAll.reduce((s, e) => s + Math.max(0, e.hp), 0) / bossAll.reduce((s, e) => s + e.maxHp, 0), 0, 1) : clamp(boss.hp / boss.maxHp, 0, 1);
+    const left = HL.dock ? 206 : Math.max(HL.boxW + 15, 206);
+    const right = SD || HL.dock ? VW - 206 : Math.min(HL.mapX - 15, VW - 206);
+    const span = Math.max(88, Math.round(right - left)), x = Math.round(left), mid = x + span / 2;
+    const bnm = bossN > 1 ? `${boss.name} ×${bossN}` : boss.name;
+    const label = `${bnm}　${Math.ceil(f * 100)}%`;
+    cx.save(); cx.shadowOffsetX = 0; cx.shadowOffsetY = 0;
+    cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
+    const tw = Math.min(span, Math.round(cx.measureText(label).width) + 24);
+    pixPanel(mid - tw / 2, by - 22, tw, 24);
+    cx.fillStyle = "#fff4d6"; cx.fillText(label, mid, by - 6, tw - 12);
+    pixPanel(x - 6, by - 3, span + 12, 18);
+    const fill = Math.round(span * f);
+    cx.fillStyle = "#421d2b"; cx.fillRect(x, by + 1, span, 10);
+    cx.fillStyle = "#ffe6bc"; cx.fillRect(x, by + 1, Math.round(span * Math.max(f, SM.bt)), 10);
+    cx.fillStyle = boss.d.color; cx.fillRect(x, by + 1, fill, 10);
+    cx.fillStyle = "#ffffff70"; cx.fillRect(x, by + 2, fill, 2);
+    cx.fillStyle = "#300c264d"; cx.fillRect(x, by + 8, fill, 3);
+    for (const t of DATA.bossRules.phaseAt) {
+      const px = x + Math.round(t * span);
+      cx.fillStyle = "#251823"; cx.fillRect(px - 1, by, 2, 12);
+      cx.fillStyle = "#ffe0a0"; cx.fillRect(px - 2, by, 4, 2); cx.fillRect(px - 2, by + 10, 4, 2);
+    }
+    moonSeal(cx, "pin", x - 4, by + 6, 18); moonSeal(cx, "pin", x + span + 4, by + 6, 18);
+    cx.restore();
+  }
   // 12-09 系統模式：畫面下方一行（幾條命＋這關的系統任務），太寬就縮字
   { const sh = sysHudTxt(); if (sh) { let fs = 13; cx.font = fs + "px Cubic11, sans-serif"; while (fs > 9 && cx.measureText(sh.t).width > VW - 200) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } cx.textAlign = "center"; cx.shadowOffsetX = 0; cx.shadowOffsetY = 0; cx.fillStyle = "rgba(0,0,0,0.55)"; const w = cx.measureText(sh.t).width + 16; cx.fillRect(VW / 2 - w / 2, VH - 40, w, 18); cx.fillStyle = sh.c; fillTextIc(sh.t, VW / 2, VH - 27, fs); cx.textAlign = "left"; } }
-  drawFloorTitle(); if (G.bannerT > 0 && !G.ftl) { cx.globalAlpha = clamp(G.bannerT, 0, 1); { let fs = 22; cx.font = "22px Cubic11, sans-serif"; while (fs > 12 && cx.measureText(G.bannerTxt).width > VW - 24) { fs--; cx.font = fs + "px Cubic11, sans-serif"; } }   /* 12-01 英文比較長：太寬就縮字，不會超出畫面 */ cx.textAlign = "center"; cx.fillStyle = "#000"; fillTextIc(G.bannerTxt, VW / 2 + 2, 150 + 2, 22); cx.fillStyle = "#fff"; fillTextIc(G.bannerTxt, VW / 2, 150, 22); cx.globalAlpha = 1; }
+  drawFloorTitle();
+  if (G.bannerT > 0 && !G.ftl) {
+    cx.save(); cx.globalAlpha = clamp(G.bannerT, 0, 1);
+    // 優先讓出地圖與狀態欄。長文仍保留可讀字級，最後才縮到畫面內。
+    const x0 = HL.dock || HL.boxH < 120 ? 8 : HL.boxW + 4;
+    const x1 = HL.dock || SD ? VW - 8 : HL.mapX - 4;
+    const space = Math.max(360, Math.min(x1 - x0, 2 * x1 - VW));
+    let fs = 22; cx.font = "22px Cubic11, sans-serif";
+    while (fs > 12 && cx.measureText(G.bannerTxt).width > (fs > 16 ? space - 40 : VW - 48)) {
+      cx.font = --fs + "px Cubic11, sans-serif";
+    }
+    const bw = Math.min(VW - 8, cx.measureText(G.bannerTxt).width + 38);
+    const mid = Math.round(bw <= x1 - x0 ? clamp(VW / 2, x0 + bw / 2, x1 - bw / 2) : VW / 2);
+    cx.textAlign = "center"; cx.shadowOffsetX = 0; cx.shadowOffsetY = 0;
+    if (bw > x1 - x0 && !HL.dock) cx.translate(0, clamp(Math.round(HL.boxH) - 118, 0, 36));
+    pixPanel(mid - bw / 2, 122, bw, 40);
+    moonRule(cx, mid, 161, Math.min(78, bw / 2 - 10), "#c49757", "pin");
+    const line = Math.round(142 + fs * .35);
+    cx.fillStyle = "#000"; fillTextIc(G.bannerTxt, mid + 1, line + 2, fs);
+    cx.fillStyle = "#fff6df"; fillTextIc(G.bannerTxt, mid, line, fs);
+    cx.restore();
+  }
   cx.shadowOffsetX = 1; cx.shadowOffsetY = 1
-  if (locked() && G.room.type !== "boss") { cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ff8a8a"; cx.fillText(`門已鎖上：剩 ${G.enemies.length} 個敵人`, VW / 2, VH - 8); }
+  if (locked() && G.room.type !== "boss") { cx.font = "12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.fillStyle = "#ffacab"; cx.fillText(`門已鎖上：剩 ${G.enemies.length} 個敵人`, VW / 2, VH - 8); }
   cx.shadowColor = "transparent"; cx.shadowOffsetX = 0; cx.shadowOffsetY = 0
   drawCinema();
 }
@@ -360,35 +518,29 @@ function drawBigMap() {
   const c = BM.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, H);
   let x0 = 99, x1 = -99, y0 = 99, y1 = -99; for (const q of G.floorMap.values()) if (q.seen) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
   if (x1 < x0) return;
-  const w = x1 - x0 + 1, h = y1 - y0 + 1, S = Math.max(10, Math.min(120, Math.floor(Math.min(W * 0.9 / w, (H - 110) * 0.92 / h))));
-  const ox = Math.floor((W - w * S) / 2) - x0 * S, oy = Math.floor((H - h * S) / 2) - y0 * S, g = Math.max(2, Math.round(S * 0.09));
-  c.globalAlpha = 0.92; c.fillStyle = "#06070e"; c.fillRect(0, 0, W, H); c.globalAlpha = 1; c.textAlign = "center"; c.textBaseline = "alphabetic";
-  for (const q of G.floorMap.values()) {
-    if (!q.seen) continue;
-    const X = ox + q.x * S, Y = oy + q.y * S, cur = q.curse && !q.cleared;
-    c.fillStyle = q === G.room ? "#ffffff" : cur ? "#6a2a9a" : q.visited ? "#6a7a9a" : "#2e3448"; c.fillRect(X + g, Y + g, S - g * 2, S - g * 2);
-    // 顯示已探索房間的門，未看過的房間仍保留迷霧。
-    c.fillStyle = "#8b9481";
-    for (const dir of ["e", "s"]) {
-      if (!q.doors?.[dir]) continue;
-      const [dx, dy] = GEN.DIRS[dir];
-      if (!G.floorMap.get(GEN.key(q.x + dx, q.y + dy))?.seen) continue;
-      const bridge = Math.max(2, Math.floor(S * .19)), inset = Math.floor((S - bridge) / 2);
-      if (dx) c.fillRect(X + S - g, Y + inset, g * 2, bridge);
-      else c.fillRect(X + inset, Y + S - g, bridge, g * 2);
-    }
-    const ic = cur ? "!" : q.trial && (q.tw ?? 0) < 5 ? "⚔" : { boss: "☠", treasure: "★", shop: "$" }[q.type];
-    if (ic) { c.font = Math.round(S * 0.5) + "px Cubic11, sans-serif"; c.fillStyle = q === G.room ? "#202438" : ic === "!" ? "#f0d8ff" : ic === "⚔" ? "#ffb07a" : q.type === "boss" ? "#ff5a5a" : "#ffd25a"; c.fillText(ic, X + S / 2, Y + S * 0.68); }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, S = Math.max(10, Math.min(120, Math.floor(Math.min(W * 0.9 / w, (H - 132) * 0.95 / h))));
+  const ox = Math.floor((W - w * S) / 2) - x0 * S, oy = Math.floor((H - h * S) / 2) - y0 * S;
+  c.fillStyle = "rgba(4,15,22,.94)"; c.fillRect(0, 0, W, H);
+  c.textAlign = "center"; c.textBaseline = "alphabetic";
+  const mx = Math.round(W / 2), my = Math.round(H / 2), rad = Math.min(W, H) * .38;
+  c.fillStyle = "#76cca310";
+  for (let i = mx % 36; i < W; i += 36) c.fillRect(i, 0, 1, H);
+  for (let i = my % 36; i < H; i += 36) c.fillRect(0, i, W, 1);
+  c.strokeStyle = "#70cfb329"; c.lineWidth = 1;
+  for (const r of [rad, rad - 5, rad * .67]) { c.beginPath(); c.arc(mx, my, Math.max(0, r), 0, TAU); c.stroke(); }
+  for (let i = 0; i < 32; i++) {
+    const a = i * TAU / 32;
+    c.save(); c.translate(mx, my); c.rotate(a);
+    c.fillStyle = i % 4 ? "#39877c55" : "#c19f5277"; c.fillRect(-1, -rad, 2, i % 4 ? 5 : 14); c.restore();
   }
-  for (let i = 0; i < G.PL.length; i++) {
-    const peer = G.PL[i], q = peer.rm || G.floorMap.get(peer.rk);
-    if (peer === G.ME || !q?.seen) continue;
-    const size = Math.max(3, Math.min(11, Math.floor(S * .14)));
-    const x = ox + q.x * S + g + (i % 2) * (S - g * 2 - size), y = oy + q.y * S + g + (i > 1 ? S - g * 2 - size : 0);
-    c.fillStyle = "#06070e"; c.fillRect(x-1,y-1,size+2,size+2); c.fillStyle = peer.col || "#70efff"; c.fillRect(x,y,size,size);
+  for (const x of [18, W - 18]) for (const y of [18, H - 18]) {
+    c.fillStyle = "#887649"; c.fillRect(x, y, x > mx ? -36 : 36, 1); c.fillRect(x, y, 1, y > my ? -36 : 36);
+    moonSeal(c, "pin", x, y, 18);
   }
+  moonRule(c, mx, 57, Math.min(200, mx - 33), "#b29154");
+  moonRooms(c, ox, oy, S);
   c.font = "20px Cubic11, sans-serif"; c.fillStyle = "#ffd25a"; c.fillText(`🗺 ${DATA.floors[G.R.floor].name}　第 ${G.R.depth} 層`, W / 2, 46, W - 28);
-  c.font = "13px Cubic11, sans-serif"; c.fillStyle = "#9a96b8"; c.fillText("白色＝你在這裡　☠ Boss　★ 寶箱　$ 商店　! 詛咒房", W / 2, H - 46, W - 20); c.fillText("點任何地方關閉", W / 2, H - 24, W - 20);
+  c.font = "13px Cubic11, sans-serif"; c.fillStyle = "#cee6de"; c.fillText("白色＝你在這裡　☠ Boss　★ 寶箱　$ 商店　! 詛咒房", W / 2, H - 46, W - 56); c.fillStyle = "#87c5b0"; c.fillText("點任何地方關閉", W / 2, H - 24, W - 20);
   HL.mapFont = document.fonts?.status === "loaded"; HL.mapReady = true;
 }
 // 點開大地圖就解除原本的移動與連射。地圖覆蓋中，鍵盤和觸控都不應直接觸發戰鬥動作。
@@ -423,8 +575,10 @@ function drawNpcDialog() {
   const rows = []; let cur = ""; for (const ch of chars) { if (ch === "\n" || cx.measureText(cur + ch).width > w - 36) { rows.push(cur); cur = ch === "\n" ? "" : ch; } else cur += ch; } if (cur) rows.push(cur);
   const h = 24 + Math.min(4, rows.length) * LH + 12, y = VH - h - 44, a = Math.min(1, (now - t0) / 150, (S.until - now) / 300);
   cx.globalAlpha = Math.max(0, a);
-  cx.fillStyle = "rgba(8,10,20,0.9)"; cx.fillRect(x, y, w, h); cx.strokeStyle = "#c8f0a0"; cx.lineWidth = 2; cx.strokeRect(x + 1, y + 1, w - 2, h - 2); cx.strokeStyle = "rgba(200,240,160,0.25)"; cx.lineWidth = 1; cx.strokeRect(x + 5, y + 5, w - 10, h - 10);
-  cx.font = "13px Cubic11, sans-serif"; const nw = cx.measureText(S.who).width + 22; cx.fillStyle = "#c8f0a0"; cx.fillRect(x + 14, y - 13, nw, 22); cx.fillStyle = "#14200e"; cx.fillText(S.who, x + 25, y + 3);
+  pixPanel(x, y, w, h);
+  cx.font = "13px Cubic11, sans-serif"; const nw = cx.measureText(S.who).width + 32;
+  pixPanel(x + 14, y - 13, nw, 22); moonSeal(cx, "moon", x + 24, y - 2);
+  cx.fillStyle = "#ffdfa1"; cx.fillText(S.who, x + 33, y + 3);
   cx.font = FS + "px Cubic11, sans-serif"; cx.fillStyle = "#f2f2f6"; let left = shown;
   rows.slice(0, 4).forEach((r, i) => { const part = [...r].slice(0, Math.max(0, left)).join(""); left -= [...r].length; if (part) cx.fillText(part, x + 18, y + 14 + FS + i * LH); });
   if (full && Math.floor(now / 400) % 2) { cx.fillStyle = "#c8f0a0"; cx.fillText("▼", x + w - 24, y + h - 10); }
@@ -452,10 +606,10 @@ function drawFloorTitle() {
     cx.globalAlpha = k * out * 0.55; cx.fillStyle = "#ffffff"; cx.fillText(c, cxp, yy - 1); cx.globalAlpha = k * out; cx.fillStyle = F.col; cx.fillText(c, cxp, yy + 1);
     x += ws[i] + gap;
   });
-  { // 金線從中間往兩邊拉開，中間一顆菱形
-    const L = (total / 2 + 60) * ez((t - 0.35) / 0.7), ly = y + 24; cx.globalAlpha = 0.85 * out; cx.fillStyle = F.col;
-    cx.fillStyle = "rgba(4,4,10,0.7)"; cx.fillRect(VW / 2 - L - 1, ly - 1, L * 2 + 2, 4); cx.fillStyle = F.col; cx.fillRect(VW / 2 - L, ly, L * 2, 2); cx.globalAlpha = 0.35 * out; cx.fillRect(VW / 2 - L * 0.8, ly + 4, L * 1.6, 1);
-    cx.globalAlpha = ez((t - 0.6) / 0.3) * out; cx.save(); cx.translate(VW / 2, ly + 1); cx.rotate(Math.PI / 4); cx.fillRect(-4, -4, 8, 8); cx.restore();
+  {
+    const L = (total / 2 + 60) * ez((t - 0.35) / 0.7);
+    cx.globalAlpha = ez((t - 0.35) / 0.3) * out;
+    moonRule(cx, VW / 2, y + 24, L, F.col);
   }
   // 副標題
   if (F.sub) { const k = ez((t - 0.9) / 0.5); cx.globalAlpha = k * out * 0.9; cx.font = "14px Cubic11, sans-serif"; const sy = y + 46 + (1 - k) * 4; cx.lineJoin = "round"; cx.lineWidth = 4; cx.strokeStyle = "rgba(4,4,10,0.85)"; cx.strokeText(F.sub, VW / 2, sy); cx.fillStyle = "#f0e8d0"; fillTextIc(F.sub, VW / 2, sy, 14); }

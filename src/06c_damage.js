@@ -214,12 +214,11 @@ function breakCrate(tx, ty) {
   else if (r < 0.35 + 0.07 * DF().heal * (G.R.healMul ?? 1)) G.pickups.push({ kind: "heartsmall", x: tx * T + 20, y: ty * T + 20, r: 9 });
   else if (r < 0.45) G.pickups.push({ kind: "weapon", id: G.R.weaponDeck.draw(G.R.rng, G.P.weapons) ?? DATA.start.fallbackDrop, x: tx * T + 20, y: ty * T + 20, r: 16 });
 }
-// 12-07 pixelfx 測試版（patch-gg/pixelfx，MIT；烘成 art/claude/pfx/*.png，署名在 CREDITS.md）：打死怪物／暴擊／爆炸／撿東西的像素特效。
-// 用 burst(x, y, "@種類", 倍率) 觸發（連線時跟著 NET.fx 同步給房客）。只有測試網址（路徑含 rogue_pfx）或 ?pfx=1 才開，?pfx=0 可關掉對照；正式版不受影響。
+// 月影苔庭的暴擊、爆炸、拾取動畫。沿用 burst 事件與連線同步，可用 ?pfx=0 關閉。
 const PFX = { on: (() => { try { const q = new URLSearchParams(location.search).get("pfx"); return q !== "0"; } catch (e) { return true; } })(),   /* 12-07 主人看過編號影片：四個都留、上正式版 → 預設開（?pfx=0 關） */
   list: /** @type {any[]} */ ([]), room: /** @type {any} */ (null), critT: 0, img: /** @type {any} */ ({}),
   def: /** @type {any} */ ({ crit: { w: 216, h: 136, n: 11, cols: 4, ax: 84, ay: 80, fps: 15 }, boom: { w: 224, h: 200, n: 13, cols: 5, ax: 112, ay: 100, fps: 15 }, pick: { w: 112, h: 108, n: 16, cols: 4, ax: 56, ay: 54, fps: 15 } }) };
-if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=moon1`; PFX.img[k] = im; }
+if (PFX.on && typeof Image !== "undefined") for (const k in PFX.def) { const im = new Image(); im.src = `art/claude/pfx/${k}.png?v=moon4`; PFX.img[k] = im; }
 // 這個特效現在要不要放：沒開、沒這種、省電畫質不放暴擊、暴擊每 0.12 秒最多一個（連射暴擊不要蓋滿畫面）
 function pfxOk(kind) { if (!PFX.on || !PFX.def[kind]) return false; if (kind === "crit") { const now = performance.now(); if (G.particleTier === 0 || now - PFX.critT < 120) return false; PFX.critT = now; } return true; }
 function pfxSpawn(kind, x, y, s) { if (!PFX.on || !PFX.def[kind]) return; if (G.room !== PFX.room) { PFX.list.length = 0; PFX.room = G.room; } if (PFX.list.length >= (G.maxPfx ?? 28)) PFX.list.shift(); PFX.list.push({ k: kind, x, y, t0: performance.now(), s: s > 1 ? 2 : 1 }); }

@@ -227,7 +227,7 @@ function hubCss() {
   s.textContent = `#hubUI{position:fixed;inset:0;pointer-events:none;z-index:5;font-family:Cubic11,sans-serif}
 #hubUI .hb{pointer-events:auto;position:absolute;background:rgba(20,16,30,.88);color:#f0e6c8;border:2px solid #c9a45a;padding:6px 12px;font:14px Cubic11,sans-serif;cursor:pointer;box-shadow:0 2px 0 #000}
 #hubCry{position:absolute;left:10px;top:10px;background:rgba(10,10,20,.75);color:#7ae8ff;padding:5px 10px;border:1px solid #33385a;font-size:15px}
-#hubMenu{right:10px;top:10px}#hubUse{right:max(24px,env(safe-area-inset-right));bottom:24px;width:84px;height:84px;padding:0!important;border:0!important;display:flex;align-items:center;justify-content:center;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);background-image:linear-gradient(rgba(60,44,10,.35),rgba(30,20,6,.6)),url("art/claude/tiles/s1_wall_top.png")!important;background-size:auto,36px 36px;background-color:rgba(255,210,90,.3)!important;image-rendering:pixelated;box-shadow:inset 0 3px 0 rgba(255,255,255,.22),inset 0 -4px 0 rgba(0,0,0,.35)!important}#hubUse img{width:58%;image-rendering:pixelated;pointer-events:none}#hubUse:active{transform:scale(.94)}
+#hubMenu{right:10px;top:10px}#hubUse{right:max(24px,env(safe-area-inset-right));bottom:24px;width:84px;height:84px;padding:0!important;border:0!important;display:flex;align-items:center;justify-content:center;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);background-image:linear-gradient(rgba(60,44,10,.35),rgba(30,20,6,.6)),url("art/claude/tiles/s1_wall_top.png?v=moon4")!important;background-size:auto,36px 36px;background-color:rgba(255,210,90,.3)!important;image-rendering:pixelated;box-shadow:inset 0 3px 0 rgba(255,255,255,.22),inset 0 -4px 0 rgba(0,0,0,.35)!important}#hubUse img{width:58%;image-rendering:pixelated;pointer-events:none}#hubUse:active{transform:scale(.94)}
 .hubModal{position:fixed;inset:0;background:rgba(4,3,10,.62);display:flex;align-items:center;justify-content:center;z-index:30;animation:hubIn .16s ease-out}
 @keyframes hubIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .hubCard{width:min(680px,94vw);max-height:88vh;overflow:auto;background:linear-gradient(#221a30,#151220);border:3px solid #c9a45a;box-shadow:0 0 0 3px #000,0 10px 40px rgba(0,0,0,.6);color:#e8e0d0;padding:14px 16px;font-family:Cubic11,sans-serif}
@@ -250,7 +250,7 @@ function hubCss() {
 function hubUiInit() {
   if (HUB.ui || !HUB.on) return; hubCss();
   const u = document.createElement("div"); u.id = "hubUI"; u.style.display = "none";
-  u.innerHTML = `<div id="hubCry"></div><button class="hb" id="hubMenu"></button><button class="hb" id="hubUse"><img src="art/claude/ui/btn_swap.png" alt=""></button>`; /** @type {any} */ (u.querySelector("#hubMenu")).textContent = "☰ 更多"; /** @type {any} */ (u.querySelector("#hubUse")).setAttribute("aria-label", "互動");
+  u.innerHTML = `<div id="hubCry"></div><button class="hb" id="hubMenu"></button><button class="hb" id="hubUse"><img src="art/claude/ui/btn_swap.png?v=moon4" alt=""></button>`; /** @type {any} */ (u.querySelector("#hubMenu")).textContent = "☰ 更多"; /** @type {any} */ (u.querySelector("#hubUse")).setAttribute("aria-label", "互動");
   document.body.appendChild(u); HUB.ui = u;
   /** @type {any} */ (u.querySelector("#hubMenu")).onclick = () => hubOpen("more");
   /** @type {any} */ (u.querySelector("#hubUse")).onclick = () => hubUse();

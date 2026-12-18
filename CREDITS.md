@@ -2,6 +2,8 @@
 
 作者 GitHub：https://github.com/peter322930-wq　原始碼（MIT）：https://github.com/peter322930-wq/abyss-rooms
 
+「月影苔庭」由 AI 協助製作。四座庭院底圖和應用程式圖示採用圖像生成，角色、怪物、物件與特效使用程式逐幀繪製。下列授權紀錄也包含舊版本使用的素材。
+
 全部程式碼、數值、名稱、畫面都是原創（2026-11-29，無界伺服器）。下列專案只參考了「做法」，沒有複製任何程式碼或美術：
 
 - **abyssal-walker** by EeroLai（MIT License, Copyright (c) 2026 EeroLai）— https://github.com/EeroLai/abyssal-walker

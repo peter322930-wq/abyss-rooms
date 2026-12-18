@@ -50,7 +50,7 @@ function renderSkins() {
   $("skinInfo").textContent = `💎 結晶 ${meta.crystals}　🔴 紅寶石 ${rubies()}（達成成就獲得）　造型只改外觀和技能特效，不影響數值；連線時隊友也看得到。`;
   for (const [k, S] of Object.entries(SKINS)) {
     const own = S.cost === 0 || meta.skins[k], b = document.createElement("button"); b.className = "skin" + (k === cur ? " on" : "") + (S.cur === "r" ? " rare" : "");
-    const img = ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
+    const img = ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=moon4" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
     const price = S.cur === "r" ? `🔴${S.cost}` : `💎${S.cost}`;
     b.innerHTML = `<div class="pv">${img}</div><b>${S.icon} ${S.name}</b><span>${k === cur ? "✔ 穿著中" : own ? "點一下換上" : `${price} 購買`}</span><small>${S.desc}</small>`;
     b.onclick = () => {

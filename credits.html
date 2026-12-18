@@ -1,5 +1,20 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>深淵房間 製作說明與授權 · Abyss Rooms Credits</title>
 <style>body{margin:0;background:#0b0c14;color:#e8eaf4;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.7}main{max-width:760px;margin:0 auto;padding:24px 18px 60px}h1{font-size:26px;color:#b8a8ff}a{color:#7ad0ff;word-break:break-all}code{background:#1a1d30;padding:1px 5px;border-radius:4px}li{margin:6px 0}ul ul{color:#a8acc4}.back{display:inline-block;margin-top:24px}.donate{margin-top:32px;padding:18px;border:2px solid #3a3560;border-radius:8px;background:#12142a}.donate h2{margin:0 0 8px;font-size:20px;color:#ffd25a}.en{color:#a8acc4}.addr{margin:14px 0;padding:10px;background:#1a1d30;border-radius:6px}.addr b{display:block;margin-bottom:4px}.addr code{display:block;padding:6px;font-size:14px;word-break:break-all;user-select:all}.addr button{margin:6px 0;padding:6px 14px;border:0;border-radius:4px;background:#4a6ad8;color:#fff;cursor:pointer}.addr small{display:block;color:#c8cce0;line-height:1.6}.warn{font-size:13px;color:#ffb48a}.kofi{margin-top:16px;font-size:16px}.fb label{display:block;margin:10px 0;font-size:14px;color:#c8cce0}.fb select,.fb textarea,.fb input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1px solid #3a3560;border-radius:6px;background:#1a1d30;color:#e8eaf4;font:inherit;font-size:15px}.fb .hp{position:absolute;left:-9999px;width:1px;height:1px}.fb button{padding:10px 22px;border:0;border-radius:6px;background:#2a9a6a;color:#fff;font-size:16px;cursor:pointer}.fb button:disabled{opacity:.6}#fbmsg{margin-left:10px;color:#ffb48a;font-size:14px}.thanks{font-size:20px;color:#7ae8a0}.gh{margin:16px 0 22px;padding:14px;border:2px solid #3a4a3e;border-radius:8px;background:#10161a}.gh>b{display:block;margin-bottom:8px;font-size:18px;color:#e8eaf4}.ghbtn{display:inline-block;margin:4px 8px 4px 0;padding:10px 16px;border-radius:6px;background:#24292f;color:#fff;text-decoration:none;font-size:16px;line-height:1.4}.ghbtn small{color:#a8b0c0;font-size:12px}.ghbtn:hover{background:#3a414a}.gh p{margin:8px 0 0;font-size:14px}.lang-en .zh{display:none!important}.lang-zh .eo{display:none!important}.lang{float:right;margin-top:6px;padding:6px 12px;border:1px solid #3a3560;border-radius:6px;background:#1a1d30;color:#e8eaf4;cursor:pointer;font-size:14px}</style>
+<style id="moon-credits">
+@font-face{font-family:Cubic11;src:url("vendor/Cubic_11_sub.woff2") format("woff2");font-display:swap}
+body{background:#051616;color:#e5efdd}
+body::before{content:"";position:fixed;inset:0;background:linear-gradient(#06161544,#061615ba),url("art/moon/garden.webp") center top/cover;image-rendering:pixelated;z-index:-1}
+main{max-width:760px;background:#091e1ef5;border-inline:4px double #ae8b50;padding:24px clamp(14px,4vw,38px) 50px}
+h1,h2,.gh>b,.back,.lang,.addr button,.fb button{font-family:Cubic11,sans-serif;color:#ffe3a2}
+h1{margin:16px 0 20px;border-bottom:1px solid #967744;line-height:1.45;padding:0 0 12px 14px;border-left:5px solid #b84d36;text-shadow:0 3px #543820}
+a,.thanks{color:#80e5cd}ul ul,.en,.fb label,.addr small,.ghbtn small{color:#c1d7cb}
+.gh,.donate{border:3px double #ac8c51;border-radius:0;background:linear-gradient(145deg,#163732,#0b2524);box-shadow:0 4px #031514}
+.addr,code,.fb select,.fb input,.fb textarea{background:#061818;border-radius:0;color:#ceeadb;border-color:#4e7962}
+.lang,.ghbtn,.fb button,.addr button,.back{padding:9px 13px;border:2px solid #748b66;background:linear-gradient(#295449,#173733);color:#ffe6b8;border-radius:0;text-decoration:none;box-shadow:inset 0 2px #fff7cd35,inset 0 -3px #05121073,0 2px #020e0d}
+a:hover,button:hover{color:#ffe3a2}.ghbtn:hover,button:hover{background:#345d4d;border-color:#ffe3a2}
+:focus-visible{outline:2px solid #ffe3a2;outline-offset:2px}
+@media(max-width:600px){h1{font-size:21px}.lang{margin:0 0 8px 8px}.gh,.donate{padding:12px}ul{padding-left:22px}}
+</style>
 <script src="i18n.js?v=c1205s"></script><script>if(window.ABYSS_LANG==="zhs"){document.documentElement.lang="zh-Hans";document.write('<script src="lang/zhs_page.js?v=c1211z"><\/script>')}</script><script>document.documentElement.classList.add("lang-" + (window.ABYSS_LANG === "en" || window.ABYSS_LANG === "ko" ? "en" : "zh"));</script></head><body><main>
 <button class="lang" id="langBtn" type="button" onclick="ABYSS_SETLANG(ABYSS_LANG==='en'?'zh':'en')">🌐 中文 / English</button>
 <script>if(!window.ABYSS_I18N_READY&&!/[?&]lang=en/.test(location.search))document.getElementById("langBtn").style.display="none"</script>
@@ -12,6 +27,7 @@
 <a class="ghbtn" href="https://github.com/peter322930-wq/yt-audio-gui" target="_blank" rel="noopener"><span class="zh">YouTube 轉音檔小工具（Windows，免費開源）</span><span class="eo">YouTube to audio tool (Windows, free &amp; open source)</span><br><small>github.com/peter322930-wq/yt-audio-gui</small></a>
 <p class="en"><span class="zh">想在遊戲裡放自己的歌？用這個小工具把 YouTube 連結轉成 mp3，再回遊戲按「📂 選音樂檔」就能聽。下載方式：進 GitHub 頁面按綠色的 Code → Download ZIP，解壓縮後點 start.bat。請只轉你有權使用的音樂。這個工具和 YouTube 官方沒有關係，轉下來的內容怎麼用由使用者自己負責。</span><span class="eo">Want your own songs in the game? This tool turns a YouTube link into an mp3, then tap “📂 Pick Music Files” in the game. To download: open the GitHub page, click the green Code button → Download ZIP, unzip and run start.bat. Please only convert music you have the right to use. This tool is not affiliated with YouTube, and what you do with the converted files is your own responsibility.</span></p></div>
 <div class="zh">
+<p>「月影苔庭」由 AI 協助製作。四座庭院底圖和應用程式圖示採用圖像生成，角色、怪物、物件與特效使用程式逐幀繪製。下列授權紀錄也包含舊版本使用的素材。</p>
 <p>全部程式碼、數值、名稱、畫面都是原創（2026-11-29，無界伺服器）。下列專案只參考了「做法」，沒有複製任何程式碼或美術：</p>
 <ul>
 <li><b>abyssal-walker</b> by EeroLai（MIT License, Copyright (c) 2026 EeroLai）— <a href="https://github.com/EeroLai/abyssal-walker" target="_blank" rel="noopener">https://github.com/EeroLai/abyssal-walker</a></li>
@@ -33,7 +49,7 @@
 <li><b>俐方體11號 Cubic 11</b>（SIL Open Font License 1.1，ACh-K；基於 M+ BITMAP FONTS／JF Dot M+H 12）— <a href="https://github.com/ACh-K/Cubic-11" target="_blank" rel="noopener">https://github.com/ACh-K/Cubic-11</a></li>
 <li>11-30 介面改成像素風用的中文點陣字型；檔案原封不動放在 <code>vendor/Cubic_11.woff2</code>，授權全文 <a href="vendor/CUBIC11_OFL.txt">vendor/CUBIC11_OFL.txt</a>。</li>
 <li><b>Galmuri11</b>（SIL Open Font License 1.1，Lee Minseo／quiple）— <a href="https://github.com/quiple/galmuri" target="_blank" rel="noopener">https://github.com/quiple/galmuri</a>：12-06 韓文介面用的點陣字型，原封不動放在 <code>vendor/Galmuri11.woff2</code>，授權全文 <a href="vendor/Galmuri_OFL.txt">vendor/Galmuri_OFL.txt</a>。</li>
-<li><b>pixelfx</b> by Patch（MIT License, Copyright (c) 2026 Patch、Copyright (c) 2026 Hugo Duprez）— <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">https://github.com/patch-gg/pixelfx</a>：12-07 暴擊星芒、爆炸火球、撿東西光圈這三種特效圖，是用它的工具烘出來再調色的（部分特效改自 Hugo Duprez 的 <a href="https://www.spritefusion.com/pixel-art-vfx" target="_blank" rel="noopener">Sprite Fusion VFX</a>），圖在 <code>art/claude/pfx/</code>，播放程式自己寫；授權全文 <a href="vendor/PIXELFX_LICENSE.txt">vendor/PIXELFX_LICENSE.txt</a>。</li>
+<li><b>pixelfx</b> by Patch（MIT License, Copyright (c) 2026 Patch、Copyright (c) 2026 Hugo Duprez）— <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">https://github.com/patch-gg/pixelfx</a>：12-07 舊版的暴擊星芒、爆炸火球、撿東西光圈這三種特效圖，是用它的工具烘出來再調色的（部分特效改自 Hugo Duprez 的 <a href="https://www.spritefusion.com/pixel-art-vfx" target="_blank" rel="noopener">Sprite Fusion VFX</a>），圖在 <code>art/claude/pfx/</code>，播放程式自己寫；授權全文 <a href="vendor/PIXELFX_LICENSE.txt">vendor/PIXELFX_LICENSE.txt</a>。</li>
 </ul>
 <li>12-01 背景音樂（全部來自 OpenGameArt.org，檔案在 <code>music/</code>，只轉檔與調整音量、沒有修改內容）：</li>
 <ul>
@@ -49,6 +65,7 @@
 </ul>
 </div>
 <div class="eo">
+<p>Mooncourt was created with AI assistance. The four courtyard backgrounds and app icon use generated art. Character, creature, object and effect frames are drawn in code. The credits below also cover assets from earlier versions.</p>
 <p>All code, numbers, names and graphics are original (2026-11-29, Wujie Server). The projects below were only used as references for <i>ideas</i>; no code or art was copied:</p>
 <ul>
 <li><b>abyssal-walker</b> by EeroLai (MIT License, Copyright (c) 2026 EeroLai) — <a href="https://github.com/EeroLai/abyssal-walker" target="_blank" rel="noopener">https://github.com/EeroLai/abyssal-walker</a></li>
@@ -64,7 +81,7 @@
 <li><b>Cubic 11</b> (SIL Open Font License 1.1, ACh-K; based on M+ BITMAP FONTS / JF Dot M+H 12) — <a href="https://github.com/ACh-K/Cubic-11" target="_blank" rel="noopener">https://github.com/ACh-K/Cubic-11</a></li>
 <li>The pixel font used by the interface since 11-30. Included unmodified as <code>vendor/Cubic_11.woff2</code>, full license in <a href="vendor/CUBIC11_OFL.txt">vendor/CUBIC11_OFL.txt</a>.</li>
 <li><b>Galmuri11</b> (SIL Open Font License 1.1, Lee Minseo / quiple) — <a href="https://github.com/quiple/galmuri" target="_blank" rel="noopener">https://github.com/quiple/galmuri</a>: pixel font for the Korean interface (since 12-06), included unmodified as <code>vendor/Galmuri11.woff2</code>, full license in <a href="vendor/Galmuri_OFL.txt">vendor/Galmuri_OFL.txt</a>.</li>
-<li><b>pixelfx</b> by Patch (MIT License, Copyright (c) 2026 Patch, Copyright (c) 2026 Hugo Duprez) — <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">https://github.com/patch-gg/pixelfx</a>: the crit star, explosion fireball and pickup ring sprites (since 12-07) were baked with its tool and recolored (some effects adapt Hugo Duprez's <a href="https://www.spritefusion.com/pixel-art-vfx" target="_blank" rel="noopener">Sprite Fusion VFX</a>). Sprites are in <code>art/claude/pfx/</code>, the playback code is our own; full license in <a href="vendor/PIXELFX_LICENSE.txt">vendor/PIXELFX_LICENSE.txt</a>.</li>
+<li><b>pixelfx</b> by Patch (MIT License, Copyright (c) 2026 Patch, Copyright (c) 2026 Hugo Duprez) — <a href="https://github.com/patch-gg/pixelfx" target="_blank" rel="noopener">https://github.com/patch-gg/pixelfx</a>: the earlier crit star, explosion fireball and pickup ring sprites (since 12-07) were baked with its tool and recolored (some effects adapt Hugo Duprez's <a href="https://www.spritefusion.com/pixel-art-vfx" target="_blank" rel="noopener">Sprite Fusion VFX</a>). Sprites are in <code>art/claude/pfx/</code>, the playback code is our own; full license in <a href="vendor/PIXELFX_LICENSE.txt">vendor/PIXELFX_LICENSE.txt</a>.</li>
 </ul>
 <li>Background music added on 12-01 (all from OpenGameArt.org, in <code>music/</code>; only converted and volume-adjusted, not modified):</li>
 <ul>

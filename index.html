@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0b0c14">
+<meta name="theme-color" content="#071a1c">
 <!-- 12-05 載入加速：網頁一到就開始抓美術（manifest／atlas 和大圖），不用等 game.js 下載完；遊戲在 00_setup 接手。版本號跟著 game.js?v= 一起換 -->
-<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612181630".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&Array.isArray(at.sheets))window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
+<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612181735".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&Array.isArray(at.sheets))window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
-<link rel="preload" as="script" href="game.js?v=202612181630">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="preload" as="script" href="game.js?v=202612181735">
+<link rel="manifest" href="manifest.webmanifest?v=moon4">
+<link rel="icon" href="/favicon.ico?v=moon4" sizes="any">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png?v=moon4">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=moon4">
 <!-- 12-04 主人：Google 搜尋結果只顯示網址、沒有網站名稱和圖示 → 給 Google 的網站名稱（WebSite）＋根目錄 favicon.ico -->
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"深淵房間","alternateName":["Abyss Rooms","深淵房間 Abyss Rooms"],"url":"https://abyss.wujiegames.com/"}</script>
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=moon4">
 <meta name="apple-mobile-web-app-title" content="深淵房間">
 <meta name="application-name" content="深淵房間">
 <title>深淵房間 Abyss Rooms｜免費網頁肉鴿射擊遊戲</title>
@@ -25,13 +25,13 @@
 <meta property="og:title" content="深淵房間 Abyss Rooms｜免費網頁肉鴿射擊遊戲">
 <meta property="og:description" content="打開瀏覽器就能玩的像素肉鴿射擊：清房間、撿遺物、打王，然後決定帶著結晶撤離，還是賭一把往下？手機電腦都能玩，最多 4 人連線。">
 <meta property="og:url" content="https://abyss.wujiegames.com/">
-<meta property="og:image" content="https://abyss.wujiegames.com/art/share.jpg">
+<meta property="og:image" content="https://abyss.wujiegames.com/art/share.jpg?v=moon4">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:locale" content="zh_TW"><meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"VideoGame","name":"深淵房間 Abyss Rooms","alternateName":"Abyss Rooms",
- "url":"https://abyss.wujiegames.com/","image":"https://abyss.wujiegames.com/art/share.jpg",
+ "url":"https://abyss.wujiegames.com/","image":"https://abyss.wujiegames.com/art/share.jpg?v=moon4",
  "description":"Free pixel-art roguelite shooter that runs in the browser on phone and PC. Clear rooms, pick relics, beat the floor guardian, then choose: extract with your crystals or gamble and go deeper. Up to 4-player online co-op.",
  "genre":["Roguelite","Shooter","Dungeon crawler"],"gamePlatform":["Web browser","Android","iOS","Windows","macOS"],
  "applicationCategory":"Game","operatingSystem":"Any (web browser)","playMode":["SinglePlayer","CoOp"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":4},
@@ -202,7 +202,7 @@ html, body, button, input { font-family: "Cubic11", "Noto Sans TC", "Microsoft J
 :root { --px: 3px; --ink: #0a0c10; --stone: #1b2a22; --stone2: #24382c; --moss: #8ab06a; --gold: #ffd25a; --paper: #f0ead0; }
 .panel { background:
     linear-gradient(rgba(8,10,12,0.80), rgba(8,10,12,0.90)),
-    url("art/claude/tiles/s1_floor_0.png") 0 0 / 60px 60px repeat;
+    url("art/claude/tiles/s1_floor_0.png?v=moon4") 0 0 / 60px 60px repeat;
   image-rendering: pixelated; }
 .panel#netwait { background: rgba(6,7,14,0.6); }
 /* 缺角（像素圓角）＋硬陰影 */
@@ -227,7 +227,7 @@ p b { color: var(--gold); }
 #bContinue { background: #d8862a !important; }
 /* 小按鈕、卡片：苔石牆磚 */
 .meta, .card, .skin, .jcard, .ach {
-  background: linear-gradient(rgba(14,20,16,0.82), rgba(14,20,16,0.88)), url("art/claude/tiles/s1_wall_top.png") 0 0 / 60px 60px repeat !important;
+  background: linear-gradient(rgba(14,20,16,0.82), rgba(14,20,16,0.88)), url("art/claude/tiles/s1_wall_top.png?v=moon4") 0 0 / 60px 60px repeat !important;
   image-rendering: pixelated; border-width: 3px !important; border-style: solid;
   box-shadow: inset 0 3px 0 rgba(255,255,255,0.10), inset 0 -4px 0 rgba(0,0,0,0.45) !important; }
 .meta { border-color: #3a4a3e; color: var(--paper); }
@@ -237,7 +237,7 @@ p b { color: var(--gold); }
 .meta[style*="box-shadow"] { outline: 3px solid currentColor; outline-offset: -9px; } /* 選中的角色 */
 .card { border-color: #4a5a46; } .card .ic { color: var(--gold); }
 .card.safe { border-color: #4a9a5a !important; } .card.risk { border-color: #a84a4a !important; }
-.jcard.got { background: linear-gradient(rgba(26,32,20,0.80), rgba(26,32,20,0.86)), url("art/claude/tiles/s1_floor_1.png") 0 0 / 60px 60px repeat !important; }
+.jcard.got { background: linear-gradient(rgba(26,32,20,0.80), rgba(26,32,20,0.86)), url("art/claude/tiles/s1_floor_1.png?v=moon4") 0 0 / 60px 60px repeat !important; }
 .ach.got { border-color: #c85a5a !important; }
 .skin.on { border-color: #7affc8 !important; } .skin.rare { border-color: #a84a7a !important; }
 .ach i { height: 6px; border-radius: 0; image-rendering: pixelated; }
@@ -253,7 +253,7 @@ canvas { border-radius: 0; box-shadow: 0 0 0 4px #0a0c10, 0 0 0 7px #2a3a2e, 0 0
   box-shadow: inset 0 3px 0 rgba(255,255,255,0.22), inset 0 -4px 0 rgba(0,0,0,0.35); font-weight: normal; }
 /* 大廳上方加一條牆 */
 #lobby::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 30px; pointer-events: none;
-  background: url("art/claude/tiles/s1_wall_front.png") 0 0 / 30px 30px repeat-x; image-rendering: pixelated; opacity: 0.9; }
+  background: url("art/claude/tiles/s1_wall_front.png?v=moon4") 0 0 / 30px 30px repeat-x; image-rendering: pixelated; opacity: 0.9; }
 .i18n-off #bLang { display: none !important; }
 html:not(.ja-on) .jaOpt { display: none; } #bLang { white-space: nowrap; }   /* 12-05 日文試營運：按鈕上的「日本語」等主人確認才出現 */   /* 12-01 中英切換：翻譯完成前藏起來 */
 /* 12-01 主人：結算畫面大改（參考主人給的示意圖：再來一局／返回主選單＋分隔線＋意見回饋、支持開發兩個不打擾的入口） */
@@ -281,7 +281,7 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 #relicInfo .riCard { animation: cardIn 0.18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .panel, .panel .card, .relicBtn, #relicInfo .riCard { animation: none; } }
 /* 12-01 觸控按鈕：苔石材質（跟地牢同一套），各按鈕原本的顏色用一層半透明色蓋在石頭上 */
-#hud-touch .btn { background-image: linear-gradient(rgba(10,14,12,0.35), rgba(10,14,12,0.55)), url("art/claude/tiles/s1_wall_top.png"); background-size: auto, 36px 36px; background-blend-mode: normal, luminosity; image-rendering: pixelated; color: var(--paper); text-shadow: 0 2px 0 #000;
+#hud-touch .btn { background-image: linear-gradient(rgba(10,14,12,0.35), rgba(10,14,12,0.55)), url("art/claude/tiles/s1_wall_top.png?v=moon4"); background-size: auto, 36px 36px; background-blend-mode: normal, luminosity; image-rendering: pixelated; color: var(--paper); text-shadow: 0 2px 0 #000;
   box-shadow: inset 0 3px 0 rgba(255,255,255,0.18), inset 0 -4px 0 rgba(0,0,0,0.45), inset 0 0 0 2px rgba(138,176,106,0.5); }
 /* 12-02 像素風音量滑桿＋捲動條（主人：原生樣式跟畫風不搭）：硬邊、無圓角、左上亮右下暗、3px 一格 */
 .musVol { -webkit-appearance: none; appearance: none; background: transparent; height: 26px; cursor: pointer; --p: 45%; }
@@ -344,28 +344,10 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 }</style>
 <style>
 
-/* ===== 設計 B：營火營地（Claude） ===== */
+/* ===== 大廳選單 ===== */
 #lobby.hmB { padding: 0; gap: 0; justify-content: flex-start; background: linear-gradient(#0b0a1a, #1c1426 260px, #130e12 420px, #0d0a10) !important; }
 #lobby.hmB > .bWrap { margin: 0 auto auto !important; }
 .hmB .bWrap { width: min(900px, 100%); box-sizing: border-box; padding: 40px 14px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.hmB .bScene { position: relative; width: 100vw; max-width: 100vw; height: 170px; margin: -40px calc(50% - 50vw) 0; overflow: hidden; image-rendering: pixelated; }
-.hmB .bScene i, .hmB .bStars, .hmB .bMoon { position: absolute; display: block; pointer-events: none; }
-.hmB .bStars { left: 0; right: 0; top: 0; height: 170px; background-image: radial-gradient(1px 1px at 12% 20%, #fff, transparent), radial-gradient(1px 1px at 30% 8%, #cde, transparent), radial-gradient(2px 2px at 48% 26%, #fff8, transparent),
-  radial-gradient(1px 1px at 66% 14%, #fff, transparent), radial-gradient(1px 1px at 82% 30%, #dde, transparent), radial-gradient(2px 2px at 92% 10%, #fff9, transparent), radial-gradient(1px 1px at 6% 40%, #fff, transparent); animation: bTw 4s steps(2) infinite; }
-@keyframes bTw { 50% { opacity: 0.6; } }
-.hmB .bMoon { left: 14%; top: 40px; width: 36px; height: 36px; background: #f0e6c0; box-shadow: 0 0 0 6px rgba(240,230,192,0.08), 0 0 40px rgba(240,230,192,0.25); clip-path: polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%); }
-.hmB .bGate { left: 50%; bottom: 40px; width: 150px; height: 90px; margin-left: -75px; background: #050308; clip-path: polygon(10% 100%, 10% 30%, 30% 8%, 70% 8%, 90% 30%, 90% 100%);
-  box-shadow: inset 0 -30px 40px rgba(214,74,38,0.4); }
-.hmB .bGround { left: 0; right: 0; bottom: 0; height: 44px; background: url("art/claude/tiles/s1_wall_front.png") 0 0 / 44px 44px repeat-x; filter: brightness(0.7); }
-.hmB .bFire { left: calc(50% - 190px); bottom: 34px; width: 60px; height: 54px; background: url("art/claude/story/campfire.png") 0 0 / 240px 54px no-repeat; animation: bFireF 0.6s steps(4) infinite;
-  filter: drop-shadow(0 0 12px rgba(255,160,60,0.8)); }
-@keyframes bFireF { to { background-position: -240px 0; } }
-.hmB .bScene::after { content: ""; position: absolute; left: calc(50% - 270px); bottom: 0; width: 220px; height: 160px; background: radial-gradient(ellipse at 50% 80%, rgba(255,150,60,0.30), transparent 65%); animation: bFl 0.9s steps(3) infinite; pointer-events: none; }
-@keyframes bFl { 50% { opacity: 0.75; } }
-.hmB .bHero { left: calc(50% - 270px); bottom: 36px; width: 72px; height: 72px; background: url("art/claude/player/player_idle.png") 0 0 / 144px 72px no-repeat; animation: bHeroF 1s steps(2) infinite; }
-@keyframes bHeroF { to { background-position: -144px 0; } }
-.hmB .bCat { left: calc(50% + 120px); bottom: 38px; width: 48px; height: 36px; background: url("art/claude/story/cat.png") 0 0 / 192px 36px no-repeat; animation: bCatF 1.4s steps(4) infinite; }
-@keyframes bCatF { to { background-position: -192px 0; } }
 .hmB .bTitle { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 4px; }
 .hmB h1 { font-size: clamp(46px, 9vw, 84px); letter-spacing: 8px; color: #ffe7b0; margin: 0;
   text-shadow: 0 4px 0 #a0521e, 0 8px 0 #3a1a0c, 4px 6px 0 #3a1a0c, -4px 6px 0 #3a1a0c; }
@@ -391,18 +373,60 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 .hmB .bFoot .lobbyDesc, .hmB .bFoot .endlessDesc, .hmB .bFoot .keys { font-size: 12px; color: #9a8a70; margin: 0; }
 .hmB #bLang { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 10px; z-index: 6; font-size: 13px; padding: 6px 10px; min-width: 0; }
 .hmB #crysBadge { z-index: 7; }
-@media (max-width: 600px) { .hmB .bWrap { padding-top: 60px; } .hmB .bFire { left: calc(50% - 150px); } .hmB .bHero { left: calc(50% - 190px); transform: scale(0.8); transform-origin: 50% 100%; } .hmB .bCat { left: calc(50% + 90px); } .hmB .bScene::after { left: calc(50% - 230px); }
-  .hmB .modeRow { grid-template-columns: 1fr 1fr; } .hmB #bDaily { grid-column: 1 / -1; } .hmB .subRow { grid-template-columns: 1fr 1fr; } .hmB .subRow .meta { font-size: 12px; } }
-@media (max-height: 520px) and (min-width: 600px) { .hmB .bWrap { padding-top: 30px; } .hmB .bScene { height: 100px; } .hmB h1 { font-size: 42px; } .hmB .bHero, .hmB .bFire, .hmB .bCat { transform: scale(0.75); transform-origin: 50% 100%; }
-  .hmB #bStart { font-size: 22px; padding: 12px; } .hmB .modeRow .big, .hmB #bDaily { padding: 8px 6px 10px; } }
+@media (max-width: 600px) { .hmB .subRow { grid-template-columns: 1fr 1fr; } .hmB .subRow .meta { font-size: 12px; } }
+@media (max-height: 520px) and (min-width: 600px) { .hmB .modeRow .big, .hmB #bDaily { padding: 8px 6px 10px; } }
 #lobby.hmB .bPlay > *, #lobby.hmB .bBoard *, #lobby.hmB .modeRow > *, #lobby.hmB .bTitle > * { order: 0 !important; }
 #lobby.hmB .modeRow { display: grid !important; grid-template-columns: repeat(3, 1fr); max-width: none; width: 100%; }
 #lobby.hmB #bDaily, #lobby.hmB #bEndless, #lobby.hmB #bMp { width: auto !important; max-width: none !important; grid-column: auto !important; }
 #lobby.hmB #bStart { white-space: nowrap; width: 100%; max-width: none; }
 .hmB .mTag { display: block !important; }
-@media (max-height: 520px) and (min-width: 600px) { .hmB .bMoon { display: none; } }
+
 @media (max-width: 600px) { #lobby.hmB #bStart { font-size: 21px; letter-spacing: 1px; } #lobby.hmB #bDaily, #lobby.hmB #bEndless, #lobby.hmB #bMp { font-size: 13px; } }
 
+</style>
+<style id="moon-touch">
+/* 維持八角形的觸控範圍、冷卻進度與玩家自訂透明度。金屬外圈和內嵌玉石分開畫。 */
+#hud-touch .btn {
+  --rim: #88cfba;
+  --edge: #276960;
+  --face: #204c50;
+  background: linear-gradient(165deg, #ffe6a2 4%, var(--rim) 34%, var(--edge) 68%, #cea560 94%);
+  color: #fff2ce;
+  box-shadow: none;
+  isolation: isolate;
+}
+#hud-touch #bFire { --rim: #ffc876; --edge: #ad583a; --face: #773347; }
+#hud-touch #bSwap { --rim: #90d1e9; --edge: #3d6791; --face: #293b59; }
+#hud-touch #bSkill { --rim: #ccacfe; --edge: #704d9a; --face: #45355a; }
+#hud-touch #bUse.on { --rim: #fff8b8; --edge: #f8aa39; --face: #a55f16; }
+#hud-touch .btn::after {
+  content: "";
+  z-index: -1;
+  pointer-events: none;
+  position: absolute;
+  inset: 2px;
+  clip-path: inherit;
+  background:
+    linear-gradient(90deg, transparent 46%, #fee699 46% 54%, transparent 54%) top / 100% 3px no-repeat,
+    linear-gradient(90deg, transparent 46%, var(--rim) 46% 54%, transparent 54%) bottom / 100% 3px no-repeat,
+    radial-gradient(circle, var(--face) 56%, #0d1a24 57% 60%, var(--edge) 61% 63%, #07141c 64%);
+}
+#hud-touch .btn:active::after, #hud-touch .btn.press::after { inset: 4px; }
+#hud-touch #bPause { color: #ffe0a3; }
+#stick { background: #08232655; border-color: #8bd9be80; box-shadow: inset 0 0 0 4px #07171b77; }
+#knob { background: #499584bb; box-shadow: inset 0 0 0 2px #efcf91, inset 0 0 0 5px #13313a, 0 2px 0 #051317aa; }
+#notices #coach, #notices #toast, #hintTxt:not(:empty) {
+  background: #08171eef;
+  box-shadow: inset 0 1px 0 #497269, inset 0 -1px 0 #274945, 0 2px 0 #040b10b8;
+  text-shadow: 0 1px #03090d;
+}
+#notices #coach, #hintTxt:not(:empty) { border-left: 2px solid #f3c676; }
+#notices #toast { border-width: 2px; border-color: #c79d53; }
+#toast span { color: #bfd9d6; }
+
+body .bFoot :is(.lobbyDesc,.endlessDesc,.keys){background:#061818de;padding:5px 10px}
+body .panel .ctlRow .ctlSize {max-width:100%;flex-basis:100%}
+body .panel .ctlRow .ctlSize input {max-width:410px}
 </style>
 </head>
 <body>
@@ -450,6 +474,198 @@ body.btntut #notices { visibility: hidden; }
 </style>
 <style>#quickStart{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 40%,#1a1630 0%,#06070e 70%);color:#e8e2c8;font-family:Cubic11,"Microsoft JhengHei","PingFang TC",sans-serif;transition:opacity .25s}#quickStart.out{opacity:0;pointer-events:none}#quickStart b{font-size:46px;letter-spacing:6px;color:#ffd25a;text-shadow:0 3px 0 #6a3d10}#quickStart small{font-size:15px;color:#cfd3c0;max-width:360px;line-height:1.6}#quickStart button{font-family:inherit;font-size:26px;padding:18px 44px 22px;border:0;border-radius:4px;background:#4a6ad8;color:#fff;box-shadow:0 5px 0 #2a3a88,0 0 0 3px #0b0c14;cursor:pointer;animation:qsPulse 1.6s ease-in-out infinite}#quickStart button:disabled{animation:none;opacity:.8}@keyframes qsPulse{50%{transform:scale(1.05)}}#quickStart em{font-style:normal;font-size:13px;color:#ffd25a}#quickStart a{font-size:13px;color:#8a88a8;text-decoration:underline}</style>
 <style>/* 12-05 永久升級新手引導 */.upgGo{display:block;margin:8px auto 2px;font-family:inherit;font-size:16px;padding:10px 18px;border:0;border-radius:4px;background:#ffd25a;color:#2a1a00;box-shadow:0 4px 0 #8a5a10;cursor:pointer;animation:upgPulse 1.4s ease-in-out infinite}@keyframes upgPulse{50%{transform:scale(1.05);box-shadow:0 4px 0 #8a5a10,0 0 18px #ffd25a}}#shopBox.canBuy>summary{color:#ffd25a;animation:upgGlow 1.6s ease-in-out infinite}#shopBox .canTag{font-size:.8em;color:#ffd25a}#bUpg.canBuy{animation:upgGlow 1.6s ease-in-out infinite;border-color:#ffd25a!important}@keyframes upgGlow{50%{text-shadow:0 0 10px #ffd25a;filter:brightness(1.3)}}</style>
+<style id="moon-ui">
+/* 月門庭院  ·  舊版與動態生成的選單共用一套邊框和按鈕；不改觸控座標。 */
+:root {
+  --ink:#051616; --paper:#f4ead1; --leaf:#a6d6ba; --coin:#ffe3a2; --brass:#b48a4b; --vermilion:#b94d38;
+  --garden:url("art/moon/garden.webp");
+  --tile:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' shape-rendering='crispEdges' fill='none' stroke='%236ec2a2' stroke-opacity='.055' stroke-width='2'%3E%3Cpath d='M0 8h8V0m32 0v8h8M0 40h8v8m32 0v-8h8M24 0v6h-6v6h-6v6H6v6H0m48 0h-6v-6h-6v-6h-6V6h-6M0 24h6v6h6v6h6v6h6v6m0-6h6v-6h6v-6h6v-6M20 20h8v8h-8z'/%3E%3C/svg%3E");
+  --panel-face:var(--tile),linear-gradient(#173c37,#0c2525 68%,#0b2121);
+  --cell-face:linear-gradient(160deg,#183732,#0a2122);
+  --stone-face:linear-gradient(#29544a,#20453f 48%,#1b3e3a 49%,#14312f);
+  --gold-face:linear-gradient(#ffe4a4,#eac070 49%,#e0af5e 50%,#ca8e43);
+  --red-face:linear-gradient(#873d32,#6d302c 49%,#5e2827 50%,#472220);
+  --lip:inset 0 2px #fff7cd35,inset 0 -3px #05121073,0 2px #020e0d;
+  /* 四角迴紋在 16 px 之外拉伸。 */
+  --fret:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' shape-rendering='crispEdges'%3E%3Cpath fill='none' stroke='%23051616' stroke-width='5' d='M2 2h36v36H2z'/%3E%3Cpath fill='none' stroke='%23b48a4b' stroke-width='2' d='M1 1h38v38H1z'/%3E%3Cpath fill='none' stroke='%23678e6e' d='M4.5 4.5h31v31h-31z'/%3E%3Cg id='k'%3E%3Cpath fill='%23051616' d='M0 0h15v15H0z'/%3E%3Cpath stroke='%23ffe0a0' stroke-width='2' fill='none' d='M1 15V1h14M1 12h7V8h4v4H8v4M12 1v4H5v4'/%3E%3Cpath fill='%23d75c3b' d='M4 4h3v3H4z'/%3E%3C/g%3E%3Cuse href='%23k' transform='rotate(90 20 20)'/%3E%3Cuse href='%23k' transform='rotate(180 20 20)'/%3E%3Cuse href='%23k' transform='rotate(270 20 20)'/%3E%3C/svg%3E");
+  --seal:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='32' viewBox='0 0 13 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23b84230' d='M1 0h11v1h1v12h-1v2H9v-1H4v1H1v-2H0V1h1zM5 14h3v2H5z'/%3E%3Cpath fill='%23ffe4a3' d='M5 2h3v1H5v1H4v4h1v1h1v1h4V9h1v1h-1v1H8v1H5v-1H3v-1H2V4h1V3h2zM9 4h1v1h1v1h-1v1H9V6H8V5h1z'/%3E%3C/svg%3E");
+  --rail:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='16' shape-rendering='crispEdges'%3E%3Cpath fill='%23bd9551' d='M0 7h66v2H0zM24 5h30V3h8v2h-6v6h6v2h-8v-2H24zM66 6h2V4h2V2h4v2h2v2h2v4h-2v2h-2v2h-4v-2h-2v-2h-2z'/%3E%3Cpath fill='%23c53e30' d='M70 6h4v4h-4z'/%3E%3C/svg%3E");
+}
+html,body { background:#071514; color:var(--paper); }
+body canvas { border-radius:0; box-shadow:none; }
+#wrap canvas { box-shadow:0 0 0 3px #061616,0 0 0 5px #375443; }
+body #quickStart,body #boot { background:var(--tile),linear-gradient(#102d2b,#061719); }
+#boot::before,#quickStart::before { content:""; width:52px; height:64px; background:var(--seal) center/contain no-repeat; image-rendering:pixelated; }
+body #boot b,#quickStart b,.hmB .bTitle h1 { color:#ffe8ac; background:none; text-shadow:0 3px #ae743a,0 6px #3c241b,3px 7px #021413,-3px 7px #021413; }
+body #boot small,body #boot em { color:var(--leaf); }
+body .panel, body .hubCard,#btnTut .btBox { scrollbar-width:thin; scrollbar-color:#aa8854 #071818; overscroll-behavior:contain; }
+body .panel:not(#lobby) { background:linear-gradient(#041513df,#081e1de0 45%,#031516f5),var(--garden) center/cover,#061715; color:var(--paper); }
+.panel:not(#lobby)::before,#boot::after,#quickStart::after { content:""; position:fixed; inset:6px; border:1px solid transparent; border-image:var(--fret) 16 / 16px stretch; pointer-events:none; }
+body .hubModal,#btnTut,#relicInfo { background:rgba(0,11,12,.73); }
+body .hubCard,#btnTut .btBox,#relicInfo .riCard,body .overCard,#layEdit .leBox,#sysAsk > div,#langPick > div,#svWrap .svCard,#modPick .mw,.hmB .bBoard .bCol {
+  border:3px solid transparent!important; border-image:var(--fret) 16 / 16px stretch!important; border-radius:0!important;
+  color:var(--paper); background:var(--panel-face)!important; box-shadow:0 0 0 3px #020e0e,0 6px 0 2px #020e0ea3!important;
+}
+body .panel h2,.hubHead h3,#btnTut .btBox h3,#relicInfo h3,#layEdit .leBox h3 { color:var(--coin); text-shadow:0 2px #603f24,1px 3px #061312; letter-spacing:1px; line-height:1.35; }
+.panel > h2 { display:flex; align-items:center; justify-content:center; gap:10px; font-size:clamp(20px,3vw,29px); max-width:100%; text-wrap:balance; }
+.panel > h2::before,.panel > h2::after { content:""; width:clamp(32px,9vw,80px); flex:none; height:16px; background:var(--rail) right center no-repeat; }
+.panel > h2::after { transform:scaleX(-1); }
+.hubHead h3::before,#btnTut .btBox h3::before,#lobby .bTitle h1::after { content:""; display:inline-block; width:22px; height:26px; background:var(--seal) center/contain no-repeat; margin-right:8px; vertical-align:middle; }
+#lobby .bTitle h1::after { margin:0; vertical-align:top; height:.6em; width:.48em; }
+body .panel :is(p,small,.keys),.hmB .bFoot :is(.lobbyDesc,.endlessDesc,.keys),body .hubCard small,body .shopF { color:#b4ccbf; }
+body .hubCard { padding:16px 20px 20px; touch-action:pan-y; max-height:calc(100dvh - 32px); overflow-wrap:anywhere; }
+body .hubHead { position:sticky; z-index:3; top:-16px; margin:-7px -6px 12px; padding:7px 6px 8px; background:#143631; border-bottom:1px solid #947448; }
+body .hubHead button,#relicInfo .riX { background:var(--red-face); color:#ffebce; border:1px solid #c98956; min-width:36px; height:36px; box-shadow:var(--lip); }
+body .hubSay,#btnTut .tutGoal,body .hubMove { color:#e3dec2; background:#081b1b; border:1px solid #345748; border-left:3px solid #c05a3e; padding:8px 12px; line-height:1.5; }
+body .hubHead .hc, body #hubCry,body #crysBadge { color:#92eddf; }
+#hubUI #hubMenu,#hubUI #hubCry,#lobby #crysBadge { padding:8px 14px; border:2px solid #a38956; background:var(--panel-face); box-shadow:var(--lip),0 0 0 2px var(--ink); }
+#hubUI #hubMenu { background:var(--stone-face); color:var(--coin); right:max(12px,env(safe-area-inset-right)); }
+#hubUI #hubCry { left:max(12px,env(safe-area-inset-left)); }
+body :is(.panel,.hubCard,#invPop) :is(.big,.meta,.overTile,.relicBtn),#mp #bMpEndless,#lobby.hmB .subRow .meta,#lobby.hmB :is(#bStart,#bContinue,#bMp,#bEndless,#bDaily,#bLang),body .hubCard :is(.hubBtn,.chArrow),#extractX,#svWrap button,#modEd .mbtn,#modPick .mbtn,#langPick button,#modEd .tools button,#modEd .big2,#modPick .big2,#modBk .mbtn,#quickStart button,#sysAsk button,#layEdit .leBox button,body .upgGo {
+  background:var(--face,var(--stone-face))!important; border:2px solid #66866a; border-radius:0!important; color:var(--paper);
+  box-shadow:var(--lip); text-shadow:0 2px #081c1c; max-width:100%; overflow-wrap:anywhere; clip-path:polygon(0 4px,4px 4px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px));
+}
+body :is(.panel,.hubCard) :is(.meta,.big) { align-items:center; justify-content:center; }
+body :is(.panel,.hubCard) .meta span { color:#abe5d0; }
+body .hubCard .hubBtn.go,#lobby.hmB #bStart,#pause #bResume,#over #bRetry,#mp #bMpHost,#mp #bMpStart,#quickStart button:first-of-type,body .upgGo {
+  --face:var(--gold-face); color:#27190c!important; border:2px solid #ffdf94!important; text-shadow:0 1px #fff3c279!important;
+  box-shadow:inset 0 2px #fff4c3,inset 0 -4px #975a2d,inset 0 0 0 2px #b9843e!important;
+}
+body .hubCard .hubBtn.warn,#bQuit,#bGiveUp { --face:var(--red-face); border-color:#b7704c; }
+body .hubCard .hubBtn.big { margin-top:8px; min-height:48px; font-size:17px; }
+body .hubCard .hubBtn.go { min-height:58px; }
+body .hubCard .hubBtn:disabled,.panel button:disabled,.panel .meta.maxed { opacity:.64; filter:saturate(.6); cursor:default; }
+body :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible { outline:3px solid #ffdf8d!important; outline-offset:-3px; }
+@media (hover:hover) {
+  body :is(.panel,.hubModal,#btnTut,#svWrap,#langPick,#hubUI,#modEd) :is(button:not(:disabled),summary,.artC:not(.shopC),.jcard,.cxcard,.skin):hover { border-color:#f4ca7b!important; filter:brightness(1.16); }
+}
+body :is(.panel,.hubModal,#svWrap,#langPick,#modEd) button:not(:disabled):active { transform:translateY(2px); filter:brightness(.89); }
+body .hubCard :is(.artC,.artD,.chCard),body .panel :is(.card,.jcard,.cxcard,.ach,.skin,.brow,.frRow,.cxread,.pauseKeys,.nextWhy),body #modEd .mcard,#invPop {
+  background:var(--cell-face)!important; border:2px solid #456354; box-shadow:inset 0 2px #284940,0 2px #031414; border-radius:0;
+}
+body .hubCard :is(.artC,.chCard,.artD) canvas { box-shadow:none; filter:none; max-width:100%; object-fit:contain; }
+body .hubCard .chCard canvas { background:var(--tile),#102927; border:2px solid #567459; clip-path:polygon(30% 0,70% 0,70% 5%,80% 5%,80% 10%,90% 10%,90% 20%,95% 20%,95% 30%,100% 30%,100% 70%,95% 70%,95% 80%,90% 80%,90% 90%,80% 90%,80% 95%,70% 95%,70% 100%,30% 100%,30% 95%,20% 95%,20% 90%,10% 90%,10% 80%,5% 80%,5% 70%,0 70%,0 30%,5% 30%,5% 20%,10% 20%,10% 10%,20% 10%,20% 5%,30% 5%); }
+body .hubCard .artC.own,body .panel :is(.ach,.cxcard,.jcard).got { background:#194038!important; border-color:#7ec497; }
+.hubCard .artC.carry,body .panel .skin.rare,body .panel .card.risk { background:#392023!important; border-color:#dd7452; box-shadow:inset 0 -4px #6d3730!important; }
+body .hubCard .artC.sel,body .panel :is(.skin,.cxcard,.jcard).on { border-color:var(--coin); box-shadow:inset 0 0 0 2px #916731!important; outline:none; }
+body .chDots i { margin:4px 5px 0; background:#507261; transform:rotate(45deg); }
+body .chDots i.on { background:var(--coin); }
+body .hubCard .chCard,body .hubGrid > *,body .hubHead h3 { min-width:0; }
+body .hubModal[data-k="ench"] .hubBody > div[style*="border"] { background:var(--cell-face)!important; }
+body .panel .card { background:var(--panel-face)!important; border-color:#b89658; padding:18px 12px; line-height:1.5; box-shadow:inset 0 0 0 3px #071d1c,inset 0 0 0 4px #55735c,0 5px #041413!important; }
+body .panel .card.safe { border-color:#8bc499; }
+body .panel .card b { color:var(--coin); }
+body .panel :is(.ach,.jcard,.card) span,body .panel .rbTitle { color:#b8d5c6; }
+#journal .jread { border:3px double #856638; }
+#journal .jread small { color:#655033; }
+body .panel .jch { color:var(--coin); border-color:#7e693f; }
+#btnTut .btGo { background:var(--stone-face); border:1px solid #839961; box-shadow:var(--lip); color:var(--coin); }
+#btnTut.keyTut kbd { background:#fae8b8; border-color:#bf9254; }
+body .panel .ctlBox,#lobby #shopBox { max-width:690px; width:100%; background:var(--panel-face); border:1px solid #9d804f; padding:3px; }
+body .panel .ctlBox summary,#lobby .shopSum { padding:8px; color:var(--coin); }
+body .panel .ctlBox[open],#lobby #shopBox[open] { padding-bottom:14px; }
+body .panel .pauseKeys { padding:10px; max-width:min(600px,100%); }
+body .panel :is(input:not([type=range],[type=checkbox]),select,textarea),#modEd input,#svWrap input { background:#061b1b!important; color:#f1e8cc!important; border:2px solid #668766!important; border-radius:0!important; }
+body .panel a { color:#93dcc1; }
+#notices #toast,#notices #coach { color:var(--paper); background:#0b2524f5; border:1px solid #907243; border-left:3px solid var(--vermilion); border-radius:0; }
+#lobby.hmB { background:linear-gradient(#06151526 10%,#06161582 35%,#061715f2 85%),var(--garden) center top/cover no-repeat,#061715!important; }
+#lobby.hmB > .meta[style*="sticky"] { width:auto!important; margin:10px auto 0!important; min-height:40px; padding:6px 14px; }
+#lobby.hmB #bLang { display:block; min-height:40px; white-space:normal; }
+#lobby.hmB #bLang span { font-size:inherit; white-space:nowrap; }
+#lobby.hmB .bWrap { padding-top:0; }
+#lobby.hmB .bScene { height:clamp(36px,13vh,142px); width:100%; margin:0; }
+#lobby.hmB .bPlay { max-width:640px; }
+#lobby.hmB .modeRow .big,#lobby.hmB #bDaily { text-wrap:balance; }
+#lobby.hmB .bTitle { gap:12px; }
+#lobby.hmB h1 { font-size:clamp(34px,6vw,70px); letter-spacing:4px; }
+#lobby.hmB .mTag,#lobby.hmB #rotHint,#lobby.hmB #todayState { background:#071b1beb; color:#f7e7c1!important; padding:4px 12px; }
+#lobby.hmB #bStart { font-size:clamp(18px,2vw,24px); letter-spacing:1px; white-space:normal; padding:16px 10px; }
+#lobby.hmB .modeRow :is(#bMp,#bDaily,#bEndless),#lobby.hmB .subRow .meta { border:2px solid #628977!important; box-shadow:var(--lip)!important; line-height:1.35; }
+#lobby.hmB #bEndless { --face:linear-gradient(#593d40,#392730); }
+#lobby.hmB #bDaily { --face:linear-gradient(#255365,#173340); }
+#lobby.hmB .bCol { min-width:0; padding:16px 10px; }
+#lobby.hmB .bCol .meta { padding:8px; }
+#lobby.hmB .bFoot > :is(.lobbyDesc,.endlessDesc,.keys) { color:#bbcebf; }
+body .panel > :is(.row,.cxgrid,.blist,.frList,.relicBox,.jlist),body .panel :is(.card,.ach,.jcard,.skin) { max-width:100%; }
+body .panel > .row { max-width:min(100%,760px); }
+@media(max-width:800px) {
+  #lobby.hmB > .meta[style*="sticky"] { position:static!important; margin-top:60px!important; }
+  #lobby.hmB #bLang { font-size:12px; padding:4px 8px; max-width:62vw; }
+  #lobby.hmB #crysBadge { font-size:14px; padding:7px; gap:4px; }
+  #lobby.hmB .bScene { height:clamp(12px,6vh,64px); }
+}
+@media(max-width:600px) {
+  body .hubCard { padding:16px 12px; }
+  body .hubHead { margin-inline:0; padding-inline:0; gap:5px; }
+  body .hubHead h3 { font-size:17px; }
+  body .hubCard .chArrow { width:34px; padding:0; height:84px; font-size:20px; }
+  body .chWrap { gap:4px; }
+  body .hubCard .chCard { display:flex; flex-direction:column; text-align:center; padding:6px; }
+  body .hubCard .chCard canvas { width:110px!important; height:110px!important; }
+  body .hubCard .chCard .hubBtn { font-size:15px; padding:8px; }
+  body .hubCard .hubGrid { gap:6px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body .hubCard .artC { padding:6px; }
+  body .hubCard .artC .hubBtn { font-size:14px; padding:8px 3px; }
+  body .hubCard .artD { padding:6px; gap:6px; }
+  #lobby.hmB .modeRow { grid-template-columns:1fr 1fr; }
+  #lobby.hmB .modeRow #bDaily { grid-column:1/-1!important; }
+  #lobby.hmB .bCol .meta { flex:1 1 30%; min-width:0!important; padding:8px 4px; }
+  #lobby.hmB .bCol .meta span { font-size:12px; }
+  #lobby.hmB .bWrap { gap:10px; }
+  body .panel :is(.jcard,.skin) { width:calc(50% - 6px); }
+  body .panel .meta { min-width:0; }
+  body .panel .card { padding:12px; }
+  #choiceCards .card { width:min(360px,100%); }
+}
+@media(max-height:520px) {
+  #lobby.hmB .bScene { height:14px; }
+  #lobby.hmB h1 { font-size:32px; }
+  body .panel .card { padding:10px; }
+  body .hubHead { margin-bottom:6px; }
+  body .hubCard .hubBtn.big { min-height:40px; padding:8px; }
+  #btnTut .tutGoal { padding:3px; }
+}
+@media(prefers-reduced-motion:reduce) { body .hubModal { animation:none; } }
+html[data-bloom="on"] .artC canvas { filter:drop-shadow(0 0 calc(5px * var(--bloom-power,1)) #77ecad55); }
+html[data-bloom="on"] #lobby .bTitle h1 { filter:drop-shadow(0 0 calc(12px * var(--bloom-power,1)) #f9bc507d); }
+body #modEd { background:var(--panel-face); }
+#modEd h2,#modPick h3,#langPick > div > div:first-child { color:var(--coin)!important; }
+#modEd .mw,#modPick .mw,#svWrap .svCard,#langPick > div,#sysAsk > div { touch-action:pan-y; }
+#langPick > div,#sysAsk > div { overflow:auto; max-height:92dvh; }
+#langPick button:last-child,#svWrap .svX,#modEd #modClose { --face:var(--red-face); }
+#svWrap .svOpt.on,#modEd .big2,#modPick .big2 { --face:var(--gold-face); color:#22190c; border-color:var(--coin); text-shadow:none; }
+#svWrap .svText,#acctInfo { padding:8px; color:var(--leaf); background:#071a1a; border:1px solid #56735a; }
+#mp #mpCode { width:min(244px,100%)!important; background:var(--ink)!important; border-color:#8aa679!important; }
+#mp #mpCode::placeholder { color:#accabd; font-size:16px; letter-spacing:2px; }
+#mp #mpCodeShow { font-size:clamp(26px,9vw,44px)!important; color:#affad6!important; }
+#mp #bMpInvite { margin-inline:auto; }
+body .hubCard :is(#metaShop,#diffRow) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:8px; }
+body .hubCard :is(#metaShop,#diffRow) .meta { min-width:0; padding:9px 6px; }
+body .panel > :is(.ctlBox,.row,.relicBox,.overCard,.overBtns,.overLinks,.jlist,.cxgrid,.bWrap,.pauseKeys),.panel .ctlRow { flex-shrink:0; }
+body .panel :is(.ctlBox,.ctlRow) { touch-action:pan-y; }
+body .panel .ctlRow { margin:auto; padding:0 8px; max-width:100%; }
+body .panel .ctlSize { max-width:min(410px,100%); }
+body .panel .ctlSize input[type=range] { appearance:none; height:26px; margin:4px auto; cursor:pointer; background:linear-gradient(90deg,#7abb8e 0 var(--p,0%),#06201d var(--p,0%)) 50% 50% / 100% 8px no-repeat,linear-gradient(#5f8266,#5f8266) 50% 50% / 100% 12px no-repeat; }
+body .panel .ctlSize input[type=range]::-webkit-slider-thumb { appearance:none; width:17px; height:22px; border:2px solid #382513; background:var(--gold-face); box-shadow:var(--lip); }
+body .panel .ctlSize input[type=range]::-moz-range-thumb { width:15px; height:20px; border:2px solid #382513; background:var(--gold-face); box-shadow:var(--lip); border-radius:0; }
+#pause > .meta:not(.musVolBox) { min-width:min(300px,100%); }
+#pause .pauseKeys button { margin-inline:auto; }
+body .panel :is(#charRow,#diffRow,.hubGrid) .meta[style*="box-shadow"],body .hubCard #diffRow .meta[style*="box-shadow"] { outline-offset:-5px; outline-width:2px; }
+@media(max-height:520px) {
+  #quickStart::before { display:none; }
+  body #quickStart { gap:8px; }
+  #quickStart b { font-size:32px; }
+}
+@media(prefers-reduced-motion:reduce) { body #quickStart button { animation:none; } }
+html:not([data-bloom="on"]) #shopBox.flash { animation:none; outline:2px solid var(--coin); }
+#sysAsk .saYes:enabled { --face:var(--gold-face); color:#26170d!important; text-shadow:none; }
+@media(max-width:600px) {
+  #lobby.hmB #bLang { width:auto; max-width:60vw; line-height:1.35; text-wrap:balance; }
+  #lobby.hmB #crysBadge { flex-wrap:wrap; max-width:33vw; overflow-wrap:anywhere; }
+  .panel > h2 { overflow-wrap:anywhere; }
+  body .panel :is(#bJBack,#bCxBack,#bSkinBack,#bFrBack,#bAchBack,#bBoardBack) { min-width:124px; }
+}
+</style>
 <div id="boot"><b>深淵房間</b><small>ABYSS ROOMS</small><i></i><em>地城生成中…　Loading…</em></div>
 <script>
 /* 資源逾時時提供重試，保留目前的遊戲網址與語言。 */
@@ -473,7 +689,7 @@ setTimeout(function () {
   <div id="crysBadge" title="結晶：買永久升級、角色、神器　紅寶石：解鎖終焉難度、造型"><span id="cbCry"></span><span id="cbRuby"></span></div>
   <button class="meta" id="bLang" translate="no" onclick="ABYSS_LANGPICK()" style="align-self:flex-end">🌐 繁中 / 简中 / English<span class="jaOpt" translate="no"> / 日本語</span> / 한국어</button>
   <div class="bWrap">
-    <div class="bScene" aria-hidden="true"><i class="bStars"></i><i class="bMoon"></i><i class="bGate"></i><i class="bGround"></i><i class="bFire"></i><i class="bHero"></i><i class="bCat"></i></div>
+    <div class="bScene" aria-hidden="true"></div>
     <div class="bTitle">
       <small id="rotHint" class="rotHint">📱 把手機橫過來玩，戰鬥畫面會大很多</small>
       <h1>深淵房間</h1>
@@ -527,11 +743,11 @@ setTimeout(function () {
   <div class="overBtns"><button class="big" id="bRetry">🔄 再來一局</button><button class="meta" id="bShare">📸 分享戰績</button><button class="meta" id="bToComm" style="display:none;border-color:#7affc8;color:#7affc8">📣 轉發到玩家社區</button><button class="meta" id="bAgain">返回主選單</button></div>
   <div class="overSep"></div>
   <div class="overLinks"><a class="overTile" id="oFb" href="credits.html#feedback" target="_blank" rel="noopener"><span class="ic">💬</span><span>提供遊戲意見</span></a><a class="overTile" id="oSup" href="credits.html#support" target="_blank" rel="noopener"><span class="ic">❤</span><span>支持遊戲開發</span></a></div></div>
-<div id="pause" class="panel"><h2>暫停</h2><div id="pauseRelics" class="relicBox"></div><div class="keys pauseKeys"><b id="pauseSkill"></b><span class="kPc">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、M 大地圖、Esc 暫停<button class="meta" id="bKeyTut" style="margin-top:4px;display:block">再看一次按鍵說明</button></span><span class="kTouch"><span>手機：左半邊拖曳移動，右邊按鈕：</span><span class="kRow"><img class="kic" src="art/claude/ui/btn_fire.png" alt=""><span>射擊：按住連射，自動瞄準最近的敵人</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_roll.png" alt=""><span>翻滾：往前衝一段，翻滾中不會受傷</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_swap.png" alt=""><span>換槍：切換身上的武器</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_use.png" alt=""><span>互動：撿東西、開寶箱、買東西（能用時會發亮）</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_skill.png" alt=""><span>技能：角色專屬技能（有的角色才有，數字是冷卻秒數）</span></span><button class="meta" id="bBtnTut" style="margin-top:4px">再看一次按鍵說明</button></span></div><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><div class="musBox"></div><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
+<div id="pause" class="panel"><h2>暫停</h2><div id="pauseRelics" class="relicBox"></div><div class="keys pauseKeys"><b id="pauseSkill"></b><span class="kPc">電腦：WASD 移動、滑鼠瞄準按住射擊、空白鍵翻滾、R 角色技能、Q 換槍、E 互動、M 大地圖、Esc 暫停<button class="meta" id="bKeyTut" style="margin-top:4px;display:block">再看一次按鍵說明</button></span><span class="kTouch"><span>手機：左半邊拖曳移動，右邊按鈕：</span><span class="kRow"><img class="kic" src="art/claude/ui/btn_fire.png?v=moon4" alt=""><span>射擊：按住連射，自動瞄準最近的敵人</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_roll.png?v=moon4" alt=""><span>翻滾：往前衝一段，翻滾中不會受傷</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_swap.png?v=moon4" alt=""><span>換槍：切換身上的武器</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_use.png?v=moon4" alt=""><span>互動：撿東西、開寶箱、買東西（能用時會發亮）</span></span><span class="kRow"><img class="kic" src="art/claude/ui/btn_skill.png?v=moon4" alt=""><span>技能：角色專屬技能（有的角色才有，數字是冷卻秒數）</span></span><button class="meta" id="bBtnTut" style="margin-top:4px">再看一次按鍵說明</button></span></div><button class="big" id="bResume">繼續</button><button class="meta" id="bJournal2" style="border-color:#8ab06a">📖 冒險者手記</button><button class="meta" id="bAch2" style="border-color:#b84a5a">🏆 成就</button><div class="musBox"></div><details class="ctlBox"><summary>📱 操作設定</summary><div class="row ctlRow"></div></details><button class="meta" id="bEndOff" style="display:none;border-color:#7affc8">⇧ 關閉無盡模式（帶走全部結晶、回到大廳）</button><button class="meta" id="bSaveQuit" style="border-color:#ffb84a">💾 存檔並回到大廳（下次可以繼續）</button><button class="meta" id="bQuit">放棄這一局（結晶只留 30%）</button></div>
 
 <div id="relicInfo" hidden><div class="riCard"><button class="riX" id="riX">✕</button><div class="riIcon" id="riIcon"></div><h3 id="riName"></h3><p id="riDesc"></p><small id="riCount" style="color:#a8acc4"></small></div></div>
 <div id="hud-touch">
-  <div class="btn" id="bFire" aria-label="射擊"><img class="bic" src="art/claude/ui/btn_fire.png" alt=""></div><div class="btn" id="bRoll" aria-label="翻滾"><img class="bic" src="art/claude/ui/btn_roll.png" alt=""></div><div class="btn" id="bSwap" aria-label="換槍"><img class="bic" src="art/claude/ui/btn_swap.png" alt=""></div><div class="btn" id="bUse" aria-label="互動"><img class="bic" src="art/claude/ui/btn_use.png" alt=""></div><div class="btn" id="bSkill" aria-label="技能"><img class="bic" src="art/claude/ui/btn_skill.png" alt=""><span class="bsk"></span></div><div class="btn" id="bPause" aria-label="暫停">❚❚</div>
+  <div class="btn" id="bFire" aria-label="射擊"><img class="bic" src="art/claude/ui/btn_fire.png?v=moon4" alt=""></div><div class="btn" id="bRoll" aria-label="翻滾"><img class="bic" src="art/claude/ui/btn_roll.png?v=moon4" alt=""></div><div class="btn" id="bSwap" aria-label="換槍"><img class="bic" src="art/claude/ui/btn_swap.png?v=moon4" alt=""></div><div class="btn" id="bUse" aria-label="互動"><img class="bic" src="art/claude/ui/btn_use.png?v=moon4" alt=""></div><div class="btn" id="bSkill" aria-label="技能"><img class="bic" src="art/claude/ui/btn_skill.png?v=moon4" alt=""><span class="bsk"></span></div><div class="btn" id="bPause" aria-label="暫停">❚❚</div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 
@@ -547,7 +763,7 @@ setTimeout(function () {
 <div id="codex" class="panel"><h2>📚 收藏圖鑑</h2><small id="cxInfo"></small><div class="row" id="cxTabs"></div><div id="cxRead" class="cxread" style="display:none"></div><div id="cxList" class="cxgrid"></div><button class="meta" id="bCxBack">返回</button></div>
 <div id="board" class="panel"><h2>🥇 本週排行：單局帶回最多結晶</h2><small id="boardInfo"></small><div class="row"><button class="meta btab" id="bBoardN">一般模式</button><button class="meta btab" id="bBoardE">無盡模式</button><button class="meta btab" id="bBoardD">📅 今日挑戰</button><button class="meta btab" id="bBoardS" style="display:none">◆ 系統・結晶</button><button class="meta btab" id="bBoardL" style="display:none">◆ 系統・輪數</button></div><div id="boardList" class="blist"></div><div class="row" style="align-items:center"><input id="boardName" maxlength="12" placeholder="玩家名稱（全服唯一）" autocomplete="off" spellcheck="false" style="font:inherit;font-size:16px;width:200px;padding:8px 10px;border-radius:8px;border:1px solid #33385a;background:#11131f;color:#fff;user-select:text;-webkit-user-select:text"><button class="meta" id="bBoardName">儲存名稱</button></div><small id="boardMsg"></small><small class="boardRule">名稱全服唯一（排行榜和玩家社區共用）・第一次取名後 7 天能改一次</small><button class="meta" id="bBoardBack">返回</button></div>
 <div id="ach" class="panel"><h2>🏆 成就</h2><small id="achInfo"></small><div id="achList" class="jlist"></div><button class="meta" id="bAchBack">返回</button></div>
-<script src="i18n.js?v=202612181630"></script>
+<script src="i18n.js?v=202612181735"></script>
 <script>
 /* 本機語言先於資料表執行，其餘字典留到連線再載。斷線失敗後可重試。 */
 (function () {
@@ -556,7 +772,7 @@ setTimeout(function () {
     if (window["ABYSS_" + code.toUpperCase()] || pending[code] || Date.now() < retry[code]) return;
     var s = document.createElement("script");
     pending[code] = true;
-    s.src = "lang/" + code + ".js?v=202612181630";
+    s.src = "lang/" + code + ".js?v=202612181735";
     s.onerror = function () { pending[code] = false; retry[code] = Date.now() + 10000; s.remove(); };
     document.head.appendChild(s);
   }
@@ -564,16 +780,16 @@ setTimeout(function () {
   window.ABYSS_LOADJA = function () { late("ja"); };
   window.ABYSS_LOADKO = function () { late("ko"); };
   if (["en", "zhs", "ja", "ko"].indexOf(lang) >= 0) {
-    document.write('<script src="lang/' + lang + '.js?v=202612181630"><\/script>');
+    document.write('<script src="lang/' + lang + '.js?v=202612181735"><\/script>');
   }
 })();
 </script>
-<script src="data.js?v=202612181630"></script>
-<script src="lore.js?v=202612181630"></script>
-<script src="achieve.js?v=202612181630"></script>
-<script src="skins.js?v=202612181630"></script>
-<script src="gen.js?v=202612181630"></script>
-<script src="net.js?v=202612181630"></script>
-<script src="game.js?v=202612181630"></script>
+<script src="data.js?v=202612181735"></script>
+<script src="lore.js?v=202612181735"></script>
+<script src="achieve.js?v=202612181735"></script>
+<script src="skins.js?v=202612181735"></script>
+<script src="gen.js?v=202612181735"></script>
+<script src="net.js?v=202612181735"></script>
+<script src="game.js?v=202612181735"></script>
 </body>
 </html>
