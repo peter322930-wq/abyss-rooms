@@ -3,3 +3,6 @@
 *.cjs text eol=lf
 *.json text eol=lf
 Play-Abyss.cmd text eol=crlf
+index.html text eol=lf
+credits.html text eol=lf
+manifest.webmanifest text eol=lf
