@@ -35,6 +35,7 @@ function hurtPlayer(n, src = "mob") {
   if (G.R?.god) return;   // 12-07 創造模式（只在特效測試網址有入口，15_main.js）：無敵
   if (src === "mob") coach("roll", isTouch ? "💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷" : "💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷");   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.jumpT > 0 || G.P.down || !simOn()) return;   /* 12-04 反重力推進器在空中不會被打 */
+  globalThis.window?.MoonSkins?.hit(G.P, G.R);
   G.P.medT = 0;   // 12-05 被打中斷冥想
   if ((G.P.mossSh ?? 0) > 0 && src !== "dot" && n > 0) { G.P.mossSh = 0; G.P.inv = 0.6; burst(G.P.x, G.P.y, "#8ad07a", 16); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: "🌿 苔甲擋下", c: "#a8e07a", life: 0.8 }); SFX.hit(); return; }   // 12-13 苔石守衛三件
   if ((G.P.gold ?? 0) > 0 && src !== "dot" && n > 0) { G.P.gold--; G.P.inv = 0.6; burst(G.P.x, G.P.y, "#ffd25a", 14); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `🛡 金身擋下（剩 ${G.P.gold}）`, c: "#ffd25a", life: 0.8 }); SFX.hit(); return; }   // 12-05 試煉祝福「金身」

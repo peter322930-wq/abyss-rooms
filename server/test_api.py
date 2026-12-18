@@ -3,6 +3,9 @@ import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 tmp = tempfile.mkdtemp()
 os.environ["ABYSS_DATA"] = os.path.join(tmp, "acc.json"); os.environ["ABYSS_LOG"] = os.path.join(tmp, "log.txt"); os.environ["ABYSS_BOARD"] = os.path.join(tmp, "board.json"); os.environ["ABYSS_RUNS"] = os.path.join(tmp, "runs.jsonl"); os.environ["ABYSS_COMM_DB"] = os.path.join(tmp, "comm.db"); os.environ["ABYSS_COMM_IMG"] = os.path.join(tmp, "img")
+os.environ["ABYSS_DAILY"] = os.path.join(tmp, "daily.json")
+os.environ["ABYSS_SURVEY"] = os.path.join(tmp, "survey.jsonl")
+os.environ["ABYSS_REF"] = os.path.join(tmp, "ref.jsonl")
 sys.path.insert(0, HERE)
 import abyss_api as A  # noqa: E402
 
@@ -91,6 +94,38 @@ c, j = call("buy", acct=acct, kind="skin", id="lantern")
 check("skin: ruby skin bought when rubies are enough", c == 200 and j["meta"]["rubySpent"] == sp0 + 3 and A.rubies_of(A.DB["acct"][acct]["meta"]) == r2 - 3, (c, r2, j.get("meta", {}).get("rubySpent")))
 c, j = call("set", acct=acct, skin="frost")
 check("skin: cannot wear an outfit not bought", j["meta"]["skin"] != "frost", j["meta"]["skin"])
+
+# Reissued skins keep the original account keys. Exercise real prices and a saved
+# account with no rubies left, using only the temporary database above.
+returning = ("foxfire", "stardust", "lily")
+_, buyer = call("new", migrate={"crystals": 200})
+buyer_id = buyer["acct"]
+wallet = A.DB["acct"][buyer_id]["meta"]
+wallet["stats"] = A.DB["acct"][acct]["meta"]["stats"].copy()
+earned = A.rubies_of(wallet)
+check("skin: test account earned at least 15 rubies", earned >= 15, earned)
+wallet["rubySpent"] = earned - 4
+for skin in returning:
+    c, j = call("set", acct=buyer_id, skin=skin)
+    check(f"skin: {skin} locked before purchase", c == 200 and j["meta"]["skin"] == "explorer")
+    c, j = call("buy", acct=buyer_id, kind="skin", id=skin, price=0)
+    check(f"skin: {skin} refused at four rubies", c == 400 and not wallet["skins"].get(skin)
+          and wallet["rubySpent"] == earned - 4 and wallet["crystals"] == 200, j)
+wallet["rubySpent"] = earned - 15
+for i, skin in enumerate(returning, 1):
+    c, j = call("buy", acct=buyer_id, kind="skin", id=skin, price=0)
+    check(f"skin: {skin} costs five rubies", c == 200 and j["meta"]["skins"].get(skin)
+          and j["meta"]["skin"] == skin and A.rubies_of(wallet) == 15 - 5 * i and wallet["crystals"] == 200, j)
+with open(A.DATA_FILE, encoding="utf-8") as saved:
+    A.DB["acct"][buyer_id] = json.load(saved)["acct"][buyer_id]
+for skin in returning:
+    c, j = call("set", acct=buyer_id, skin=skin)
+    check(f"skin: saved owner can equip {skin}", c == 200 and j["meta"]["skin"] == skin
+          and j["meta"]["rubySpent"] == earned and j["meta"]["crystals"] == 200, j)
+    c, j = call("buy", acct=buyer_id, kind="skin", id=skin)
+    check(f"skin: {skin} repeat request free at zero rubies", c == 200 and j["meta"]["skins"].get(skin)
+          and j["meta"]["rubySpent"] == earned and j["meta"]["crystals"] == 200, j)
+
 # 12-02 weekly board + nickname
 c, j = call("board")
 check("board: public view without account", c == 200 and isinstance(j["normal"], list) and "normalRank" not in j, j)
@@ -153,9 +188,6 @@ check("ultra: no best, wins, or per-run stats; codex merged", um["best"] == 0 an
 check("ultra: run count still increments", um["runs"] == 2, um["runs"])
 check("ultra: analytics log retains srvDiff", '"srvDiff": "ultra"' in open(os.environ["ABYSS_RUNS"], encoding="utf-8").read())
 # 12-03 每日挑戰：普通難度才算；通關的依伺服器量的時間排、比沒通關的前面；每個帳號只留當天最好的一局
-os.environ.setdefault("ABYSS_DAILY", os.path.join(os.path.dirname(os.environ["ABYSS_BOARD"]), "daily_test.json"))
-A.DAILY_FILE = os.environ["ABYSS_DAILY"]
-if os.path.exists(A.DAILY_FILE): os.remove(A.DAILY_FILE)
 c, d1 = call("new"); da = d1["acct"]; c, d2 = call("new"); db_ = d2["acct"]
 c, s = call("start", acct=da, endless=False, diff="normal", daily=True); ra = s["run"]
 check("daily: run tagged with today", A.DB["acct"][da]["runs"][ra].get("daily") == A._day_key(), A.DB["acct"][da]["runs"][ra])

@@ -146,6 +146,10 @@ function draw() {
   if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
   drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
+  // 同房隊友各自施法。演出置於角色、掉落物與彈幕下方。
+  if (globalThis.window?.MoonSkins) for (const p of G.PL) {
+    if ((p.skillT > 0 || p.skillCd > 0) && here(p)) window.MoonSkins.spells.draw(cx, p, DATA.chars[p.char], G.bloomK, G.lowFx, G.particleTier, CTRL.dimFlash);
+  }
   for (const it of G.pickups) drawItem(it);
   drawPortals();   /* 12-04 傳送槍 */ drawBholes();   /* 12-05 引力干涉炮 */
   drawStoryFx();

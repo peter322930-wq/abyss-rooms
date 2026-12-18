@@ -2919,6 +2919,7 @@ function hurtPlayer(n, src = "mob") {
   if (G.R?.god) return;   // 12-07 創造模式（只在特效測試網址有入口，15_main.js）：無敵
   if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.jumpT > 0 || G.P.down || !simOn()) return;   /* 12-04 反重力推進器在空中不會被打 */
+  globalThis.window?.MoonSkins?.hit(G.P, G.R);
   G.P.medT = 0;   // 12-05 被打中斷冥想
   if ((G.P.mossSh ?? 0) > 0 && src !== "dot" && n > 0) { G.P.mossSh = 0; G.P.inv = 0.6; burst(G.P.x, G.P.y, "#8ad07a", 16); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("🌿 苔甲擋下"), c: "#a8e07a", life: 0.8 }); SFX.hit(); return; }   // 12-13 苔石守衛三件
   if ((G.P.gold ?? 0) > 0 && src !== "dot" && n > 0) { G.P.gold--; G.P.inv = 0.6; burst(G.P.x, G.P.y, "#ffd25a", 14); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L`🛡 金身擋下（剩 ${G.P.gold}）`, c: "#ffd25a", life: 0.8 }); SFX.hit(); return; }   // 12-05 試煉祝福「金身」
@@ -3572,7 +3573,11 @@ function useSkill() {
       const parts = []; if (q.hp > hb) parts.push(`+${q.hp - hb} ❤`); if ((q.shield ?? 0) > sb) parts.push(`+${q.shield - sb} 🛡`); if (mpGain > 0) parts.push(`+${mpGain} MP`);
       G.texts.push({ x: q.x, y: q.y - 42, t: parts.length ? parts.join(" ") : _L("已滿"), c: "#ffb0c0", life: 1.2 }); }
   }
-  burst(G.P.x, G.P.y, c.color, 20); playFx(G.P.skin, "skill", G.P.x, G.P.y); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L`${c.icon} ${c.skill}！`, c: c.color, life: 1.2 }); beep(520, 0.2, "triangle", 0.06, 300);
+  playFx(G.P.skin, "skill", G.P.x, G.P.y);
+  if (!globalThis.window?.MoonSkins?.has(G.P.skin)) {
+    burst(G.P.x, G.P.y, c.color, 20); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L`${c.icon} ${c.skill}！`, c: c.color, life: 1.2 });
+  }
+  beep(520, 0.2, "triangle", 0.06, 300);
 }
 function placePet(p) {
   const pt = p.pet; if (!pt) return;
@@ -3882,6 +3887,11 @@ function fxPart(o) { o.l0 = o.life; if (G.parts.length < (G.particleCap ?? 420))
 function playFx(skin, kind, x, y) {
   const S = SKINS[skin]; if (!S) return; const f = S.fx, C = f.c, pick = (i) => C[i % C.length], sh = f.shape === "sq" ? null : f.shape;
   if (NET.role === "host" && NET.kfx.length < 30) { const f = /** @type {any} */ ([skin, kind, Math.round(x), Math.round(y)]); f.rm = G.room; NET.kfx.push(f); }
+  // 專屬技能由角色繪圖依施放時間播放。翻滾與清房仍走共用的粒子上限。
+  if (globalThis.window?.MoonSkins?.has(skin)) {
+    window.MoonSkins.fx(skin, kind, x, y, fxPart);
+    return;
+  }
   if (kind === "roll") { for (let i = 0; i < (skin === "prism" ? 4 : 2); i++) fxPart({ x: x + (Math.random() - 0.5) * 10, y: y + 6 + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 20, life: skin === "ninja" ? 0.7 : 0.45, c: pick(i + (Math.random() * 9 | 0)), s: skin === "ninja" ? 9 : 4, sh: skin === "ninja" ? "smoke" : sh }); return; }
   if (kind === "clear") { for (let i = 0; i < 10; i++) fxPart({ x: x + (Math.random() - 0.5) * 26, y: y + 8, vx: (Math.random() - 0.5) * 30, vy: -60 - Math.random() * 60, life: 0.9, c: pick(i), s: 4, sh }); return; }
   // skill: a ring of the outfit's shapes flying out, plus an inner sparkle; a few outfits get their own extra
@@ -3912,6 +3922,40 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
   }
 }
 let skinPending = false;
+// 卡片與大圖從同一張原畫圖集裁切，不另載舊造型檔。
+function skinPortraitCanvas(k, width, height) {
+  const canvas = document.createElement("canvas"), moon = window.MoonSkins;
+  canvas.width = width; canvas.height = height;
+  canvas.setAttribute("aria-hidden", "true");
+  const paint = () => {
+    const ctx = canvas.getContext("2d");
+    if (moon?.ready) moon.portrait(ctx, k, 0, 0, width, height);
+    else {
+      ctx.font = Math.round(width * .55) + "px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(SKINS[k].icon, width / 2, height / 2);
+    }
+  };
+  if (moon && !moon.ready) moon.loaded.then(paint, paint);
+  else paint();
+  return canvas;
+}
+function showSkinPortrait(k) {
+  if ($("skinPortrait")) return;
+  const dialog = document.createElement("dialog"), bar = document.createElement("div");
+  const label = document.createElement("b"), close = document.createElement("button");
+  dialog.id = "skinPortrait"; dialog.setAttribute("aria-label", SKINS[k].name);
+  label.textContent = SKINS[k].name;
+  close.className = "meta"; close.textContent = _L("返回");
+  bar.append(label, close);
+  dialog.append(skinPortraitCanvas(k, 640, 768), bar);
+  document.body.appendChild(dialog);
+  close.onclick = () => dialog.close();
+  dialog.onkeydown = (e) => e.stopPropagation();
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+}
 // 線上購買本身就會穿上，僅等候伺服器確認，避免連點和多送一次 set。
 async function requestSkin(k, own) {
   if (skinPending) return;
@@ -3940,7 +3984,7 @@ function renderSkins() {
   for (const [k, S] of Object.entries(SKINS)) {
     const own = S.cost === 0 || meta.skins[k], b = document.createElement("button"); b.className = "skin" + (k === cur ? " on" : "") + (S.cur === "r" ? " rare" : "");
     b.dataset.skin = k; b.disabled = skinPending; b.setAttribute("aria-pressed", String(k === cur));
-    const img = ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612181937" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
+    const img = S.theme ? "" : ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612181937" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
     const price = S.cur === "r" ? `🔴${S.cost}` : `💎${S.cost}`;
     b.innerHTML = `<div class="pv">${img}</div><b>${S.icon} ${S.name}</b><span>${k === cur ? _L("✔ 穿著中") : own ? _L("點一下換上") : _L`${price} 購買`}</span><small>${S.desc}</small>`;
     b.onclick = () => {
@@ -3956,7 +4000,16 @@ function renderSkins() {
       if (S.cur === "r") meta.rubySpent = (meta.rubySpent || 0) + S.cost; else meta.crystals -= S.cost;
       meta.skins[k] = true; meta.skin = k; saveNow(); SFX.pick(); renderSkins();
     };
-    box.appendChild(b);
+    if (S.theme) {
+      const slot = document.createElement("div"), view = document.createElement("button");
+      slot.className = "moonSkin " + S.theme;
+      b.querySelector(".pv").appendChild(skinPortraitCanvas(k, 240, 240));
+      view.className = "portraitButton"; view.textContent = _L("查看立繪");
+      view.setAttribute("aria-label", S.name + " · " + view.textContent);
+      view.onclick = () => showSkinPortrait(k);
+      slot.append(b, view);
+      box.insertBefore(slot, box.querySelector(":scope > .skin"));
+    } else box.appendChild(b);
   }
 }
 onClick("bSkins", () => { G.panelFrom = "lobby"; renderSkins(); setState("skins"); }); onClick("bSkinBack", () => { renderLobby(); setState("lobby"); });
@@ -5988,6 +6041,10 @@ function draw() {
   if (gfxOn()) { gfxDust(); gfxShadows(); }
   // pickups
   drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
+  // 同房隊友各自施法。演出置於角色、掉落物與彈幕下方。
+  if (globalThis.window?.MoonSkins) for (const p of G.PL) {
+    if ((p.skillT > 0 || p.skillCd > 0) && here(p)) window.MoonSkins.spells.draw(cx, p, DATA.chars[p.char], G.bloomK, G.lowFx, G.particleTier, CTRL.dimFlash);
+  }
   for (const it of G.pickups) drawItem(it);
   drawPortals();   /* 12-04 傳送槍 */ drawBholes();   /* 12-05 引力干涉炮 */
   drawStoryFx();
@@ -6923,28 +6980,32 @@ function drawPlayerStatus() {
   if (P.burnT > 0) for (let i = 0; i < 3; i++) { const fx = P.x - 8 + i * 8, h = 8 + 4 * Math.sin(t * 12 + i * 2); cx.fillStyle = "rgba(255,120,40,0.85)"; cx.fillRect(Math.round(fx - 2), Math.round(P.y - 18 - h), 4, Math.round(h)); cx.fillStyle = "#ffd25a"; cx.fillRect(Math.round(fx - 1), Math.round(P.y - 18 - h * 0.5), 2, Math.round(h * 0.5)); }
   if (P.grabId) { cx.strokeStyle = "#3f9a3a"; cx.lineWidth = 3; for (let i = 0; i < 3; i++) { const y0 = P.y - 12 + i * 10, ph = t * 3 + i; cx.beginPath(); cx.ellipse(P.x, y0, 15, 5, Math.sin(ph) * 0.2, 0, TAU); cx.stroke(); } cx.fillStyle = "#7ad45a"; for (let i = 0; i < 4; i++) cx.fillRect(Math.round(P.x - 14 + i * 9), Math.round(P.y - 14 + (i % 2) * 14), 3, 3); }
 }
-function drawHeldWeapon(w, ws, sw) {
+function drawHeldWeapon(w, ws, sw, moon = false) {
     drawSwingTrail(w, sw);
-    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
-    else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
+    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
+    else { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
 }
 function drawPlayerBody() {
+  const moon = globalThis.window?.MoonSkins?.ready && window.MoonSkins.has(G.P.skin), tall = moon && !(G.P.rollT > 0);
   if (G.PL.length > 1) {   // co-op marker: colored ring + name; downed players are a grey ghost
     cx.strokeStyle = G.P.col; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 13, 15, 6, 0, 0, TAU); cx.stroke();
     { /* 12-04 主人：頭頂標籤放大成 P1～P4 色塊（大家才分得清誰是誰），自己那個多一個小箭頭 */
-      const tag = (String(G.P.name).match(/P\d/) ?? [G.P.name])[0], ty = G.P.y - 37;
+      const tag = (String(G.P.name).match(/P\d/) ?? [G.P.name])[0], ty = G.P.y - (tall ? 54 : 37);
       cx.font = "bold 12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(tag).width + 8; cx.globalAlpha = 0.85;   /* 不擋畫面：小色塊、半透明 */
       cx.fillStyle = G.P.col; cx.fillRect(G.P.x - w / 2, ty - 7, w, 14);
       cx.fillStyle = "#0b0c14"; cx.fillText(tag, G.P.x, ty + 1);
       if (G.P === G.ME) { cx.fillStyle = G.P.col; cx.beginPath(); cx.moveTo(G.P.x - 4, ty + 7); cx.lineTo(G.P.x + 4, ty + 7); cx.lineTo(G.P.x, ty + 11); cx.closePath(); cx.fill(); }
       cx.globalAlpha = 1; cx.textBaseline = "alphabetic"; cx.font = "11px Cubic11, sans-serif"; }
-    if (G.P.down) { cx.globalAlpha = 0.45; const ps = (G.P.skin && spr(`player/skin_${G.P.skin}_hurt`)) || spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText(_L("倒下"), G.P.x, G.P.y + 32); return; }
+    if (G.P.down) { cx.globalAlpha = 0.45;
+      if (moon) window.MoonSkins.portrait(cx, G.P.skin, G.P.x - 24, G.P.y - 40, 48, 54);
+      else { const ps = (G.P.skin && spr(`player/skin_${G.P.skin}_hurt`)) || spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } }
+      cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText(_L("倒下"), G.P.x, G.P.y + 32); return; }
   }
   if (G.P.inv > 0) {
     // 以腳下的固定亮圈表示無敵，減閃模式下不反覆隱藏玩家。
-    if (CTRL.dimFlash) {
+    if (CTRL.dimFlash || moon) {
       cx.strokeStyle = "#a5efff"; cx.lineWidth = 2; cx.beginPath();
-      cx.ellipse(G.P.x, G.P.y + 12, 18, 7, 0, 0, TAU); cx.stroke();
+      cx.ellipse(G.P.x, G.P.y + 12, moon ? 21 : 18, 7, 0, 0, TAU); cx.stroke();
     } else if (Math.floor(performance.now() / 70) % 2) return;
   }
   const w = weapon();
@@ -6953,16 +7014,17 @@ function drawPlayerBody() {
   { const au = SKINS[G.P.skin]?.fx?.aura; if (au) { if (G.bloomK) moonGlow(G.P.x, G.P.y, 40, au, .32 + .06 * Math.sin(performance.now() * .003)); if (G.P.skin === "lantern" && canEmitAmbient() && Math.random() < 0.08) G.parts.push({ x: G.P.x + (Math.random() - 0.5) * 30, y: G.P.y - 6, vx: (Math.random() - 0.5) * 20, vy: -15, life: 1.2, c: "#e8ff90", s: 3, sh: "firefly" }); } }
   if (ps) {
     const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w;   // 11-30: 48x48 detailed skins are drawn 1:1
-    cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
+    cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, tall ? 16 : 12, 5, 0, 0, TAU); cx.fill();
     const ws = wSpr(G.P.weapons[G.P.wi]), sw = swingPose(w);
     // 朝上舉槍時人物在槍身前，讓兜帽與雙眼不會整個被槍托蓋住。
-    const behind = !w.melee && Math.sin(G.P.aim) < -.73;
-    if (behind) drawHeldWeapon(w,ws,sw);
-    blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
+    const behind = moon ? Math.sin(G.P.aim) < -.47 : !w.melee && Math.sin(G.P.aim) < -.73;
+    if (behind) drawHeldWeapon(w,ws,sw,moon);
+    if (moon) window.MoonSkins.draw(cx, G.P, G.R, G.bloomK, G.lowFx);
+    else blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
     if (!(G.P.rollT > 0)) drawArmOn(G.P, G.P.x, G.P.y);   // 12-13 身上穿的盔甲
     if (G.P.mossSh > 0) { cx.strokeStyle = "rgba(138,208,122,0.85)"; cx.lineWidth = 2; cx.setLineDash([4, 3]); cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 11, 0, TAU); cx.stroke(); cx.setLineDash([]); }   // 苔甲
-    if (!behind) drawHeldWeapon(w,ws,sw);
-    if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 7, 0, TAU); cx.stroke(); }
+    if (!behind) drawHeldWeapon(w,ws,sw,moon);
+    if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y - (tall ? 12 : 0), tall ? 30 : G.P.r + 7, 0, TAU); cx.stroke(); }
     if (G.P.buffT > 0) { cx.strokeStyle = "rgba(184,168,255,0.7)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 10, 0, TAU); cx.stroke(); }
     return;
   }
@@ -9294,7 +9356,8 @@ function drawHubPlayer() {
   const sk = ownedSkin(meta.skin), pose = HUB.moving ? "walk" : "idle", ps = (sk && sk !== "explorer" && spr(`player/skin_${sk}_${pose}`)) || spr("player/player_" + pose);
   const c = DATA.chars[ownedChar(meta.char)]; cx.strokeStyle = c?.color ?? "#4a8aff"; cx.lineWidth = 2; cx.globalAlpha = 0.6; cx.beginPath(); cx.ellipse(HUB.x, HUB.y + 13, 15, 6, 0, 0, TAU); cx.stroke(); cx.globalAlpha = 1;
   cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(HUB.x, HUB.y + 12, 12, 5, 0, 0, TAU); cx.fill();
-  if (ps) { const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w; blit(ps, HUB.x, HUB.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, animF(HUB.moving ? 10 : 3), dw, HUB.face < 0); drawArmOn({ arm: armWear(), armHide: !!meta.armHide }, HUB.x, HUB.y); }   /* 12-13 穿著的盔甲 */
+  if (globalThis.window?.MoonSkins?.hub(cx, HUB, sk, G.bloomK, G.lowFx)) drawArmOn({ arm: armWear(), armHide: !!meta.armHide }, HUB.x, HUB.y);
+  else if (ps) { const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w; blit(ps, HUB.x, HUB.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, animF(HUB.moving ? 10 : 3), dw, HUB.face < 0); drawArmOn({ arm: armWear(), armHide: !!meta.armHide }, HUB.x, HUB.y); }   /* 12-13 穿著的盔甲 */
   else { cx.fillStyle = "#4a8aff"; cx.beginPath(); cx.arc(HUB.x, HUB.y, 12, 0, TAU); cx.fill(); }
 }
 

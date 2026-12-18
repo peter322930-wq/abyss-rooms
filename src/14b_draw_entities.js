@@ -262,28 +262,32 @@ function drawPlayerStatus() {
   if (P.burnT > 0) for (let i = 0; i < 3; i++) { const fx = P.x - 8 + i * 8, h = 8 + 4 * Math.sin(t * 12 + i * 2); cx.fillStyle = "rgba(255,120,40,0.85)"; cx.fillRect(Math.round(fx - 2), Math.round(P.y - 18 - h), 4, Math.round(h)); cx.fillStyle = "#ffd25a"; cx.fillRect(Math.round(fx - 1), Math.round(P.y - 18 - h * 0.5), 2, Math.round(h * 0.5)); }
   if (P.grabId) { cx.strokeStyle = "#3f9a3a"; cx.lineWidth = 3; for (let i = 0; i < 3; i++) { const y0 = P.y - 12 + i * 10, ph = t * 3 + i; cx.beginPath(); cx.ellipse(P.x, y0, 15, 5, Math.sin(ph) * 0.2, 0, TAU); cx.stroke(); } cx.fillStyle = "#7ad45a"; for (let i = 0; i < 4; i++) cx.fillRect(Math.round(P.x - 14 + i * 9), Math.round(P.y - 14 + (i % 2) * 14), 3, 3); }
 }
-function drawHeldWeapon(w, ws, sw) {
+function drawHeldWeapon(w, ws, sw, moon = false) {
     drawSwingTrail(w, sw);
-    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
-    else { cx.save(); cx.translate(G.P.x, G.P.y + 2); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
+    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
+    else { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
 }
 function drawPlayerBody() {
+  const moon = globalThis.window?.MoonSkins?.ready && window.MoonSkins.has(G.P.skin), tall = moon && !(G.P.rollT > 0);
   if (G.PL.length > 1) {   // co-op marker: colored ring + name; downed players are a grey ghost
     cx.strokeStyle = G.P.col; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 13, 15, 6, 0, 0, TAU); cx.stroke();
     { /* 12-04 主人：頭頂標籤放大成 P1～P4 色塊（大家才分得清誰是誰），自己那個多一個小箭頭 */
-      const tag = (String(G.P.name).match(/P\d/) ?? [G.P.name])[0], ty = G.P.y - 37;
+      const tag = (String(G.P.name).match(/P\d/) ?? [G.P.name])[0], ty = G.P.y - (tall ? 54 : 37);
       cx.font = "bold 12px Cubic11, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; const w = cx.measureText(tag).width + 8; cx.globalAlpha = 0.85;   /* 不擋畫面：小色塊、半透明 */
       cx.fillStyle = G.P.col; cx.fillRect(G.P.x - w / 2, ty - 7, w, 14);
       cx.fillStyle = "#0b0c14"; cx.fillText(tag, G.P.x, ty + 1);
       if (G.P === G.ME) { cx.fillStyle = G.P.col; cx.beginPath(); cx.moveTo(G.P.x - 4, ty + 7); cx.lineTo(G.P.x + 4, ty + 7); cx.lineTo(G.P.x, ty + 11); cx.closePath(); cx.fill(); }
       cx.globalAlpha = 1; cx.textBaseline = "alphabetic"; cx.font = "11px Cubic11, sans-serif"; }
-    if (G.P.down) { cx.globalAlpha = 0.45; const ps = (G.P.skin && spr(`player/skin_${G.P.skin}_hurt`)) || spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText("倒下", G.P.x, G.P.y + 32); return; }
+    if (G.P.down) { cx.globalAlpha = 0.45;
+      if (moon) window.MoonSkins.portrait(cx, G.P.skin, G.P.x - 24, G.P.y - 40, 48, 54);
+      else { const ps = (G.P.skin && spr(`player/skin_${G.P.skin}_hurt`)) || spr("player/player_hurt") || spr("player/player_idle"); if (ps) blit(ps, G.P.x, G.P.y, 0, 46, G.P.face < 0, tinted(ps, "#8a8a9a")); else { cx.fillStyle = "#666"; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r, 0, TAU); cx.fill(); } }
+      cx.globalAlpha = 1; cx.fillStyle = "#ff8a8a"; cx.fillText("倒下", G.P.x, G.P.y + 32); return; }
   }
   if (G.P.inv > 0) {
     // 以腳下的固定亮圈表示無敵，減閃模式下不反覆隱藏玩家。
-    if (CTRL.dimFlash) {
+    if (CTRL.dimFlash || moon) {
       cx.strokeStyle = "#a5efff"; cx.lineWidth = 2; cx.beginPath();
-      cx.ellipse(G.P.x, G.P.y + 12, 18, 7, 0, 0, TAU); cx.stroke();
+      cx.ellipse(G.P.x, G.P.y + 12, moon ? 21 : 18, 7, 0, 0, TAU); cx.stroke();
     } else if (Math.floor(performance.now() / 70) % 2) return;
   }
   const w = weapon();
@@ -292,16 +296,17 @@ function drawPlayerBody() {
   { const au = SKINS[G.P.skin]?.fx?.aura; if (au) { if (G.bloomK) moonGlow(G.P.x, G.P.y, 40, au, .32 + .06 * Math.sin(performance.now() * .003)); if (G.P.skin === "lantern" && canEmitAmbient() && Math.random() < 0.08) G.parts.push({ x: G.P.x + (Math.random() - 0.5) * 30, y: G.P.y - 6, vx: (Math.random() - 0.5) * 20, vy: -15, life: 1.2, c: "#e8ff90", s: 3, sh: "firefly" }); } }
   if (ps) {
     const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w;   // 11-30: 48x48 detailed skins are drawn 1:1
-    cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 12, 5, 0, 0, TAU); cx.fill();
+    cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, tall ? 16 : 12, 5, 0, 0, TAU); cx.fill();
     const ws = wSpr(G.P.weapons[G.P.wi]), sw = swingPose(w);
     // 朝上舉槍時人物在槍身前，讓兜帽與雙眼不會整個被槍托蓋住。
-    const behind = !w.melee && Math.sin(G.P.aim) < -.73;
-    if (behind) drawHeldWeapon(w,ws,sw);
-    blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
+    const behind = moon ? Math.sin(G.P.aim) < -.47 : !w.melee && Math.sin(G.P.aim) < -.73;
+    if (behind) drawHeldWeapon(w,ws,sw,moon);
+    if (moon) window.MoonSkins.draw(cx, G.P, G.R, G.bloomK, G.lowFx);
+    else blit(ps, G.P.x, G.P.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, G.P.rollT > 0 ? Math.max(0, Math.floor((0.24 - (G.P.rollT % 0.24)) / 0.24 * ps.frames)) % ps.frames : animF(moving ? 10 : 3), dw, G.P.face < 0);
     if (!(G.P.rollT > 0)) drawArmOn(G.P, G.P.x, G.P.y);   // 12-13 身上穿的盔甲
     if (G.P.mossSh > 0) { cx.strokeStyle = "rgba(138,208,122,0.85)"; cx.lineWidth = 2; cx.setLineDash([4, 3]); cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 11, 0, TAU); cx.stroke(); cx.setLineDash([]); }   // 苔甲
-    if (!behind) drawHeldWeapon(w,ws,sw);
-    if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 7, 0, TAU); cx.stroke(); }
+    if (!behind) drawHeldWeapon(w,ws,sw,moon);
+    if (G.P.shield > 0) { cx.strokeStyle = `rgba(122,208,255,${0.25 + 0.1 * G.P.shield})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y - (tall ? 12 : 0), tall ? 30 : G.P.r + 7, 0, TAU); cx.stroke(); }
     if (G.P.buffT > 0) { cx.strokeStyle = "rgba(184,168,255,0.7)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(G.P.x, G.P.y, G.P.r + 10, 0, TAU); cx.stroke(); }
     return;
   }

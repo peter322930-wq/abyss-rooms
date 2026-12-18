@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#071a1c">
 <!-- 12-05 載入加速：網頁一到就開始抓美術（manifest／atlas 和大圖），不用等 game.js 下載完；遊戲在 00_setup 接手。版本號跟著 game.js?v= 一起換 -->
-<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612182213".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&Array.isArray(at.sheets))window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
+<script>(function(){if(location.protocol==="file:")return;var v="game.js?v=202612190126".split("=")[1],b="art/claude/";function j(f){return fetch(b+f+"?v="+v).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}var p=window.__ART0=Promise.all([j("manifest.json"),j("atlas.json")]);p.then(function(a){var at=a&&a[1];if(at&&Array.isArray(at.sheets))window.__ART0S=at.sheets.map(function(n){var im=new Image();im.src=b+n+"?v="+at.v;return im})})})();</script>
 <!-- 12-04 朋友回報：手機「加到主畫面」要顯示遊戲名字。display 用 browser（從主畫面打開還是在瀏覽器裡，帳號和結晶跟原本同一份；iPhone 的獨立 App 模式存檔會分開，所以不用） -->
-<link rel="preload" as="script" href="game.js?v=202612182213">
+<link rel="preload" as="script" href="game.js?v=202612190126">
 <link rel="manifest" href="manifest.webmanifest?v=202612181937">
 <link rel="icon" href="/favicon.ico?v=202612181937" sizes="any">
 <link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png?v=202612181937">
@@ -447,6 +447,40 @@ body .panel :is(.card,.jcard,.ach,.skin,.cxcard),body .hubCard :is(.artC,.chCard
 }
 #lobby.hmB .bCol > b { text-shadow:0 2px #38231c; }
 #lobby.hmB .bCol .meta { line-height:1.45; }
+#skinList { width:min(990px,100%); max-width:100%; align-items:stretch; }
+#skinList .skin .pv img { max-width:none; display:block; }
+#skinList .moonSkin { width:calc((100% - 16px) / 3); display:flex; flex-direction:column; min-width:0; }
+#skinList .moonSkin .skin { display:grid; grid-template-columns:96px minmax(0,1fr); grid-template-rows:auto auto 1fr; flex:1; gap:4px 10px; width:100%; text-align:left; padding:10px; align-items:center; border:2px solid var(--edge)!important; background:linear-gradient(110deg,var(--hue),#0b1923 84%)!important; box-shadow:inset 0 1px 0 #fff2!important; border-bottom:0!important; }
+#skinList .moonSkin .skin.on,#skinList .moonSkin .skin.armed { outline:2px solid var(--coin); outline-offset:-3px; }
+#skinList .moonSkin .skin b { color:#ffedc7; font-size:16px; line-height:1.3; }
+#skinList .moonSkin .skin span { color:#ffe196; overflow-wrap:anywhere; }
+#skinList .moonSkin .skin small { font-size:12px; color:#d2e3e6; line-height:1.45; align-self:start; overflow-wrap:anywhere; }
+#skinList .moonSkin .pv { grid-row:1/4; width:96px; height:96px; background:radial-gradient(ellipse at 50% 56%,var(--shine),transparent 67%); }
+#skinList .moonSkin .pv canvas { display:block; width:100%; height:100%; image-rendering:auto; }
+#skinList .lily { --edge:#78b99b; --hue:#16483e; --shine:#45f9bf52; }
+#skinList .fox { --edge:#c57052; --hue:#502021; --shine:#ff8d395e; }
+#skinList .witch { --edge:#9785dc; --hue:#302055; --shine:#bb82ff55; }
+#skinList .portraitButton { color:#fae5b9; background:#0c1922; font:inherit; font-size:13px; border:2px solid var(--edge); border-top:1px solid var(--edge); padding:6px; cursor:pointer; min-height:34px; }
+#skinList .portraitButton:is(:hover,:focus-visible) { background:var(--hue); color:white; }
+#skinList .skin:disabled { opacity:.7; cursor:progress; }
+#skinPortrait { background:#0b1922;color:#ffe6ab; border:2px solid #d7ad63; padding:4px; width:min(90vw,61vh,568px); max-height:94vh; text-align:center; }
+#skinPortrait::backdrop { background:#02080dde; }
+#skinPortrait canvas { image-rendering:auto; width:100%; display:block; height:auto; }
+#skinPortrait div { display:flex; justify-content:space-between; align-items:center; padding:6px 10px; gap:8px; }
+#skinPortrait button.meta { font-size:14px; min-width:0; width:auto; flex:0 0 auto; padding:6px 12px; }
+#skinPortrait b { min-width:0; font-size:14px; overflow-wrap:anywhere; }
+@media(max-height:400px){ #skinPortrait div { padding:4px 6px; } #skinPortrait button.meta { padding:4px 8px; } }
+@media(max-width:890px) {
+ #skinList .moonSkin .skin { grid-template-columns:1fr; grid-template-rows:96px auto auto 1fr; text-align:center; justify-items:center; gap:3px; padding:6px; }
+ #skinList .moonSkin .pv { grid-row:1; }
+ #skinList .moonSkin .skin b { font-size:14px; }
+ #skinList .moonSkin .skin small { font-size:11px; }
+}
+@media(max-width:510px) {
+ #skinList .moonSkin { width:100%; }
+ #skinList .moonSkin .skin { grid-template-columns:96px minmax(0,1fr); grid-template-rows:auto auto 1fr; justify-items:start; text-align:left; gap:3px 9px; padding:6px 10px; }
+ #skinList .moonSkin .pv { grid-row:1/4; }
+}
 </style>
 </head>
 <body>
@@ -797,7 +831,7 @@ setTimeout(function () {
     if (window["ABYSS_" + code.toUpperCase()] || pending[code] || Date.now() < retry[code]) return;
     var s = document.createElement("script");
     pending[code] = true;
-    s.src = "lang/" + code + ".js?v=202612181937";
+    s.src = "lang/" + code + ".js?v=202612190126";
     s.onerror = function () { pending[code] = false; retry[code] = Date.now() + 10000; s.remove(); };
     document.head.appendChild(s);
   }
@@ -805,16 +839,17 @@ setTimeout(function () {
   window.ABYSS_LOADJA = function () { late("ja"); };
   window.ABYSS_LOADKO = function () { late("ko"); };
   if (["en", "zhs", "ja", "ko"].indexOf(lang) >= 0) {
-    document.write('<script src="lang/' + lang + '.js?v=202612181937"><\/script>');
+    document.write('<script src="lang/' + lang + '.js?v=202612190126"><\/script>');
   }
 })();
 </script>
 <script src="data.js?v=202612181937"></script>
 <script src="lore.js?v=202612181937"></script>
 <script src="achieve.js?v=202612181937"></script>
-<script src="skins.js?v=202612181937"></script>
+<script src="skins.js?v=202612190126"></script>
+<script src="moon-skins.js?v=202612190126"></script>
 <script src="gen.js?v=202612181937"></script>
 <script src="net.js?v=202612181937"></script>
-<script src="game.js?v=202612182213"></script>
+<script src="game.js?v=202612190126"></script>
 </body>
 </html>

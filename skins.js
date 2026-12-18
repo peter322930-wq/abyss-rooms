@@ -13,6 +13,9 @@
     lantern:  { name: "螢火守燈人", cost: 3, cur: "r", icon: "🏮", desc: "提著螢火蟲燈的旅人（紅寶石限定）。技能時放出一群螢火蟲，平常身邊也有微光。", fx: { c: ["#a8d860", "#e8ff90", "#fffff0"], shape: "firefly", aura: "200,255,140" } },
     prism:    { name: "虹彩幻影", cost: 5, cur: "r", icon: "🌈", desc: "會變色的稜鏡裝（紅寶石限定）。技能時擴散彩虹波紋，翻滾拖出彩虹。", fx: { c: ["#ff5a6a", "#ffd25a", "#5ae87a", "#5ab0ff", "#c07aff"], shape: "rainbow", aura: "255,255,255" } },
     abyss:    { name: "深淵王冠", cost: 8, cur: "r", icon: "👑", desc: "黑金王袍與王冠（紅寶石限定）。技能時展開虛空法陣與金色符文，身邊環繞暗紫光。", fx: { c: ["#1a0a2a", "#9a4ae0", "#ffd25a"], shape: "rune", aura: "160,80,255" } },
+    foxfire:  { name: "朱燈狐巫", cost: 5, cur: "r", icon: "🦊", theme: "fox", desc: "技能特效「九尾燈祭」。九尾狐火與紅楓圍繞朱燈。", fx: { c: ["#ff553e", "#ffb342", "#fff2b1"], shape: "flame" } },
+    stardust: { name: "星砂魔女", cost: 5, cur: "r", icon: "🌠", theme: "witch", desc: "技能特效「月弧星儀」。星晶沿著月牙的軌跡綻放。", fx: { c: ["#bb8eff", "#8bd4ff", "#fff8a5"], shape: "star" } },
+    lily:     { name: "鈴蘭藥師", cost: 5, cur: "r", icon: "🌿", theme: "lily", desc: "技能特效「鈴蘭花潮」。花藤攀繞，白鈴蘭引來蝴蝶。", fx: { c: ["#5cefb2", "#ddf998", "#fff5ca"], shape: "leaf" } },
   };
   const freeze = (o) => { Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v); return o; };
   window.ABYSS_SKINS = freeze((window.ABYSS_TR || ((o) => o))(S));   // 12-01 英文模式先翻譯再凍結

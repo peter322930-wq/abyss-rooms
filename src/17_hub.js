@@ -625,7 +625,8 @@ function drawHubPlayer() {
   const sk = ownedSkin(meta.skin), pose = HUB.moving ? "walk" : "idle", ps = (sk && sk !== "explorer" && spr(`player/skin_${sk}_${pose}`)) || spr("player/player_" + pose);
   const c = DATA.chars[ownedChar(meta.char)]; cx.strokeStyle = c?.color ?? "#4a8aff"; cx.lineWidth = 2; cx.globalAlpha = 0.6; cx.beginPath(); cx.ellipse(HUB.x, HUB.y + 13, 15, 6, 0, 0, TAU); cx.stroke(); cx.globalAlpha = 1;
   cx.fillStyle = "rgba(0,0,0,0.3)"; cx.beginPath(); cx.ellipse(HUB.x, HUB.y + 12, 12, 5, 0, 0, TAU); cx.fill();
-  if (ps) { const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w; blit(ps, HUB.x, HUB.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, animF(HUB.moving ? 10 : 3), dw, HUB.face < 0); drawArmOn({ arm: armWear(), armHide: !!meta.armHide }, HUB.x, HUB.y); }   /* 12-13 穿著的盔甲 */
+  if (globalThis.window?.MoonSkins?.hub(cx, HUB, sk, G.bloomK, G.lowFx)) drawArmOn({ arm: armWear(), armHide: !!meta.armHide }, HUB.x, HUB.y);
+  else if (ps) { const dw = ps.w >= 48 ? 48 : 46, dh = dw * ps.h / ps.w; blit(ps, HUB.x, HUB.y + 12 - dh * ((ps.h >= 48 ? 42 : 21) / ps.h) + dh / 2, animF(HUB.moving ? 10 : 3), dw, HUB.face < 0); drawArmOn({ arm: armWear(), armHide: !!meta.armHide }, HUB.x, HUB.y); }   /* 12-13 穿著的盔甲 */
   else { cx.fillStyle = "#4a8aff"; cx.beginPath(); cx.arc(HUB.x, HUB.y, 12, 0, TAU); cx.fill(); }
 }
 

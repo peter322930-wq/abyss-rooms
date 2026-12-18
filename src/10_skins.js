@@ -15,6 +15,11 @@ function fxPart(o) { o.l0 = o.life; if (G.parts.length < (G.particleCap ?? 420))
 function playFx(skin, kind, x, y) {
   const S = SKINS[skin]; if (!S) return; const f = S.fx, C = f.c, pick = (i) => C[i % C.length], sh = f.shape === "sq" ? null : f.shape;
   if (NET.role === "host" && NET.kfx.length < 30) { const f = /** @type {any} */ ([skin, kind, Math.round(x), Math.round(y)]); f.rm = G.room; NET.kfx.push(f); }
+  // 專屬技能由角色繪圖依施放時間播放。翻滾與清房仍走共用的粒子上限。
+  if (globalThis.window?.MoonSkins?.has(skin)) {
+    window.MoonSkins.fx(skin, kind, x, y, fxPart);
+    return;
+  }
   if (kind === "roll") { for (let i = 0; i < (skin === "prism" ? 4 : 2); i++) fxPart({ x: x + (Math.random() - 0.5) * 10, y: y + 6 + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 20, life: skin === "ninja" ? 0.7 : 0.45, c: pick(i + (Math.random() * 9 | 0)), s: skin === "ninja" ? 9 : 4, sh: skin === "ninja" ? "smoke" : sh }); return; }
   if (kind === "clear") { for (let i = 0; i < 10; i++) fxPart({ x: x + (Math.random() - 0.5) * 26, y: y + 8, vx: (Math.random() - 0.5) * 30, vy: -60 - Math.random() * 60, life: 0.9, c: pick(i), s: 4, sh }); return; }
   // skill: a ring of the outfit's shapes flying out, plus an inner sparkle; a few outfits get their own extra
@@ -45,6 +50,40 @@ function drawPart(p) {   // shaped particles (alpha / colour already set)
   }
 }
 let skinPending = false;
+// 卡片與大圖從同一張原畫圖集裁切，不另載舊造型檔。
+function skinPortraitCanvas(k, width, height) {
+  const canvas = document.createElement("canvas"), moon = window.MoonSkins;
+  canvas.width = width; canvas.height = height;
+  canvas.setAttribute("aria-hidden", "true");
+  const paint = () => {
+    const ctx = canvas.getContext("2d");
+    if (moon?.ready) moon.portrait(ctx, k, 0, 0, width, height);
+    else {
+      ctx.font = Math.round(width * .55) + "px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(SKINS[k].icon, width / 2, height / 2);
+    }
+  };
+  if (moon && !moon.ready) moon.loaded.then(paint, paint);
+  else paint();
+  return canvas;
+}
+function showSkinPortrait(k) {
+  if ($("skinPortrait")) return;
+  const dialog = document.createElement("dialog"), bar = document.createElement("div");
+  const label = document.createElement("b"), close = document.createElement("button");
+  dialog.id = "skinPortrait"; dialog.setAttribute("aria-label", SKINS[k].name);
+  label.textContent = SKINS[k].name;
+  close.className = "meta"; close.textContent = "返回";
+  bar.append(label, close);
+  dialog.append(skinPortraitCanvas(k, 640, 768), bar);
+  document.body.appendChild(dialog);
+  close.onclick = () => dialog.close();
+  dialog.onkeydown = (e) => e.stopPropagation();
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+}
 // 線上購買本身就會穿上，僅等候伺服器確認，避免連點和多送一次 set。
 async function requestSkin(k, own) {
   if (skinPending) return;
@@ -73,7 +112,7 @@ function renderSkins() {
   for (const [k, S] of Object.entries(SKINS)) {
     const own = S.cost === 0 || meta.skins[k], b = document.createElement("button"); b.className = "skin" + (k === cur ? " on" : "") + (S.cur === "r" ? " rare" : "");
     b.dataset.skin = k; b.disabled = skinPending; b.setAttribute("aria-pressed", String(k === cur));
-    const img = ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612181937" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
+    const img = S.theme ? "" : ART.ok.claude ? `<img src="${ART_SETS.claude.base}player/${k === "explorer" ? "player_idle" : `skin_${k}_idle`}.png?v=202612181937" alt="" style="object-position:0 0">` : `<div class="sw" style="background:${S.fx.c[0]}"></div>`;
     const price = S.cur === "r" ? `🔴${S.cost}` : `💎${S.cost}`;
     b.innerHTML = `<div class="pv">${img}</div><b>${S.icon} ${S.name}</b><span>${k === cur ? "✔ 穿著中" : own ? "點一下換上" : `${price} 購買`}</span><small>${S.desc}</small>`;
     b.onclick = () => {
@@ -89,7 +128,16 @@ function renderSkins() {
       if (S.cur === "r") meta.rubySpent = (meta.rubySpent || 0) + S.cost; else meta.crystals -= S.cost;
       meta.skins[k] = true; meta.skin = k; saveNow(); SFX.pick(); renderSkins();
     };
-    box.appendChild(b);
+    if (S.theme) {
+      const slot = document.createElement("div"), view = document.createElement("button");
+      slot.className = "moonSkin " + S.theme;
+      b.querySelector(".pv").appendChild(skinPortraitCanvas(k, 240, 240));
+      view.className = "portraitButton"; view.textContent = "查看立繪";
+      view.setAttribute("aria-label", S.name + " · " + view.textContent);
+      view.onclick = () => showSkinPortrait(k);
+      slot.append(b, view);
+      box.insertBefore(slot, box.querySelector(":scope > .skin"));
+    } else box.appendChild(b);
   }
 }
 onClick("bSkins", () => { G.panelFrom = "lobby"; renderSkins(); setState("skins"); }); onClick("bSkinBack", () => { renderLobby(); setState("lobby"); });

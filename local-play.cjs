@@ -18,7 +18,7 @@ const types = {
 // 僅載入清單中的資源。網址不直接拿來找檔案，也不跟隨符號連結或目錄連接點。
 const files = new Set([
   'index.html', 'credits.html', 'favicon.ico', 'manifest.webmanifest',
-  'game.js', 'data.js', 'gen.js', 'net.js', 'i18n.js', 'lore.js', 'achieve.js', 'skins.js',
+  'game.js', 'data.js', 'gen.js', 'net.js', 'i18n.js', 'lore.js', 'achieve.js', 'skins.js', 'moon-skins.js', 'art/moon/b-atlas.png',
   'lang/en.js', 'lang/ja.js', 'lang/ko.js', 'lang/zhs.js', 'lang/zhs_page.js',
   'icons/icon-48.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'vendor/Cubic_11.woff2', 'vendor/Cubic_11_sub.woff2', 'vendor/Galmuri11.woff2',

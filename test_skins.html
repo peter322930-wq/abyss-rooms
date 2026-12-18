@@ -15,7 +15,7 @@
 <div id="stick"><div id="knob"></div></div>
 <link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}">
 <script>localStorage.removeItem("abyss_rooms_run_v1"); localStorage.removeItem("abyss_ach_seen"); { const S = JSON.parse(localStorage.getItem("abyss_rooms_v1") || "{}"); delete S._c; S.lore = []; S.stats = {}; localStorage.setItem("abyss_rooms_v1", JSON.stringify(S)); localStorage.removeItem("abyss_rooms_signed"); }</script>
-<script src="data.js"></script><script src="lore.js"></script><script src="achieve.js"></script><script src="skins.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
+<script src="data.js"></script><script src="lore.js"></script><script src="achieve.js"></script><script src="skins.js"></script><script src="moon-skins.js"></script><script src="gen.js"></script><script src="net.js"></script><script src="game.js"></script>
 <script>
 const out = { checks: {} }; window.addEventListener("error", (e) => (out.errors = out.errors || []).push(e.message));
 const ok = (k, v, info) => { out.checks[k] = v ? "PASS" : "FAIL " + JSON.stringify(info ?? null).slice(0, 300); };
@@ -23,17 +23,17 @@ const run = (A, n) => { for (let i = 0; i < n; i++) { A.P.inv = 5; A.P.hp = A.P.
 const rnd = Math.random;
 setTimeout(() => { const A = window.__abyss; try {
   const S = window.ABYSS_SKINS;
-  ok("data: 10 outfits, 3 ruby ones", Object.keys(S).length === 10 && Object.values(S).filter((s) => s.cur === "r").length === 3);
+  ok("data: 13 outfits, 6 ruby ones", Object.keys(S).length === 13 && Object.values(S).filter((s) => s.cur === "r").length === 6);
   A.meta.crystals = 100; A.meta.skins = {}; A.meta.skin = "explorer"; A.meta.rubySpent = 0;
   A.setState("skins"); A.renderSkins();
   const cards = [...document.querySelectorAll("#skinList .skin")];
-  ok("panel lists all outfits", cards.length === 10, cards.length);
-  cards[1].click(); ok("preview before buying", A.meta.crystals === 100 && !A.meta.skins.ranger); cards[1].click();   // ranger 40 crystals
+  ok("panel lists all outfits", cards.length === 13, cards.length);
+  cards.find(b => b.dataset.skin === "ranger").click(); ok("preview before buying", A.meta.crystals === 100 && !A.meta.skins.ranger); cards.find(b => b.dataset.skin === "ranger").click();   // ranger 40 crystals
   ok("buy with crystals", A.meta.skins.ranger && A.meta.skin === "ranger" && A.meta.crystals === 60, [A.meta.crystals, A.meta.skin]);
-  const rb = A.rubies(); [...document.querySelectorAll("#skinList .skin")][9].click();   // abyss 8 rubies
+  const rb = A.rubies(); document.querySelector('[data-skin="abyss"]').click();   // abyss 8 rubies
   ok("ruby outfit refused without rubies", rb >= 8 ? A.meta.skins.abyss : !A.meta.skins.abyss && /紅寶石不足/.test(document.getElementById("skinInfo").textContent), [rb, document.getElementById("skinInfo").textContent]);
   A.meta.stats = { kills: 20000, dmg: 2e8, time: 40000, bosses: 60, elites: 60, chests: 30, crates: 300, coins: 2000, relics: 200, buys: 40, curse: 10 };
-  const rb2 = A.rubies(), lantern = document.querySelectorAll("#skinList .skin")[7]; lantern.click(); lantern.click();   // lantern 3 rubies
+  const rb2 = A.rubies(), lantern = document.querySelector('[data-skin="lantern"]'); lantern.click(); lantern.click();   // lantern 3 rubies
   ok("ruby outfit bought, rubies go down", A.meta.skins.lantern && A.rubies() === rb2 - 3, [rb2, A.rubies()]);
   A.startRun(false); A.setAuto(); A.clearRoom();
   ok("run uses the outfit", A.P.skin === "lantern", A.P.skin);

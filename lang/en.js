@@ -3,6 +3,13 @@
 window.ABYSS_EN = Object.assign(window.ABYSS_EN || {}, {
   // ---------------------------------------------------------------- 系統訊息、存檔、伺服器
   "像素・Claude 版": "Pixel (Claude set)",
+  "朱燈狐巫": "Emberlight Fox Maiden",
+  "星砂魔女": "Stardust Witch",
+  "鈴蘭藥師": "Lily Apothecary",
+  "技能特效「九尾燈祭」。九尾狐火與紅楓圍繞朱燈。": "Nine-Tails Festival · Foxfire and maple leaves swirl around crimson lanterns.",
+  "技能特效「月弧星儀」。星晶沿著月牙的軌跡綻放。": "Lunar Orrery · Crystal stars bloom along a crescent moon.",
+  "技能特效「鈴蘭花潮」。花藤攀繞，白鈴蘭引來蝴蝶。": "Lily Tide · Vines unfurl and white lily bells draw butterflies.",
+  "查看立繪": "View portrait",
   "⚠ 存檔被手動修改過（檢查碼不符），已重置成新存檔。": "⚠ Your save was edited by hand (checksum mismatch) and has been reset.",
   "⚠ 連不到進度伺服器：可以玩，但結晶和購買不會存。": "⚠ Can't reach the progress server: you can play, but crystals and purchases won't be saved.",
   "輸入其他裝置上的帳號碼（12 碼，大廳下方看得到）：": "Enter the account code from your other device (12 characters, shown at the bottom of the lobby):",

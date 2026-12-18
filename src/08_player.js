@@ -85,7 +85,11 @@ function useSkill() {
       const parts = []; if (q.hp > hb) parts.push(`+${q.hp - hb} ❤`); if ((q.shield ?? 0) > sb) parts.push(`+${q.shield - sb} 🛡`); if (mpGain > 0) parts.push(`+${mpGain} MP`);
       G.texts.push({ x: q.x, y: q.y - 42, t: parts.length ? parts.join(" ") : "已滿", c: "#ffb0c0", life: 1.2 }); }
   }
-  burst(G.P.x, G.P.y, c.color, 20); playFx(G.P.skin, "skill", G.P.x, G.P.y); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `${c.icon} ${c.skill}！`, c: c.color, life: 1.2 }); beep(520, 0.2, "triangle", 0.06, 300);
+  playFx(G.P.skin, "skill", G.P.x, G.P.y);
+  if (!globalThis.window?.MoonSkins?.has(G.P.skin)) {
+    burst(G.P.x, G.P.y, c.color, 20); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: `${c.icon} ${c.skill}！`, c: c.color, life: 1.2 });
+  }
+  beep(520, 0.2, "triangle", 0.06, 300);
 }
 function placePet(p) {
   const pt = p.pet; if (!pt) return;
