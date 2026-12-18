@@ -1,4 +1,4 @@
-import { CTRL, G, I18N_MISS, RH, RW, T, VH, VW, ctlScale, cv, cx, isTouch, layNow } from './00_setup.js';
+import { CTRL, G, I18N_MISS, QS, RH, RW, T, VH, VW, ctlScale, cv, cx, isTouch, layNow, stickOnRight } from './00_setup.js';
 import { ACC, accInit, meta } from './01_save.js';
 import { musicTick } from './02_audio.js';
 import { banner, enterFloor, resumeRun, saveRun, startRun, withP } from './04_run.js';
@@ -14,12 +14,13 @@ import { endRun, floorDone, layoutBtnTut, openPanel, quickStartMaybe, renderAch,
 import { NET, guestTick, hostNet, joinFromUrl, makeSnap, meOffset, mpHost, mpJoin, mpStartRun } from './12_net.js';
 import { update } from './13_update.js';
 import { draw } from './14a_draw_world.js';
-import { HL, hudFrameEnd, hudFrameStart } from './14c_draw_hud.js';
+import { HL, hudFrameEnd, hudFrameStart, mapStillCurrent } from './14c_draw_hud.js';
 import { PF, anaErr, anaTick } from './14d_analytics.js';
 import { modValidate } from './16_mods.js';
 import { hubActive, hubDraw, hubOpen, hubTick } from './17_hub.js';
 // ---------------------------------------------------------------- loop + resize
 function resize() {
+  HL.mapReady = false;
   G.lowFx = CTRL.quality === "low" || (CTRL.quality === "auto" && !!G.autoLow);
   let s = Math.min(innerWidth / VW, innerHeight / VH); const dpr = G.lowFx ? 1 : Math.min(2, devicePixelRatio || 1);
   // 12-04 朋友回報：手機橫向時右下的按鈕會擋住角色 → 把畫面往左靠，左右兩邊的黑邊集中到右邊給按鈕用；
@@ -30,6 +31,8 @@ function resize() {
     if (innerWidth - VW * s < bw) s = Math.max(s * 0.88, Math.min(s, (innerWidth - bw) / VW));
     const free = innerWidth - VW * s; lg = Math.max(0, Math.round(free - bw)); if (lg > free / 2) lg = Math.round(free / 2);
   }
+  // 左手配置把可用邊距留在射擊鍵那一側。玩家自訂時以射擊鍵實際位置判定。
+  if (lg != null && stickOnRight()) lg = Math.max(0, Math.floor(innerWidth - VW * s - lg));
   G.cvLeft = lg;
   cv.style.width = VW * s + "px"; cv.style.height = VH * s + "px"; cv.style.marginLeft = lg == null ? "" : lg + "px"; cv.style.marginRight = lg == null ? "" : "auto";
   { const wr = document.getElementById("wrap"); if (wr) wr.style.justifyContent = lg == null ? "" : "flex-start"; } cv.width = VW * dpr; cv.height = VH * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.imageSmoothingEnabled = false;
@@ -52,41 +55,47 @@ function hudLayout(s, dpr) {
   // 12-05 主人：電腦寬螢幕左右有黑邊 → 小地圖和樓層資訊移到右邊黑邊（#hudSide），不再蓋住遊戲畫面
   // 12-05 手機橫向：右邊黑邊給按鈕用 → 小地圖放左邊黑邊、暫停鈕下面
   const tl = isTouch && !HL.dock && innerWidth > innerHeight && G.cvLeft != null, ctop = (innerHeight - VH * s) / 2;
-  { const rm = tl ? (G.cvLeft ?? 0) : innerWidth - VW * s - side, Ws = Math.min(260, Math.floor((rm - 8) / s)); let sc = /** @type {HTMLCanvasElement|null} */ (document.getElementById("hudSide"));
+  const mirrored = tl && stickOnRight(), rightGap = Math.max(0, innerWidth - VW * s - side);
+  { const rm = tl && !mirrored ? side : rightGap, Ws = Math.min(260, Math.floor((rm - 8) / s)); let sc = /** @type {HTMLCanvasElement|null} */ (document.getElementById("hudSide"));
     HL.side = !HL.dock && (tl ? Ws >= 120 : !isTouch && Ws >= 150);
     if (HL.side && !sc) { sc = document.createElement("canvas"); sc.id = "hudSide"; sc.style.cssText = "position:fixed;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"; document.body.appendChild(sc); }
     if (sc) {
       if (HL.side) {
         const top = tl ? Math.max(ctop, 60) : ctop, hh = tl ? innerHeight - top - 4 : VH * s;   // 手機：讓開上面的暫停鈕
-        sc.style.display = "block"; sc.style.left = Math.round(tl ? ((G.cvLeft ?? 0) - Ws * s) / 2 : side + VW * s + 6) + "px"; sc.style.top = Math.round(top) + "px"; sc.style.width = Math.round(Ws * s) + "px"; sc.style.height = Math.round(hh) + "px";
+        sc.style.display = "block"; sc.style.left = Math.round(tl && !mirrored ? (side - Ws * s) / 2 : side + VW * s + 4) + "px"; sc.style.top = Math.round(top) + "px"; sc.style.width = Math.round(Ws * s) + "px"; sc.style.height = Math.round(hh) + "px";
         sc.width = Math.round(Ws * dpr); sc.height = Math.round(hh / s * dpr); HL.sEl = sc; HL.sW = Ws; HL.sCtx = sc.getContext("2d");
         HL.sCtx.setTransform(dpr, 0, 0, dpr, -(VW - Ws) * dpr, 0); HL.sCtx.imageSmoothingEnabled = false;   // 照遊戲座標畫：x 在 VW-Ws～VW 的東西會落在側邊畫布
       } else { sc.style.display = "none"; HL.sCtx = null; HL.sEl = null; }
     } }
   { // 12-06 日本創作者回饋：手機橫屏時撿東西的提示字整行橫跨到兩邊黑邊（被小地圖和按鈕蓋住、不換行）→ 提示字只能在遊戲畫面寬度內、自動換行；橫屏放畫面下緣
     const hn = document.getElementById("hint"); if (hn) {
-      if (HL.dock) { hn.style.left = ""; hn.style.width = ""; hn.style.right = ""; hn.style.top = ""; hn.style.bottom = ""; hn.style.fontSize = ""; }
+      if (HL.dock) { hn.style.left = ""; hn.style.width = ""; hn.style.right = ""; hn.style.top = "auto"; hn.style.bottom = Math.round(innerHeight - top + 4) + "px"; hn.style.fontSize = ""; }
       else { hn.style.left = Math.round(side + 10) + "px"; hn.style.width = Math.round(VW * s - 20) + "px"; hn.style.right = "auto";
         if (tl) { hn.style.top = "auto"; hn.style.bottom = Math.round(innerHeight - ctop - VH * s + 4) + "px"; hn.style.fontSize = Math.max(11, Math.min(14, Math.round(15 * s))) + "px"; } else { hn.style.top = ""; hn.style.bottom = ""; hn.style.fontSize = ""; } }
     } }
+  const notes = document.getElementById("notices");
+  if (notes) {
+    notes.style.left = Math.round(side + VW * s / 2) + "px";
+    notes.style.width = Math.round(VW * s * (tl ? 0.59 : 0.95)) + "px";
+    notes.style.top = isTouch ? Math.round(HL.dock ? Math.max(56, top - 132) : ctop + 6) + "px" : "";
+  }
   if (pb && !layNow()?.bPause) {
     if (!isTouch || HL.dock) { pb.style.left = ""; pb.style.right = ""; pb.style.top = ""; pb.style.transform = ""; }
-    else if (side >= 52) { pb.style.left = Math.round(side / 2 - 20) + "px"; pb.style.right = "auto"; pb.style.top = "8px"; pb.style.transform = "none"; }
-    else { pb.style.left = "auto"; pb.style.right = Math.round(side + (9 * 9 + 20) * s + 8) + "px"; pb.style.top = "6px"; pb.style.transform = "none"; }
+    else if (Math.max(side, rightGap) >= 52) { pb.style.left = Math.round((side > rightGap ? side / 2 : innerWidth - rightGap / 2) - 20) + "px"; pb.style.right = "auto"; pb.style.top = "8px"; pb.style.transform = "none"; }
+    else { pb.style.left = "auto"; pb.style.right = Math.round(rightGap + 134 * s + 12) + "px"; pb.style.top = "6px"; pb.style.transform = "none"; }
   }
 }
 addEventListener("resize", resize); resize();
 // 畫面排程和已消耗的時間要分開。掉幀時排程落後，不能把同一段時間再算進下一幀。
-let renderedAt = performance.now(), scheduledAt = renderedAt;
+let renderedAt = performance.now();
 const perf = { avg: 16, slow: 0 };
 document.addEventListener("visibilitychange", () => {
-  renderedAt = scheduledAt = performance.now();
+  renderedAt = performance.now(); rafAt = 0; rafN = 0; rafIv = 1000 / 60;
   perf.avg = 16; perf.slow = 0;
 });
 // 12-04 發熱與耗電：很多手機螢幕 120Hz，requestAnimationFrame 會每秒叫 120 次 → 最多畫 60 格；
 // 大廳、選單、暫停這些靜態畫面只畫 30 格（連線房主要幫房客跑遊戲，維持 60）
-const FAST_STATES = ["play", "choice", "extract", "netwait", "btntut"];
-function frameGap() { return FAST_STATES.includes(G.state) || NET.role || hubActive() ? 1000 / 60 : 1000 / 30; }
+function frameGap() { return (G.state === "play" && !G.mapBig) || NET.role || hubActive() ? 1000 / 60 : 1000 / 30; }
 // 12-14 畫面節奏：以前用「時間到了才畫」限 60 格，144Hz／165Hz 螢幕會變成隔 2 格、隔 3 格交錯畫（13.9ms、20.8ms 輪流）→ 移動看起來一頓一頓。
 //   改成先量螢幕更新率，固定「每 N 次 requestAnimationFrame 畫一次」：144Hz→72 格、165Hz→82 格、120Hz→60 格、90Hz→90 格，間隔永遠一樣長。
 //   遊戲速度不受影響（dt 照樣用實際經過的時間）。
@@ -96,14 +105,14 @@ function frame(now) {
   const gap = frameGap(), div = Math.max(1, Math.floor(gap / rafIv + 0.15));
   if (++rafN < div && now - renderedAt < gap * 1.5) { requestAnimationFrame(frame); return; }
   rafN = 0;
-  const raw = now - renderedAt, dt = Math.min(0.05, raw / 1000);
+  const raw = Math.max(0, now - renderedAt), dt = Math.min(0.05, raw / 1000);
   renderedAt = now;
-  scheduledAt = now;
+
   // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
-  if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
+  if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && !G.mapBig && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
   if (raw > 0 && raw < 1000) NET.fps += (1000 / raw - NET.fps) * 0.05;   // 12-05 連線狀態用的本機 FPS（平滑）
-  if (G.state === "play" && raw < 1000) { PF.f++; PF.ms += raw; if (raw > 33) PF.s33++; if (raw > 50) PF.s50++; }   // 12-03 玩家裝置效能（只算遊戲中）
+  if (G.state === "play" && !G.mapBig && raw < 1000) { PF.f++; PF.ms += raw; if (raw > 33) PF.s33++; if (raw > 50) PF.s50++; }   // 12-03 玩家裝置效能（只算遊戲中）
   hudFrameStart();
   try { tick(dt); hudFrameEnd(); } catch (err) { anaErr("frame", err); if (!G.tickErrT || now - G.tickErrT > 5000) { G.tickErrT = now; console.error(err); } try { cx.reset?.(); } catch { } resize(); }
   requestAnimationFrame(frame);
@@ -115,6 +124,8 @@ function tick(dt) {
   if (NET.role === "guest") { if (G.R && !["lobby", "mp", "over"].includes(G.state)) stage("upd", () => guestTick(dt)); }
   else if (simOn() && !(G.mapBig && !NET.role)) {   /* 12-05 單人時大地圖打開＝暫停 */ G.slowK = 1; if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.2; G.slowK = 0.2; } stage("upd", () => update(dt)); G.slowK = 1; }   /* 12-05 F050：命中停頓只讓怪物和子彈變慢，玩家照常速度（13_update updatePlayer 用 dt / slowK） */
   if (NET.role === "host") stage("net", () => hostNet(dt));
+  // 單人地圖打開時模擬已停，沿用上次畫面。連線中仍須更新隊友和房間資訊。
+  if (G.mapBig && !NET.role && mapStillCurrent()) { HL.used = true; return; }
   stage("drw", () => { if (G.R && G.room?.grid && G.floorMap && G.ME && !["lobby", "mp"].includes(G.state)) { G.P = G.ME; const o = meOffset(), me = G.ME, ox = o?.ox || 0, oy = o?.oy || 0; me.x += ox; me.y += oy; try { draw(); } finally { me.x -= ox; me.y -= oy; } }   /* 12-14 房客：自己的角色畫在「邏輯位置＋修正偏移」 */ else if (hubActive()) { hubTick(dt); hubDraw(); } else { cx.fillStyle = "#0b0c14"; cx.fillRect(0, 0, VW, VH); } });
 }
 renderLobby(); setState("lobby"); requestAnimationFrame(frame); accInit(); setTimeout(joinFromUrl, 900); quickStartMaybe();   /* 12-05 第一次來：跳過大廳 */   // 12-04 邀請連結 ?join=代碼
@@ -122,7 +133,7 @@ if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.
 // ---------------------------------------------------------------- 12-07 創造模式（主人測特效用，像麥塊的創造模式）
 // 只在特效測試網址（路徑含 rogue_pfx）和本機出現，正式版沒有入口。畫面左邊一顆 🛠 → 面板：換任何武器、生怪／木樁／王、無敵、每發暴擊、
 // 新舊特效切換、補血、金幣、遺物、跳關。用過的局標成 G.R.sandbox，結算時不碰帳號、不給結晶（11_panels endRun）。連線房客不能用。
-const CRE = { on: /rogue_pfx/.test(location.pathname) || location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname), btn: null, box: null, n: 1 };
+const CRE = { on: QS.get("localplay") !== "1" && (/rogue_pfx/.test(location.pathname) || location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)), btn: null, box: null, n: 1 };
 function creSpot() { for (let k = 0; k < 40; k++) { const x = T * (2 + Math.random() * (RW - 4)), y = T * (2 + Math.random() * (RH - 4)); if (!hits(x, y, 18, "walk") && Math.hypot(x - G.P.x, y - G.P.y) > 110) return [x, y]; } return [VW / 2, VH / 2]; }
 function creDo(a, id) {
   if (a === "x") { CRE.box.style.display = "none"; return; }

@@ -408,6 +408,46 @@ img.pic { width: 32px; height: 32px; image-rendering: pixelated; vertical-align:
 <body>
 <!-- 12-05 開場載入畫面：網頁一到就有東西看（以前遊戲程式下載完才出現大廳，慢的網路要黑屏 5 秒以上，三成的人在這之前就走了） -->
 <style>#boot{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#06070e;color:#e8e2c8;font-family:Cubic11,"Microsoft JhengHei","PingFang TC",sans-serif;transition:opacity .25s}#boot.out{opacity:0;pointer-events:none}#boot b{font-size:42px;letter-spacing:6px;color:#ffd25a;text-shadow:0 3px 0 #6a3d10}#boot small{font-size:13px;color:#9a96b8;letter-spacing:1px}#boot i{display:block;width:180px;height:8px;background:#1c1d30;box-shadow:0 0 0 2px #3a3c5a;overflow:hidden}#boot i::after{content:"";display:block;height:100%;width:0;background:#7ae8ff;animation:bootBar 7s cubic-bezier(.2,.7,.3,1) forwards}@keyframes bootBar{to{width:92%}}#boot em{font-style:normal;font-size:12px;color:#6a6888}</style>
+<style>
+#notices { position: fixed; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  left: 50%; transform: translateX(-50%); bottom: 42px; z-index: 4; pointer-events: none; }
+#notices #coach, #notices #toast { position: static; transform: none; max-width: 100%; overflow-wrap: anywhere; line-height: 1.4; }
+#notices #coach { color: #e9f5db; border-left: 2px solid #dcb355; background: rgba(10,15,18,.88); border-radius: 0; }
+#coach:empty, #coach[style*="opacity: 0;"] { display: none; }
+@media (pointer: coarse) {
+  #notices { bottom: auto; }
+  #notices #coach { font-size: clamp(11px, 2.9vh, 14px); }
+}
+#btnTut { touch-action: pan-y; }
+body.btntut #bPause { visibility: hidden; }
+body.btntut #notices { visibility: hidden; }
+#bPause { touch-action: manipulation; }
+#btnTut .btBox { touch-action: pan-y; overscroll-behavior: contain; border-color: #8fb375;
+  background: linear-gradient(135deg,#182319,#0c120f 65%); box-shadow: inset 0 0 0 2px #10160f, inset 0 0 0 3px #3a4a32, 4px 5px #0008; }
+#btnTut .btBox > * { flex-shrink: 0; }
+#btnTut .tutGoal { display: flex; align-items: center; justify-content: center; gap: 8px;
+  color: #ffe198; padding: 6px; background: #302914; border-block: 1px solid #82632e; }
+.tutGoal i { display: inline-block; width: 16px; height: 14px; background: #ffcc4d;
+  clip-path: polygon(0 32%,50% 32%,50% 0,100% 50%,50% 100%,50% 68%,0 68%); }
+#btnTut .btGo { background: #253b29; border-bottom: 2px solid #85bb78; color: #e6fac9; padding: 6px 8px; }
+#btnTut .btNum { flex: none; }
+@media (orientation: landscape) {
+  #btnTut:not(.keyTut) .btBox { width: min(382px,var(--tut-space,54vw)); }
+}
+@media (max-height: 380px) {
+  #btnTut .btBox { padding: 7px 10px; gap: 4px; font-size: 13px; line-height: 1.22; }
+  #btnTut .btRow img { width: 23px; height: 23px; }
+  #btnTut .btGo, #btnTut .tutGoal { padding: 3px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #btnTut.keyTut .btGo, #btnTut .ring { animation: none; }
+}
+#bRoll.recharging img { opacity: .52; }
+#bRoll.recharging::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: conic-gradient(#86edff var(--charge),#092033aa 0);
+  mask: radial-gradient(circle closest-side,transparent 84%,black 86%);
+  -webkit-mask: radial-gradient(circle closest-side,transparent 84%,black 86%); }
+</style>
 <style>#quickStart{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 40%,#1a1630 0%,#06070e 70%);color:#e8e2c8;font-family:Cubic11,"Microsoft JhengHei","PingFang TC",sans-serif;transition:opacity .25s}#quickStart.out{opacity:0;pointer-events:none}#quickStart b{font-size:46px;letter-spacing:6px;color:#ffd25a;text-shadow:0 3px 0 #6a3d10}#quickStart small{font-size:15px;color:#cfd3c0;max-width:360px;line-height:1.6}#quickStart button{font-family:inherit;font-size:26px;padding:18px 44px 22px;border:0;border-radius:4px;background:#4a6ad8;color:#fff;box-shadow:0 5px 0 #2a3a88,0 0 0 3px #0b0c14;cursor:pointer;animation:qsPulse 1.6s ease-in-out infinite}#quickStart button:disabled{animation:none;opacity:.8}@keyframes qsPulse{50%{transform:scale(1.05)}}#quickStart em{font-style:normal;font-size:13px;color:#ffd25a}#quickStart a{font-size:13px;color:#8a88a8;text-decoration:underline}</style>
 <style>/* 12-05 永久升級新手引導 */.upgGo{display:block;margin:8px auto 2px;font-family:inherit;font-size:16px;padding:10px 18px;border:0;border-radius:4px;background:#ffd25a;color:#2a1a00;box-shadow:0 4px 0 #8a5a10;cursor:pointer;animation:upgPulse 1.4s ease-in-out infinite}@keyframes upgPulse{50%{transform:scale(1.05);box-shadow:0 4px 0 #8a5a10,0 0 18px #ffd25a}}#shopBox.canBuy>summary{color:#ffd25a;animation:upgGlow 1.6s ease-in-out infinite}#shopBox .canTag{font-size:.8em;color:#ffd25a}#bUpg.canBuy{animation:upgGlow 1.6s ease-in-out infinite;border-color:#ffd25a!important}@keyframes upgGlow{50%{text-shadow:0 0 10px #ffd25a;filter:brightness(1.3)}}</style>
 <div id="boot"><b>深淵房間</b><small>ABYSS ROOMS</small><i></i><em>地城生成中…　Loading…</em></div>
@@ -424,8 +464,10 @@ setTimeout(function () {
 </script>
 <div id="wrap"><canvas id="game"></canvas></div><canvas id="hudTop" style="position:fixed;display:none;pointer-events:none;z-index:2;border-radius:0;box-shadow:none"></canvas><!-- 12-02 手機直立：角色資訊＋小地圖放在遊戲畫面上方 -->
 <div id="hint"><span id="hintTxt"></span></div>
-<div id="coach"></div>
-<div id="toast"></div>
+<div id="notices" role="status" aria-live="polite">
+  <div id="coach"></div>
+  <div id="toast"></div>
+</div>
 
 <div id="lobby" class="panel hmB">
   <div id="crysBadge" title="結晶：買永久升級、角色、神器　紅寶石：解鎖終焉難度、造型"><span id="cbCry"></span><span id="cbRuby"></span></div>
@@ -489,7 +531,7 @@ setTimeout(function () {
 
 <div id="relicInfo" hidden><div class="riCard"><button class="riX" id="riX">✕</button><div class="riIcon" id="riIcon"></div><h3 id="riName"></h3><p id="riDesc"></p><small id="riCount" style="color:#a8acc4"></small></div></div>
 <div id="hud-touch">
-  <div class="btn" id="bFire" aria-label="射擊"><img class="bic" src="art/claude/ui/btn_fire.png" alt=""></div><div class="btn" id="bRoll" aria-label="翻滾"><img class="bic" src="art/claude/ui/btn_roll.png" alt=""></div><div class="btn" id="bSwap" aria-label="換槍"><img class="bic" src="art/claude/ui/btn_swap.png" alt=""></div><div class="btn" id="bUse" aria-label="互動"><img class="bic" src="art/claude/ui/btn_use.png" alt=""></div><div class="btn" id="bSkill" aria-label="技能"><img class="bic" src="art/claude/ui/btn_skill.png" alt=""><span class="bsk"></span></div><div class="btn" id="bPause">❚❚</div>
+  <div class="btn" id="bFire" aria-label="射擊"><img class="bic" src="art/claude/ui/btn_fire.png" alt=""></div><div class="btn" id="bRoll" aria-label="翻滾"><img class="bic" src="art/claude/ui/btn_roll.png" alt=""></div><div class="btn" id="bSwap" aria-label="換槍"><img class="bic" src="art/claude/ui/btn_swap.png" alt=""></div><div class="btn" id="bUse" aria-label="互動"><img class="bic" src="art/claude/ui/btn_use.png" alt=""></div><div class="btn" id="bSkill" aria-label="技能"><img class="bic" src="art/claude/ui/btn_skill.png" alt=""><span class="bsk"></span></div><div class="btn" id="bPause" aria-label="暫停">❚❚</div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 

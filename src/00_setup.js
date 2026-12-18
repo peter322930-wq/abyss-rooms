@@ -248,4 +248,4 @@ function blit(s, x, y, f, dw, flip = false, src = null, ay = 0.5) {
 }
 const animF = (fps, off = 0) => Math.floor(performance.now() / 1000 * fps + off);
 
-export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, LAY_IDS, RH, RW, T, TAU, VH, VW, animF, applyLayout, blit, clamp, ctlScale, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, layKey, layNow, prefGet, prefSet, saveCtrl, setCx, spr, stickOnRight, storageWarning, tinted, updateUiText, wSpr };
+export { $, ART, ART_SETS, CTRL, G, I18N_MISS, LANG, LAY_IDS, QS, RH, RW, T, TAU, VH, VW, animF, applyLayout, blit, clamp, ctlScale, cv, cx, dist, fillTextIc, i18nAny, icDraw, icHtml, icSpr, isTouch, layKey, layNow, prefGet, prefSet, saveCtrl, setCx, spr, stickOnRight, storageWarning, tinted, updateUiText, wSpr };

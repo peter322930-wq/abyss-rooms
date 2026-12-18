@@ -1910,3 +1910,9 @@ window.ABYSS_ZHS = Object.assign(window.ABYSS_ZHS || {}, {
   "輸入玩家名稱": "输入玩家名称",
   "玩家名稱（全服唯一）": "玩家名称（全服唯一）",
 });
+
+Object.assign(window.ABYSS_ZHS, {
+  "高對比敵彈": "高对比敌弹",
+  "減少閃光": "减少闪光",
+  "跟著金色箭頭走出房間": "跟着金色箭头走出房间"
+});

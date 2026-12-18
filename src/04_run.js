@@ -1,4 +1,4 @@
-import { G, VH, VW, dist, i18nAny, isTouch, storageWarning } from './00_setup.js';
+import { $, G, VH, VW, dist, i18nAny, isTouch, storageWarning } from './00_setup.js';
 import { ACC, accRunStart, meta, readSigned, saveNow, saveSoon, signSave } from './01_save.js';
 import { armApply, armWear } from './04a_armor.js';
 import { ENT, enClean, enRun, enchApply } from './04b_ench.js';
@@ -148,7 +148,8 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
   setState("play");
-  setTimeout(() => coach("ctl", isTouch ? "💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看" : "💡 按鍵忘了？按 Esc 暫停，裡面可以再看一次按鍵說明", 7), 1200);
+  const startedRun = G.R;
+  setTimeout(() => { if (G.R === startedRun && G.state === "play" && !G.mapBig && !$("btnTut")) coach("ctl", isTouch ? "💡 按鈕忘了是什麼？暫停 ❚❚ 裡可以再看" : "💡 按鍵忘了？按 Esc 暫停，裡面可以再看一次按鍵說明", 5); }, 1200);
 }
 // 11-29 endless mode: depth counts up forever, the three themes repeat (loop = how many times round). Enemies and bosses scale with
 // depth without a cap (HP grows faster than linear, +1 damage per loop); the player grows after every boss and relics can stack.

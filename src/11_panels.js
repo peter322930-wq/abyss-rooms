@@ -22,7 +22,7 @@ function setState(s) {
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
     NET.wait = s === "choice" ? `等待 ${G.ME?.name ?? "P1"} 選遺物…` : s === "extract" ? extractWaitTxt() : s === "netwait" && NET.pick ? `等待 ${NET.pick.p.name} 選遺物…` : "";
     NET.waitFor = s === "netwait" && NET.pick ? NET.pick.p.id : G.ME?.id ?? "";
-  } if (s !== "play") releaseAll(); for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play" && $("btnTut")) { $("btnTut").remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); } if (s === "play") btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
+  } if (s !== "play") releaseAll(); for (const id of ["lobby", "choice", "extract", "over", "pause", "mp", "netwait", "journal", "ach", "skins", "board", "codex", "friends"]) if ($(id)) $(id).style.display = "none"; $("hud-touch").style.display = s === "play" && isTouch ? "block" : "none"; $("hint").style.display = s === "play" ? "" : "none"; if (s !== "play" && $(s)) $(s).style.display = "flex"; if (s !== "play") clearTut?.(); if (s === "play") btnTutMaybe(); if (s === "lobby" || s === "over") setTimeout(invShow, 400); hubOnState(s); }
 // 12-04 主人：觸控按鈕改成像素圖示（沒有字）→ 第一次進遊戲說明一次每顆按鈕是幹嘛的；暫停畫面「再看一次按鍵說明」可以重看。
 // 單人時說明期間遊戲暫停（G.state="btntut"，按鈕照樣看得到）；連線時不暫停（不能讓房主的遊戲停住），開局房間本來就沒有怪。
 const BTN_TUT = [["bFire", "fire", "射擊", "按住連射，自動瞄準最近的敵人"], ["bRoll", "roll", "翻滾", "往前衝一段，翻滾中不會受傷"], ["bSwap", "swap", "換槍", "切換身上的武器"],
@@ -33,25 +33,64 @@ function btnTutMaybe() { const K = isTouch ? "abyss_btntut" : "abyss_keytut"; co
 /** @type {[string[], string, string][]} */
 const KEY_TUT = [[["W", "A", "S", "D"], "移動", "方向鍵也可以"], [["滑鼠"], "瞄準", "子彈往游標的方向飛"], [["左鍵"], "射擊", "按住連射（也可以按住 J）"], [["空白鍵"], "翻滾", "往前衝一段，翻滾中不會受傷"],
   [["Q"], "換武器", "切換身上的兩把武器"], [["E"], "互動", "撿東西、開寶箱、買東西、走傳送門"], [["R"], "角色技能", "有技能的角色才有"], [["M"], "大地圖", "看整層樓的房間"], [["Esc"], "暫停", "暫停畫面可以再看這一頁"]];
+// 初次說明只指向眼前任務。從暫停選單重看時不重複起始房間的目標。
+function tutGoal(ov) {
+  const title = ov.querySelector("h3");
+  title.id = "tutTitle";
+  if (G.room?.type !== "start" || G.R?.depth !== 1 || G.R.daily || meta.runs > 3) return;
+  const row = document.createElement("div"); row.className = "tutGoal";
+  const arrow = document.createElement("i"); arrow.setAttribute("aria-hidden", "true");
+  row.append(arrow, "跟著金色箭頭走出房間"); title.after(row);
+}
+let clearTut = null;
+function tutEvents(ov, freeze, keyboard) {
+  ov.setAttribute("role", "dialog");
+  ov.setAttribute("aria-labelledby", "tutTitle");
+  const start = performance.now();
+  const close = (e) => {
+    if (e?.repeat || performance.now() - start < 150) return;
+    e?.preventDefault(); e?.stopImmediatePropagation();
+    remove();
+    if (freeze && G.state === "btntut") G.state = "play";
+  };
+  const remove = () => {
+    removeEventListener("keydown", close, true);
+    clearTut = null;
+    releaseAll(); ov.remove(); $("btnTutN")?.remove();
+    document.body.classList.remove("btntut");
+  };
+  clearTut = remove;
+  // 小螢幕可以滑動長文；拖曳時瀏覽器會送出 pointercancel，不視為點擊。
+  let anchor = null;
+  ov.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary && e.isTrusted) return;
+    if (keyboard && e.pointerType !== "touch") { close(e); return; }
+    anchor = [e.pointerId, e.clientX, e.clientY];
+  });
+  ov.addEventListener("pointercancel", () => { anchor = null; });
+  ov.addEventListener("pointerup", (e) => {
+    if (anchor && e.pointerId === anchor[0] && Math.hypot(e.clientX - anchor[1], e.clientY - anchor[2]) < 12) close(e);
+    anchor = null;
+  });
+  addEventListener("keydown", close, true);
+}
 function showKeyTut() {
-  if ($("btnTut")) return; prefSet("abyss_keytut", "1");
+  if ($("btnTut") || G.state !== "play") return; prefSet("abyss_keytut", "1");
   const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
   keys.clear(); mouse.down = false;
   const ov = document.createElement("div"); ov.id = "btnTut"; ov.className = "keyTut";
   const rows = KEY_TUT.map(([ks, name, desc]) => `<div class="btRow"><span class="kcaps">${ks.map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span><span><b>${esc(name)}</b>${esc(desc)}</span></div>`).join("");
   ov.innerHTML = `<div class="btBox"><h3>⌨ 電腦版按鍵</h3>${rows}<div class="btGo">按任何鍵或點一下開始</div></div>`;
-  const close = (e) => { removeEventListener("keydown", close, true); if (!ov.isConnected) return; e?.preventDefault?.(); e?.stopImmediatePropagation?.(); ov.remove(); keys.clear(); mouse.down = false; if (freeze && G.state === "btntut") G.state = "play"; };
-  setTimeout(() => { ov.addEventListener("pointerdown", close); addEventListener("keydown", close, true); }, 350);   // 剛跳出來那一下不算（還按著移動鍵的話不會直接關掉）
+  tutGoal(ov); tutEvents(ov, freeze, true);
   document.body.append(ov);
 }
 function showBtnTut() {
   if (!isTouch) { showKeyTut(); return; }
   releaseAll();
-  if ($("btnTut")) return; prefSet("abyss_btntut", "1");
+  if ($("btnTut") || G.state !== "play") return; prefSet("abyss_btntut", "1");
   const freeze = !NET.role && G.state === "play"; if (freeze) G.state = "btntut";
   const ov = document.createElement("div"); ov.id = "btnTut";
-  const close = (e) => { e?.preventDefault?.(); releaseAll(); ov.remove(); $("btnTutN")?.remove(); document.body.classList.remove("btntut"); if (freeze && G.state === "btntut") G.state = "play"; };
-  setTimeout(() => { ov.addEventListener("pointerdown", close); }, 350);   // 剛跳出來的那一下不算（避免手指還在按鈕上就直接關掉）
+  tutEvents(ov, freeze, false);
   document.body.append(ov); document.body.classList.add("btntut");
   layoutBtnTut();
 }
@@ -59,15 +98,19 @@ function layoutBtnTut() {
   const ov = $("btnTut");
   if (!ov || !isTouch || ov.classList.contains("keyTut")) return;
   $("btnTutN")?.remove();
-  let rows = "", rings = "", n = 0;
+  let rows = "", rings = "", n = 0, roomForText = innerWidth * 0.55;
+  const right = stickOnRight();
   for (const [id, ic, name, desc] of BTN_TUT) {
     const b = $(id); if (!b || getComputedStyle(b).display === "none") continue; n++;
     const q = b.getBoundingClientRect();
+    const free = right ? innerWidth - q.right : q.left;
+    if (free > innerWidth * 0.32) roomForText = Math.min(roomForText, free - 34);
     rings += `<div class="ring" style="left:${q.left - 4}px;top:${q.top - 4}px;width:${q.width + 2}px;height:${q.height + 2}px"></div><span class="ringN" style="left:${q.left}px;top:${q.top}px">${n}</span>`;
     rows += `<div class="btRow"><span class="btNum">${n}</span><img src="art/claude/ui/btn_${ic}.png" alt=""><span><b>${name}</b>${desc}</span></div>`;
   }
   ov.innerHTML = `${rings}<div class="btBox"><h3>按鍵說明</h3><div class="btRow"><span class="btNum">←</span><span>左半邊畫面：手指按住拖曳＝移動</span></div>${rows}<div class="btGo">點任何地方開始</div></div>`;
-  const right = stickOnRight();
+  tutGoal(ov);
+  ov.style.setProperty("--tut-space", Math.max(190, Math.floor(roomForText)) + "px");
   ov.classList.toggle("stick-right", right);
   if (right) {
     const row = ov.querySelector(".btRow");
@@ -540,7 +583,9 @@ function toastTick(dt) {
   G.achT -= dt; if (G.achT <= 0) { G.achT = 2; if (G.R && G.state === "play") achCheck(); }
   const el = $("toast"); if (!el) return; const now = performance.now();
   if (now < toastUntil) return;
-  if (G.loreToast && now < G.loreToast.until) { el.innerHTML = `<b>${esc(G.loreToast.t)}</b><span>${esc(G.loreToast.sub)}</span>`; el.style.display = "block"; toastUntil = G.loreToast.until; G.loreToast = null; return; }
+  // 教學中先保留成就，關閉後再出現。
+  if ($("btnTut") || G.mapBig) { el.style.display = "none"; return; }
+  if (G.loreToast && now < G.loreToast.until) { el.classList.remove("mini"); el.innerHTML = `<b>${esc(G.loreToast.t)}</b><span>${esc(G.loreToast.sub)}</span>`; el.style.display = "block"; toastUntil = G.loreToast.until; G.loreToast = null; return; }
   const a = achQueue.shift();
   // 12-04 朋友回報：成就提示佔畫面太久、看不到怪 → 打怪中：小一號、半透明、2 秒；一次解好幾個就合成一則（大廳裡照舊）
   if (a) { const fight = G.state === "play", more = fight ? achQueue.splice(0).length : 0; el.classList.toggle("mini", fight);
@@ -556,7 +601,7 @@ $("bStart").onclick = () => { if (confirmNew()) sysGate(() => startRun(false)); 
 const AUTO_START = true;
 function quickStartMaybe() {
   const qs = new URLSearchParams(location.search), local = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  if (local && qs.get("quick") !== "1") return;   // 本機測試頁不擋
+  if (local && qs.get("quick") !== "1" && qs.get("localplay") !== "1") return;   // 本機測試頁不擋
   let fresh = false; try { fresh = !prefGet("abyss_acct") && !prefGet("abyss_quick") && !(meta.runs > 0) && !loadRunSave(); } catch { }
   if (qs.get("quick") === "1") fresh = true;
   if (!fresh || qs.has("join") || qs.has("nettest") || /rogue_mod/.test(location.pathname) || G.state !== "lobby") return;
@@ -655,6 +700,8 @@ const CTL_OPTS = [
     { lab: "打擊感", key: "feel", opts: [[true, "開"], [false, "關"]] },   /* 12-03 主人：要能整個關掉（關＝回到原本的手感）*/
     { lab: "光影效果", key: "gfx", opts: [[true, "開"], [false, "關"]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
+  { lab: "高對比敵彈", key: "contrast", opts: [[false, "關"], [true, "開"]] },
+  { lab: "減少閃光", key: "dimFlash", opts: [[false, "關"], [true, "開"]] },
   { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["high", "高"], ["low", "省電"]] },
   { lab: "介面大小", key: "hud", opts: [["m", "中"], ["s", "小"], ["l", "大"]] },   /* 12-11 新手問卷：左上角資訊和小地圖擋畫面，希望能縮放 */
   { lab: "狀態列", key: "hudHide", opts: [[false, "顯示"], [true, "隱藏（受傷時短暫出現）"]] },   /* 12-13 玩家意見 F107 */
@@ -664,7 +711,7 @@ const CTL_OPTS = [
 /** 12-03／12-06 按鈕大小＋按鈕不透明度兩條滑桿（操作設定和自訂按鍵畫面共用） */
 function ctlSliders(row) {
   { const w = document.createElement("label"); w.className = "ctlSize ctlBsz"; const s = document.createElement("input"); s.type = "range"; s.min = "100"; s.max = "200"; s.step = "5"; s.value = String(Math.round(Math.max(1, Math.min(2, Number(CTRL.size) || 1)) * 100)); const t = document.createElement("span");   /* 12-03 主人：按鈕大小 100%～200% 滑桿（暫停和主頁都能調） */
-    const show = () => { t.textContent = `按鈕大小：${s.value}%`; s.style.setProperty("--p", ((+s.value - 100)) + "%"); }; s.oninput = () => { CTRL.size = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlBsz input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
+    const show = () => { t.textContent = `按鈕大小：${s.value}%`; s.style.setProperty("--p", ((+s.value - 100)) + "%"); }; s.oninput = () => { CTRL.size = +s.value / 100; saveCtrl(); show(); if (!$("layEdit")) dispatchEvent(new Event("resize")); for (const o of document.querySelectorAll(".ctlBsz input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
   if (isTouch) { const w = document.createElement("label"); w.className = "ctlSize ctlAlpha"; const s = document.createElement("input"); s.type = "range"; s.min = "30"; s.max = "100"; s.step = "5"; s.value = String(Math.round(Math.max(0.3, Math.min(1, Number(CTRL.btnA) || 1)) * 100)); const t = document.createElement("span");   /* 12-06 玩家建議：手機按鈕半透明（按下去時會變清楚） */
     const show = () => { t.textContent = `按鈕不透明度：${s.value}%（越低越透明）`; s.style.setProperty("--p", Math.round((+s.value - 30) / 70 * 100) + "%"); }; s.oninput = () => { CTRL.btnA = +s.value / 100; saveCtrl(); show(); for (const o of document.querySelectorAll(".ctlAlpha input")) if (o !== s) /** @type {HTMLInputElement} */ (o).value = s.value; }; show(); w.appendChild(t); w.appendChild(s); row.appendChild(w); }
   { const w = document.createElement("label"); w.className = "ctlSize ctlHudA"; const s = document.createElement("input"); s.type = "range"; s.min = "20"; s.max = "100"; s.step = "5"; s.value = String(Math.round(Math.max(0.2, Math.min(1, Number(CTRL.hudA) || 1)) * 100)); const t = document.createElement("span");   /* 12-13 玩家意見 F107：左上狀態列透明度 */
@@ -676,8 +723,8 @@ function renderCtl() {
     ctlSliders(row);
     for (const { lab, key, opts } of /** @type {{lab: string, key: string, opts: any[][]}[]} */ (CTL_OPTS)) {
       const i = Math.max(0, opts.findIndex((o) => o[0] === CTRL[key])), b = document.createElement("button");
-      b.className = "meta"; b.textContent = `${lab}：${opts[i][1]}`;
-      b.onclick = () => { CTRL[key] = opts[(i + 1) % opts.length][0]; if (key === "left") delete CTRL.lay; saveCtrl(); if (key === "vib" && CTRL.vib) try { navigator.vibrate?.(35); } catch { } if (key === "quality") dispatchEvent(new Event("resize")); renderCtl(); };
+      b.className = "meta"; b.dataset.control = key; b.textContent = `${lab}：${opts[i][1]}`;
+      b.onclick = () => { CTRL[key] = opts[(i + 1) % opts.length][0]; if (key === "left") delete CTRL.lay; saveCtrl(); if (key === "vib" && CTRL.vib) try { navigator.vibrate?.(35); } catch { } if (key === "quality" || key === "left" || key === "hud") dispatchEvent(new Event("resize")); renderCtl(); };
       row.appendChild(b);
     }
     if (isTouch) { const b = document.createElement("button"); b.className = "meta"; b.textContent = "🎮 自訂按鍵位置"; b.onclick = () => openLayEdit(); row.appendChild(b); }   /* 12-06 主人：拖曳調整按鍵位置 */
@@ -725,8 +772,15 @@ function openLayEdit() {
   const close = () => {
     hud.removeEventListener("pointerdown", down, true); removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
     for (const ev of ["touchstart", "touchend", "mousedown", "mouseup"]) removeEventListener(ev, block, true);
-    ov.remove(); document.body.classList.remove("layedit"); hud.style.display = prevDisp; saveCtrl(); renderCtl();
+    removeEventListener("resize", checkDirection);
+    ov.remove(); document.body.classList.remove("layedit"); hud.style.display = prevDisp;
+    saveCtrl(); renderCtl(); dispatchEvent(new Event("resize"));
   };
+  const checkDirection = () => {
+    if (k === layKey()) return;
+    drag?.b.classList.remove("leDrag"); drag = null; close();
+  };
+  addEventListener("resize", checkDirection);
   ov.querySelector(".leBtns").addEventListener("click", (e) => {
     const a = /** @type {any} */ (e.target).closest?.("button")?.dataset.a; if (!a) return;
     if (a === "done") return close();
@@ -760,7 +814,7 @@ function musUI(host) {
     now.textContent = warn ? "選到的不是音樂檔" : !n ? "還沒選音樂檔（mp3、m4a、ogg、wav…可以一次選很多首）" : MY.dead ? "這些檔案這個瀏覽器播不了，換成 mp3 試試" : `${MY.i + 1}/${n}　${t ? t.name : ""}` + (MY.saved ? "" : "（檔案太大沒辦法記住，下次要重選）");
   };
   MUS_UI.push(draw);
-  bSfx.onclick = () => { G.muted = !G.muted; musDrawAll(); };
+  bSfx.onclick = () => { G.muted = !G.muted; prefSet("abyss_sfx", G.muted ? "0" : "1"); musDrawAll(); };
   bMus.onclick = () => { musicToggle(); musDrawAll(); };
   s.oninput = () => { setMusicVol(+s.value / 100); musDrawAll(); };
   bSrc.onclick = () => { warn = false; setMusicSrc(ORDER[(ORDER.indexOf(MUS.src) + 1) % ORDER.length]); anaClick("mus_" + MUS.src); musDrawAll(); };
@@ -776,6 +830,7 @@ function musUI(host) {
 for (const h of document.querySelectorAll(".musBox")) musUI(/** @type {HTMLElement} */ (h));
 MY.cb = musDrawAll; musDrawAll();
 addEventListener("blur", () => { if (G.state === "play") togglePause(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && !NET.role && G.state === "play") togglePause(); });
 // 12-01 手機點卡片修正（朋友回報：選遺物「點得下去但選不了」；遊玩紀錄也有 3 位玩家卡在第一個寶箱的選遺物畫面後離開）
 // 原因：選擇畫面在手機上可以捲動，手指按下去稍微一動，瀏覽器就當成捲動、取消這次點擊。
 // 做法：卡片自己判斷「按下又放開、移動不到 24 像素」就算選了（卡片上 touch-action:none，不會被當捲動）；

@@ -1629,3 +1629,9 @@ Object.assign(window.ABYSS_EN, {
   "隱藏（受傷時短暫出現）": "Hide (briefly appears when hurt)",
   "狀態列不透明度：{0}%（越低越透明）": "Status bar opacity: {0}% (lower is more transparent)",
 });
+
+Object.assign(window.ABYSS_EN, {
+  "高對比敵彈": "High-contrast enemy shots",
+  "減少閃光": "Reduce flashes",
+  "跟著金色箭頭走出房間": "Follow the gold arrows to the next room"
+});

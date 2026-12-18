@@ -1997,3 +1997,9 @@ window.ABYSS_JA = Object.assign(window.ABYSS_JA || {}, {
   "🖥 拖拉積木（Scratch 風格）": "🖥 ブロックをドラッグ（Scratch 風）",
   "第二形態！": "第二形態！",
 });
+
+Object.assign(window.ABYSS_JA, {
+  "高對比敵彈": "敵弾のコントラスト強調",
+  "減少閃光": "点滅を抑える",
+  "跟著金色箭頭走出房間": "金色の矢印をたどって次の部屋へ"
+});
