@@ -1,5 +1,5 @@
-import { CTRL, G, RH, RW, T, TAU, VH, VW, clamp, cx, dist } from './00_setup.js';
-import { moonGlow } from './00a_moon.js';
+import { CTRL, G, RH, RW, T, TAU, VH, VW, clamp, dist } from './00_setup.js';
+import { broomCast } from './14e_artifact_fx.js';
 import { SFX, beep } from './02_audio.js';
 import { here } from './04_run.js';
 import { distSq, hitCircle, hits, iceAt, los, move, solidAt } from './06a_collision.js';
@@ -232,22 +232,6 @@ function bholeTick(dt) {
     h.txtT -= dt; if (held && h.txtT <= 0) { h.txtT = 0.9; G.texts.push({ x: h.x, y: h.y - 40, t: "轉轉回收中！", c: "#ff4a4a", life: 0.85 }); }
   }
 }
-function drawBholes() {
-  const L = G.bholes; if (!L?.length) return; const B = DATA.weapons.gravcannon.bh;
-  for (const h of L) {
-    const grow = Math.min(1, h.t * 4), fade = Math.min(1, Math.max(0, h.life) * 2.5), R = 26 * grow * (0.4 + 0.6 * fade), spin = h.t * 5;
-    cx.save(); cx.translate(h.x, h.y);
-    if (G.bloomK) moonGlow(0, 0, B.pull * .55 * grow, "100,44,190", .46);
-    if (B.bulletR) { cx.globalAlpha = 0.22 * fade * grow; cx.strokeStyle = "#b080ff"; cx.lineWidth = 2; cx.setLineDash([6, 8]); cx.lineDashOffset = -h.t * 30; cx.beginPath(); cx.arc(0, 0, B.bulletR * grow, 0, TAU); cx.stroke(); cx.setLineDash([]); cx.globalAlpha = 1; }   // 12-06 吸子彈範圍的虛線圈
-    for (let k = 0; k < 3; k++) {   // 吸積盤：三條旋轉的弧，像素風一格一格畫
-      cx.strokeStyle = k === 0 ? "#c890ff" : k === 1 ? "#8a4aff" : "#ff7ad8"; cx.lineWidth = 3 - k * 0.6; cx.globalAlpha = 0.9 * fade;
-      const rr = R * (1.25 + k * 0.32); cx.beginPath(); cx.ellipse(0, 0, rr, rr * 0.62, 0, spin * (1 + k * 0.35) + k * 2.1, spin * (1 + k * 0.35) + k * 2.1 + Math.PI * 1.1); cx.stroke();
-    }
-    cx.globalAlpha = 1; cx.fillStyle = "#05010c"; cx.beginPath(); cx.arc(0, 0, R * 0.78, 0, TAU); cx.fill();   // 事件視界
-    cx.strokeStyle = "rgba(230,200,255,0.85)"; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(0, 0, R * 0.8, spin * 2, spin * 2 + Math.PI * 1.4); cx.stroke();
-    cx.restore();
-  }
-}
 // 12-04 神器•反重力推進器：往移動方向（沒在移動就往瞄準方向）跳 210 像素，找得到空地才落；0.55 秒在空中、不會被打、穿過牆和怪
 function startJump(P, w) {
   const m = Math.hypot(P.inp.mx || 0, P.inp.my || 0), a = m > 0.2 ? Math.atan2(P.inp.my, P.inp.mx) : P.aim, r = P.r ?? 12;
@@ -265,13 +249,6 @@ function jumpTick(P, dt) {
   if (P.jumpT <= 0) { P.jumpT = 0; P.x = P.jx1; P.y = P.jy1; burst(P.x, P.y + 10, "#9adfff", 18); G.shake = Math.max(G.shake, 6); for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - P.x, e.y - P.y) < (DATA.weapons.jetpack.landR ?? 64) + (e.r ?? 12)) artHit(e, P); G.texts.push({ x: P.x, y: P.y - 34, t: "牛頓起床", c: "#9adfff", life: 1.2 }); }
 }
 function jumpH(P) { return P?.jumpT > 0 ? Math.sin(Math.PI * (1 - P.jumpT / (P.jumpDur || 0.55))) * (DATA.weapons.jetpack.jumpH ?? 60) : 0; }
-function drawPortals() {
-  const L = G.portals; if (!L?.length) return; const now = performance.now() / 1000;
-  L.forEach((p, i) => { const c = i === 0 && L.length === 2 ? "#7a9aff" : L.length === 2 ? "#ffa040" : "#9a8aff", g = Math.min(1, p.t * 4);
-    cx.save(); cx.translate(p.x, p.y); cx.scale(g, g); cx.globalAlpha = 0.25; cx.fillStyle = c; cx.beginPath(); cx.ellipse(0, 0, 20, 26, 0, 0, TAU); cx.fill(); cx.globalAlpha = 1;
-    cx.strokeStyle = c; cx.lineWidth = 3; cx.shadowColor = c; cx.shadowBlur = G.bloomK ? G.bloomK * 12 : 0; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, 0, TAU); cx.stroke();
-    cx.lineWidth = 2; cx.strokeStyle = "#ffffff"; cx.beginPath(); cx.ellipse(0, 0, 18, 24, 0, now * 3 + i, now * 3 + i + 1.2); cx.stroke(); cx.restore(); });
-}
 // 11-29 光劍: arc slash in front of the player; hits every enemy in the arc once and cuts enemy bullets
 // 11-30 owner: every relic works on every weapon and keeps stacking (endless). Shared helpers:
 // 12-01 藍量模式：這次攻擊要幾點 MP（連射武器每 3 發扣 1、激光 2、光球／手裡劍 3）；節能核心 15% 不扣
@@ -317,6 +294,7 @@ function slashAll(w) {
   const A = meleeArc(w), fit = Math.max(1, Math.floor(TAU / A + 1e-6)), want = 1 + G.P.extraShots, n = Math.min(want, fit);
   const mul = (1 + 0.2 * (want - n)) * (1 + 0.15 * G.P.pierce), hit = new Set();
   let aim = G.P.aim; if (G.P.homing > 0) aim = seekAim(aim, meleeR(w) * 1.4, Math.min(Math.PI, 0.35 * G.P.homing));
+  if (w === DATA.weapons.broom) broomCast.set(G.P, [aim, meleeR(w), A, n]);
   if (G.P.orbit) { G.P.swingN = (G.P.swingN || 0) + 1; G.P.swingAt = performance.now(); spinStart("melee", w, aim, n, mul); beep(820, 0.09, "sawtooth", 0.03, -300); return; }   /* 12-07 環星儀：迴旋斬（實際的斬擊在 tickSpins 一小段一小段掃） */
   let cut = 0; for (let i = 0; i < n; i++) cut += slash(w, aim + i * TAU / n, hit, mul);
   G.P.swingN = (G.P.swingN || 0) + 1; G.P.swingAt = performance.now();   // 11-29 swing animation (render only; guests see it via snapshot sn)
@@ -341,8 +319,8 @@ function slash(w, aim, hit, mul, spinArc = 0) {   /* spinArc＞0＝環星儀的�
     } else b.life = 0;
   }
   for (let ty = Math.floor((G.P.y - R2) / T); ty <= Math.floor((G.P.y + R2) / T); ty++) for (let tx = Math.floor((G.P.x - R2) / T); tx <= Math.floor((G.P.x + R2) / T); tx++) if (G.room.grid[ty]?.[tx] === 2 && inArc(tx * T + 20, ty * T + 20)) breakCrate(tx, ty);
-  for (let i = 0; i <= 10; i += pStep) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w.color, s: 3 }); }   // outer ring = bullet-cut reach
-  for (let i = 0; i <= 10; i += pStep) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w.color, s: 5 }); }
+  for (let i = 0; i <= 10; i += pStep) { const a = aim - CA + CA * 2 * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * CR * 0.9, y: G.P.y + Math.sin(a) * CR * 0.9, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.14, c: w === DATA.weapons.broom ? "#ffcf74" : w.color, s: 3 }); }   // outer ring = bullet-cut reach
+  for (let i = 0; i <= 10; i += pStep) { const a = aim - A / 2 + A * i / 10; G.parts.push({ x: G.P.x + Math.cos(a) * R2 * 0.85, y: G.P.y + Math.sin(a) * R2 * 0.85, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 0.18, c: w === DATA.weapons.broom ? "#81f9c6" : w.color, s: 5 }); }
   return cut;
 }
 // 12-02 神器•掃帚：把敵人往遠離玩家的方向擊飛（不扣血）；Boss 只推一點點；正在纏住玩家的藤蔓不會被掃走
@@ -350,7 +328,7 @@ function knockEnemy(e, power) {
   e.flash = 0.1; if (e.st === "grab") return;
   const a = Math.atan2(e.y - G.P.y, e.x - G.P.x), k = e.boss ? 0.15 : 1;
   e.kvx = Math.cos(a) * power * k; e.kvy = Math.sin(a) * power * k; e.kbT = 0.55; e.kbHit = 0;
-  burst(e.x, e.y, "#ff6a5a", 10); stAdd("sweeps");
+  burst(e.x, e.y, "#ffcf74", 10); stAdd("sweeps");
   if (!e.boss) G.texts.push({ x: e.x, y: e.y - e.r - 12, t: "肘飛！", c: "#ff6a5a", life: 0.7 });
   G.shake = Math.max(G.shake, 3);
 }
@@ -462,4 +440,4 @@ function tickOrbs(p, dt) {   // global P === p here (called from updatePlayer)
     }
   }
 }
-export { bholeTick, drawBholes, drawPortals, jumpH, jumpTick, makeBhole, makePortal, makeWall, meleeArc, meleeR, nearestEnemy, orbPos, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins, weapon };
+export { bholeTick, jumpH, jumpTick, makeBhole, makePortal, makeWall, meleeArc, meleeR, nearestEnemy, orbPos, orbStep, portalTick, shoot, tickDrones, tickOrbs, tickSpins, weapon };

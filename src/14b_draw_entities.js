@@ -4,6 +4,7 @@ import { scale } from './04_run.js';
 import { drawArmItem, drawArmOn } from './04a_armor.js';
 import { anomDrawProj } from './04x_anomaly.js';
 import { rerollCost } from './05_rooms.js';
+import { artifactFX } from './14e_artifact_fx.js';
 import { jumpH, meleeArc, meleeR, weapon } from './06b_weapons.js';
 import { lowHpP } from './06c_damage.js';
 import { simOn, validPickup } from './08_player.js';
@@ -225,6 +226,7 @@ function swingPose(w) {
   return { off: dir * (-w.arc / 2 + w.arc * e) * 0.9, t, dir };
 }
 function drawSwingTrail(w, sw) {
+  if (w === DATA.weapons.broom) { artifactFX.broom(G.P, sw, meleeR(w), meleeArc(w)); return; }
   if (sw.t >= 1) return;
   const R2 = meleeR(w), A = meleeArc(w), a1 = G.P.aim + sw.off, a0 = sw.spin ? a1 - sw.dir * Math.min(2.2, TAU * sw.t) : G.P.aim - sw.dir * A / 2 * 0.9;   /* 環星儀：拖在刀後面的一段弧 */
   cx.save(); cx.globalAlpha = sw.spin ? 0.5 * (1 - sw.t * sw.t) : 0.55 * (1 - sw.t); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 14 : 0;
@@ -233,7 +235,7 @@ function drawSwingTrail(w, sw) {
   cx.restore();
 }
 function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上、地上留影子 */
-  const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 260), 5 * (1 - jh / 260), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); }
+  const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 260), 5 * (1 - jh / 260), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); artifactFX.wings(G.P); }
   drawPlayerBody(); drawPlayerStatus(); if (jh > 0) cx.restore();
 }
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
@@ -264,7 +266,7 @@ function drawPlayerStatus() {
 }
 function drawHeldWeapon(w, ws, sw, moon = false) {
     drawSwingTrail(w, sw);
-    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
+    if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w === DATA.weapons.broom ? "#ffce68" : w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
     else { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
 }
 function drawPlayerBody() {

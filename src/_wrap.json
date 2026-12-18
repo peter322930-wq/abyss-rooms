@@ -24,6 +24,7 @@
     "11_panels.js",
     "12_net.js",
     "13_update.js",
+    "14e_artifact_fx.js",
     "14a_draw_world.js",
     "14b_draw_entities.js",
     "14c_draw_hud.js",

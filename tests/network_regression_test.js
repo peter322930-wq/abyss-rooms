@@ -21,7 +21,7 @@ function setup () {
   const g = { p: guest, link, bd: true, z: false, eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] } }
   const node = { style: {}, value: 'ABCDE' }, noop = () => {}
   const ctx = {
-    G, GEN: require('../gen.js'), DATA: { setMode: noop, difficulty: {} }, meta: { runs: 0 }, SFX: {}, SKINS: {}, ACC: {}, window: {},
+    G, broomCast: new WeakMap(), GEN: require('../gen.js'), DATA: { setMode: noop, difficulty: {} }, meta: { runs: 0 }, SFX: {}, SKINS: {}, ACC: {}, window: {},
     document: { hidden: true, addEventListener: (name, fn) => { if (name === 'visibilitychange') hidden = fn } },
     location: { search: '' }, performance: { now: () => now }, $: () => node, PCOL: [],
     AbyssNet: { host: cb => new Promise(resolve => starts.push({ cb, resolve })) },
@@ -35,7 +35,7 @@ function setup () {
   Object.assign(api.NET, { role: 'host', guests: [g], round: 1, myId: guest.id })
   const send = () => { now += 110; api.hostNet(0.11); return packets.at(-1) }
   const input = m => api.hostOnData(link, m)
-  return { ...api, G, a, b, guest, g, starts, send, input, hide: () => { hidden(); return packets.at(-1) }, advance: ms => { now += ms }, dir: () => rollDir }
+  return { ...api, broomCast: ctx.broomCast, G, a, b, guest, g, starts, send, input, hide: () => { hidden(); return packets.at(-1) }, advance: ms => { now += ms }, dir: () => rollDir }
 }
 
 async function run () {
@@ -101,6 +101,33 @@ async function run () {
   assert.equal(client.NET.lastSn, first.sn)
   client.guestOnData({ t: 'start', rn: 2, you: 'p0' })
   assert.equal(client.NET.myId, 'p1')
+
+  // 房客從首次揮掃就要看見掃帚。跳躍與揮掃只在使用時附加顯示資料。
+  const hostFX = setup(), guestFX = setup()
+  guestFX.NET.role = 'guest'
+  const idle = hostFX.send()
+  assert.equal(idle.P[0].bf, undefined)
+  assert.equal(idle.P[0].jf, undefined)
+  guestFX.guestOnData(idle)
+  const broom = hostFX.G.PL[0], pack = hostFX.G.PL[1]
+  Object.assign(broom, {weapons:['broom'], wi:0, swingN:1, swingAt:105})
+  const cast = [0.8,156,2.58,2]
+  hostFX.broomCast.set(broom, cast)
+  Object.assign(pack, {jumpDur:.7, jumpT:.5, jx0:122, jy0:145, jx1:522, jy1:145})
+  guestFX.advance(220)
+  guestFX.guestOnData(hostFX.send())
+  const [b, j] = guestFX.G.PL
+  assert.equal(b.swingAt, 220)
+  assert.deepEqual(guestFX.broomCast.get(b), cast)
+  assert.equal(j.jumpT,.5)
+  assert.deepEqual([j.jx0,j.jy0,j.jx1,j.jy1],[122,145,522,145])
+  guestFX.advance(110)
+  guestFX.guestOnData(hostFX.send())
+  assert.equal(b.swingAt, 220)
+  hostFX.advance(1200); pack.jumpT=0
+  const ended=hostFX.send()
+  assert.equal(ended.P[0].bf,undefined)
+  assert.equal(ended.P[1].jf,undefined)
 
   const view = setup(), obj = {}
   for (let i = 0; i <= 10; i++) {
