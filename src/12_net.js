@@ -381,7 +381,23 @@ function guestOnData(m) {
     achCheck(); surveyOffer(!!m.win, !!m.info?.extracted); return;   // 12-05 新手問卷（房客也有）
   }
 }
-function applyMap(s) { const old = G.floorMap; G.floorMap = new Map(); for (const [x, y, type, seen, visited, curse, trial] of s.M) { const k = GEN.key(x, y), c = old?.get(k) && old.get(k).type === type && G.R.depth === NET.mapDepth ? old.get(k) : { x, y, type }; c.seen = !!seen; c.visited = !!visited; c.curse = !!curse; c.trial = !!trial; c.tw = trial ? 0 : 5; G.floorMap.set(k, c); } NET.mapDepth = G.R.depth; NET.mapSn = s.sn || 0; }
+function applyMap(s) {
+  const old = G.floorMap;
+  G.floorMap = new Map();
+  for (const [x, y, type, seen, visited, curse, trial] of s.M) {
+    const k = GEN.key(x, y), prev = old?.get(k);
+    const c = prev && prev.type === type && G.R.depth === NET.mapDepth ? prev : { x, y, type };
+    c.seen = !!seen; c.visited = !!visited; c.curse = !!curse; c.trial = !!trial; c.tw = trial ? 0 : 5;
+    G.floorMap.set(k, c);
+  }
+  // 房客用與 gen.js 相同的相鄰規則還原通道，避免地圖斷路，快照不需增加欄位。
+  const dirs = Object.entries(GEN.DIRS);
+  for (const c of G.floorMap.values()) {
+    c.doors = {};
+    for (const [d, [dx, dy]] of dirs) if (G.floorMap.has(GEN.key(c.x + dx, c.y + dy))) c.doors[d] = true;
+  }
+  NET.mapDepth = G.R.depth; NET.mapSn = s.sn || 0;
+}
 function setEStatic(e, st) { const [ty, b, n, c, el] = st; Object.assign(e, { type: ty, boss: !!b, name: i18nAny(n), elite: el || undefined, d: b ? { name: i18nAny(n), color: c } : DATA.enemies[ty] }); }
 function snapEvents(s) {   // 一次性的東西（飄字、特效、音效）：快照晚到也照樣播
   for (const [x, y, t, c, life] of s.X ?? []) G.texts.push({ x, y, t: i18nAny(t), c, life });   // 12-01 房主的語言 → 自己的語言；12-04 只送新的字，飄字自己算

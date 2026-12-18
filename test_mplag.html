@@ -10,7 +10,7 @@
 <script>
 const LAG = +(new URLSearchParams(location.search).get("lag") || 150);
 const SHUF = new URLSearchParams(location.search).get("shuf") === "1";   // 12-05 &shuf=1：訊息不照順序到
-for (const id of ["h", "g"]) document.getElementById(id).src = "index.html?nettest=1&netlag=" + LAG + (SHUF ? "&netshuf=1" : "");
+for (const id of ["h", "g"]) document.getElementById(id).src = "index.html?nettest=1&manual=1&netlag=" + LAG + (SHUF ? "&netshuf=1" : "");
 const out = { lag: LAG, steps: [], errors: [] };
 const H = () => document.getElementById("h").contentWindow, Gw = () => document.getElementById("g").contentWindow;
 const A = (w) => w.__abyss;
@@ -32,7 +32,10 @@ async function run() {
   for (const p of h.PL) p.inv = 9999;
   // 量快照大小
   const sizes = []; const L = h.NET.guests[0].link, send0 = L.send; L.send = (o) => { if (o.t === "s" || o.t === "z") sizes.push(JSON.stringify(o).length); return send0(o); };
+  const ch = h.NET.hclk, cg = g.NET.clk;
   await frames(20);
+  out.clocks = { expected: 20 / 30, host: h.NET.hclk - ch, guest: g.NET.clk - cg };
+  ok("each frame advances both clocks exactly once", Math.abs(out.clocks.host - out.clocks.expected) < 1e-6 && Math.abs(out.clocks.guest - out.clocks.expected) < 1e-6, out.clocks);
   // 第一次的按鍵說明會攔截第一個按鍵。先關掉，保留完整的移動驗證。
   for (const w of [H(), Gw()]) w.document.getElementById("btnTut")?.dispatchEvent(new w.PointerEvent("pointerdown"));
   // 1) 本機預測：按下 D 之後 3 格（0.1 秒）內自己的角色就要動

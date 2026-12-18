@@ -14,14 +14,15 @@ async function launch() {
   const executablePath = process.env.ABYSS_BROWSER || local
   return chromium.launch({ executablePath, args: ['--disable-gpu', '--mute-audio'] })
 }
-async function localPage(browser, options = {}) {
+async function localPage(browser, options = {}, assetRoot = root) {
+  const site = path.resolve(assetRoot)
   const page = await browser.newPage(options)
   await page.route('**/*', route => {
     const u = new URL(route.request().url())
     if (u.origin !== 'http://127.0.0.1') return route.abort()
     if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, json: {} })
-    const file = path.resolve(root, '.' + (u.pathname === '/' ? '/index.html' : u.pathname))
-    if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    const file = path.resolve(site, '.' + (u.pathname === '/' ? '/index.html' : u.pathname))
+    if (!file.startsWith(site + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
       return route.fulfill({ status: 404, body: 'missing file' })
     }
     return route.fulfill({ path: file })

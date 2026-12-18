@@ -21,7 +21,7 @@ function setup () {
   const g = { p: guest, link, bd: true, z: false, eSent: new Set(), txN: 0, pend: { fx: [], sfx: [], kf: [] } }
   const node = { style: {}, value: 'ABCDE' }, noop = () => {}
   const ctx = {
-    G, GEN: { key }, DATA: { setMode: noop, difficulty: {} }, meta: { runs: 0 }, SFX: {}, SKINS: {}, ACC: {}, window: {},
+    G, GEN: require('../gen.js'), DATA: { setMode: noop, difficulty: {} }, meta: { runs: 0 }, SFX: {}, SKINS: {}, ACC: {}, window: {},
     document: { hidden: true, addEventListener: (name, fn) => { if (name === 'visibilitychange') hidden = fn } },
     location: { search: '' }, performance: { now: () => now }, $: () => node, PCOL: [],
     AbyssNet: { host: cb => new Promise(resolve => starts.push({ cb, resolve })) },
@@ -54,6 +54,8 @@ async function run () {
   const client = setup()
   client.NET.role = 'guest'
   client.guestOnData(first)
+  assert.deepEqual(client.G.room.doors, { e: true })
+  assert.deepEqual(client.G.floorMap.get(key(1, 0)).doors, { w: true })
   h.a.rerollN = 2
   const newer = h.send()
   client.guestOnData(newer)

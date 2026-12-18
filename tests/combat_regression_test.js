@@ -1,10 +1,11 @@
-// node tests/combat_regression_test.js [--bench]
+// node tests/combat_regression_test.js [--bench [project-root]]
 // Real projectile, weapon and collision code. Isolate the update cost from rendering,
 // sounds, AI, loot and networking. Benchmark numbers are informational, not FPS.
 const assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path')
-const DATA = require('../data.js')
-const read = file => fs.readFileSync(path.join(__dirname, '../src', file + '.js'), 'utf8').replace(/^(?:import|export) .*$/gm, '')
+const root = process.argv[2] === '--bench' && process.argv[3] ? path.resolve(process.argv[3]) : path.resolve(__dirname, '..')
+const DATA = require(path.join(root, 'data.js'))
+const read = file => fs.readFileSync(path.join(root, 'src', file + '.js'), 'utf8').replace(/^(?:import|export) .*$/gm, '')
 const G = {}, NET = {}, noop = () => {}
 const ctx = {
   G, NET, DATA, CTRL: {}, TAU: Math.PI * 2, T: 40, RW: 20, RH: 12, VW: 800, VH: 480,

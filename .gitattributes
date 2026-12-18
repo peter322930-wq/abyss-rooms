@@ -1,0 +1,5 @@
+# The module builder and generated bundle are byte-checked on every platform.
+*.js text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+Play-Abyss.cmd text eol=crlf

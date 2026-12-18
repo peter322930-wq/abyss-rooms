@@ -5,6 +5,7 @@ const { launch, runPage } = require('./browser')
 const kw = process.argv[2] || ''
 const pages = fs.readdirSync(path.resolve(__dirname, '..'))
   .filter(f => /^test_.*\.html$/.test(f) && !/^test_shot/.test(f) && f.includes(kw) && (kw || f !== 'test_bot.html'))
+if (pages.includes('test_mplag.html')) pages.push('test_mplag.html?lag=150&shuf=1')
 async function main() {
   if (!pages.length) throw new Error('找不到相符的測試頁')
   const browser = await launch()

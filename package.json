@@ -2,6 +2,9 @@
   "name": "abyss-rooms",
   "private": true,
   "scripts": {
+    "start": "node local-play.cjs --open",
+    "test:ui": "node tests/browser_test.js",
+    "bench:render": "node tools/bench_render.js",
     "build": "node tools/build.js",
     "test": "node tools/test_all.js",
     "test:browser": "node tools/run_pages.js"

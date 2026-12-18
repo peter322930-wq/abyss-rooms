@@ -8,8 +8,8 @@
 <iframe id="g" width="400" height="240"></iframe>
 <script>
 const Q = new URLSearchParams(location.search), BW = +(Q.get("bw") || 80), LAG = +(Q.get("lag") || 40);
-document.getElementById("h").src = "index.html?nettest=1&netlag=" + LAG + "&netbw=" + BW;
-document.getElementById("g").src = "index.html?nettest=1&netlag=" + LAG;
+document.getElementById("h").src = "index.html?nettest=1&manual=1&netlag=" + LAG + "&netbw=" + BW;
+document.getElementById("g").src = "index.html?nettest=1&manual=1&netlag=" + LAG;
 const out = { bw: BW, lag: LAG, steps: [], errors: [] };
 const H = () => document.getElementById("h").contentWindow, Gw = () => document.getElementById("g").contentWindow;
 const A = (w) => w.__abyss;

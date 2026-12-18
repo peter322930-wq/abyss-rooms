@@ -8,7 +8,7 @@
 <iframe id="h" width="400" height="240"></iframe>
 <iframe id="g" width="400" height="240"></iframe>
 <script>
-const REAL = location.search.includes("real=1"), NQ = (REAL ? "index.html?x=1" : "index.html?nettest=1") + (location.search.includes("netz=0") ? "&netz=0" : "");
+const REAL = location.search.includes("real=1"), NQ = (REAL ? "index.html?x=1" : "index.html?nettest=1&manual=1") + (location.search.includes("netz=0") ? "&netz=0" : "");
 for (const id of ["h", "g"]) document.getElementById(id).src = NQ;
 const out = { steps: [], errors: [], transport: REAL ? "PeerJS/WebRTC" : "loopback" };
 const H = () => document.getElementById("h").contentWindow, G = () => document.getElementById("g").contentWindow;

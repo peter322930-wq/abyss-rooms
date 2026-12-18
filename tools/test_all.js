@@ -30,6 +30,9 @@ step('美術 atlas 是最新的（art/claude/atlas.json）', () => {
   if (bad.length) throw new Error(`有 ${bad.length} 張圖改過或新增但沒拼進 atlas（例：${bad.slice(0, 3).join('、')}）→ 跑 python -I tools/build_atlas.py`)
 })
 step('地圖生成測試', () => { execFileSync(process.execPath, [path.join(R, 'tests', 'gen_test.js')], { cwd: R, stdio: 'pipe', timeout: 300000 }) })
+step('瀏覽器介面與多指操作', () => {
+  execFileSync(process.execPath, [path.join(R, 'tests', 'browser_test.js')], { cwd: R, stdio: 'inherit', timeout: 180000 })
+})
 step('機器人實玩（無頭瀏覽器）', () => {
   execFileSync(process.execPath, [path.join(R, 'tools', 'run_pages.js'), 'test_bot.html'], { cwd: R, stdio: 'inherit', timeout: 360000 })
 })

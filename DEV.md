@@ -39,13 +39,16 @@
 | `index.html` | 介面（11-30 改成像素風：Cubic 11 字型、苔石磚、缺角按鈕） |
 
 ## 工具
+
+本機試玩與安裝說明見 [PLAY-LOCAL.md](PLAY-LOCAL.md)。首次開發請執行 `npm ci`。
+
 | 指令 | 用途 |
 |---|---|
 | `node tools/build.js` | 把 `src/` 組成 `game.js`（舊版自動備份到 `_build_backups/`） |
 | `node tools/build.js --check` | 檢查 `src/` 跟 `game.js` 有沒有一致 |
-| `node tools/test_all.js` | 一致性＋型別檢查＋地圖生成測試＋無頭瀏覽器機器人實玩（收集 JS 錯誤） |
-| `node tools/run_pages.js [關鍵字]` | 跑所有 `test_*.html` 專項測試頁（多人、存檔、造型、手記、武器、遺物、陷阱…）。`test_api` 要伺服器 API、離線一定失敗；`test_bot_ime` 是 11-29 早上的舊測試（沒載入後來加的 lore/achieve/skins/net），已過時 |
-| `node tools/typecheck.js` | TypeScript 型別檢查；16 個已知誤報記在 `types/tsc_baseline.json`，只有新問題會失敗 |
+| `node tools/test_all.js` | 一致性、型別、地圖、戰鬥、連線、存檔、五語介面、多點觸控及機器人實玩 |
+| `node tools/run_pages.js [關鍵字]` | 專項頁面測試，另含模擬封包亂序。無參數時排除截圖工具與主測試已跑的機器人。 |
+| `node tools/typecheck.js` | TypeScript 型別檢查，目前基準為 0 個已知警告。 |
 | `node tools/split_module.js` | 把模組在某個函式前切開，自動重算 import／export（用法見檔頭） |
 | `node tools/phase3_modules.js --write --regen` | 新增／搬動函式後重算所有模組的 import／export |
 
