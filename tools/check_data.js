@@ -116,6 +116,8 @@ for (const [id, r] of Object.entries(RL)) {
   if (r.stage && !has(F, String(r.stage))) err(`relics.${id}.stage`, `第 ${r.stage} 層不存在`);
 }
 for (const [id, el] of Object.entries(EL)) for (const k of el.incompatible) if (!has(EL, k)) err(`elites.${id}.incompatible`, `「${k}」不是菁英詞綴`);
+// 12-17 遺物組合技：need 裡的遺物都要存在、至少兩格
+for (const [id, s] of Object.entries(DATA.synergies || {})) { if (!Array.isArray(s.need) || s.need.length < 2) err(`synergies.${id}`, "need 至少要兩格"); for (const n of s.need || []) for (const k of Array.isArray(n) ? n : [n]) if (!has(RL, k)) err(`synergies.${id}.need`, `「${k}」不是遺物`); if (!s.name || !s.desc || !s.icon) err(`synergies.${id}`, "要有 name／desc／icon"); }
 if (!DATA.start || !has(W, DATA.start.weapon)) err("start.weapon", `開局武器「${DATA.start?.weapon}」不存在`);
 if (DATA.start && !has(W, DATA.start.fallbackDrop)) err("start.fallbackDrop", `「${DATA.start.fallbackDrop}」不存在`);
 if (DATA.start?.weapon === DATA.start?.fallbackDrop) warn("start", "牌堆抽光時會掉開局武器");
@@ -155,7 +157,7 @@ for (const k of Object.keys(E)) if (!used.has(k)) warn(`enemies.${k}`, "目前�
     });
     const rs = M.lists.filter((L) => L.kind === "r").flatMap((L) => L.ids); if (new Set(rs).size !== rs.length) err("merchant", "同一個遺物出現在兩條清單（同一天可能賣兩個一樣的）");
     try {
-      const py = require("fs").readFileSync(path.join(__dirname, "..", "server", "abyss_api.py"), "utf8"), blk = /MERCHANT = \[([\s\S]*?)\n\]/.exec(py), bag = /MERCH_BAG_MAX = (\d+)/.exec(py);
+      const py = require("fs").readFileSync(process.env.ABYSS_REFERENCE_API || path.join(__dirname, "..", "server", "abyss_api.py"), "utf8").replace(/\r\n/g, "\n"), blk = /MERCHANT = \[([\s\S]*?)\n\]/.exec(py), bag = /MERCH_BAG_MAX = (\d+)/.exec(py);
       if (!blk) err("merchant", "server/abyss_api.py 裡找不到 MERCHANT");
       else {
         const srv = [...blk[1].matchAll(/\("(\w)",\s*(\d+),\s*\[([^\]]*)\]\)/g)].map((m) => ({ kind: m[1], price: +m[2], ids: [...m[3].matchAll(/"(\w+)"/g)].map((x) => x[1]) }));
@@ -164,6 +166,34 @@ for (const k of Object.keys(E)) if (!used.has(k)) warn(`enemies.${k}`, "目前�
         if (!bag || +bag[1] !== M.bagMax) err("merchant.bagMax", "跟 server/abyss_api.py 的 MERCH_BAG_MAX 不一樣");
       }
     } catch (e) { warn("merchant", "讀不到 server/abyss_api.py，沒比對伺服器的清單"); }
+  }
+}
+// 12-18 田園：作物表要跟伺服器 FARM 一樣（只比伺服器用得到的欄位）；靈花的 pool 要指到遺物清單；貼圖要在 manifest 裡
+{
+  const FM = DATA.farm;
+  if (!FM || !FM.crops) err("farm", "整張表不見了");
+  else {
+    const strip = (o) => ({ start: o.start, max: o.max, cost: o.cost, gift: o.gift, altarMax: o.altarMax, drop: o.drop, runCap: o.runCap, dishMax: o.dishMax, dishes: Object.fromEntries(Object.entries(o.dishes ?? {}).map(([k, d]) => [k, { need: d.need }])),
+      crops: Object.fromEntries(Object.entries(o.crops).map(([k, c]) => [k, { floor: c.floor, grow: c.grow, yield: c.yield, ...(c.spirit ? { spirit: c.spirit, pool: c.pool } : {}) }])) });
+    if (FM.cost.length !== FM.max - FM.start) err("farm.cost", "價格的個數要等於 max − start");
+    for (const k of Object.keys(FM.gift)) if (!FM.crops[k] || FM.crops[k].spirit) err("farm.gift", `「${k}」不是一般作物`);
+    for (const [k, d] of Object.entries(FM.dishes ?? {})) { for (const c of Object.keys(d.need)) if (!FM.crops[c] || FM.crops[c].spirit) err(`farm.dishes.${k}.need`, `「${c}」不是一般作物`); if (!d.fx || !Object.keys(d.fx).every((x) => ["hp", "shield", "coins", "speed", "dmg", "rate", "seed", "auto"].includes(x))) err(`farm.dishes.${k}.fx`, "效果只能是 hp／shield／coins／speed／dmg／rate／seed／auto"); }   // 12-18 階段 C
+    for (const [k, c] of Object.entries(FM.crops)) {
+      if (!(c.floor >= 1 && c.floor <= 3)) err(`farm.crops.${k}.floor`, "要是 1～3");
+      if (c.spirit) for (const i of c.pool ?? []) if (DATA.merchant.lists[i]?.kind !== "r") err(`farm.crops.${k}.pool`, `第 ${i} 條不是遺物清單`);
+      try { const man = JSON.parse(require("fs").readFileSync(path.join(__dirname, "..", "art", "claude", "manifest.json"), "utf8")); if (!man[`hub/${c.spr}.png`]) err(`farm.crops.${k}.spr`, `貼圖 hub/${c.spr}.png 不在 manifest`); } catch (e) { err("farm.crops", e.message); }
+    }
+    try {
+      // 交接包附的示例後端較舊。預設對照 v3.32 的純數值，發布前指定本機版本再交叉檢查。
+      const reference = require("../tests/farm_v332.json");
+      const same = (other) => require("node:util").isDeepStrictEqual(strip(other), strip(FM));
+      if (!same(reference)) err("farm", "和 v3.32 田園數值不一致");
+      if (process.env.ABYSS_REFERENCE_API) {
+        const py = require("fs").readFileSync(process.env.ABYSS_REFERENCE_API, "utf8").replace(/\r\n/g, "\n");
+        const blk = /\nFARM = (\{[\s\S]*?\n\})\n/.exec(py);
+        if (!blk || !same(JSON.parse(blk[1]))) err("farm", "與本機 API 的田園資料不符");
+      }
+    } catch (e) { err("farm", e.message); }
   }
 }
 for (const w of warns) console.log("⚠ " + w);

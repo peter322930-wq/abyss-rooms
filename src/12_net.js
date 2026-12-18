@@ -490,20 +490,27 @@ function guestViewTime(dt) {
   else NET.viewHt += clamp(target - NET.viewHt, dt * 0.85, dt * 1.15);
   return NET.viewHt;
 }
+// 無限迴廊上下相接。479 → 1 的位移是兩格像素，不能沿直線穿過房間中心。
+function netDY(d) {
+  return G.room?.wrapY && Math.abs(d) > VH / 2 ? d - Math.sign(d) * VH : d;
+}
+function netY(y) {
+  return G.room?.wrapY && (y < 0 || y >= VH) ? (y % VH + VH) % VH : y;
+}
 function sampleAt(o, t) {
   const s = o.sm; if (!s?.length) return null;
   if (t <= s[0][0]) return [s[0][1], s[0][2]];
-  for (let i = s.length - 1; i > 0; i--) { const a = s[i - 1], b = s[i]; if (t >= a[0] && t <= b[0]) { const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; } }
+  for (let i = s.length - 1; i > 0; i--) { const a = s[i - 1], b = s[i]; if (t >= a[0] && t <= b[0]) { const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, netY(a[2] + netDY(b[2] - a[2]) * k)]; } }
   const b = s[s.length - 1], a = s[s.length - 2]; if (!a) return [b[1], b[2]];
   const ex = Math.min(t - b[0], 0.1), d = Math.max(b[0] - a[0], 1 / 60);   // 快照晚到：照最後的速度最多往前推 0.1 秒
-  return [b[1] + (b[1] - a[1]) / d * ex, b[2] + (b[2] - a[2]) / d * ex];
+  return [b[1] + (b[1] - a[1]) / d * ex, netY(b[2] + netDY(b[2] - a[2]) / d * ex)];
 }
 // 2) 本機預測：自己的角色按下就動（不用等房主回傳）。每份快照帶「房主處理到我第幾個輸入、處理了多久」，
 //    拿來對照自己當時算的位置；有落差就在 0.1～0.2 秒內慢慢修正，差太多（被擊退、卡牆）直接跳過去。
 function predictable(p) { return G.state === "play" && !p.down && !(p.frozenT > 0) && !p.grabId && !(p.rollT > 0) && !(p.jumpT > 0) && p.speed > 0; }
 function histAt(t) {
   const h = NET.hist; if (!h.length || t < h[0][0]) return null;
-  for (let i = h.length - 1; i >= 0; i--) if (h[i][0] <= t) { const a = h[i], b = h[i + 1]; if (!b) return [a[1], a[2]]; const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+  for (let i = h.length - 1; i >= 0; i--) if (h[i][0] <= t) { const a = h[i], b = h[i + 1]; if (!b) return [a[1], a[2]]; const k = (t - a[0]) / ((b[0] - a[0]) || 1); return [a[1] + (b[1] - a[1]) * k, netY(a[2] + netDY(b[2] - a[2]) * k)]; }
   return null;
 }
 // 12-14 修正緩衝（學 slither.io）：位置有落差時「邏輯位置」立刻改對（碰撞、中彈都用正確的），
@@ -527,15 +534,15 @@ function meFromSnap(p, q, reset) {
   if (reset || !predictable(p) || !NET.predOn) { p.x = reset ? q.x : p.x; p.y = reset ? q.y : p.y; p.cx = p.cy = 0; NET.hist = []; NET.follow = !reset; if (reset) cbClear(); return; }
   const sent = NET.qSend.get(q.q); if (sent === undefined) return;
   const h = histAt(sent + (q.qa || 0) / 1000); if (!h) return;
-  const ex = q.x - h[0], ey = q.y - h[1], d = Math.hypot(ex, ey);
+  const ex = q.x - h[0], ey = netDY(q.y - h[1]), d = Math.hypot(ex, ey);
   if (d <= 1.5) return;
-  p.x += ex; p.y += ey; for (const s of NET.hist) { s[1] += ex; s[2] += ey; }
+  p.x += ex; p.y = netY(p.y + ey); for (const s of NET.hist) { s[1] += ex; s[2] = netY(s[2] + ey); }
   if (d > 400) cbClear(); else cbAdd(ex, ey);   // 太遠（傳送）就直接過去
 }
 function guestMove(me, inp, dt) {
   NET.predOn = predictable(me);
   if (!NET.predOn) {   // 翻滾、倒地、冰凍、被纏住：跟著房主的位置走
-    const k = 1 - Math.exp(-dt * 18); me.x += (me.tx - me.x) * k; me.y += (me.ty - me.y) * k; NET.hist = []; me.cx = me.cy = 0; return;
+    const k = 1 - Math.exp(-dt * 18); me.x += (me.tx - me.x) * k; me.y = netY(me.y + netDY(me.ty - me.y) * k); NET.hist = []; me.cx = me.cy = 0; return;
   }
   const fk = floorKind(me.x, me.y), slowF = (!me.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!me.frostImmune && me.slowT > 0 ? 0.55 : 1);
   const sp = me.speed * slowF * CB.lag * (G.room?.anom ? anomK(me, true) : 1);   // 12-15 失序世界：時間區、凝滯   // 12-14 快照斷斷續續時自己也慢下來（CB.lag），不要一路猜到很遠再被拉回來

@@ -6,7 +6,7 @@
 const fs = require("fs"), path = require("path");
 const R = path.join(__dirname, "..");
 const D = require(path.join(R, "data.js"));
-const py = fs.readFileSync(path.join(R, "server", "abyss_api.py"), "utf8");
+const py = fs.readFileSync(process.env.ABYSS_REFERENCE_API || path.join(R, "server", "abyss_api.py"), "utf8").replace(/\r\n/g, "\n");
 const skinsSrc = fs.readFileSync(path.join(R, "skins.js"), "utf8");
 const bad = [], na = [], ok = [];
 

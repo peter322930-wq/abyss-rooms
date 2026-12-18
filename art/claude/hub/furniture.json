@@ -1,0 +1,401 @@
+{
+ "hub_pillar": {
+  "zh": "柱子＋旗子",
+  "room": "hub",
+  "w": 14,
+  "h": 60,
+  "frames": 1
+ },
+ "hub_window": {
+  "zh": "彩窗",
+  "room": "hub",
+  "w": 22,
+  "h": 48,
+  "frames": 1
+ },
+ "hub_sconce": {
+  "zh": "壁燈",
+  "room": "hub",
+  "w": 7,
+  "h": 12,
+  "frames": 2
+ },
+ "hub_bookshelf": {
+  "zh": "書櫃",
+  "room": "hub",
+  "w": 40,
+  "h": 50,
+  "frames": 1
+ },
+ "hub_notice": {
+  "zh": "布告欄",
+  "room": "hub",
+  "w": 50,
+  "h": 46,
+  "frames": 1
+ },
+ "hub_wardrobe": {
+  "zh": "衣櫃",
+  "room": "hub",
+  "w": 36,
+  "h": 62,
+  "frames": 1
+ },
+ "hub_stele": {
+  "zh": "難度石碑",
+  "room": "hub",
+  "w": 24,
+  "h": 36,
+  "frames": 1
+ },
+ "hub_enchant": {
+  "zh": "附魔台",
+  "room": "hub",
+  "w": 56,
+  "h": 40,
+  "frames": 2
+ },
+ "hub_counter": {
+  "zh": "古董商櫃台",
+  "room": "hub",
+  "w": 90,
+  "h": 36,
+  "frames": 1
+ },
+ "hub_goods_rug": {
+  "zh": "流浪商人貨攤",
+  "room": "hub",
+  "w": 72,
+  "h": 14,
+  "frames": 1
+ },
+ "hub_dummy": {
+  "zh": "訓練木人",
+  "room": "hub",
+  "w": 20,
+  "h": 40,
+  "frames": 1
+ },
+ "hub_anvil_small": {
+  "zh": "鍛造師小鐵砧",
+  "room": "hub",
+  "w": 32,
+  "h": 22,
+  "frames": 1
+ },
+ "hub_pot": {
+  "zh": "盆栽",
+  "room": "hub",
+  "w": 22,
+  "h": 34,
+  "frames": 1
+ },
+ "crate": {
+  "zh": "木箱",
+  "room": "all",
+  "w": 22,
+  "h": 24,
+  "frames": 1
+ },
+ "barrel": {
+  "zh": "木桶",
+  "room": "all",
+  "w": 18,
+  "h": 22,
+  "frames": 1
+ },
+ "hub_flower_barrel": {
+  "zh": "花桶",
+  "room": "hub",
+  "w": 18,
+  "h": 28,
+  "frames": 1
+ },
+ "hub_campfire_ring": {
+  "zh": "營火石圈",
+  "room": "hub",
+  "w": 40,
+  "h": 16,
+  "frames": 1
+ },
+ "bench": {
+  "zh": "長椅",
+  "room": "all",
+  "w": 30,
+  "h": 14,
+  "frames": 1
+ },
+ "hub_portal_frame": {
+  "zh": "深淵入口石框",
+  "room": "hub",
+  "w": 92,
+  "h": 64,
+  "frames": 1
+ },
+ "hub_portal_swirl": {
+  "zh": "深淵入口漩渦",
+  "room": "hub",
+  "w": 68,
+  "h": 74,
+  "frames": 3
+ },
+ "hub_magic_circle": {
+  "zh": "入口魔法陣",
+  "room": "hub",
+  "w": 126,
+  "h": 38,
+  "frames": 2
+ },
+ "pet_wisp": {
+  "zh": "燈靈寵物",
+  "room": "hub",
+  "w": 11,
+  "h": 13,
+  "frames": 2
+ },
+ "farm_bay": {
+  "zh": "溫室拱窗（可橫向重複）",
+  "room": "farm",
+  "w": 80,
+  "h": 72,
+  "frames": 1
+ },
+ "farm_water": {
+  "zh": "水渠（可橫向重複）",
+  "room": "farm",
+  "w": 20,
+  "h": 14,
+  "frames": 3
+ },
+ "farm_planter": {
+  "zh": "石花台（可種）",
+  "room": "farm",
+  "w": 78,
+  "h": 46,
+  "frames": 1
+ },
+ "farm_planter_locked": {
+  "zh": "石花台（上鎖）",
+  "room": "farm",
+  "w": 78,
+  "h": 50,
+  "frames": 1
+ },
+ "crop_bell": {
+  "zh": "作物：鈴光草（芽／長大／成熟）",
+  "room": "farm",
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "crop_mush": {
+  "zh": "作物：赤焰菇（芽／長大／成熟）",
+  "room": "farm",
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "crop_crystal": {
+  "zh": "作物：晶芽（芽／長大／成熟）",
+  "room": "farm",
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "crop_grain": {
+  "zh": "作物：金穗（芽／長大／成熟）",
+  "room": "farm",
+  "w": 76,
+  "h": 80,
+  "frames": 3
+ },
+ "farm_altar": {
+  "zh": "靈花祭壇",
+  "room": "farm",
+  "w": 64,
+  "h": 76,
+  "frames": 2
+ },
+ "farm_seed_cabinet": {
+  "zh": "種子櫃",
+  "room": "farm",
+  "w": 36,
+  "h": 54,
+  "frames": 1
+ },
+ "farm_tool_rack": {
+  "zh": "工具架（鋤頭、澆水壺）",
+  "room": "farm",
+  "w": 32,
+  "h": 36,
+  "frames": 1
+ },
+ "farm_compost": {
+  "zh": "堆肥桶",
+  "room": "farm",
+  "w": 20,
+  "h": 26,
+  "frames": 1
+ },
+ "farm_glow_mushroom": {
+  "zh": "發光蘑菇",
+  "room": "farm",
+  "w": 12,
+  "h": 12,
+  "frames": 2
+ },
+ "farm_lamp_post": {
+  "zh": "路燈",
+  "room": "farm",
+  "w": 10,
+  "h": 34,
+  "frames": 2
+ },
+ "farm_hanging_lamp": {
+  "zh": "吊燈",
+  "room": "farm",
+  "w": 9,
+  "h": 44,
+  "frames": 2
+ },
+ "pet_snail": {
+  "zh": "發光蝸牛",
+  "room": "farm",
+  "w": 16,
+  "h": 12,
+  "frames": 2
+ },
+ "pet_frog": {
+  "zh": "青蛙",
+  "room": "farm",
+  "w": 12,
+  "h": 10,
+  "frames": 2
+ },
+ "ws_pegboard": {
+  "zh": "工具掛板",
+  "room": "ws",
+  "w": 98,
+  "h": 40,
+  "frames": 1
+ },
+ "ws_blueprint_a": {
+  "zh": "藍圖（大）",
+  "room": "ws",
+  "w": 42,
+  "h": 30,
+  "frames": 1
+ },
+ "ws_blueprint_b": {
+  "zh": "藍圖（小）",
+  "room": "ws",
+  "w": 32,
+  "h": 26,
+  "frames": 1
+ },
+ "ws_shelf": {
+  "zh": "層架（瓶子、齒輪）",
+  "room": "ws",
+  "w": 92,
+  "h": 34,
+  "frames": 1
+ },
+ "ws_furnace": {
+  "zh": "大熔爐",
+  "room": "ws",
+  "w": 96,
+  "h": 118,
+  "frames": 3
+ },
+ "ws_coal": {
+  "zh": "煤堆",
+  "room": "ws",
+  "w": 30,
+  "h": 16,
+  "frames": 2
+ },
+ "ws_anvil": {
+  "zh": "大鐵砧",
+  "room": "ws",
+  "w": 54,
+  "h": 36,
+  "frames": 1
+ },
+ "ws_drafting": {
+  "zh": "製圖桌",
+  "room": "ws",
+  "w": 110,
+  "h": 64,
+  "frames": 1
+ },
+ "ws_lift": {
+  "zh": "組裝台（坐騎骨架）",
+  "room": "ws",
+  "w": 104,
+  "h": 66,
+  "frames": 1
+ },
+ "ws_display": {
+  "zh": "展示台",
+  "room": "ws",
+  "w": 66,
+  "h": 42,
+  "frames": 2
+ },
+ "ws_hologram": {
+  "zh": "展示台全息投影",
+  "room": "ws",
+  "w": 36,
+  "h": 46,
+  "frames": 2
+ },
+ "ws_chest": {
+  "zh": "倉庫大箱（關／開）",
+  "room": "ws",
+  "w": 40,
+  "h": 38,
+  "frames": 2
+ },
+ "ws_workbench": {
+  "zh": "工作台＋虎鉗",
+  "room": "ws",
+  "w": 74,
+  "h": 44,
+  "frames": 1
+ },
+ "ws_barrel_green": {
+  "zh": "油桶（綠）",
+  "room": "ws",
+  "w": 18,
+  "h": 24,
+  "frames": 1
+ },
+ "ws_barrel_red": {
+  "zh": "油桶（紅）",
+  "room": "ws",
+  "w": 18,
+  "h": 24,
+  "frames": 1
+ },
+ "ws_gear_pile": {
+  "zh": "零件堆",
+  "room": "ws",
+  "w": 40,
+  "h": 24,
+  "frames": 1
+ },
+ "ws_valve": {
+  "zh": "管線閥門＋壓力表",
+  "room": "ws",
+  "w": 22,
+  "h": 30,
+  "frames": 1
+ },
+ "pet_robot": {
+  "zh": "小機器人寵物",
+  "room": "ws",
+  "w": 14,
+  "h": 18,
+  "frames": 2
+ }
+}

@@ -1,0 +1,129 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><base href="../"><title>diff sim</title></head>
+<body>
+<!-- 12-16 難度平衡實測：自動玩家（會閃彈、會躲、會翻滾，不是無敵）用真實遊戲打 N 局，記錄到達層數、時間、死因。
+     只能比「相對難度」，不等於真人高手；由 tests/diff_sim.js 啟動（無頭 Edge）。
+     參數：diff, str（開局強度）, endless=1, runs, maxt（每局最多遊戲秒數）, pick=cur|elite|ext（每次進下一層怎麼選）, seed, old=1（載入改版前的備份，當基準）-->
+<pre id="out">running</pre>
+<script>
+const Q = new URLSearchParams(location.search);
+// 固定亂數：同一組參數每次跑結果一樣（遊戲自己用 Math.random 產生種子、掉落、敵人行為）
+{ let s = (+Q.get("seed") || 1) >>> 0; Math.random = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// 畫面不用真的畫（只為了速度）：getContext 回一個什麼都不做的假物件
+if (Q.get("draw") !== "1") { const noop = () => noop; const ctx = new Proxy({}, { get: (t, k) => k === "canvas" ? document.getElementById("game") : k === "measureText" ? () => ({ width: 10 }) : k === "createLinearGradient" || k === "createRadialGradient" || k === "createPattern" ? () => ({ addColorStop() { } }) : k === "getImageData" ? () => ({ data: new Uint8ClampedArray(4) }) : (k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } }); const gc = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, o) { return type === "2d" && this.id === "game" ? ctx : gc.call(this, type, o); }; }
+const errors = []; window.onerror = (m, s, l) => { errors.push(`${m} @${(s || "").split("/").pop()}:${l}`); };
+const t0 = Date.now();
+</script>
+<div id="wrap"><canvas id="game"></canvas></div><div id="hint"><span id="hintTxt"></span></div>
+<div id="lobby" class="panel"><button id="bStart"></button><small id="lobbyStats"></small><div id="metaShop"></div></div>
+<div id="choice" class="panel"><div id="choiceCards"></div></div>
+<div id="extract" class="panel"><p id="extractInfo"></p><div id="extractBody"></div></div>
+<div id="over" class="panel"><h2 id="overTitle"></h2><p id="overBody"></p><button id="bAgain"></button></div>
+<div id="pause" class="panel"><button id="bResume"></button><button id="bMute"></button><button id="bEndOff"></button><button id="bQuit"></button></div><button id="bEndless"></button>
+<div id="hud-touch"><div class="btn" id="bFire"></div><div class="btn" id="bRoll"></div><div class="btn" id="bSwap"></div><div class="btn" id="bUse"></div><div class="btn" id="bPause"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<link rel="stylesheet" href="data:text/css,canvas{width:800px;height:480px}body{margin:0;background:%230b0c14}.panel{display:none!important}">
+<script>
+const OLD = Q.get("old") === "1", BK = "_src_backups/20261216_strength/";
+for (const f of ["data.js", "lore.js", "achieve.js", "skins.js", "gen.js", "game.js"]) document.write(`<script src="${OLD && f === "data.js" ? BK + "data.js" : OLD && f === "game.js" ? BK + "game.js.before" : f}"><\/script>`);
+</script>
+<script>
+const A = window.__abyss, T = 40;
+const DIFF = Q.get("diff") || "normal", RUNS = +Q.get("runs") || 3, STR0 = +Q.get("str") || 0, ENDLESS = Q.get("endless") === "1", MAXT = +Q.get("maxt") || 1500, PICK = Q.get("pick") || "cur", SKILL = +Q.get("skill") || 1;
+const CODE = { w: "KeyW", a: "KeyA", s: "KeyS", d: "KeyD", j: "KeyJ", " ": "Space" };
+const held = {};
+const key = (k, down) => { if (!!held[k] === down) return; held[k] = down; dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { key: k, code: CODE[k] })); };
+const releaseAll = () => { for (const k of Object.keys(CODE)) key(k, false); };
+const results = [];
+let cur = null, lastRoom = null, rollCd = 0, lastHp = 0, strafe = 1, strafeT = 0;
+function bfsNext(map, from) {
+  const k = (c) => c.x + "," + c.y, prev = new Map([[k(from), null]]), q = [from];
+  let goal = null;
+  while (q.length) { const c = q.shift(); if (c !== from && (!c.visited || (c.type === "boss" && !c.cleared))) { goal = c; break; } for (const [d, [dx, dy]] of Object.entries(GEN.DIRS)) { if (!c.doors[d]) continue; const n = map.get((c.x + dx) + "," + (c.y + dy)); if (n && !prev.has(k(n))) { prev.set(k(n), [c, d]); q.push(n); } } }
+  if (!goal) { goal = [...map.values()].find((c) => c.type === "boss"); if (!goal || goal === from) return null; }
+  let c2 = goal, step = null; while (c2 && k(c2) !== k(from)) { const p = prev.get(k(c2)); if (!p) return null; step = p[1]; c2 = p[0]; } return step;
+}
+function newRun() {
+  try { localStorage.removeItem("abyss_rooms_run_v1"); } catch { }
+  releaseAll();
+  if (A.meta) { A.meta.diff = DIFF; A.meta.diffs = { doom: true, hell: true, hard: true }; }
+  A.startRun(ENDLESS); A.setAuto(); A.R.diff = DIFF; if (!OLD) A.R.str = STR0;
+  key("j", true);
+  cur = { n: results.length + 1, steps: 0, hits: 0, hitBullet: 0, hitContact: 0, maxDepth: 1, strMax: STR0, boss: 0 }; lastRoom = null; lastHp = A.P.hp;
+}
+function endCur(why) {
+  const R = A.R || {};
+  results.push({ n: cur.n, why, depth: R.depth ?? cur.maxDepth, floor: R.floor, str: R.str ?? 0, t: Math.round(R.t ?? 0), kills: R.kills ?? 0, hits: cur.hits, hitBullet: cur.hitBullet, hitContact: cur.hitContact, bossFights: cur.boss, win: !!R.win, relics: (A.P?.relics || []).length });
+  releaseAll();
+  if (results.length >= RUNS) return finish();
+  try { A.setState("lobby"); } catch { }
+  newRun();
+}
+function botTick(dt) {
+  const P = A.P, R = A.R; if (!P || !R) return;
+  cur.maxDepth = Math.max(cur.maxDepth, R.depth); cur.strMax = Math.max(cur.strMax, R.str | 0);
+  if (A.state === "btntut") { const o = document.getElementById("btnTut"); if (o) o.dispatchEvent(new PointerEvent("pointerdown")); return; }
+  if (A.state === "choice") { document.querySelector("#choiceCards button")?.click(); return; }
+  if (A.state === "extract") {
+    const bs = [...document.querySelectorAll("#extractBody button")];
+    const f = (s) => bs.find((b) => b.textContent.includes(s));
+    const b = OLD ? (f("繼續往下") || f("繼續下一輪") || f("深入") || bs[0]) : PICK === "elite" ? (f("以精英狀態") || f("以目前狀態") || bs[0]) : PICK === "cur" ? (f("以目前狀態") || bs[0]) : bs[0];   // 通關／幽幽之王：第一顆＝通關（結束）
+    b?.click(); return;
+  }
+  if (A.state === "over") { endCur("死亡"); return; }
+  if (A.state !== "play") return;
+  if (R.t > MAXT) { endCur("逾時"); return; }
+  const room = A.room; if (room !== lastRoom) { lastRoom = room; }
+  if (P.hp < lastHp - 0.001) { cur.hits++; const near = A.bullets.some((b) => b.own === "e" && Math.hypot(b.x - P.x, b.y - P.y) < 40); if (near) cur.hitBullet++; else cur.hitContact++; }
+  lastHp = P.hp;
+  const live = A.enemies.filter((e) => !e.dead);
+  rollCd -= dt;
+  if (live.length) {
+    if (live.some((e) => e.boss)) cur.boss = Math.max(cur.boss, 1);
+    let fx = 0, fy = 0, danger = 0;
+    for (const b of A.bullets) {   // 躲彈：預測 0／0.12／0.26 秒後的位置，離太近就往反方向推
+      if (b.own !== "e") continue;
+      for (const t of [0, 0.12, 0.26]) {
+        const dx = P.x - (b.x + b.vx * t), dy = P.y - (b.y + b.vy * t), d = Math.hypot(dx, dy) || 1;
+        if (d < 76) { const w = (76 - d) / 76 * (t === 0 ? 1.6 : 1); fx += dx / d * w * 2.2; fy += dy / d * w * 2.2; if (d < 20 + (b.r || 6)) danger = Math.max(danger, 1 - t * 2); }
+      }
+    }
+    let nx = live[0], nd = 1e9; for (const e of live) { if (e.spawn > 0) continue; const d = Math.hypot(e.x - P.x, e.y - P.y); if (d < nd) { nd = d; nx = e; } }
+    if (nd < 1e9) {   // 跟最近的怪保持距離（太近往外、太遠靠近），繞著走
+      const bx = P.x - nx.x, by = P.y - nx.y, D = Math.hypot(bx, by) || 1, ux = bx / D, uy = by / D, want = nx.boss ? 190 : 150, rad = Math.max(-1, Math.min(1, (want - D) / 50));
+      fx += ux * rad * 1.4; fy += uy * rad * 1.4;
+      strafeT -= dt; if (strafeT <= 0) { strafeT = 1.2 + Math.random() * 2; strafe *= Math.random() < 0.5 ? -1 : 1; }
+      fx += -uy * strafe * 0.7; fy += ux * strafe * 0.7;
+      if (D < 60 + nx.r) danger = Math.max(danger, 0.9);
+    }
+    for (const e of live) {   // 所有近身的怪都往外推（近戰怪是主要死因）
+      if (e.spawn > 0) continue;
+      const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1, rr = 110 + (e.r || 12);
+      if (d < rr) { const w = (rr - d) / rr * 2.6; fx += dx / d * w; fy += dy / d * w; }
+    }
+    // 離牆太近要往中間推
+    if (P.x < 60) fx += 1; if (P.x > 740) fx -= 1; if (P.y < 60) fy += 1; if (P.y > 420) fy -= 1;
+    key("d", fx > 0.35); key("a", fx < -0.35); key("s", fy > 0.35); key("w", fy < -0.35);
+    if (danger > 0.7 && rollCd <= 0 && SKILL >= 1) { key(" ", true); rollCd = 1.1; } else key(" ", false);
+    return;
+  }
+  releaseAll(); key("j", true);
+  const items = A.pickups;
+  const chest = items.find((i) => i.kind === "chest"); if (chest) { P.x = chest.x; P.y = chest.y + 30; A.interact(); return; }
+  const portal = items.find((i) => i.kind === "portal"); if (portal) { P.x = portal.x; P.y = portal.y; A.interact(); return; }
+  const dir = bfsNext(A.floorMap, room); if (!dir) return;
+  const D = { n: [400, 2], s: [400, 478], w: [2, 240], e: [798, 240] }[dir]; P.x = D[0]; P.y = D[1];
+}
+function finish() {
+  const out = { diff: DIFF, str0: STR0, endless: ENDLESS, pick: PICK, old: OLD, runs: results, errors: errors.slice(0, 5), nErrors: errors.length, ms: Date.now() - t0 };
+  document.getElementById("out").textContent = JSON.stringify(out);
+}
+newRun();
+let guard = 0;
+(function pump() {
+  try { for (let i = 0; i < 400 && results.length < RUNS; i++) { A.step(1 / 30); botTick(1 / 30); } } catch (e) { errors.push("bot: " + e.message); }
+  if (results.length < RUNS && ++guard < 20000) setTimeout(pump, 0); else if (results.length < RUNS) finish();
+})();
+setTimeout(() => { if (results.length < RUNS) { endCur("總時限"); } }, 3000000);
+</script>
+</body></html>

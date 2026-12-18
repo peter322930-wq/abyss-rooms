@@ -1,0 +1,134 @@
+{
+  "start": 4,
+  "max": 10,
+  "cost": [
+    500,
+    800,
+    1200,
+    1800,
+    2500,
+    3500
+  ],
+  "gift": {
+    "bell": 2,
+    "grain": 2
+  },
+  "altarMax": 1,
+  "drop": {
+    "room": 0.12,
+    "boss": 1,
+    "spirit": 0.3
+  },
+  "runCap": {
+    "crop": 4,
+    "spirit": 1
+  },
+  "crops": {
+    "bell": {
+      "floor": 1,
+      "grow": 600,
+      "yield": 2
+    },
+    "grain": {
+      "floor": 1,
+      "grow": 900,
+      "yield": 2
+    },
+    "crystal": {
+      "floor": 2,
+      "grow": 900,
+      "yield": 2
+    },
+    "frost": {
+      "floor": 2,
+      "grow": 1200,
+      "yield": 2
+    },
+    "mush": {
+      "floor": 3,
+      "grow": 1200,
+      "yield": 2
+    },
+    "pepper": {
+      "floor": 3,
+      "grow": 1500,
+      "yield": 2
+    },
+    "smoss": {
+      "floor": 1,
+      "grow": 1800,
+      "yield": 1,
+      "spirit": 1,
+      "pool": [
+        2
+      ]
+    },
+    "sfrost": {
+      "floor": 2,
+      "grow": 2700,
+      "yield": 1,
+      "spirit": 1,
+      "pool": [
+        1
+      ]
+    },
+    "slava": {
+      "floor": 3,
+      "grow": 3600,
+      "yield": 1,
+      "spirit": 1,
+      "pool": [
+        1,
+        2
+      ]
+    }
+  },
+  "dishMax": 99,
+  "dishes": {
+    "soup": {
+      "need": {
+        "bell": 2,
+        "grain": 1
+      }
+    },
+    "bread": {
+      "need": {
+        "grain": 3
+      }
+    },
+    "salad": {
+      "need": {
+        "crystal": 2,
+        "bell": 1
+      }
+    },
+    "jelly": {
+      "need": {
+        "frost": 2,
+        "crystal": 1
+      }
+    },
+    "stew": {
+      "need": {
+        "mush": 2,
+        "grain": 1
+      }
+    },
+    "fry": {
+      "need": {
+        "pepper": 2,
+        "mush": 1
+      }
+    },
+    "plate": {
+      "need": {
+        "bell": 1,
+        "grain": 1,
+        "crystal": 1,
+        "frost": 1,
+        "mush": 1,
+        "pepper": 1
+      }
+    }
+  }
+}

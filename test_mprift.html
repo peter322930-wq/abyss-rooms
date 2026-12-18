@@ -1,0 +1,58 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>co-op rift test</title></head>
+<body>
+<!-- 12-15 失序世界連線測試（需要 http）：兩個 iframe 用 BroadcastChannel 連線，房主進失序世界，檢查房客收到地圖、法則、王的投影 -->
+<pre id="out">running</pre>
+<iframe id="h" width="400" height="240"></iframe>
+<iframe id="g" width="400" height="240"></iframe>
+<script>
+for (const id of ["h", "g"]) document.getElementById(id).src = "index.html?nettest=1&manual=1";
+const out = { steps: [], errors: [] };
+const H = () => document.getElementById("h").contentWindow, G = () => document.getElementById("g").contentWindow;
+const A = (w) => w.__abyss;
+const ok = (name, cond, extra) => { out.steps.push((cond ? "PASS " : "FAIL ") + name + (extra !== undefined ? " " + JSON.stringify(extra) : "")); if (!cond) out.fail = (out.fail || 0) + 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tickBoth = async (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { A(H()).tick(dt); A(G()).tick(dt); if (i % 3 === 0) await sleep(5); } };
+const until = async (fn, n = 200) => { for (let i = 0; i < n; i++) { if (fn()) return true; await tickBoth(1); await sleep(10); } return false; };
+const key = (w, code, down) => w.dispatchEvent(new w.KeyboardEvent(down ? "keydown" : "keyup", { code, key: code }));
+async function run() {
+  for (const w of [H(), G()]) w.addEventListener("error", (e) => out.errors.push((w === H() ? "host: " : "guest: ") + e.message));
+  const h = A(H()), g = A(G());
+  h.mpHost(); await until(() => h.NET.code);
+  G().document.getElementById("mpCode").value = h.NET.code; g.mpJoin();
+  ok("joined", await until(() => (g.NET.roster || []).length === 2 && h.NET.guests.length === 1));
+  h.mpStartRun(true);
+  ok("guest playing", await until(() => g.state === "play" && g.PL.length === 2 && g.ME));
+  for (const p of h.PL) p.inv = 9999;
+  h.R.floor = 4; h.R.depth = 3; h.R.riftAt = 0;
+  ok("host ready to enter rift", h.state === "play" && h.NET.guests.length === 1 && typeof h.enterRift === "function");
+  h.enterRift(); await tickBoth(20);
+  ok("guest on floor 5 with rift map", await until(() => g.R.floor === 5 && g.floorMap && [...g.floorMap.values()].length === h.floorMap.size), { gf: g.R.floor, n: g.floorMap?.size, hn: h.floorMap.size });
+  ok("guest in same room", await until(() => g.room && h.room && g.room.x === h.room.x && g.room.y === h.room.y));
+  h.riftRoom("wrap"); await tickBoth(30);
+  ok("guest got wrap rule", await until(() => g.room?.anom?.includes("wrap") && g.room.wrapY), { a: g.room?.anom, w: g.room?.wrapY });
+  ok("guest grid top row open", await until(() => g.room?.grid?.[0]?.[5] === 0), g.room?.grid?.[0]?.join(""));
+  // guest walks up across the top edge and should come out at the bottom
+  const P2 = () => g.ME; h.PL[1].x = g.ME.x = 300; h.PL[1].y = g.ME.y = 30; g.NET.hist = []; await tickBoth(10);   // 房主和房客兩邊的位置一起設
+  const trace = [];
+  key(G(), "KeyW", true);
+  for (let i=0;i<18;i++) { await tickBoth(1); trace.push([Math.round(h.PL[1].y),Math.round(g.ME.y)]); }
+  key(G(), "KeyW", false); await tickBoth(8);
+  ok("host & guest cross the seam without passing midfield", [0,1].every(j => trace.some(t=>t[j]>400) && trace.every(t=>t[j]<90||t[j]>300)), trace);
+  ok("guest wrapped to the bottom", P2().y > 240 && Math.abs(P2().y-h.PL[1].y)<40, { y: P2().y, host:h.PL[1].y });
+  for (const id of ["fold", "time", "stasis", "grav", "echo"]) {
+    h.riftRoom(id); await tickBoth(25);
+    const have = { fold: () => g.room?.folds?.length, time: () => g.room?.zones?.length, stasis: () => g.room?.stasis?.length, grav: () => g.room?.wells?.length, echo: () => g.room?.anom?.includes("echo") }[id];
+    ok("guest got " + id, await until(have, 60), g.room?.anom);
+  }
+  h.riftRoom("boss"); await tickBoth(60);
+  ok("guest sees 3 projections", await until(() => g.enemies.filter((e) => e.projG).length === 3, 120), g.enemies.map((e) => [e.id, e.projI]));
+  ok("guest knows the real one", g.enemies.some((e) => e.projG && e.projI === e.projG.real));
+  await tickBoth(60);   // 房客照正常流程跑幾秒（tick 會畫畫面）
+  out.errors.length ? ok("no page errors", false, out.errors) : ok("no page errors", true);
+  document.getElementById("out").textContent = JSON.stringify(out, null, 1);
+  window.__done = out;
+}
+setTimeout(run, 2500);
+</script>
+</body></html>

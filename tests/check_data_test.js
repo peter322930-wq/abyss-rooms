@@ -4,6 +4,9 @@ const R = path.join(__dirname, ".."), src = fs.readFileSync(path.join(R, "data.j
 // 用匯出的資料改值，讓權重或技能數值微調時仍可測同一個錯誤。
 const change = (code) => (t) => t + "\n" + code + ";\n";
 const cases = [
+  ["組合技遺物不存在", change('Object.values(DATA.synergies)[0].need = ["bogus", "crit"]'), "synergies."],
+  ["料理效果拼字", change('Object.values(DATA.farm.dishes)[0].fx = {wrong:1}'), "farm.dishes."],
+  ["作物產量不符", change('Object.values(DATA.farm.crops)[0].yield += 1'), "farm"],
   ["武器欄位打錯字", (t) => t.replace("dmg: 4, rate: 3.2,", "dmg: 4, rtae: 3.2,")],
   ["怪物池放了不存在的怪", (t) => t.replace('pool: ["slime", "slime",', 'pool: ["slmie", "slime",')],
   ["Boss 招式打錯", (t) => t.replace('patterns: ["slam",', 'patterns: ["slamm",')],
