@@ -36,9 +36,11 @@ function shoot(dt) {
   if (!want || G.P.fireT > 0 || G.P.rollT > 0) return;
   G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1) * lastK(G.P));   /* 12-07 背水一戰：殘血射速加成 */
   if (G.R?.mana && !manaPay(w)) { echoBolt(); return; }   // 12-01 藍量模式：每次攻擊扣 MP；12-05 不夠就自動改射免費的殘響彈
+  G.P.grazeMul=1+.5*(G.P.charge||0);G.P.charge=0;
   const fs = G.P.char === "firex" && G.P.skillT > 0;
   // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true, { wid: wkey(w) }); burst(v.x, v.y, w.color, 5); return; } }
+  if (G.forge?.attack(G.P,w,pBuff()*(fs?2:1))) return;
   if (w.jump) { startJump(G.P, w); return; }   /* 12-04 神器•反重力推進器 */
   if (w.portal) { firePortal(w); return; }   /* 12-04 神器•傳送槍 */
   if (w.bh) { fireBhole(w); return; }   /* 12-05 神器•引力干涉炮 */
@@ -57,6 +59,7 @@ function shoot(dt) {
     const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), buff = pBuff();
     const nb = { x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul * (six ? six.size : 1), dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1) * (six ? six.dmg : 1), crit,
       own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: ((w.blast ?? 0) + (six ? six.blast : 0)) * areaK(), color: six ? "#ff7a3a" : w.color, hit: new Set(), pp: G.P, wid: wkey(w) };
+    G.variety?.evolve(G.P,nb);
     if (G.P.orbit) orbify(nb, w, i, n);   /* 12-07 環星儀 */
     G.bullets.push(nb);
   }
@@ -279,7 +282,7 @@ function echoBolt() {
 }
 // 12-07 遺物「背水一戰」：lastK＝殘血時的射速倍率（殘血的判定在 06c_damage.js lowHpP）
 function lastK(p) { return p.laststand > 0 && lowHpP(p) ? 1 + DATA.amp.laststand.rate * p.laststand : 1; }
-function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
+function pBuff() { return (G.P.grazeMul??1)*(G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
 function areaK() { return 1 + 0.5 * ((G.P.sizeMul || 1) - 1); }   // gentler growth for explosions / zap reach / orbit ring (巨彈模組 adds 0.5 to sizeMul each)
 function meleeR(w, p = G.P) { return w.melee * (p.sizeMul || 1) * (p.meleeMul ?? 1); }
 function meleeArc(w, p = G.P) { return Math.min(TAU, w.arc * (1 + 0.15 * ((p.sizeMul || 1) - 1))); }

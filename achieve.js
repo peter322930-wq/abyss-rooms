@@ -92,6 +92,8 @@
     { id: "lore2all", g: "故事", icon: "🏮", name: "下一份宣告", desc: "找齊 11 張〈下一份宣告〉的紙條，讀到小克的回信", stat: "lore2", n: 11 },
     { id: "talkXh", g: "故事", icon: "🔒", name: "鎖匠學徒", desc: "在營地跟小禾說話", stat: "talkXh", n: 1 },
     { id: "gossip", g: "故事", icon: "🔥", name: "營火邊的閒話", desc: "跟營地的 8 位鄰居都聊過天", stat: "gossip", n: 8 },
+    { id: "cookBook", g: "遊玩", icon: "🍲", name: "七味名廚", desc: "完成 7 種料理", stat: "cookBook", n: 7 },
+    { id: "planBook", g: "遊玩", icon: "🔧", name: "熔爐巧匠", desc: "收集 5 張工坊藍圖", stat: "planBook", n: 5 },
   ];
   const freeze = (o) => { Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") freeze(v); return o; };
   window.ABYSS_ACH = freeze((window.ABYSS_TR || ((o) => o))(A));   // 12-01 英文模式先翻譯再凍結

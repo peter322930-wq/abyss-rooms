@@ -188,6 +188,11 @@ for (const k of Object.keys(E)) if (!used.has(k)) warn(`enemies.${k}`, "目前�
       const reference = require("../tests/farm_v332.json");
       const same = (other) => require("node:util").isDeepStrictEqual(strip(other), strip(FM));
       if (!same(reference)) err("farm", "和 v3.32 田園數值不一致");
+      const localAPI = require("fs").readFileSync(require("path").join(__dirname,"../server/abyss_api.py"), "utf8").replace(/\r/g, "");
+      const fm = /\nFARM = (\{[\s\S]*?\n\})\n/.exec(localAPI);
+      const workshop = /\nFORGE = ([^\n]+)/.exec(localAPI);
+      if (!fm || !same(JSON.parse(fm[1]))) err("farm","前後端資料不一致");
+      if (!workshop || JSON.stringify(JSON.parse(workshop[1]))!==JSON.stringify(DATA.forge)) err("forge","配方不一致");
       if (process.env.ABYSS_REFERENCE_API) {
         const py = require("fs").readFileSync(process.env.ABYSS_REFERENCE_API, "utf8").replace(/\r\n/g, "\n");
         const blk = /\nFARM = (\{[\s\S]*?\n\})\n/.exec(py);

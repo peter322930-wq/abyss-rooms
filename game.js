@@ -533,7 +533,7 @@ function accRunStart(endless, diff, mana = false, daily = false, merch = false, 
   const register = () => {
     if (!ACC.ok || (pending.acct && pending.acct !== ACC.acct)) return null;
     pending.acct = ACC.acct;
-    return api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch, dish: !!dish }, true);
+    return api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch, dish: !!dish, mod: !!run.modRun }, true);
   };
   const request = ACC.ok ? register() : ACC.boot.then(register);
   request.then(j => typeof j?.run === "string" ? j.run : "", () => "")
@@ -962,7 +962,7 @@ function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "exp
 }
 function makeDecks() {
   return { relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, DATA.relics[k].w ?? 2]))),
-           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon && !DATA.weapons[k].artifact && !DATA.weapons[k].mod).map((k) => [k, 2]))) };   // 12-02 神器不進商店／寶箱
+           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon && !DATA.forge?.[k] && !DATA.weapons[k].artifact && !DATA.weapons[k].mod).map((k) => [k, 2]))) };   // 12-02 神器不進商店／寶箱
 }
 // ---------------------------------------------------------------- 11-29 run save (single player): leave mid-run, continue later from the lobby.
 // Saved only at safe moments (no living enemy, player standing): every few seconds, when the tab is hidden, and from the pause menu.
@@ -995,6 +995,7 @@ function resumeRun() {
     G.room = G.floorMap.get(s.room) ?? [...G.floorMap.values()].find((c) => c.type === "start");
     G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = []; G.atr = []; G.bholes = []; G.portals = []; G.enemies = []; G.pickups = G.room.items;   /* 12-15 修：上一局殘留的盔甲軌跡 */
     if (!G.room.cleared && !["start", "shop", "treasure"].includes(G.room.type)) G.room.cleared = true;   // saves are only taken with no enemy alive
+    G.restoreChests?.();
     G.runSaveT = 3; setState("play");
     banner(_L`▶ 繼續上一局：${G.R.endless ? "∞ " : ""}第 ${G.R.depth} 層　${DATA.floors[G.R.floor].name}`);
     sysResumeAfter();
@@ -1070,6 +1071,12 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (DF().ultra) { if (G.R.endless) G.R.ultraFree = true; else G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 主人：究極簡單一般模式結算帶回 5 成（死掉照樣再 ×30%）；無盡還是不帶回（複利疊加＋無盡深度會讓結晶爆掉）
   if (!daily && !(meta.runs > 0)) G.R.newbie = 1;   // 12-06 主人：第一次玩的那局，起始房間必定放光劍，新手比較好打
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
+  // 一般單人新局預設啟用；只有本機演練場能覆寫。舊局沿用原有存檔。
+  if (!daily && !modRun && !endless && !NET.role) {
+    const options=G.roomLab && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? G.roomLab : null;
+    if(options?.rhythm!==false)G.R.rhythm=1;
+    if(options?.hint!==false)G.R.curseHint=1;
+  }
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = daily || modRun || DF().sys ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
   G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin), daily ? {} : armWear(), daily ? {} : enRun())];   /* 12-13 主人：盔甲任何難度都能穿，每日挑戰不能 */
@@ -1087,6 +1094,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   const dishUsed = farmDishApply(daily, modRun);   // 12-18 階段 C：帶的料理   // 12-07 流浪商人的貨（每日挑戰比技術、模組測試都不帶；沒用掉的留在包包）
   if (!NET.role && !modRun) clearRunSave();   // a new solo run replaces the old save（模組測試不動玩家的存檔）
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, [...relicBan(), ...Object.keys(DATA.relics).filter((k) => DATA.relics[k].noGift)]), true));   /* 12-07 noGift（環星儀）不會被開局隨機送到 */   // 12-03 究極簡單開局多送遺物
+  if (!modRun && !daily) G.forge?.equip();
   if (modRun) return;   // 12-03 模組測試：不記局數、不通知伺服器開局（伺服器那邊就不會有這局可以結算＝不給結晶）
   meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed, dishUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
@@ -1105,6 +1113,25 @@ function scale() {
     boss: (1 + 0.8 * L) * g, spd: 1 + 0.08 * (D - 1), atk: 1 + 0.1 * (D - 1) };
 }
 
+// 房間拓撲和原始抽樣已定案。只改重複的普通房，優先讓相鄰房換一種走位方式。
+// 直線火力、掩體、繞行。詛咒與試煉保留原版型，避免改動後續波次。
+const layoutTempo = ["line", "cover", "detour", "cover", "detour", "line", "cover"];
+function varyLayouts(cells, trap) {
+  const normal = [...cells.values()].filter(c => c.type === "normal");
+  const fixed = new Set(normal.filter(c => c.curse || c.trial));
+  for (const c of normal.sort((a, b) => a.dist - b.dist)) {
+    if (fixed.has(c)) continue;
+    const near = Object.values(GEN.DIRS).map(([x, y]) => cells.get(GEN.key(c.x + x, c.y + y))).filter(o => o && o.type === "normal");
+    fixed.add(c);
+    if (!near.some(o => fixed.has(o) && o.layout === c.layout)) continue;
+    const candidates = layoutTempo.map((_, i) => (c.seed + i) % layoutTempo.length).filter(i => near.every(o => o.layout !== i));
+    const pick = candidates.find(i => near.every(o => layoutTempo[o.layout] !== layoutTempo[i])) ??
+      candidates.find(i => layoutTempo[i] !== layoutTempo[c.layout]) ?? candidates[0];
+    c.sampleLayout = c.layout;
+    c.layout = pick;
+    c.grid = GEN.roomGrid(pick, c.doors, trap, c.seed, c.type);
+  }
+}
 function enterFloor(depth) {
   G.R.depth = depth; G.R.loop = Math.floor((depth - 1) / 3); const n = ((depth - 1) % 3) + 1;
   G.R.floor = n; G.floorMap = GEN.floor(G.R.seed, depth, DATA.floors[n].rooms);
@@ -1114,6 +1141,8 @@ function enterFloor(depth) {
   if (G.R.mana && G.R.rng() < DATA.mana.spring) { const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1); if (cand.length) { const c = cand[Math.floor(G.R.rng() * cand.length)]; c.items.push({ kind: "spring", x: VW / 2, y: VH / 2 + 50, r: 22 }); c.spring = true; } }   // 12-01 魔力泉
   if (!G.R.endless && depth === 1) { const ar = GEN.rng(G.R.seed + 777), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring); if (cand.length) { const c = cand[Math.floor(ar() * cand.length)]; c.items.push({ kind: "altar", x: VW / 2, y: VH / 2 + 50, r: 24 }); c.altar = true; } }   // 12-02 貪婪祭壇（用自己的亂數，不影響這局其他隨機）
   trialPlan(depth); blessExpire(); sysMissionNew();   /* 12-09 系統模式：這關的系統任務 */   // 12-05 試煉之間（每層最多 1 間）；上一層拿的祝福到期就拿掉
+  if (G.R.rhythm && !G.R.daily && !G.R.endless && !G.R.modRun && !NET.role) varyLayouts(G.floorMap, DATA.floors[n].trap);
+  G.variety?.plan();
   const start = [...G.floorMap.values()].find((c) => c.type === "start");
   goRoom(start, null);
   const tr = DATA.floors[n].trap;
@@ -1171,6 +1200,16 @@ function armClean(w) { const o = {}; if (w && typeof w === "object") for (const 
 function armCounts(w) { const c = {}; for (const s of AR_SLOTS) if (w?.[s]) c[w[s]] = (c[w[s]] ?? 0) + 1; return c; }
 function armApply(p, wear) {
   const N = DATA.gear.n, w = armClean(wear), c = armCounts(w); p.arm = w;
+  if(w.head==="circuit")p.homing+=2;
+  const shield=Number(w.chest==="circuit")+(c.circuit>=3?2:0);
+  if(shield){p.maxShield+=shield;p.shield=p.maxShield;}
+  if(w.legs==="circuit")p.rollScale=1.1;
+  if(c.circuit>=2)p.rateMul*=1.1;
+  if(w.head==="night")p.crit=Math.min(DATA.caps.chance,p.crit+.05);
+  if(w.chest==="night"){p.hp=++p.maxHp;p.baseMaxHp++;}
+  if(w.legs==="night")p.speed*=1.08;
+  if(c.night>=2)p.dmgMul*=1.1;
+  if(c.night>=3)p.nightLife=true;
   if (w.head === "moss") { p.maxHp += N.moss.hp; p.hp = p.maxHp; p.baseMaxHp = (p.baseMaxHp ?? p.maxHp) + N.moss.hp; }
   if (w.chest === "moss") p.thorns = N.moss.thorns;
   if (w.legs === "moss") p.armSpore = 1;
@@ -1189,16 +1228,33 @@ function armApply(p, wear) {
 }
 function armName(id) { const [s, k] = String(id).split("."), S = DATA.gear.sets[s]; return S && S[k] ? `${S.name}・${S[k].name}` : id; }
 // ---------------------------------------------------------------- 掉落（07_enemies bossDown：這間的王全倒時叫一次；只有房主／單人在算）
-function armDrop() {
-  const R = G.R; if (!R || R.modRun || R.sandbox || NET.role === "guest" || !(R.floor >= 1 && R.floor <= 3)) return;
-  const A = DATA.gear, set = Object.keys(A.sets).find((k) => A.sets[k].floor === R.floor); if (!set) return;
+// 房主只同步各大關已通關次數，房客依自己的收藏判定。快照重送或跳號都不重抽。
+G.receiveArmor=(counts)=>{
+  const r=G.R;
+  if(NET.role!=="guest"||!r||r.statsDone||!Array.isArray(counts))return;
+  const seen=r.armorSeen??=[0,0,0];
+  for(let i=0;i<3;i++){
+    const total=counts[i];
+    if(!Number.isSafeInteger(total)||total<0||total>Math.max(1,Math.ceil(r.depth/3)))continue;
+    while(seen[i]<total){seen[i]++;armDrop(i+1);}
+  }
+};
+function armDrop(grant=0) {
+  const R=G.R,guest=NET.role==="guest",floor=guest?grant:R?.floor;
+  if(!R||R.modRun||R.sandbox||!(floor>=1&&floor<=3))return;
+  if(NET.role==="host"){
+    const marks=R.armorClears??=[0,0,0];
+    marks[floor-1]++;
+  }
+  const A = DATA.gear, keys=Object.keys(A.sets).filter(k=>A.sets[k].floor===floor);
+  const set=keys.find(k=>A.sets[k].mode===R.diff&&AR_SLOTS.some(s=>!armOwned(k,s)))||keys.find(k=>!A.sets[k].mode); if (!set) return;
   const miss = AR_SLOTS.filter((s) => !armOwned(set, s)); if (!miss.length) return;
   const ch = DF().ultra ? A.drop.ultra : miss.length === 3 ? A.drop.first : A.drop.chance;
   if (Math.random() >= ch) return;
   const slot = miss[Math.floor(Math.random() * miss.length)], id = set + "." + slot, S = A.sets[set];
   armGrant(id);
   const x = VW / 2 - 70, y = VH / 2 + 10;
-  G.pickups.push({ kind: "armor", id, x, y, r: 20 });
+  if(!guest)G.pickups.push({ kind: "armor", id, x, y, r: 20 });
   burst(x, y, S.col, 40); burst(x, y, "#ffffff", 16); G.shake = Math.max(G.shake, 6); SFX.pick?.();
   banner(_L`🛡 掉落盔甲：${armName(id)}！永久擁有，回大廳打開「衣櫃」穿上`);
   anaEv("armor", { a: "drop", id, d: R.diff });
@@ -1285,6 +1341,8 @@ const ARM_PLATE = {
   legs: [".hgggwwgggg.", ".mmaggggamm.", ".gaaaddaaag.", ".amd....dma.", ".gma....amg.", ".aam....maa.", ".gmd....dmg.", "gaad....daag"],
 };
 const ARM_CREST = {
+  circuit:[".w...aa...w.",".aa.hwwh.aa."],
+  night:["g..h....h..g","ma..haah..am"],
   moss: ["..a......h..", ".amh....amg."],
   frost: [".a...ww...a.", ".mh.haah.hm."],
   lava: ["h..........h", "ga........ag"],
@@ -1299,7 +1357,7 @@ function drawArmIcon(g, set, slot, x, y, px, ghost = false) {
     const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
     const rows = [...(slot === "head" ? ARM_CREST[set] : ["",""]), ...base];
     const colors = ghost ? { h:"#696179",g:"#5a5068",a:"#4d425c",m:"#3f394e",d:"#261f36",w:"#766981" }
-      : { h:"#fff4cd", g:"#dda765", a:S.col, m:S.dark, d:"#25303e", w:({moss:"#ceff99",frost:"#e5ffff",lava:"#ffdd52"})[set] };
+      : { h:"#fff4cd", g:"#dda765", a:S.col, m:S.dark, d:"#25303e", w:({moss:"#ceff99",frost:"#e5ffff",lava:"#ffdd52",circuit:"#deffff",night:"#ffaeca"})[set] };
     ctx.fillStyle = "#0b101e";
     for (let j=0;j<rows.length;j++) for (let i=0;i<rows[j].length;i++) if(rows[j][i] !== ".") {
       ctx.fillRect(i, j+1, 3, 1); ctx.fillRect(i+1, j, 1, 3);
@@ -1349,6 +1407,11 @@ function enClean(o) { const r = {}, src = o && typeof o === "object" ? o : {}; f
 function enVal(id, l) { return DATA.ench.list[id].per * l; }
 function enchApply(p, ench) {
   const src = ench && typeof ench === "object" ? ench : {}, L = (id) => enLv(id, src);
+  for(const key of ["thunder","shotward","blastward","flameward","ocean","lure","seek","tide","fate","evade"])if(L(key))p["en_"+key]=enVal(key,L(key));
+  if(L("flameward")===DATA.ench.max)p.lavaImmune=true;
+  p.coinMul*=1+(p.en_ocean||0);
+  p.homing+=p.en_seek||0;
+  p.rollScale=(p.rollScale||1)+(p.en_tide||0);
   p.sharp = 1 + enVal("sharp", L("sharp"));          // 鋒利：只算近戰（06b slash）
   p.prot = enVal("prot", L("prot"));                 // 保護：被打中時這個機率完全擋下（06c hurtPlayer）
   p.rateMul *= 1 + enVal("quick", L("quick"));       // 快速填充
@@ -1433,6 +1496,7 @@ function farmLocal(act, a) {
     for (const [k, v] of Object.entries(D.need)) { fs.bag[k] -= v * n; if (!fs.bag[k]) delete fs.bag[k]; } fs.dish[a.id] = (fs.dish[a.id] || 0) + n;
   } else if (act === "eat") { const id = a.id || ""; if (id && !(fs.dish[id] > 0)) return _L("沒有這道料理"); fs.eat = id; }
   else return _L("不認得的項目");
+  if (act === "cook") G.forge?.cooked(a.id);
   meta.farm = fs; saveNow(); return "";
 }
 // 田園動作：有帳號走伺服器，沒有就在本機算。成功回傳 { got }，失敗丟出錯誤（訊息給玩家看）
@@ -1474,13 +1538,627 @@ function farmDishApply(daily, modRun) {
   if (x.hp) { p.maxHp += x.hp; p.hp += x.hp; } if (x.shield) { p.maxShield += x.shield; p.shield += x.shield; } if (x.coins) p.coins += x.coins; if (x.auto) p.autoFire = true;   /* 12-18 主人：金穗麵包＝這局自動攻擊 */
   if (x.speed) p.speed *= 1 + x.speed; if (x.dmg) p.dmgMul *= 1 + x.dmg; if (x.rate) p.rateMul *= 1 + x.rate; if (x.seed) G.R.seedMul = x.seed;
   G.R.dish = id;
-  if (!ACC.on) { const fs = farmState(); fs.dish[id]--; if (!fs.dish[id]) { delete fs.dish[id]; fs.eat = ""; } meta.farm = fs; saveNow(); }   // 有帳號的：伺服器在「開局」那一步扣
+  if (!ACC.on) { G.forge?.cooked(id); const fs = farmState(); fs.dish[id]--; if (!fs.dish[id]) { delete fs.dish[id]; fs.eat = ""; } meta.farm = fs; saveNow(); }   // 有帳號的：伺服器在「開局」那一步扣
   else if (meta.farm?.dish) { meta.farm.dish[id] = Math.max(0, (meta.farm.dish[id] || 1) - 1); }   // 先在畫面上扣，伺服器回來會再蓋一次
   setTimeout(() => { if (G.R && G.state === "play") banner(_L`🍲 吃了${D.name}：${D.desc}`); }, 3200);
   return true;
 }
 // 伺服器回的訊息（放在這裡讓翻譯工具收得到）
 const FARM_MSG = [_L("新手種子已經領過了"), _L("這塊田還沒開墾"), _L("這塊田已經種了東西"), _L("沒有這種種子了"), _L("還沒長好"), _L("田都開墾完了"), _L("倉庫裡沒有這種靈花"), _L("這朵靈花換不到這個遺物"), _L("包包裡已經有一個祭壇換的遺物了，先去冒險用掉再來"), _L("不認得的料理"), _L("這道料理放滿了"), _L("材料不夠"), _L("沒有這道料理")]; void FARM_MSG;
+// 製作台使用獨立欄位，時間以秒計。角色局內物件不保存敵人或房間參照。
+G.forge = (() => {
+  const recipes = DATA.forge, ids = Object.keys(recipes);
+  const names = {wolf:_L("霜狼"),titan:_L("熔心機甲"),gear:_L("齒輪"),core:_L("核心"),sand:_L("時之砂")};
+  const name = k => names[k] || DATA.weapons[k]?.name || farmCrop(k)?.name || k;
+  const desc = k => k === "wolf" ? _L("互動騎乘，可開槍衝撞，技能鍵下馬") : k === "titan" ? _L("每層一次，裝甲維持 25 秒，技能齊射導彈") : DATA.weapons[k].desc;
+  const clean = (x, cap=9999) => Math.min(cap,Math.max(0,Math.floor(Number(x)||0)));
+  function stock() {
+    const v=meta.forge || {};
+    const flags=(o,keys)=>Object.fromEntries(keys.filter(k=>!!o?.[k]).map(k=>[k,1]));
+    const made=flags(v.made,ids);
+    const select=kind=>made[v[kind]] && recipes[v[kind]]?.kind===kind ? v[kind] : "";
+    const f=farmState(), dishes=Object.keys(DATA.farm.dishes);
+    return {gear:clean(v.gear),core:clean(v.core),sand:clean(v.sand),made,
+      plans:{...flags(v.plans,ids),...made},first:flags(v.first,[1,2,3,4]),
+      cooked:{...flags(v.cooked,dishes),...flags(f.dish,dishes)},
+      weapon:select("weapon"),mount:select("mount"),mech:select("mech"),
+      job:ids.includes(v.job?.id)&&Number.isFinite(v.job.end)?{id:v.job.id,end:v.job.end}:null};
+  }
+  function cooked(k){if(DATA.farm.dishes[k]){const s=stock();s.cooked[k]=1;meta.forge=s;}}
+  const costs=k=>Object.entries(recipes[k]).filter(([id])=>id!=="kind"&&id!=="sec");
+  const bin=(s,f,k)=>k==="gear"||k==="core"?s:f.bag;
+  const enough=(s,f,k)=>costs(k).every(([id,n])=>(bin(s,f,id)[id]||0)>=n);
+  function local(act,id,plot){
+    if(ACC.on)return false;
+    const s=stock(),f=farmState(),now=Math.floor(farmNow()),r=ids.includes(id)?recipes[id]:null;
+    if(act==="craft"){
+      if(!r||s.job||s.made[id]||!s.plans[id]||!enough(s,f,id))return false;
+      for(const [k,n] of costs(id))bin(s,f,k)[k]-=Number(n);
+      s.job={id,end:now+r.sec};
+    }else if(act==="collect"){
+      if(!s.job||s.job.id!==id||now<s.job.end)return false;
+      s.made[id]=1;s.job=null;
+    }else if(act==="equip"){
+      if(!r||!s.made[id])return false;
+      s[r.kind]=s[r.kind]===id?"":id;
+    }else if(act==="rush"){
+      if(!s.sand||!s.job||s.job.id!==id||s.job.end<=now)return false;
+      s.sand--;s.job.end=Math.max(now,s.job.end-300);
+    }else if(act==="grow"){
+      const p=f.plots[plot];if(!Number.isInteger(plot)||!p||!s.sand||farmPlotInfo(p).ready)return false;
+      s.sand--;p.t-=300;
+    }else return false;
+    meta.forge=s;meta.farm=f;saveNow();return true;
+  }
+  let busy=false;
+  async function act(op,id,plot=-1){
+    if(busy)return;busy=true;
+    try{
+      if(ACC.on){if(!ACC.ok)throw Error("offline");await api("forge",{act:op,id,plot});}
+      else if(!local(op,id,plot))throw Error("invalid");
+    }catch{hubToast(_L("操作未完成，請確認材料與進度"));}
+    finally{busy=false;}
+  }
+  function equip(){
+    if(NET.role||G.R.daily||G.R.modRun)return;
+    const s=stock(),p=G.ME;
+    if(s.weapon&&!p.weapons.includes(s.weapon)){
+      if(p.weapons[0]===DATA.start.weapon)p.weapons[0]=s.weapon;
+      else if(p.weapons.length<2)p.weapons.unshift(s.weapon);
+    }
+    if(s.mount)p.mountKey=s.mount;
+    if(s.mech)p.mechKey=s.mech;
+  }
+  // 每位玩家只在結算收一次。房客使用房主送來的同一份戰利品，不在本地重抽。
+  const allowed=()=>G.R&&!G.R.daily&&!G.R.modRun&&!G.R.sandbox&&!DF().ultra;
+  const empty=()=>({gear:0,core:0,sand:0,plans:{},first:{}});
+  function loot(e,boss=false){
+    if(!allowed()||NET.role==="guest"||G.R.floor>4)return;
+    const r=G.R, n=r.floor, w=r.work??=empty(), elite=!!e?.elite;
+    r.workRoll??=(r.seed||7)%2147483646+1;
+    const rand=()=>((r.workRoll=r.workRoll*16807%2147483647)/2147483647);
+    const gear=boss?5:elite?3:rand()<.42?1:0,core=boss?1:elite&&rand()<.25?1:0;
+    w.gear=Math.min(64*r.depth,w.gear+gear);w.core=Math.min(6*r.depth,w.core+core);
+    if(boss){
+      const key=r.depth+"-"+n;
+      if(!r.sandRooms)r.sandRooms={};
+      if(!r.sandRooms[key]){w.sand+=[0,1,2,3,5][n];r.sandRooms[key]=1;}
+    }
+    if(!boss&&gear)G.texts.push({x:e.x,y:e.y-22,t:"⚙ +"+gear,c:"#fbd57e",life:.65});
+    if(!ACC.on){
+      const s=boss?stock():null;
+      const first=boss&&!s.first[n]&&!w.first[n];
+      if(boss&&meta.runs>3)w.first[n]=1;
+      if(meta.runs>3&&(first||rand()<(boss?.38:elite?.045:.003))){
+        const have=s||stock(), pool=ids.filter(k=>!have.plans[k]&&!w.plans[k]);
+        if(pool.length&&Object.keys(w.plans).length<2*r.depth){
+          const k=pool[Math.floor(rand()*pool.length)];w.plans[k]=1;
+          G.texts.push({x:VW/2,y:VH/2-112,t:"✧ "+name(k)+" · "+label.plan,c:"#82edff",life:3});
+        }
+      }
+    }
+  }
+  function settle(w=G.R?.work){
+    if(!allowed()||ACC.on||!w||G.R.workPaid)return;
+    const s=stock(),d=clean(G.R.depth,999)||1;
+    for(const [k,max] of [["gear",64],["core",6],["sand",8]])s[k]=clean(s[k]+clean(w[k],d*Number(max)));
+    if(meta.runs>3){
+      const pool=ids.filter(k=>w.plans?.[k]).slice(0,d*2);
+      for(const k of pool)s.plans[k]=1;
+      for(let i=1;i<=4;i++)if(w.first?.[i])s.first[i]=1;
+    }
+    G.R.workPaid=1;meta.forge=s;saveNow();
+  }
+  function summary(w){
+    if(!w||ACC.on||!allowed())return "";
+    const plans=ids.filter(k=>w.plans?.[k]&&meta.runs>3).map(name);
+    return "<br>"+[...["gear","core","sand"].filter(k=>clean(w[k])).map(k=>name(k)+" +"+clean(w[k])),...plans].join(_L("　"));
+  }
+  const label={plan:_L("藍圖"),gear:_L("齒輪"),core:_L("核心"),sand:_L("時之砂"),make:_L("開始製作"),take:_L("領取成品"),on:_L("已裝備"),off:_L("帶出門"),locked:_L("未取得藍圖"),rush:_L("時之砂 −1 · 加速 5 分鐘"),show:_L("展示台"),book:_L("收藏手冊"),box:_L("倉庫"),title:_L("藍圖工坊")};
+  const el=(tag,text="",style="")=>{const x=document.createElement(tag);x.textContent=text;x.style.cssText=style;return x;};
+  function btn(parent,text,fn,disabled=false){
+    const b=el("button",text,"min-height:36px;margin:3px 4px 3px 0;padding:6px 10px;font-size:15px;white-space:normal;line-height:1.35;flex:none");
+    b.className="hubBtn";b.disabled=disabled;b.onclick=fn;parent.appendChild(b);return b;
+  }
+  function materials(b,s){
+    const row=el("div","","display:flex;gap:8px;flex-wrap:wrap;margin:8px 0");
+    for(const k of ["gear","core","sand"]){
+      const item=el("span","","display:flex;align-items:center;gap:5px;background:#0e252b;border:1px solid #43605f;padding:4px 10px;color:#ffdda0");
+      item.append(icon(k),el("span",name(k)+" ×"+s[k]));row.append(item);
+    }
+    b.append(row);
+  }
+  function crop(b,i){
+    const s=stock();
+    btn(b,label.rush,async()=>{await act("grow","",i);if(b.isConnected)farmOpen("plot",i);},!s.sand);
+  }
+  function store(b){materials(b,stock());btn(b,label.title,()=>open());btn(b,label.book,()=>open("book"));}
+  function open(tab="craft"){
+    const s=stock(),f=farmState();
+    const b=modal(label.title,_L("擊敗守護者收集時之砂。第 4 局起，首次擊敗各區守護者必得藍圖。"));
+    b.parentElement.style.width="min(820px,94vw)";
+    const nav=el("div","","display:flex;gap:4px;flex-wrap:wrap");
+    btn(nav,label.plan,()=>open());btn(nav,label.show,()=>open("w_show"));btn(nav,label.book,()=>open("book"));btn(nav,label.box,()=>farmOpen("store"));
+    b.append(nav);materials(b,s);
+    if(tab==="book"&&G.folio){G.folio.book(b,s);return;}
+    const handle=(op,k)=>async()=>{const y=b.scrollTop;await act(op,k);if(!b.isConnected)return;open(tab);const body=document.querySelector(".hubModal .hubBody");if(body)body.scrollTop=y;};
+    if(s.job){
+      const job=el("div","","background:#33243a;border:2px solid #bb8669;padding:8px;margin:7px 0;color:#ffe0ae;display:flex;align-items:center;gap:8px;flex-wrap:wrap");
+      const k=s.job.id,t=el("strong",name(k),"flex:auto"),bar=el("progress","","width:100%;height:9px;accent-color:#efba70");
+      const left=()=>Math.max(0,Math.ceil(s.job.end-farmNow()));
+      job.append(t);
+      if(left())btn(job,label.rush,handle("rush",k),!s.sand);
+      else btn(job,label.take,handle("collect",k));
+      job.append(bar);b.append(job);
+      const initial=left();
+      const tick=()=>{if(!b.isConnected)return;const n=left();if(initial&&!n){open(tab);return;}
+        t.textContent=name(k)+_L("　")+(n?farmTime(n):label.take);bar.value=1-n/recipes[k].sec;
+        if(n)setTimeout(tick,600);};tick();
+    }
+    const cards=el("div","","display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(100%,214px),1fr))");b.append(cards);
+    for(const k of ids){
+      const r=recipes[k],owned=s.made[k],known=s.plans[k],worn=s[r.kind]===k;
+      if(tab==="w_show"&&!owned)continue;
+      const tile=el("section","","padding:10px;background:linear-gradient(135deg,#19363b,#101b27);border:2px solid "+(worn?"#efbf6c":known?"#588c87":"#344452")+";display:flex;flex-direction:column;gap:5px;justify-content:space-between");
+      tile.dataset.plan=k;
+      const header=el("div","","display:flex;align-items:center;gap:10px;color:#ffe6ab;font-size:18px");
+      header.append(icon(k,48),el("strong",name(k)));tile.append(header,el("span",desc(k),"font-size:14px;line-height:1.45;color:#c0dfd9"));
+      if(owned){btn(tile,worn?"✓ "+label.on:label.off,handle("equip",k));}
+      else{
+        const list=el("div","","font-size:14px;line-height:1.6");
+        for(const [c,n] of costs(k)){
+          const v=bin(s,f,c)[c]||0;list.append(el("span",name(c)+" "+v+"/"+n+_L("　"),"display:inline-block;color:"+(v>=n?"#99efbe":"#ffaf98")));
+        }
+        tile.append(list,el("small","◷ "+farmTime(r.sec),"color:#adcad4"));
+        btn(tile,known?label.make:label.locked,handle("craft",k),!known||!!s.job||!enough(s,f,k));
+      }
+      cards.append(tile);
+    }
+    if(!cards.childElementCount)b.append(el("p",_L("製成後可在這裡選擇出戰裝備。")));
+  }
+  // 繪製帶深色輪廓的低解析度圖示，UI 與戰場共用。
+  const sprites={
+    gear:["....ggg....",".gg.gyg.gg.",".gyyyyyyyg.","..ygddgyy..","gygd...dgyg","gygd...dgyg","gygd...dgyg","..yygdgyy..",".gyyyyyyyg.",".gg.gyg.gg.","....ggg...."],
+    sand:[".yyyyyyy.",".g.....g.",".gwwwwwg.","..gyyyg..","...gyg...","....y....","...gyg...","..g.y.g..",".g.yyy.g.",".gyyyyyg.",".yyyyyyy."],
+    core:["....cc....","...cwwc...","..cwwttc..",".cwwttbbc.","cwwttbbppc","ctttbbpppc",".ctbbpppc.","..cbpppc..","...cppc...","....cc...."],
+    halo:["....ccwwwc....","..ccwwttttcc..",".cwttb....btc.",".wtb...g...tc.","cwt...gyg...tc","ct...gg.gg..tc","ct..gy...yg.tc","ct...gg.gg..tc",".tb...gyg..bc.",".ctb...g..btc.","..cttbbbbtc...","....ccctcc...."],
+    mortar:["..................","...........kkkkkk.","........kkkhshhhk.","...kkkkkhsssbhhsk.","..kggggghshhbhssk.","..kysyggssssbhhsk.","..kgddggdbbbbbbkk.","...kkhhhhkkkkkk...","....kbbhk..kk.....","...khbbk..........","...kkkk..........."],
+    quake:["..............gggg..",".............gyhhyg.",".............gsccsg.",".............gsbbsg.",".............gyhhyg.","..gggggggggggyccccyg",".yhhshhshhshhyytttyg","..gggggggggggyccccyg",".............gyhhyg.",".............gsbbsg.","............gyyyyyyg","............hssssssh"]
+  };
+  const colors={g:"#ae5c31",y:"#ffce63",d:"#452635",w:"#fffbe5",c:"#91fffb",t:"#35c8d2",b:"#22628a",p:"#6348a5",k:"#100f22",h:"#e2d3b5",s:"#67718c"};
+  const cache={};
+  function sprite(k){
+    if(cache[k])return cache[k];
+    const rows=sprites[k]||sprites.core,cv=document.createElement("canvas");cv.width=Math.max(...rows.map(l=>l.length))+2;cv.height=rows.length+2;
+    const c=cv.getContext("2d");
+    for(const outline of [true,false])rows.forEach((row,y)=>[...row].forEach((v,x)=>{
+      if(colors[v]){c.fillStyle=outline?"#0a0d19":colors[v];if(outline)c.fillRect(x,y,3,3);else c.fillRect(x+1,y+1,1,1);}
+    }));
+    cache[k]=cv;return cv;
+  }
+  function icon(k,size=24){
+    const cv=el("canvas","","width:"+size+"px;height:"+size+"px;image-rendering:pixelated");
+    cv.width=cv.height=size;
+    const c=cv.getContext("2d"),img=sprite(k),m=Math.min(size/img.width,size/img.height);
+    c.imageSmoothingEnabled=false;c.drawImage(img,(size-img.width*m)/2,(size-img.height*m)/2,img.width*m,img.height*m);return cv;
+  }
+  const shots=new WeakMap();
+  function active(){return shots.get(G.room)||[];}
+  function attack(p,w,scale){
+    const k=p.weapons[p.wi];if(!recipes[k])return false;
+    const list=active(),a=p.aim,x=p.x,y=p.y;
+    let range=w.range;
+    if(k==="mortar"){
+      const target=G.enemies.filter(e=>!e.dead&&e.spawn<=0).sort((l,r)=>Math.hypot(l.x-x,l.y-y)-Math.hypot(r.x-x,r.y-y))[0];
+      if(G.usingMouse)range=Math.hypot(mouse.x-x,mouse.y-y);
+      else if(target)range=Math.hypot(target.x-x,target.y-y);
+      range=clamp(range,36,w.range);
+    }
+    const dmg=w.dmg*p.dmgMul*scale*(w.melee?(p.sharp??1):1);
+    const obj={x,y,ox:x,oy:y,tx:clamp(x+Math.cos(a)*range,20,VW-20),ty:clamp(y+Math.sin(a)*range,20,VH-20),k,t:0,p,dmg,hit:new Set(),back:false};
+    list.push(obj);shots.set(G.room,list);
+    if(k==="quake"){pulse(obj,125,true);G.shake=Math.max(G.shake,5);}
+    if(k==="halo")p.fireT=1.8;
+    return true;
+  }
+  function pulse(q,rad,stun){
+    for(const e of G.enemies)if(!e.dead&&e.spawn<=0&&Math.hypot(e.x-q.x,e.y-q.y)<e.r+rad){
+      damageEnemy(e,q.dmg,false,true,{wid:q.k});if(stun&&!e.boss)e.quakeT=.55;
+    }
+    if(stun)G.bullets=G.bullets.filter(b=>b.own==="p"||Math.hypot(b.x-q.x,b.y-q.y)>rad+b.r);
+    burst(q.x,q.y,DATA.weapons[q.k].color,16);
+  }
+  function tick(p,dt){
+    if(!shots.has(G.room))return;
+    const all=active();
+    for(let i=all.length-1;i>=0;i--){
+      const q=all[i];if(q.p!==p)continue;
+      const prev=q.t;q.t+=dt;
+      if(q.k==="halo"){
+        const d=Math.hypot(q.x-(q.back?p.x:q.tx),q.y-(q.back?p.y:q.ty)),a=Math.atan2((q.back?p.y:q.ty)-q.y,(q.back?p.x:q.tx)-q.x);
+        const step=Math.min(d,(q.back?645:510)*dt);q.x+=Math.cos(a)*step;q.y+=Math.sin(a)*step;
+        for(const e of G.enemies)if(!e.dead&&e.spawn<=0&&!q.hit.has(e)&&Math.hypot(e.x-q.x,e.y-q.y)<e.r+14){
+          q.hit.add(e);damageEnemy(e,q.dmg,false,true,{wid:q.k});
+        }
+        if(!q.back&&step>=d){q.back=true;q.hit.clear();}
+        else if(q.back&&(d-step<12||q.t>1.8)){if(p.weapons[p.wi]===q.k)p.fireT=0;all.splice(i,1);}
+      }else{
+        if(q.k==="mortar"&&q.t>=.62&&prev<.62){q.x=q.tx;q.y=q.ty;pulse(q,85,false);}
+        if(q.t>(q.k==="mortar"?.91:.35))all.splice(i,1);
+      }
+    }
+    if(!all.length)shots.delete(G.room);
+  }
+  function draw(){
+    if(!shots.has(G.room))return;
+    for(const q of active()){
+      cx.save();cx.imageSmoothingEnabled=false;
+      if(q.k==="halo"){
+        cx.translate(q.x,q.y);cx.rotate(q.t*13);cx.drawImage(sprite("halo"),-15,-15,30,30);
+      }else{
+        const m=q.k==="mortar",t=m?q.t-.62:q.t;
+        const x=m?q.tx:q.x,y=m?q.ty:q.y;
+        const rad=(m?85:125)*(t<0?.55:Math.min(1,.12+t*4));
+        cx.strokeStyle=t<0?"#ffe997":"#ffbb77";cx.lineWidth=2;cx.globalAlpha=t<0?.85:Math.max(0,1-t*3);
+        if(t<0)cx.setLineDash([5,5]);cx.beginPath();cx.arc(x,y,rad,0,TAU);cx.stroke();
+        if(t<0){const u=q.t/.62;cx.drawImage(sprite("core"),q.ox+(x-q.ox)*u-8,q.oy+(y-q.oy)*u-90*4*u*(1-u)-8,16,16);}
+      }
+      cx.restore();
+    }
+  }
+  function held(w,off){
+    const p=G.P,k=p.weapons[p.wi];if(!recipes[k])return false;
+    if(k==="halo"&&active().some(q=>q.p===p&&q.k===k))return true;
+    const img=sprite(k);cx.save();cx.imageSmoothingEnabled=false;cx.translate(p.x,p.y);cx.rotate(p.aim+off);
+    if(Math.cos(p.aim)<0)cx.scale(1,-1);cx.drawImage(img,6,-img.height,img.width*2,img.height*2);cx.restore();return true;
+  }
+  return {open,store,crop,stock,act,cooked,equip,loot,settle,summary,attack,draw,tick,held,sprite,sprites,icon,name};
+})();
+
+// 館藏統計是已取得的種類，不是目前背包的份數。
+G.folio=(()=>{
+  function counts(){
+    const s=G.forge.stock();
+    return {cookBook:Object.keys(s.cooked).length,planBook:Object.keys(s.plans).length};
+  }
+  function book(b,s){
+    for(const cooking of [false,true]){
+      const items=cooking?DATA.farm.dishes:DATA.forge,found=cooking?s.cooked:s.plans;
+      const keys=Object.keys(items);
+      const title=document.createElement("h4");
+      title.textContent=(cooking?_L("料理圖鑑"):_L("藍圖圖鑑"))+_L("　")+Object.keys(found).length+" / "+keys.length+(keys.every(k=>found[k])?_L("　★"):"");
+      b.append(title);
+      for(const k of keys){
+        const item=items[k],row=document.createElement("div");
+        row.style.cssText="display:flex;align-items:center;gap:10px;padding:7px 5px;border-top:1px solid #345155;font-size:15px;line-height:1.5;color:"+(found[k]?"#ffe6ae":"#a4b9c9");
+        if(!cooking)row.append(G.forge.icon(k,38));
+        const detail=document.createElement("span");
+        detail.textContent=(found[k]?"✓ ":"◇ ")+(cooking?item.name:G.forge.name(k));
+        if(cooking){
+          const line=document.createElement("div");
+          line.textContent=Object.entries(item.need).map(([id,n])=>farmCrop(id).name+" ×"+n).join(" · ")+_L("　")+item.desc;
+          line.style.cssText="font-size:13px;color:#bed3d0";detail.append(line);
+        }
+        row.append(detail);b.append(row);
+      }
+    }
+  }
+  function exhibit(ctx,k,x,y,scale){
+    if(!meta.forge?.made?.[k])return;
+    const im=G.forge.sprite(k);
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.fillStyle="#05152696";ctx.fillRect(x-12*scale,y-2*scale,24*scale,4*scale);
+    ctx.drawImage(im,x-im.width*scale/2,y-im.height*scale,im.width*scale,im.height*scale);ctx.restore();
+  }
+  function card(ctx){exhibit(ctx,"wolf",155,206,5);exhibit(ctx,"titan",915,206,5);}
+  return {counts,book,exhibit,card};
+})();
+// 只保存耐久、座標、房間鍵和冷卻。敵人的碰撞紀錄只活到離開房間。
+G.rig = (() => {
+  G.forge.sprites.wolf=[
+   "..........................b....b....",
+   ".........................bcb..bcb...",
+   ".......c.................bcwbbcwb...",
+   "....c.ct...........c....bcttctwwb...",
+   "..ct.cwt...........tc..bttccwwcwtb..",
+   ".cttwwt..........ctcccccbccwwkcywb..",
+   ".ctwwtb...bbbbbbbcttcbbtbwwwkkgywwbb",
+   "..ctwctbbbtcccttbbbbbbgybtccwwwwwkkb",
+   "...cttwttcwwctdgggggggydttwwcccwwwb.",
+   "....bttccwwwtdyyyyyyydgdbttccwwbbb..",
+   ".....bbbcccttdgdppppdgdbttbttwwwcb..",
+   ".......btwwctbdggyyggdbttctbttwcb...",
+   "......btcwcttbbddggddbbtcwwtbbcb....",
+   "......btcctbbbttbggbttttcctbb.b.....",
+   "......btctbd..bbbbbbbbbbtttbb.......",
+   ".....bctbbbd..........btctbpb.......",
+   ".....btb..bb..........bttb.pb.......",
+   "....bctb..bpb........bcttb.bpb......",
+   "....bwwwb.bbbb.......bwwwb.bbbb.....",
+   "....bbbbb............bbbbb.........."];
+  const enabled=p=>p&&p===G.ME&&!NET.role&&G.R&&!G.R.daily&&!G.R.modRun;
+  const roomKey=()=>[G.R.depth,G.R.floor,G.room.x,G.room.y].join("/");
+  function park(p){
+    const w=p.wolf;
+    w.room=roomKey();
+    for(const [dx,dy] of [[52,0],[-52,0],[0,48],[0,-48],[0,0]]){
+      const x=p.x+dx,y=p.y+dy;
+      if(x>30&&x<VW-30&&y>32&&y<VH-30&&!hits(x,y,12,"walk")){w.x=x;w.y=y;return;}
+    }
+    w.x=p.x;w.y=p.y;
+  }
+  function near(p){
+    const w=p?.wolf;
+    return enabled(p)&&w&&!p.ride&&!p.inMech&&!w.cd&&w.room===roomKey()&&Math.hypot(w.x-p.x,w.y-p.y)<66;
+  }
+  function ride(p){
+    if(!near(p)||p.down||p.frozenT>0||p.grabId||p.jumpT>0||p.rollT>0)return false;
+    p.ride=true;banner(_L("霜狼 · 移動衝撞，按技能下馬"));return true;
+  }
+  function skill(p){
+    if(!enabled(p))return false;
+    if(p.inMech)return G.titan.skill(p);
+    if(!p.ride)return false;
+    p.ride=false;park(p);return true;
+  }
+  function tick(p,dt){
+    if(!enabled(p))return;
+    if(p.mechKey)G.titan?.tick(p,dt);
+    if(p.mountKey!=="wolf")return;
+    const w=p.wolf??={hp:12,cd:0};
+    if(w.cd>0){
+      w.cd=Math.max(0,w.cd-dt);if(w.cd)return;
+      w.hp=12;park(p);banner(_L("霜狼已恢復"));
+    }
+    if(!p.ride){if(w.room!==roomKey())park(p);return;}
+    if(Math.hypot(p.inp.mx,p.inp.my)<.2&&!(p.rollT>0))return;
+    for(const e of G.enemies){
+      if(e.dead||e.spawn>0||e.ramAt>G.R.t||Math.hypot(e.x-p.x,e.y-p.y)>e.r+22)continue;
+      e.ramAt=G.R.t+.72;damageEnemy(e,7*p.dmgMul,false,true);burst(e.x,e.y,"#9ae8ff",5);
+    }
+  }
+  function hurt(p,n){
+    if(!enabled(p)||n<=0)return false;
+    if(p.inMech)return G.titan.hurt(p,n);
+    if(!p.ride)return false;
+    const w=p.wolf;w.hp=Math.max(0,w.hp-n);p.inv=.65;
+    burst(p.x,p.y,"#8fe3ed",6);
+    if(!w.hp){p.ride=false;w.cd=24;banner(_L("霜狼負傷 · 24 秒後恢復"));}
+    return true;
+  }
+  function draw(p){
+    if(!enabled(p))return false;
+    if(p.inMech){G.titan.draw(p);return true;}
+    const w=p.wolf;if(!w||w.cd||(!p.ride&&w.room!==roomKey()))return false;
+    const x=p.ride?p.x:w.x,y=p.ride?p.y:w.y;
+    const running=p.ride&&Math.hypot(p.inp.mx,p.inp.my)>.1;
+    const phase=Math.sin(G.R.t*(running?18:3)),step=running?Math.round(phase*3):0;
+    const img=G.forge.sprite("wolf");
+    cx.save();cx.translate(Math.round(x),Math.round(y));cx.scale((p.ride?p.face:p.x<x?-1:1)||1,1);cx.imageSmoothingEnabled=false;
+    cx.fillStyle="#06101988";cx.fillRect(-25,12,53,6);
+    const dy=(running?-Math.abs(step):Math.round(phase))-23;
+    cx.drawImage(img,0,0,38,16,-41,dy,76,32);
+    cx.drawImage(img,0,16,19,6,-41+step,dy+32,38,12);cx.drawImage(img,19,16,19,6,-3-step,dy+32,38,12);
+    cx.restore();if(p.ride)cx.translate(0,-17);
+    return false;
+  }
+  function status(p){
+    if(!enabled(p))return "";
+    if(p.inMech)return G.titan.status(p);
+    if(p.wolf?.cd>0)return _L("霜狼")+" "+Math.ceil(p.wolf.cd)+"s";
+    if(p.ride)return _L("霜狼")+" "+p.wolf.hp+"/12  ·  "+(isTouch?"":"R ")+ _L("下馬");
+    return "";
+  }
+  return {tick,near,ride,skill,hurt,draw,status};
+})();
+// 搭載機甲後才建立獨立的觸控按鈕。導彈保存在當前房間，不寫進續局資料。
+G.titan=(()=>{
+  G.forge.sprites.titan=[
+   "...........y....y...........",
+   ".....gg...gyg..gyg...gg.....",
+   "....gysg..ghhhhhhg..gsyg....",
+   "...ggbhsgghsssssshggshbgg...",
+   "..gyyghsbgppppppppgbshgyyg..",
+   ".gyhhhgsbbkccwwcckbbsghhhyg.",
+   ".ghyyhgssbbttttttbbssghyyhg.",
+   "ghgssgyghggbbssbbgghgygssghg",
+   "gygddgygysyggggggysygygddgyg",
+   "gysbbssggyyhhhhyyggssbbsyg",
+   ".gbbbbgghsggyyyggshggbbbbg..",
+   ".gsyysgghsgywwwygshggsyysg..",
+   ".gyhhygbhsgywwwygshbgyhhyg..",
+   "ghsssshgbbggyyyggbbghssssshg",
+   "gshyyhsg.bttggggttb.gshyyhsg",
+   "gsyggysg.bbhhhhbb..gsyggysg",
+   "gbbssbbg.gysggsgyg.gbbssbbg.",
+   ".ggbbgg.ghssbbsshg..ggbbgg..",
+   "..bbbb..gsyyg.gyysg..bbbb...",
+   ".......ghyyyg.gyyyhg........",
+   ".......gbbbbg.gbbbbg........",
+   "......gshhhhg.ghhhhsg.......",
+   ".....gyyysssg.gsssyyyg......",
+   ".....bbbbbbbb.bbbbbbbb......"];
+  let button;
+  const volleys=new WeakMap();
+  const floor=()=>G.R.depth+"/"+G.R.floor;
+  const legal=p=>p?.mechKey==="titan"&&p===G.ME&&!NET.role&&G.R&&!G.R.daily&&!G.R.modRun&&G.state==="play"&&!G.mapBig&&!p.down;
+  function ui(){
+    const p=G.ME;
+    if(!legal(p)||p.inMech||p.mechFloor===floor()){if(button)button.hidden=true;return;}
+    if(!button){
+      button=document.createElement("button");button.id="callTitan";
+      button.style.cssText="position:fixed;z-index:8;left:50%;top:max(env(safe-area-inset-top),5px);transform:translateX(-50%);font:14px Cubic11,sans-serif;background:#351e1c;color:#ffdc97;border:2px solid #da9451;padding:8px;touch-action:manipulation";
+      button.textContent=(isTouch?"":"F · ")+_L("召喚機甲");
+      button.onclick=call;document.body.append(button);
+    }
+    button.hidden=false;
+  }
+  function call(){
+    const p=G.ME;if(!legal(p)||p.inMech||p.mechFloor===floor()||p.frozenT>0||p.grabId||p.jumpT>0||p.rollT>0)return;
+    if(p.ride)G.rig.skill(p);
+    p.mechFloor=floor();p.inMech={ttl:25,hp:34,cd:0};ui();burst(p.x,p.y,"#ffae55",16);
+    banner(_L("熔心機甲 · 按技能齊射導彈"));
+  }
+  function exit(p){
+    p.inMech=null;p.inv=Math.max(p.inv,.6);burst(p.x,p.y,"#ffb55e",10);ui();
+  }
+  function hurt(p,n){
+    p.inMech.hp-=n;p.inv=.5;burst(p.x,p.y,"#ffb56e",5);
+    if(p.inMech.hp<=0)exit(p);return true;
+  }
+  function skill(p){
+    const s=p.inMech;if(s.cd>0||p.frozenT>0||p.grabId)return true;
+    const targets=G.enemies.filter(e=>!e.dead&&e.spawn<=0).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y));
+    if(!targets.length){banner(_L("等待目標進入射程"));return true;}
+    s.cd=5;
+    const list=[];
+    for(let i=0;i<6;i++){
+      const e=targets[i%targets.length];
+      list.push({x:p.x+(i%2?20:-20),y:p.y-10,vx:(i%2?1:-1)*180,vy:-260,t:-i*.075,e});
+    }
+    volleys.set(G.room,list);return true;
+  }
+  function tick(p,dt){
+    if(p.inMech){
+      const s=p.inMech;s.ttl-=dt;s.cd=Math.max(0,s.cd-dt);
+      if(s.ttl<=0||p.mechFloor!==floor())exit(p);
+    }
+    ui();
+    const list=volleys.get(G.room);if(!list)return;
+    for(let i=list.length-1;i>=0;i--){
+      const m=list[i];m.t+=dt;if(m.t<0)continue;
+      if(m.e.dead)m.e=G.enemies.find(e=>!e.dead&&e.spawn<=0)??m.e;
+      const x=m.e.x-m.x,y=m.e.y-m.y,d=Math.max(1,Math.hypot(x,y));
+      if(m.t>.12){m.vx=x/d*525;m.vy=y/d*525;}
+      if((m.t>.12&&d<m.e.r+10+dt*525)||m.t>2){
+        list.splice(i,1);burst(m.x,m.y,"#ffc174",10);
+        for(const e of G.enemies)if(!e.dead&&Math.hypot(e.x-m.x,e.y-m.y)<e.r+46)damageEnemy(e,7*p.dmgMul,false,true);
+      }else{m.x+=dt*m.vx;m.y+=dt*m.vy;}
+    }
+    if(!list.length)volleys.delete(G.room);
+  }
+  function rockets(){
+    const list=volleys.get(G.room);if(!list)return;
+    for(const m of list)if(m.t>=0){
+      cx.save();cx.translate(m.x,m.y);cx.rotate(Math.atan2(m.vy,m.vx));
+      cx.fillStyle="#ff713e";cx.fillRect(-17,-2,16,4);cx.fillStyle="#fffac9";cx.fillRect(-11,-1,9,2);
+      cx.fillStyle="#271b24";cx.fillRect(-5,-5,14,10);cx.fillStyle="#ffe3a3";cx.fillRect(-3,-3,10,6);cx.fillStyle="#ee6036";cx.fillRect(5,-2,4,4);cx.restore();
+    }
+  }
+  function draw(p){
+    const img=G.forge.sprite("titan"),phase=Math.sin(G.R.t*15);
+    const walk=Math.hypot(p.mx,p.my)>.1?Math.round(phase*3):0;
+    cx.save();cx.translate(Math.round(p.x),Math.round(p.y));cx.scale(p.face||1,1);
+    cx.imageSmoothingEnabled=false;cx.fillStyle="#07112088";cx.fillRect(-27,12,54,6);
+    cx.drawImage(img,0,0,30,18,-30,-36-Math.abs(walk),60,36);
+    for(let i=0;i<2;i++)cx.drawImage(img,15*i,18,15,8,-30+30*i,Math.min(0,walk*(i?1:-1))-2,30,16);
+    cx.fillStyle="#271b24";cx.fillRect(-21,-46,42,6);cx.fillStyle="#ffb854";cx.fillRect(-20,-45,Math.ceil(p.inMech.hp*40/34),4);
+    cx.restore();
+  }
+  const status=p=>_L("熔心機甲")+" "+Math.ceil(p.inMech.ttl)+"s · "+(isTouch?"":"R ")+_L("導彈齊射")+" "+(p.inMech.cd>0?Math.ceil(p.inMech.cd)+"s":"✓");
+  addEventListener("keydown",e=>{if(e.code==="KeyF"&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey)call();});
+  return {ui,call,skill,tick,draw,status,rockets,hurt};
+})();
+G.variety=(()=>{
+  const stories=[
+    _L("月井浮起一枚生鏽的銀幣。"),
+    _L("苔庭的守夜人伸出空碗。"),
+    _L("霜鏡裡的你，傷口已經癒合。"),
+    _L("熔爐還留著最後一點餘火。"),
+    _L("石門後，有人用指節敲了三下。"),
+    _L("迷路的霜狼叼來一袋錢。"),
+    _L("無名墓碑前，鈴蘭開了。"),
+    _L("星圖少了一顆指路的星。"),
+    _L("渡船人只載有影子的人。"),
+    _L("黑市商人攤開一張舊契約。"),
+    _L("裂開的護符裡傳出心跳聲。"),
+    _L("老凱的背包裡藏著一封家書。")
+  ];
+  function plan(){
+    const r=G.R;
+    if(NET.role||r.modRun||r.endless||r.daily||r.sandbox)return;
+    const rooms=[...G.floorMap.values()].filter(c=>c.type==="normal"&&!c.curse&&!c.trial&&!c.altar&&!c.spring&&!c.lore&&!c.waves);
+    const seed=(r.seed+Math.imul(r.depth,2654435761))>>>0;
+    if(rooms.length)rooms[(seed>>>8)%rooms.length].encounter=1+seed%stories.length;
+  }
+  function offer(){
+    const c=G.room,p=G.ME,i=c.encounter-1;
+    if(!stories[i]||c.eventDone||NET.role||!c.cleared||!p||p.down)return;
+    const box=document.getElementById("choiceCards"),h=document.querySelector("#choice h2");
+    box.replaceChildren();
+    const old=h?.textContent;
+    if(h)h.textContent="✧ "+stories[i];
+    /** @type {[string,string,()=>boolean,()=>void][]} */
+    const actions=[
+      [_L("獻血換金"), "♥ −1   🪙 +18",()=>p.hp>1,()=>{p.hp--;p.coins+=18;}],
+      [_L("祈願"), "🪙 −8   ♥ +2",()=>p.coins>=8&&p.hp<p.maxHp,()=>{p.coins-=8;p.hp=Math.min(p.maxHp,p.hp+2);}],
+      [_L("重鑄"), "🪙 −15   🛡 MAX +1",()=>p.coins>=15,()=>{p.coins-=15;p.maxShield++;p.shield++;}],
+      [_L("締約"), "♥ −1   ⚔ +5%",()=>p.hp>1,()=>{p.hp--;p.dmgMul*=1.05;}],
+      [_L("休息"), "♥ +1",()=>p.hp<p.maxHp,()=>{p.hp++;}],
+      [_L("離開"), "→",()=>true,()=>{}]
+    ];
+    for(const k of [...[[0,2],[1,3],[4,2],[2,3],[0,4],[4,1],[3,4],[0,1],[1,2],[0,3],[2,4],[4,0]][i],5]){
+      const [name,detail,ok,apply]=actions[k],btn=document.createElement("button");
+      btn.className="card";btn.style.cssText="min-height:84px;padding:14px;white-space:pre-line;line-height:1.6;color:#ffe6a4;background:#142838;border:2px solid #bf9762";
+      btn.textContent=name+"\n"+detail;btn.disabled=!ok();if(btn.disabled)btn.style.opacity=".48";
+      btn.onclick=()=>{
+        if(c!==G.room||c.eventDone||!ok())return;
+        c.eventDone=true;apply();if(h)h.textContent=old;
+        box.replaceChildren();setState("play");
+      };
+      box.append(btn);
+    }
+    setState("choice");
+  }
+  const forms={frost:["frostheart",_L("永凍法杖"),"#84ffff"],pistol:["burn",_L("燼星手槍"),"#ff9251"],shotgun:["bounce",_L("流星霰彈"),"#cc98ff"]};
+  function form(p){
+    const f=forms[p.weapons[p.wi]];
+    return f&&p.relics.includes(f[0])?f:null;
+  }
+  function evolve(p,b){
+    const f=form(p);if(!f)return;
+    b.color=f[2];b.dmg*=1.25;
+    if(b.wid==="frost"){b.chill=2;b.pierce++;}
+    if(b.wid==="pistol")b.blast+=36;
+    if(b.wid==="shotgun")b.homing+=3;
+    burst(b.x,b.y,f[2],2);
+  }
+  function marked(e,dmg,src){
+    if(src&&G.P?.hunter&&!G.enemies.some(q=>q.hunt&&!q.dead))e.hunt=true;
+    return e.hunt?dmg*1.25:dmg;
+  }
+  function transfer(e){
+    if(!e.hunt)return;
+    let near=null,best=Infinity;
+    for(const q of G.enemies)if(!q.dead&&q!==e){
+      const d=(q.x-e.x)**2+(q.y-e.y)**2;if(d<best){best=d;near=q;}
+    }
+    if(near)near.hunt=true;
+  }
+  const grazed=new WeakMap();
+  function pass(b,p){
+    if(!(p.grazer||p.recycle)||p.down||b.life<=0||b.own!=="e")return;
+    const gap=Math.hypot(p.x-b.x,p.y-b.y)-p.r-b.r+3;
+    if(p.recycle&&p.rollT>0&&gap<=2){
+      const a=Math.atan2(-b.vy,-b.vx);
+      Object.assign(b,{own:"p",pp:p,vx:420*Math.cos(a),vy:420*Math.sin(a),hit:new Set(),homing:9,
+        life:1.6,dmg:Math.max(4,b.dmg*3)*p.dmgMul,pierce:0,bounce:0,blast:0,seed:null,orb:null,phase:false,color:"#75ffcf"});
+      G.P=p;burst(b.x,b.y,b.color,5);return;
+    }
+    if(!p.grazer||p.rollT>0||gap<=0||gap>11||(b.x-p.x)*b.vx+(b.y-p.y)*b.vy<0)return;
+    if(!grazed.has(b))grazed.set(b,new Set());
+    if(grazed.get(b).has(p))return;
+    grazed.get(b).add(p);p.charge=Math.min(3,(p.charge||0)+1);
+    G.texts.push({x:p.x,y:p.y-28,t:"✦ ×"+p.charge,c:"#72ffeb",life:.55});
+  }
+  function draw(e){
+    if(!e.hunt||e.dead)return;
+    cx.save();cx.translate(Math.round(e.x),Math.round(e.y-e.r-18));
+    for(let n=0;n<3;n++){cx.fillStyle=["#360e29","#ff5676","#ffe585"][n];for(let i=0;i<4-n;i++)cx.fillRect(-8+i*2+n*2,i*2+n,16-4*i-4*n,2);}
+    cx.restore();
+  }
+  return {plan,offer,evolve,title:p=>form(p)?.[1],marked,transfer,pass,draw};
+})();
 // ---------------------------------------------------------------- 12-09 系統模式（主人定的規則）
 // 一開始就解鎖、只能單人、一定是無盡。小怪＝終焉；每關的王 1～3 隻、血量 ×3（幽幽之王固定 1 隻）；結晶＝終焉的 4 倍。
 // 每一輪打完第三關直接進幽幽之境，只有打倒幽幽之王之後的傳送門才能撤離。3 條命（復活升級再往上加）。
@@ -2178,7 +2856,13 @@ function roomArrive(c) {
   if (!c.cleared) {
     if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner(_L("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！")); } else if (c.waves) { c.wave = 1; spawnWave(c, 1); }   /* 12-15 失序世界最後一間：好幾波 */ else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner(_L("⚔ 試煉之間：先打倒這一波敵人")); } else spawnWave(c);
     if (first && c.type === "normal" && G.R.floor < 4 && !c.rift && !c.waves && !G.R.endless && !G.R.modRun && !G.R.sys && !G.R.daily) {
-      if (!placeWaveEnemies(c)) c.spawnFallback = true;
+      if (!placeWaveEnemies(c)) {
+        if (c.sampleLayout != null) {
+          c.layout = c.sampleLayout; delete c.sampleLayout;
+          c.grid = GEN.roomGrid(c.layout, c.doors, DATA.floors[G.R.floor].trap, c.seed, c.type);
+          if (!placeWaveEnemies(c)) c.spawnFallback = true;
+        } else c.spawnFallback = true;
+      }
     }
     if (G.enemies.length) SFX.door();
   }
@@ -2192,15 +2876,17 @@ function roomArrive(c) {
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {
   const r = GEN.rng(c.seed + wave * 977), F = DATA.floors[G.R.floor], n = Math.min(14, 3 + G.R.floor + r.int(3) + G.R.countBonus + scale().count + wave * 2);
+  // 用原版地形重現亂數消耗，再由 placeWaveEnemies 校正出生點。
+  const grid = c.sampleLayout == null || wave ? c.grid : GEN.roomGrid(c.sampleLayout, c.doors, F.trap, c.seed, c.type);
   for (let i = 0; i < n; i++) {
     let x, y, ok = false;
-    for (let t = 0; t < 40 && !ok; t++) { x = T * (2 + r.int(RW - 4)) + T / 2; y = T * (2 + r.int(RH - 4)) + T / 2; ok = c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 170; }
+    for (let t = 0; t < 40 && !ok; t++) { x = T * (2 + r.int(RW - 4)) + T / 2; y = T * (2 + r.int(RH - 4)) + T / 2; ok = grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 170; }
     if (ok) addEnemy(r.pick(F.pool), x, y, r, { eliteBonus: wave * 0.12, forceElite: wave >= 3 && i < 2 });
   }
   // 11-29: a support monster may join the wave (heal / war horn / alarm) - kill it first
   const sup = Object.keys(DATA.enemies).filter((k) => DATA.enemies[k].support);   // 11-30 敵人表有 support 欄位的就是支援怪
   for (let k = 0; k < (wave >= 2 ? 2 : 1); k++) if (r() < DF().support) {
-    for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
+    for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
   }
 }
 // 只調整進房首波。保留原抽樣的順序、數量和菁英，並先替每格第一隻合規的怪保留位置。
@@ -2272,7 +2958,7 @@ function spawnBoss() {
   // 11-30 幽幽之王吸收全隊天賦（玩家當下有幾層它就吸幾層，連線時每種取隊上最多的那個人；巨彈模組不吸）
   const ab = {}; if (b.rotate) { for (const p of G.PL) { const m = {}; for (const k of p.relics) m[k] = (m[k] ?? 0) + 1; for (const k in m) if (k !== "big" && DATA.relics[k]) ab[k] = Math.max(ab[k] ?? 0, m[k]); } hp *= 1 + 0.2 * (ab.heart ?? 0); }
   // 12-09 系統模式：每關的王 1～3 隻（幽幽之王固定 1 隻），血量再 ×bossHp；多隻時左右排開、出招時間錯開
-  const bn = sysBossN(); if (G.R.sys) hp *= DF().bossHp ?? 1;
+  const bn = sysBossN(); if(G.R.sys)G.room.bossCount=bn; if (G.R.sys) hp *= DF().bossHp ?? 1;
   for (let i = 0; i < bn; i++) {
     G.enemies.push({ id: NET.eid++, type: "boss", boss: true, d: { name: b.name, color: b.color, touch: 2, coins: 12, freeze: b.freeze ?? 0 }, name: b.name, x: VW / 2 + (i - (bn - 1) / 2) * 150, y: VH / 2 - 60, r: b.r, hp, maxHp: hp, speed: 70 * (scale().spd ?? 1),
       spawn: 1.2, t: i * 1.7, flash: 0, burn: 0, burnT: 0, patterns: b.patterns, pi: i, st: "move", stT: 2 + i * 0.8, ang: 0, vx: 0, vy: 0 });
@@ -2530,9 +3216,11 @@ function shoot(dt) {
   if (!want || G.P.fireT > 0 || G.P.rollT > 0) return;
   G.P.fireT = 1 / (w.rate * G.P.rateMul * (w.spinup ? 1 + (w.spinup - 1) * G.P.spin / 1.5 : 1) * (G.P.curseT > 0 ? 0.6 : 1) * lastK(G.P));   /* 12-07 背水一戰：殘血射速加成 */
   if (G.R?.mana && !manaPay(w)) { echoBolt(); return; }   // 12-01 藍量模式：每次攻擊扣 MP；12-05 不夠就自動改射免費的殘響彈
+  G.P.grazeMul=1+.5*(G.P.charge||0);G.P.charge=0;
   const fs = G.P.char === "firex" && G.P.skillT > 0;
   // 11-30 被藤蔓纏住時：藤蔓就貼在身上，子彈從身前射出會打不到 → 改成每一發直接打在藤蔓上（任何武器都算掙扎）
   if (G.P.grabId) { const v = G.enemies.find((q) => q.id === G.P.grabId && !q.dead); if (v) { damageEnemy(v, (w.dmg || 4) * G.P.dmgMul * (fs ? 2 : 1), false, true, { wid: wkey(w) }); burst(v.x, v.y, w.color, 5); return; } }
+  if (G.forge?.attack(G.P,w,pBuff()*(fs?2:1))) return;
   if (w.jump) { startJump(G.P, w); return; }   /* 12-04 神器•反重力推進器 */
   if (w.portal) { firePortal(w); return; }   /* 12-04 神器•傳送槍 */
   if (w.bh) { fireBhole(w); return; }   /* 12-05 神器•引力干涉炮 */
@@ -2551,6 +3239,7 @@ function shoot(dt) {
     const crit = (!!G.R?.allCrit || Math.random() < G.P.crit), buff = pBuff();
     const nb = { x: G.P.x + Math.cos(baseA) * 18, y: G.P.y + Math.sin(baseA) * 18, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, r: w.size * G.P.sizeMul * (six ? six.size : 1), dmg: w.dmg * G.P.dmgMul * buff * (crit ? (G.P.critMul ?? 2) : 1) * (six ? six.dmg : 1), crit,
       own: "p", life: w.range / w.speed, pierce: (w.pierce ?? 0) + G.P.pierce, bounce: G.P.bounce + (w.bounceW ?? 0), chain: w.chain ?? 0, ignite: !!w.ignite, chill: w.chill ?? 0, homing: (w.homing ?? 0) + G.P.homing, blast: ((w.blast ?? 0) + (six ? six.blast : 0)) * areaK(), color: six ? "#ff7a3a" : w.color, hit: new Set(), pp: G.P, wid: wkey(w) };
+    G.variety?.evolve(G.P,nb);
     if (G.P.orbit) orbify(nb, w, i, n);   /* 12-07 環星儀 */
     G.bullets.push(nb);
   }
@@ -2773,7 +3462,7 @@ function echoBolt() {
 }
 // 12-07 遺物「背水一戰」：lastK＝殘血時的射速倍率（殘血的判定在 06c_damage.js lowHpP）
 function lastK(p) { return p.laststand > 0 && lowHpP(p) ? 1 + DATA.amp.laststand.rate * p.laststand : 1; }
-function pBuff() { return (G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
+function pBuff() { return (G.P.grazeMul??1)*(G.P.buffT > 0 ? 1 + 0.5 * Math.max(1, +G.P.rollBuff || 0) : 1) * (G.P.char === "walker" && G.P.skillT > 0 ? 1.1 : 1); }
 function areaK() { return 1 + 0.5 * ((G.P.sizeMul || 1) - 1); }   // gentler growth for explosions / zap reach / orbit ring (巨彈模組 adds 0.5 to sizeMul each)
 function meleeR(w, p = G.P) { return w.melee * (p.sizeMul || 1) * (p.meleeMul ?? 1); }
 function meleeArc(w, p = G.P) { return Math.min(TAU, w.arc * (1 + 0.15 * ((p.sizeMul || 1) - 1))); }
@@ -2953,10 +3642,14 @@ function enemyShot(e, a, speed, dmg = 1, r = 6, color = "#ff5a8a", fx = {}) {
     b.life *= O.life + O.lifePer * fx.orbE;
   }
 }
-function hurtPlayer(n, src = "mob") {
+function hurtPlayer(n, src = "mob", ward = "") {
   if (G.R?.god) return;   // 12-07 創造模式（只在特效測試網址有入口，15_main.js）：無敵
   if (src === "mob") coach("roll", isTouch ? _L("💡 被打到了？按翻滾鍵（藍色雙箭頭），翻滾的時候不會受傷") : _L("💡 被打到了？按空白鍵翻滾，翻滾的時候不會受傷"));   // 12-03 第一局小提示
   if (G.P.inv > 0 || G.P.rollT > 0 || G.P.jumpT > 0 || G.P.down || !simOn()) return;   /* 12-04 反重力推進器在空中不會被打 */
+  const guard=G.P["en_"+(src==="dot"?"flameward":ward)]||0;
+  if(n>0&&((guard&&Math.random()<guard)||(src==="mob"&&G.P.en_evade&&Math.random()<G.P.en_evade))){
+    G.P.inv=.35;burst(G.P.x,G.P.y,"#8edcff",12);return;
+  }
   globalThis.window?.MoonSkins?.hit(G.P, G.R);
   G.P.medT = 0;   // 12-05 被打中斷冥想
   if ((G.P.mossSh ?? 0) > 0 && src !== "dot" && n > 0) { G.P.mossSh = 0; G.P.inv = 0.6; burst(G.P.x, G.P.y, "#8ad07a", 16); G.texts.push({ x: G.P.x, y: G.P.y - 30, t: _L("🌿 苔甲擋下"), c: "#a8e07a", life: 0.8 }); SFX.hit(); return; }   // 12-13 苔石守衛三件
@@ -2970,6 +3663,7 @@ function hurtPlayer(n, src = "mob") {
   if (n > 0 && src !== "dot") n = Math.ceil(n * (DATA.enemyDmgMul?.[G.R.floor - 1] ?? 1) * DF().dmg * threat().dmg * (src === "mob" && G.R.floor === 4 ? ghostAmp(G.P) : 1)) + scale().dmg;   /* 12-09 幽幽之王吸收的遠視鏡／貼臉拳套／背水一戰 */   // 12-01 ×依玩家強度
   { const PH = DATA.pctHit; if (n > 0 && src === "mob" && G.R.endless && G.R.depth >= PH.fromDepth) n += Math.ceil((G.P.baseMaxHp ?? 6) * (PH.base + PH.perLoop * (G.R.loop ?? 0)));   /* 12-04 用基礎血量算，堆血不吃虧 */ }   // 12-01 血越厚被打越痛   // 11-30 dot＝持續傷害（灼燒、藤蔓）每跳固定，不吃樓層／難度倍率   // 11-29 owner: harder - stage damage multiplier
   G.P.shieldT = G.P.shieldDelay; if (n > 0) sysHit(src);   // 12-09 系統任務：打守護者時被打中幾次
+  if(G.rig?.hurt(G.P,n))return;
   const SB = DATA.armor.shieldBlock + (G.R.endless ? (DATA.armor.blockPerLoop ?? 0) * (G.R.loop ?? 0) : 0);   // 12-04 無盡模式每一輪護盾多擋 5
   // 12-01 每格護盾最多擋 SB 點；12-05 主人：護盾溢流——沒擋完的傷害接著用下一格，護盾全用完才扣血（至少用掉 1 格，跟以前一樣）
   const modHp0 = G.P.hp, sh0 = G.P.shield;   /* 12-05 積木模組「這一下的傷害」＝實際扣掉的血 */
@@ -2988,6 +3682,10 @@ function hurtPlayer(n, src = "mob") {
   if (G.R.modRun && n > 0) { const d = Math.max(0, modHp0 - G.P.hp); modFire("hurt", { who: "player", dmg: d }); if (src === "mob") modFire("hitP", { who: "boss", dmg: d }); }   /* 12-03 積木模組；12-05 加「Boss 打中玩家時」 */
   burst(G.P.x, G.P.y, "#ff4a4a", 12);
   if (G.P.hp <= 0) {
+    if(G.P.nightLife||(!G.P.fateUsed&&G.P.en_fate&&Math.random()<G.P.en_fate)){
+      if(G.P.nightLife)G.P.nightLife=false;else G.P.fateUsed=true;
+      G.P.hp=1;G.P.inv=2;burst(G.P.x,G.P.y,"#eebaff",35);return true;
+    }
     if (G.P.phoenix) { G.P.phoenix = 0; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; burst(G.P.x, G.P.y, "#ff8a3a", 40); burst(G.P.x, G.P.y, "#ffd25a", 24); G.shake = Math.max(G.shake, 10); banner(_L`🪶 ${G.PL.length > 1 ? G.P.name + _L(" 的") : ""}不死鳥之羽：浴火重生！`); return true; }   // 12-05 試煉祝福（只生效一次）
     if (G.P.revive > 0) { G.P.revive = Number(G.P.revive) - 1; G.P.hp = Math.ceil(G.P.maxHp / 2); G.P.inv = 2; banner(_L`✚ 復活！（還剩 ${G.P.revive} 次）`); for (const e of G.enemies.slice()) if (!e.boss && !e.dead) {
         e.hp -= 30; if (e.hp <= 0) killEnemy(e);
@@ -3006,6 +3704,7 @@ function hurtPlayer(n, src = "mob") {
 function damageEnemy(e, dmg, crit, src, b) {
   if (e.dead || e.spawn > 0) return;
   if (e.boss && e.inv > 0) return;
+  if(dmg>0)dmg=G.variety?.marked(e,dmg,src)??dmg;
   if (src === true && dmg > 0 && G.P.metro) G.P.metroN = Math.min(Math.ceil(DATA.amp2.metro.cap / DATA.amp2.metro.per), (G.P.metroN || 0) + 1);   // 12-17 節拍器：連續命中
   if (b?.bounced && dmg > 0 && hasSyn(G.P, "ricochet")) dmg *= DATA.amp2.syn.ricochet;   // 12-17 組合技「彈跳穿刺」
   if (src && dmg > 0 && !e.guard && !e.boss && guardNear(e)) dmg *= DATA.amp2.elite.guard.k;   // 12-17 精英「守護」：旁邊的怪比較耐打
@@ -3034,6 +3733,19 @@ function damageEnemy(e, dmg, crit, src, b) {
   else G.texts.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y - e.r, t: crit ? "✦" + bigNum(dmg) : dmg >= 1e4 ? bigNum(dmg) : String(Math.round(dmg * 10) / 10), c: crit ? "#ffd25a" : ampC ?? "#fff", life: 0.6 });
   if (src && (G.P.burn || b?.ignite) && !e.burnImm) { e.burn = 2.5; }
   if (e.hp <= 0) killEnemy(e);
+  if(src===true&&dmg>0&&G.P.en_thunder&&Math.random()<G.P.en_thunder){
+    let from=e;
+    const seen=new Set([e]);
+    for(let j=0;j<2;j++){
+      let to=null,best=190;
+      for(const q of G.enemies)if(!seen.has(q)&&!q.dead&&q.spawn<=0){
+        const d=Math.hypot(q.x-from.x,q.y-from.y);if(d<best){to=q;best=d;}
+      }
+      if(!to)break;
+      seen.add(to);G.lines.push({x0:from.x,y0:from.y,x1:to.x,y1:to.y,c:"#94efff",life:.22});
+      damageEnemy(to,dmg*.5,false,false);from=to;
+    }
+  }
 }
 function freezeOn(e, p) { if (p?.freezeHit && !e.frostImm && (e.freezeCd ?? 0) <= 0) { if (e.burn > 0 && !ICEF && hasSyn(p, "icefire")) iceFire(e, p); const fk = 1 + 0.3 * (Math.max(1, +p.freezeHit) - 1); e.frozenT = Math.max(e.frozenT ?? 0, (e.boss ? 0.3 : 0.8) * fk);   /* 12-15 修：短冰凍不蓋掉較長的 */ e.freezeCd = e.boss ? 3 : 1.6; } }
 // 12-11 主人：不會造成傷害的神器（掃帚、傳送槍、違建槍、引力干涉炮、反重力推進器落地）碰到敵人時，也吃寒霜之心的冰凍和餘燼核心的燃燒
@@ -3144,7 +3856,8 @@ function iceFire(e, p) {
   for (const q of G.enemies) if (q !== e && !q.dead && q.spawn <= 0 && Math.hypot(q.x - e.x, q.y - e.y) < S.r + q.r) damageEnemy(q, d, false, "icefire", { wid: "_etc" });
   if (!e.dead) damageEnemy(e, d, false, "icefire", { wid: "_etc" }); } finally { ICEF = false; }
 }function killEnemy(e) {
-  e.dead = true; if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16);   /* 12-07 主人：擊殺的煙雲（pixelfx poof）沒必要 → 拿掉，只留原本的方塊粒子 */ if (CTRL.feel) { G.shake = Math.max(G.shake, e.boss ? 14 : e.elite ? DATA.feel.kill.eliteShake : DATA.feel.kill.shake); G.hitstop = Math.max(G.hitstop, DATA.feel.kill.stop); burst(e.x, e.y, "#ffffff", DATA.feel.kill.spark); } else G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  e.dead = true; G.variety?.transfer(e); if (G.R.modRun && !e.boss) modFire("kill", { who: "player" });   /* 12-03 積木模組 */ if (e.grabPid) { const p = G.PL.find((q) => q.id === e.grabPid); if (p && p.grabId === e.id) p.grabId = 0; e.grabPid = 0; } G.R.kills++; stAdd("kills"); if (G.R.diff === "doom") stAdd("doomKills"); if (e.elite) stAdd("elites"); burst(e.x, e.y, e.d.color, e.boss ? 60 : 16);   /* 12-07 主人：擊殺的煙雲（pixelfx poof）沒必要 → 拿掉，只留原本的方塊粒子 */ if (CTRL.feel) { G.shake = Math.max(G.shake, e.boss ? 14 : e.elite ? DATA.feel.kill.eliteShake : DATA.feel.kill.shake); G.hitstop = Math.max(G.hitstop, DATA.feel.kill.stop); burst(e.x, e.y, "#ffffff", DATA.feel.kill.spark); } else G.shake = Math.max(G.shake, e.boss ? 14 : 3); SFX.hit();
+  if(!e.boss)G.forge?.loot(e);
   const coins = Math.round((e.d.coins ?? 1) * G.P.coinMul * (e.elite ? 2 : 1));
   for (let i = 0; i < coins; i++) G.pickups.push({ kind: "coin", x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, r: 7 });
   if (e.elite) G.pickups.push({ kind: "crystal", n: 1, x: e.x, y: e.y, r: 8 });
@@ -3175,7 +3888,7 @@ function explode(x, y, rad, dmgE, hurtsPlayer, wid) {   // wid＝12-16 傷害統
   burst(x, y, "#ffb04a", 30); burst(x, y, "@boom", rad > 110 ? 2 : 1); G.shake = Math.max(G.shake, 10); SFX.boom();
   for (const t of G.temps) if (t.kind === "icewall" && t.warn <= 0 && t.life > 0 && Math.hypot(t.tx * T + 20 - x, t.ty * T + 20 - y) < rad + 20) { t.life = 0; burst(t.tx * T + 20, t.ty * T + 20, "#bfefff", 10); }   // 12-07 爆炸直接炸碎二王的冰牆
   if (dmgE > 0) for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - x, e.y - y) < rad + e.r) damageEnemy(e, dmgE, false, true, wb);
-  if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2, hurtsPlayer === "lava" ? "env" : "mob"));
+  if (hurtsPlayer) for (const p of alivePL()) if (!(hurtsPlayer === "lava" && p.lavaImmune) && Math.hypot(p.x - x, p.y - y) < rad + p.r) withP(p, () => hurtPlayer(2, hurtsPlayer === "lava" ? "env" : "mob",hurtsPlayer==="lava"?"flameward":"blastward"));
   // crates in the blast break
   for (let ty = Math.floor((y - rad) / T); ty <= Math.floor((y + rad) / T); ty++) for (let tx = Math.floor((x - rad) / T); tx <= Math.floor((x + rad) / T); tx++) if (G.room.grid[ty]?.[tx] === 2) breakCrate(tx, ty);
 }
@@ -3268,6 +3981,7 @@ const aiCache = new WeakMap();
 function aiCfg(d) { let c = aiCache.get(d); if (!c) { c = Object.assign({}, DATA.ai[d.ai], d.aiCfg); aiCache.set(d, c); } return c; }
 function updateEnemy(e, dt) {
   if (e.spawn > 0) { e.spawn -= dt; return; }
+  if(e.quakeT>0){e.quakeT-=dt;return;}
   e.t += dt; e.flash -= dt;
   e.freezeCd = (e.freezeCd ?? 0) - dt; e.slowT = (e.slowT ?? 0) - dt; e.hasteT = (e.hasteT ?? 0) - dt; e.reflT = (e.reflT ?? 0) - dt;
   e.bz = e.berserk && e.hp < e.maxHp * 0.4 ? 1 : 0;
@@ -3502,13 +4216,38 @@ function ghostTick(e, dt) {
   if (e.maxShield > 0 && e.shield < e.maxShield) { e.shRegen = (e.shRegen ?? 8) - dt; if (e.shRegen <= 0) { e.shRegen = 8; e.shield = e.maxShield; burst(e.x, e.y, "#7ad0ff", 16); } }
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
+// 只記錄系統模式的守護者寶箱。任務、詛咒與寶物房獎勵各自獨立。
+G.restoreChests=()=>{
+  const c=G.room;
+  if(!G.R?.sys||!c?.bossCount||!c.bossLoot)return;
+  for(const drop of c.bossLoot){
+    if(drop.opened||G.pickups.some(it=>it.bossBox===drop.id&&!it.gone))continue;
+    let best=Infinity,x=VW/2,y=VH/2;
+    for(let j=1;j<c.grid.length-1;j++)for(let i=1;i<c.grid[j].length-1;i++){
+      if(c.grid[j][i]!==0)continue;
+      const px=(i+.5)*T,py=(j+.5)*T;
+      const blocked=G.pickups.some(it=>["chest","portal","relic","weapon"].includes(it.kind)&&Math.hypot(it.x-px,it.y-py)<60);
+      const score=Math.hypot(px-drop.x,py-drop.y)+(blocked?1e4:0)+(Math.hypot(px-VW/2,py-VH/2-110)<85?1e4:0);
+      if(score<best){x=px;y=py;best=score;}
+    }
+    G.pickups.push({kind:"chest",x,y,r:22,bossBox:drop.id});
+  }
+  c.items=G.pickups;
+};
 function bossDown(e) {
   // 12-09 系統模式一間有 1～3 隻王：每隻倒下都給結晶，全部倒下才算清房（開門、傳送門、成長）
   // 12-13 主人：有幾隻王就要有幾個寶箱 → 前面倒下的王也在倒下的位置掉一個寶箱（以前只有最後一隻掉）
   const bossLeft = G.enemies.filter((q) => q.boss && !q.dead).length;
+  const tracked=G.R.sys&&G.room.bossCount;
+  if(tracked){
+    const loot=G.room.bossLoot??=[];
+    const count=Math.min(3,G.room.bossCount-bossLeft);
+    while(loot.length<count)loot.push({id:loot.length+1,x:e.x,y:e.y});
+    G.restoreChests();
+  }
   if (bossLeft > 0) {
     stAdd("bosses");
-    { let x = clamp(e?.x ?? VW / 2, 2 * T, VW - 2 * T), y = clamp(e?.y ?? VH / 2, 2 * T, VH - 2 * T); if (Math.hypot(x - VW / 2, y - (VH / 2 + 110)) < 70) y -= 80;   /* 別壓在之後的傳送門上 */
+    if(!tracked){ let x = clamp(e?.x ?? VW / 2, 2 * T, VW - 2 * T), y = clamp(e?.y ?? VH / 2, 2 * T, VH - 2 * T); if (Math.hypot(x - VW / 2, y - (VH / 2 + 110)) < 70) y -= 80;   /* 別壓在之後的傳送門上 */
       const tx = Math.floor(x / T), ty = Math.floor(y / T); if (G.room.grid?.[ty]?.[tx] !== 0) { x = VW / 2 - 40 * bossLeft - 40; y = VH / 2; }   /* 倒在障礙物上就改放中間 */
       G.pickups.push({ kind: "chest", x, y, r: 22 }); }
     const n = Math.round((3 + G.R.floor * 2) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1));
@@ -3517,12 +4256,14 @@ function bossDown(e) {
     return;
   }
   G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就
+  if(G.R.floor<=3)stAdd("guardRooms");
+  G.forge?.loot(e,true);
   farmSeedRoll(true);   // 12-18 田園：打倒大關的王必掉作物種子，有機率掉靈花種子
   if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);   // 12-13 修：這行以前被上面的註解吃掉，Boss 房的傳說碎片（9、10 號）拿不到
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
   if (CTRL.feel) { const F = DATA.feel.boss; G.shake = Math.max(G.shake, F.shake); G.hitstop = Math.max(G.hitstop, F.stop); G.whiteFx = F.white; }   /* 12-03 打擊感：Boss 倒下大震＋慢動作＋白閃 */
-  G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
+  if(!tracked)G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
   G.pickups.push({ kind: "portal", x: VW / 2, y: VH / 2 + 110, r: 26 });
   banner(_L`${DATA.bosses[G.R.floor].name} 被擊倒了！`);
   armDrop();   // 12-13 三套大關盔甲：一二三關的王倒下時判定掉落（掉了的話橫幅會蓋掉上面那行）
@@ -3604,7 +4345,7 @@ function validPickup(it) {
 function itemOk(it) { return validPickup(it); }
 function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!validPickup(it) || !["weapon", "relic", "heart", "chest", "portal", "reroll", "npc", "mppot", "bless"].includes(it.kind)) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
 function interact() {
-  if (!simOn() || G.P.down) return; const it = nearItem(); if (!it || !itemOk(it)) return;
+  if (!simOn() || G.P.down) return; const it = nearItem(); if(!it&&G.rig?.ride(G.P))return; if (!it || !itemOk(it)) return;
   if (it.kind === "npc") { if (G.P === G.ME) npcTalk(it); return; }
   if (it.kind === "reroll") { rerollShop(it); return; }
   if (it.price && G.P.coins < it.price) { G.texts.push({ x: it.x, y: it.y - 26, t: _L("金幣不足"), c: "#ff6a6a", life: 0.8 }); beep(120, 0.1); return; }
@@ -3627,13 +4368,13 @@ function interact() {
   } else if (it.kind === "relic") { giveRelic(it.id); G.pickups.splice(G.pickups.indexOf(it), 1); }
   else if (it.kind === "heart") { healP(G.P, 2); G.pickups.splice(G.pickups.indexOf(it), 1); burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); }
   else if (it.kind === "mppot") { G.P.mp = Math.min(G.P.maxMp, (G.P.mp ?? 0) + DATA.mana.potion.amount); G.pickups.splice(G.pickups.indexOf(it), 1); G.room.potBought = (G.room.potBought ?? 0) + 1; stAdd("manaPotions"); G.texts.push({ x: G.P.x, y: G.P.y - 26, t: `+${DATA.mana.potion.amount} MP`, c: "#7ab8ff", life: 1 }); SFX.pick(); }   // 12-01
-  else if (it.kind === "chest") { G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
+  else if (it.kind === "chest") { if(it.bossBox){const d=G.room.bossLoot?.find(q=>q.id===it.bossBox);if(!d||d.opened)return;d.opened=true;} G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
   else if (it.kind === "portal") { floorDone(); }
 }
 // ---------------------------------------------------------------- 11-29 characters: skill key (R / touch) and the druid's forest spirit
 function ownedChar(k) { return DATA.chars[k] && (DATA.chars[k].price === 0 || meta.chars?.[k]) ? k : "rookie"; }
 function useSkill() {
-  if (!simOn() || G.P.down) return; const c = DATA.chars[G.P.char]; if (!c?.skill) return;
+  if (!simOn() || G.P.down || G.rig?.skill(G.P)) return; const c = DATA.chars[G.P.char]; if (!c?.skill) return;
   if (G.P.skillCd > 0) { G.texts.push({ x: G.P.x, y: G.P.y - 28, t: _L`${c.skill} 冷卻中 ${G.P.skillCd.toFixed(1)}s`, c: "#aaa", life: 0.7 }); return; }
   G.P.skillCd = c.cd; G.P.skillT = c.dur;
   if (G.P.char === "druid") summonPet(G.P);
@@ -3899,7 +4640,7 @@ function npcTalk(it) {
 }
 // ---------------------------------------------------------------- 11-29 achievements (achieve.js): one ruby each
 const ACH_SEEN = "abyss_ach_seen";
-const ST_KEYS = ["time", "kills", "elites", "bosses", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost", "sweeps"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
+const ST_KEYS = ["time", "kills", "elites", "bosses", "guardRooms", "dmg", "chests", "crates", "coins", "relics", "buys", "curse", "talkXh", "winsHard", "winsHell", "manaRuns", "ramKills", "manaBoss0", "manaWins", "manaDeep10", "manaHell", "springs", "manaGhost", "doomRuns", "doomBosses", "doomTps", "doomKills", "doomExtract", "doomWins", "doomMana", "doomDeep10", "doomGhost", "sweeps"];   // 12-01 藍量模式：客人也拿得到房主那局的成就統計
 function stAdd(k, n = 1) { if (!G.R || NET.role === "guest" && !["talkXh", "gmask"].includes(k)) return; /* 12-03 究極簡單不累積成就統計 */ if (DATA.difficulty[G.R.diff]?.ultra) return; G.R.st = G.R.st || {}; G.R.st[k] = (G.R.st[k] || 0) + n; }
 function statsNow(withRun = true) {   // kept totals (+ the run going on) and the derived numbers
   const s = { ...(meta.stats || {}) };
@@ -3907,7 +4648,7 @@ function statsNow(withRun = true) {   // kept totals (+ the run going on) and th
   if (withRun && G.R && !G.R.st?.time) s.time = (s.time || 0) + (G.R.t || 0);
   let gm = s.gmask || 0, g = 0; while (gm) { g += gm & 1; gm >>>= 1; }
   return { ...s, runs: meta.runs || 0, wins: meta.wins || 0, best: meta.best || 0, bestEndless: meta.bestEndless || 0, lore: loreHave().size, lore2: lore2Have().size,
-    chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g, ...codexCounts() };
+    chars: Object.keys(DATA.chars).filter((k) => DATA.chars[k].price && meta.chars?.[k]).length, upTotal: Object.values(meta.up || {}).reduce((a, b) => a + (+b || 0), 0), gossip: g, ...G.folio?.counts(), ...codexCounts() };
 }
 function achDone(s = statsNow()) { return ACH.filter((a) => (s[a.stat] || 0) >= a.n); }
 G.achT = 2; let achQueue = [];
@@ -4092,7 +4833,7 @@ onClick("bSkins", () => { G.panelFrom = "lobby"; renderSkins(); setState("skins"
 
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
-  G.state = s;
+  G.state = s; G.titan?.ui();
   if (G.mapBig) { G.mapBig = false; const bm = document.getElementById("bigMap"); if (bm) bm.style.display = "none"; }   // 12-05 換畫面就關掉大地圖
   { const bt = document.getElementById("boot"); if (bt) { bt.classList.add("out"); setTimeout(() => bt.remove(), 260); } }   // 12-05 開場載入畫面：第一次切畫面就淡出
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
@@ -4206,8 +4947,31 @@ function openChoice() {
     NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids, sn: NET.snapN, rn: NET.round }); return;   // 12-03 其他人不用停下來等（上方小字提示）
   }
   const box = $("choiceCards"); box.innerHTML = "";
-  for (const id of ids) { const d = DATA.relics[id], b = document.createElement("button"); b.className = "card"; const sw = synWould(id, G.ME ?? G.P); b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>${sw.length ? _L`<span style="color:#ffe07a">✨ 湊齊組合技：${sw.map(([, s]) => s.icon + s.name).join(_L("、"))}</span>` : ""}`; b.onclick = () => { giveRelic(id); setState("play"); };   /* 12-17 會湊齊組合技就標出來 */ box.appendChild(b); }
+  for (const id of ids) { const b = document.createElement("button"); choiceCard(b, id, G.ME ?? G.P); b.onclick = () => { giveRelic(id); setState("play"); };   /* 12-17 會湊齊組合技就標出來 */ box.appendChild(b); }
   setState("choice");
+}
+// 預覽與結算共用同一套取整順序。got 為本局結算，credit 才是帳號可增加的數量。
+function runPayout(run, win, extracted, balance, cost = 0) {
+  const amount = Math.max(0, run.crystals - cost);
+  const raw = run.ultraFree || run.sandbox ? 0 : run.sys ? (extracted ? Math.floor(amount) : 0) :
+    Math.floor(amount * (win || extracted ? 1 : 0.3) * (run.keepMul ?? 1));
+  const got = Math.min(raw, run.sys ? DATA.crystalCap.hold : DATA.crystalCap.run);
+  return { raw, got, credit: Math.min(got, Math.max(0, DATA.crystalCap.hold - (balance ?? 0))) };
+}
+function payoutLine(run, balance, finish = false) {
+  const cash = runPayout(run, finish, !finish, balance);
+  const loss = runPayout(run, false, false, balance);
+  const rule = run.sandbox ? _L("練習不結算") : run.ultraFree ? _L("此模式不帶回結晶") : run.keepMul ? _L("帶回比例 50%") : "";
+  const cap = cash.credit < cash.got ? _L("已計入帳號上限") : cash.raw > cash.got ? _L("已計入單局上限") : "";
+  const result = finish ? _L`現在通關 +${cash.credit}` : _L`現在撤離 +${cash.credit}`;
+  return [_L`本局 💎${Math.floor(run.crystals)}`, result, _L`若現在倒下 +${loss.credit}`, rule, cap].filter(Boolean).join(_L("　·　"));
+}
+function showPayout(finish, detail) {
+  const info = $("extractInfo"), line = document.createElement("strong");
+  info.textContent = "";
+  line.style.cssText = "display:block;color:#91f6d4;line-height:1.55;margin-bottom:5px";
+  line.textContent = payoutLine(G.R, meta.crystals, finish);
+  info.append(line, document.createTextNode(detail));
 }
 function floorDone() {
   if (riftMenu()) return;   // 12-15 打倒幽幽之王後：通關或進入失序世界（測試網址）
@@ -4216,27 +4980,28 @@ function floorDone() {
   if (!G.R.endless && G.R.floor >= 3 && !ghostOk) { endRun(true); return; }
   const ghostBtn = () => { const c = DATA.ghost.cost, have = Math.floor(G.R.crystals), b = document.createElement("button"); b.className = "card risk"; b.style.borderColor = "#b8a8ff";
     b.innerHTML = _L`<div class="ic">👑</div><b>挑戰幽幽之王（💎${c}）</b><span>${have >= c ? _L("會輪流使出三個王的招式、吸收你的天賦、奪走你的武器。打倒它多拿結晶") : _L`<b style="color:#ff8a8a">本局結晶不夠：要 💎${c}，你有 ${have}（還差 ${c - have}）</b>`}</span>`;
+    if (have >= c) {
+      const risk = document.createElement("span"); risk.style.color = "#f2b8ce";
+      risk.textContent = _L`付費後若倒下 +${runPayout(G.R, false, false, meta.crystals, c).credit} 結晶`;
+      b.appendChild(risk);
+    }
     if (have < c) b.disabled = true; else b.onclick = () => { G.R.crystals -= c; stAdd("ghostTries"); setState("play"); enterGhost(); };
     return b; };
   if (!G.R.endless && ghostOk) {
-    const box = $("extractBody"); box.innerHTML = ""; const bank = Math.floor(G.R.crystals * (G.R.keepMul ?? 1));   /* 12-06 究極簡單帶回 5 成：畫面寫的是「帶得走」的數量 */
-    $("extractInfo").textContent = _L`三層都打完了！本局結晶 ${bank}。可以直接通關帶走全部結晶，或花 ${DATA.ghost.cost} 結晶挑戰隱藏的第四關（死了只留 30%）。`;
-    if (G.R.ultraFree) $("extractInfo").textContent += _L("（究極簡單無盡：結晶只在這局用，結算不帶回）"); else if (G.R.keepMul) $("extractInfo").textContent += _L("（究極簡單：結晶帶回一半）");
+    const box = $("extractBody"); box.innerHTML = ""; const bank = runPayout(G.R, false, true, meta.crystals).credit;
+    showPayout(true, _L`三層已通關。挑戰幽幽之王需花 ${DATA.ghost.cost} 結晶。`);
     const w = document.createElement("button"); w.className = "card safe"; w.innerHTML = _L`<div class="ic">🏆</div><b>通關</b><span>帶走 ${bank} 結晶</span>`; w.onclick = () => endRun(true); box.appendChild(w);
     box.appendChild(ghostBtn()); setState("extract"); return;
   }
   const box = $("extractBody"); box.innerHTML = "";
-  const bank = Math.floor(G.R.crystals * (G.R.keepMul ?? 1));   // 12-06 究極簡單帶回 5 成
-  const lose = bank - Math.floor(bank * 0.3);   // 12-02 貪心賭注：把「賭上多少」直接寫出來
+  const bank = runPayout(G.R, false, true, meta.crystals).credit;
   const S0 = G.R.str | 0, strTxt = (S) => _L`怪物強度 ${S}（強度倍率 ${100 + Math.round(DATA.strength.per * 100 * S)}%，含難度共 ${Math.round(diffMulOf(G.R.diff, S) * 100)}%）`;   // 12-16 主人：強度＝點數、強度倍率＝換算後的百分比，兩個詞條分開
-  $("extractInfo").textContent = _L`本局結晶 ${bank}。撤離就全部帶走；繼續深入怪物會更強（現在${strTxt(S0)}），倒下會失去 ${lose} 結晶（只剩 30%）。`;
+  showPayout(false, (G.R.endless ? _L`無盡模式 · 第 ${G.R.depth} 層　` : "") + strTxt(S0));
   const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = _L`<div class="ic">⇧</div><b>結算並返回大廳</b><span>穩穩帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   // 12-16 主人：進下一層的三個選項（1 結算＝上面那顆；2 目前狀態＋強度 1；3 精英狀態＋強度 2）。一般模式與無盡共用
-  const nextCard = (n, ic, name, extra) => { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = _L`<div class="ic">${ic}</div><b>${name}</b><span>怪物強度 +${n}：${S0} → ${S0 + n}（強度倍率 ${100 + Math.round(DATA.strength.per * 100 * (S0 + n))}%，含難度共 ${Math.round(diffMulOf(G.R.diff, S0 + n) * 100)}%）${extra}</span><span>結晶倍率 ×${(DATA.strength.crystal ** n).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}</span><span style="color:#ff9a9a">倒下只剩 ${Math.floor(bank * 0.3)} 結晶</span>`; c.onclick = () => { addStrength(n); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); };
+  const nextCard = (n, ic, name, extra) => { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = _L`<div class="ic">${ic}</div><b>${name}</b><span>怪物強度 +${n}：${S0} → ${S0 + n}（強度倍率 ${100 + Math.round(DATA.strength.per * 100 * (S0 + n))}%，含難度共 ${Math.round(diffMulOf(G.R.diff, S0 + n) * 100)}%）${extra}</span><span>結晶倍率 ×${(DATA.strength.crystal ** n).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}</span><span style="color:#ff9a9a">倒下只剩 ${runPayout(G.R, false, false, meta.crystals).credit} 結晶</span>`; c.onclick = () => { addStrength(n); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); };
   nextCard(1, G.R.endless ? "∞" : "⇩", _L("以目前狀態進入下一層"), G.R.endless && G.R.floor >= 3 ? _L`。前往第 ${G.R.depth + 1} 層：回到苔石地窖開始第 ${G.R.loop + 2} 輪（地圖重來、怪物更強，天賦和結晶都保留）` : G.R.endless ? _L`。前往第 ${G.R.depth + 1} 層` : "");   /* 12-04 換輪要先講，不然玩家以為重新開始 */
   nextCard(2, "☠", _L("以精英狀態進入下一層"), "");
-  if (G.R.endless) $("extractInfo").textContent = _L`無盡模式：已經到第 ${G.R.depth} 層。撤離就帶走 ${bank} 結晶；繼續往下，敵人會更強（現在${strTxt(S0)}），你也會繼續成長。`;
-  if (G.R.ultraFree) $("extractInfo").textContent += _L("（究極簡單無盡：結晶只在這局用，結算不帶回）"); else if (G.R.keepMul) $("extractInfo").textContent += _L("（究極簡單：結晶帶回一半）");
   if (G.R.endless && ghostOk) $("extractBody").appendChild(ghostBtn());
   setState("extract");
 }
@@ -4280,10 +5045,10 @@ function endRun(win, extracted) {
   if (G.R) G.R.extracted = !!extracted;
   if (!NET.role) clearRunSave();
   const sys = !!G.R.sys; if (sys) sysEnd(!!extracted);   // 12-09 系統模式：撤離才帶得走，倒下全部歸零（扣押的帳號結晶也是）
-  const raw = G.R.ultraFree ? 0 : sys ? (extracted ? Math.floor(G.R.crystals) : 0) : Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3) * (G.R.keepMul ?? 1)),   /* 12-06 究極簡單一般模式帶回 5 成 */ got = Math.min(raw, sys ? DATA.crystalCap.hold : DATA.crystalCap.run); G.R.got = got;   /* 12-05 每局最多帶回 10 億；12-09 主人：系統模式不設每局上限（輸了會歸零），只受帳號持有上限 */   // 12-03 究極簡單結算不帶回結晶   // 12-02 戰績卡用
+  const {raw, got} = runPayout(G.R, win, extracted, meta.crystals); G.R.got = got;
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
   codexMerge();   // 12-02 收藏圖鑑
-  if (!ACC.on) { farmRunEndLocal(); statsMerge(st); meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + got); if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
+  if (!ACC.on) { farmRunEndLocal(); G.forge?.settle(); statsMerge(st); meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + got); if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = sys ? (extracted ? _L`⇧ 系統模式：撤離成功（完成 ${G.R.sysLoops || 0} 輪）` : _L`☠ 系統模式：倒在第 ${G.R.depth} 層，結晶全部歸零`) : win ? _L("🏆 通關！") : extracted ? (G.R.endless ? _L`⇧ 結束無盡模式（第 ${G.R.depth} 層）` : _L("⇧ 成功撤離")) : G.R.endless ? _L`☠ 無盡模式止步第 ${G.R.depth} 層` : _L("☠ 倒下了");
   if (G.R.mana) $("overTitle").textContent += _L("（💧 藍量模式）");
   if (G.R.daily) $("overTitle").textContent += _L("（📅 每日挑戰）");   // 12-01 主人：結算要看得出是藍量模式打的
@@ -4293,7 +5058,8 @@ function endRun(win, extracted) {
   $("overBody").insertAdjacentHTML("beforeend", dmgHtml());   // 12-16 傷害統計（總傷害、各武器、最高一擊、平均每秒）
   $("overBody").insertAdjacentHTML("beforeend", nextReasons(got, win, extracted));   // 12-03 死亡／結算畫面給「下一局的理由」
   setState("over");
-  if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "").replace(/<!--dmgS-->[\s\S]*?<!--\/dmgS-->/, "") });   /* 12-16 傷害統計是房主自己的，不送給房客 */
+  if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", ac:G.R.armorClears, work:G.R.work, st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "").replace(/<!--dmgS-->[\s\S]*?<!--\/dmgS-->/, "") });   /* 12-16 傷害統計是房主自己的，不送給房客 */
+  if (G.forge) $("overBody").insertAdjacentHTML("beforeend",G.forge.summary(G.R.work));
   if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: G.R.depth, floor: G.R.floor, win: !!win, endless: !!G.R.endless, st, ghostD: G.R.ghostD || 0, riftD: G.R.riftD || 0, info: runInfo(), codex: G.R.cx, seeds: farmRunSeeds() || undefined, ...(sys ? { sys: 1, loops: G.R.sysLoops || 0 } : {}) }); }
   achCheck();
   surveyOffer(win, extracted);
@@ -4396,8 +5162,27 @@ function synText(k, P) {
   return synOf(k).map(([id, s]) => { const other = s.need.filter((n) => !(Array.isArray(n) ? n.includes(k) : n === k)).map((n) => (Array.isArray(n) ? n : [n]).map((q) => DATA.relics[q].name).join(_L("或")));
     return _L`✨ 組合技 ${s.icon}${s.name}（＋${other.join(_L("＋")) || "—"}）：${s.desc}${P && hasSyn(P, id) ? _L("（已啟動）") : ""}`; });
 }
-// 選遺物時：撿了這個會湊齊哪些組合技
-function synWould(k, P) { if (!P) return []; const rl = [...(P.relics || []), k]; return Object.entries(DATA.synergies || {}).filter(([id, s]) => !hasSyn(P, id) && s.need.some((n) => Array.isArray(n) ? n.includes(k) : n === k) && s.need.every((n) => Array.isArray(n) ? n.some((q) => rl.includes(q)) : rl.includes(n))); }
+function comboPreview(id, spec, player, item) {
+  const remaining = relics => spec.need.map(n => Array.isArray(n) ? n : [n]).filter(group => !group.some(k => relics.includes(k)));
+  const bag = player?.relics ?? [];
+  const active = hasSyn(player, id) || remaining(bag).length === 0;
+  const missing = remaining([...bag, item]).map(group => group.map(k => DATA.relics[k].name).join(_L("或")));
+  return { active, missing, ready: !active && !missing.length };
+}
+function choiceCard(b, id, player) {
+  const d = DATA.relics[id];
+  b.className = "card";
+  b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`;
+  for (const [key, spec] of synOf(id)) {
+    const {active, missing, ready} = comboPreview(key, spec, player, id);
+    const hint = document.createElement("span");
+    hint.style.cssText = "border-top:1px solid #536865;padding-top:6px;line-height:1.45;color:" + (ready ? "#ffdf89" : active ? "#8be7bc" : "#abd9eb");
+    const status = active ? _L("已啟動") : ready ? _L("選取即啟動") : _L`還缺 ${missing.join(_L("＋"))}`;
+    hint.style.whiteSpace = "pre-line"; hint.textContent = `${spec.icon} ${spec.name}\n${status}`;
+    b.appendChild(hint);
+    if (ready) { b.style.borderColor = "#edbf62"; const detail = document.createElement("span"); detail.textContent = spec.desc; b.appendChild(detail); }
+  }
+}
 function showRelicInfo(k, n) { const d = DATA.relics[k]; $("riIcon").innerHTML = icHtml(d.icon); $("riName").textContent = d.name; $("riDesc").textContent = d.desc; $("riCount").innerHTML = [n > 1 ? _L`你有 ${n} 個（效果會疊加）` : "", ...synText(k, G.ME ?? G.P)].filter(Boolean).join("<br>"); $("relicInfo").hidden = false; }
 function hideRelicInfo() { if ($("relicInfo")) $("relicInfo").hidden = true; }
 if ($("riX")) { $("riX").onclick = hideRelicInfo; $("relicInfo").onclick = (e) => { if (e.target === $("relicInfo")) hideRelicInfo(); }; }
@@ -4772,6 +5557,7 @@ function shareCard() {
   x.fillStyle = "#2a3a2e"; x.fillRect(0, 0, W, 14); x.fillRect(0, H - 14, W, 14); x.fillRect(0, 0, 14, H); x.fillRect(W - 14, 0, 14, H);
   x.textAlign = "center"; x.fillStyle = "#f0ead0"; x.font = "72px Cubic11, sans-serif"; x.fillText(_L("深淵房間"), W / 2, 150);
   x.fillStyle = "#9aa6b8"; x.font = "36px Cubic11, sans-serif"; x.fillText("Abyss Rooms", W / 2, 205);
+  G.folio?.card(x);
   const ok = R.win || R.extracted;
   x.fillStyle = ok ? "#ffd25a" : "#ff8a8a"; x.font = "64px Cubic11, sans-serif"; x.fillText(R.win ? _L("🏆 通關！") : R.extracted ? _L("⇧ 撤離成功") : _L("☠ 倒下了"), W / 2, 360);
   x.fillStyle = "#7ae8ff"; x.font = "120px Cubic11, sans-serif"; x.fillText(`💎 ${R.got ?? 0}`, W / 2, 520);
@@ -5220,8 +6006,8 @@ function makeSnap(sub = false, noB = false) {   // 12-06 noB＝不打包子彈�
   const [wt, wf] = NET.pick ? [_L`等待 ${NET.pick.p.name} 選遺物…`, NET.pick.p.id] : G.state === "choice" ? [_L`等待 ${G.ME?.name ?? "P1"} 選遺物…`, G.ME?.id ?? ""] : G.state === "extract" ? [extractWaitTxt(), G.ME?.id ?? ""] : ["", ""];
   if (NET.pick && !sub) G.waitTxt = wt;
   let wt2 = wt, wf2 = wf; if (!wt && G.doorW) { wt2 = _L`${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`; wf2 = G.doorW.p.id; }   /* 12-04 出門集合 */
-  const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, dw: G.doorCall || 0,
-    R: { f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0, bl: G.R.bless?.id ?? 0, bu: G.R.bless?.until ?? 0, tw: G.room.trial ? G.room.tw ?? 0 : 0, sg: G.R.str | 0 },
+  const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, xp: G.state === "extract" && !NET.pick && !G.R.sys && !riftAvail() ? (G.R.floor === 3 && !G.R.endless ? 2 : 1) : undefined, dw: G.doorCall || 0,
+    R: { ac:G.R.armorClears, f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0, bl: G.R.bless?.id ?? 0, bu: G.R.bless?.until ?? 0, tw: G.room.trial ? G.room.tw ?? 0 : 0, sg: G.R.str | 0 },
     rm: GEN.key(G.room.x, G.room.y), rr: G.room.rerollN || undefined, rn: NET.round || undefined,
     P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, hl: p.healUntil > performance.now() ? Math.round(p.healUntil - performance.now()) : 0, gd: p.gold || undefined, md: p.medOn ? 1 : 0, jd: p.jumpDur || 0,
       // 僅施放時補足畫面需要的座標。較早版本的房客仍可使用原欄位。
@@ -5250,6 +6036,7 @@ function packE(e) {
     o.aa = Math.round((e.aimA || 0) * 10000) / 10000;
     if (e.k === 1) o.bl = beamLength(e);
   }
+  if(e.hunt)o.hunt=1;
   if (e.bh) o.bh = 1;
   return o;
 }
@@ -5428,20 +6215,22 @@ function guestOnData(m) {
     if (!G.R || G.R.statsDone || !Array.isArray(m.ids)) return;
     NET.choiceSn = m.sn | 0;   // 12-05 比這張更早送出的快照不能把選單關掉（通道不照順序）
     const box = $("choiceCards"); box.innerHTML = "";
-    for (const id of m.ids) { const d = DATA.relics[id]; if (!d) continue; const b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { netSend({ t: "pick", id }); setState("play"); }; box.appendChild(b); }
+    for (const id of m.ids) { const d = DATA.relics[id]; if (!d) continue; const b = document.createElement("button"); choiceCard(b, id, G.ME ?? G.P); b.onclick = () => { netSend({ t: "pick", id }); setState("play"); }; box.appendChild(b); }
     setState("choice"); return;
   }
   if (m.t === "lore") { if (Number.isInteger(m.id)) loreGain(m.id, false); return; }
   if (m.t === "over") {
     if (!G.R || G.R.statsDone) return;
+    if(m.rn===NET.round){G.R.depth=m.depth||G.R.depth;G.receiveArmor?.(m.ac);}
     const st = {}; for (const k of ST_KEYS) if (+m.st?.[k] > 0 && k !== "talkXh") st[k] = +m.st[k];   // the run as the host counted it + my own chats
     if (G.R?.st?.talkXh) st.talkXh = G.R.st.talkXh; if (G.R?.st?.gmask) st.gmask = G.R.st.gmask; st.time = Math.round(G.R?.t || 0); if (G.R) G.R.statsDone = true;
     codexMerge();   // 12-02 客人自己的收藏圖鑑
-    if (!ACC.on) statsMerge(st);
+    if (!ACC.on) {G.forge?.settle(m.work); statsMerge(st);}
     if (!ACC.on) { meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + Math.min(m.got, DATA.crystalCap.run)); if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = guestSummary(m.body) + _L`<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join(_L("、")) || _L("無")}`;
     $("overBody").insertAdjacentHTML("beforeend", dmgHtml());   // 12-16 房客自己的總傷害（房主算好放在快照 dg）
     $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
+    if (G.forge) $("overBody").insertAdjacentHTML("beforeend",G.forge.summary(m.work));
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", _L`<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
     achCheck(); surveyOffer(!!m.win, !!m.info?.extracted); return;   // 12-05 新手問卷（房客也有）
@@ -5499,6 +6288,7 @@ function applySnap(s) {
   if (s.sn && s.sn <= (NET.lastSn || 0)) { staleSnap(s); return; }
   if (s.sn) NET.lastSn = s.sn;
   Object.assign(G.R, { floor: s.R.f, depth: s.R.d, loop: s.R.l, endless: !!s.R.e, mult: s.R.m, crystals: s.R.c, t: s.R.t, kills: s.R.k, diff: s.R.df, curseWave: s.R.cw, stolen: s.R.so ? { id: s.R.so } : null, mana: !!s.R.mn, bless: s.R.bl ? { id: s.R.bl, until: s.R.bu } : null, trialW: s.R.tw ?? 0, str: s.R.sg | 0 });
+  if(s.rn===NET.round)G.receiveArmor?.(s.R.ac);
   NET.curRm = s.rm;
   if (s.M) applyMap(s);
   if (!G.floorMap || NET.mapDepth !== s.R.d * 10 + s.R.f) { staleSnap(s); return; }
@@ -5534,6 +6324,7 @@ function applySnap(s) {
     // 混版時用舊的剩餘時間保守提示。新資料明確區分未鎖定、瞄準與已開火。
     e.k = q.st === "beam" ? (q.bk ?? (q.sT >= 0.8 ? 1 : 2)) : 0;
     e.beamLen = e.k === 1 ? q.bl : undefined;
+    e.hunt=!!q.hunt;
     e.bh = !!q.bh;
     if (e.k === 1 || newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
   if (newRoom || NET.eKnown.size > 400) { const live = new Set(s.E.map((q) => q.i)); for (const k of NET.eKnown.keys()) if (!live.has(k)) NET.eKnown.delete(k); }
@@ -5548,7 +6339,7 @@ function applySnap(s) {
   G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd); G.whiteFx = Math.max(G.whiteFx ?? 0, s.wx ?? 0);   /* 12-03 Boss 倒下白閃也同步給房客 */
   // shared pause for a decision someone else is making
   G.doorCall = s.dw || 0;
-  G.waitTxt = s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : s.dw && s.dw[1] === NET.myId ? i18nAny(_L`等隊友靠過來… ${Math.ceil(s.dw[2])}`) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
+  G.waitTxt = s.xp && s.wf !== NET.myId ? payoutLine(G.R, meta.crystals, s.xp === 2) : s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : s.dw && s.dw[1] === NET.myId ? i18nAny(_L`等隊友靠過來… ${Math.ceil(s.dw[2])}`) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
   if (G.state === "netwait" || (!s.wt && G.state === "choice" && !(s.sn <= (NET.choiceSn || 0)))) setState("play");
 }
 // ---- 12-04 卡頓優化（房客端）
@@ -5702,7 +6493,7 @@ function mpStartRun(endless) {
 function remoteHit(q) { return NET.role === "host" && !!q.link && q !== G.ME; }
 function bulletHitPlayer(q, b) {
   b.life = 0;
-  if (!withP(q, () => hurtPlayer(b.dmg)) || q.down || q.hp <= 0) return;
+  if (!withP(q, () => hurtPlayer(b.dmg,"mob","shotward")) || q.down || q.hp <= 0) return;
   if (b.slow && !q.frostImmune) q.slowT = Math.max(q.slowT ?? 0, 1.6);
   if (b.freeze && !q.frostImmune && (q.freezeImmT ?? 0) <= 0) {
     q.frozenT = b.freeze; q.freezeImmT = b.freeze + DATA.status.freezeImmune;
@@ -5787,7 +6578,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     if (P.rollT > 0 || P.lavaImmune) { P.burnT = 0; G.texts.push({ x: P.x, y: P.y - 26, t: _L("滅火！"), c: "#7ad0ff", life: 0.7 }); } else if (P.burnTick <= 0) { P.burnTick = DATA.status.burnTick; hurtPlayer(1, "dot"); } }
   const stuck = P.frozenT > 0 || !!P.grabId;
   if (P.jumpT > 0) { jumpTick(P, dt); return; }   /* 12-04 反重力推進器：在空中不能移動、射擊，也不會被打 */
-  if (P.rollT > 0) { P.rollT -= dt; move(P, P.rx * 520 * dt, P.ry * 520 * dt, "player"); G.parts.push({ x: P.x, y: P.y, vx: 0, vy: 0, life: 0.2, c: blessOn("thunder") ? "#ffe14a" : "#7ad0ff", s: 5 });
+  if (P.rollT > 0) { P.rollT -= dt; move(P, P.rx * 520 * dt * (P.rollScale||1), P.ry * 520 * dt * (P.rollScale||1), "player"); G.parts.push({ x: P.x, y: P.y, vx: 0, vy: 0, life: 0.2, c: blessOn("thunder") ? "#ffe14a" : "#7ad0ff", s: 5 });
     if (blessOn("thunder") && NET.role !== "guest") {   // 12-05 雷霆步伐：翻滾撞到的敵人吃傷害（每次翻滾每隻只撞一次）
       P.rollHit = P.rollHit ?? []; const wd = DATA.weapons[P.weapons[P.wi]]?.dmg ?? 2;
       for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !P.rollHit.includes(e.id) && dist(e, P) < e.r + P.r + 8) { P.rollHit.push(e.id); G.lines.push({ x0: P.x, y0: P.y, x1: e.x, y1: e.y, life: 0.15, c: "#ffe14a" }); withP(P, () => damageEnemy(e, DATA.trial.rollDmg * wd * P.dmgMul, false, true)); }
@@ -5795,7 +6586,8 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   else {
     P.rollHit = null;
     const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
-    if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
+    const speed=P.speed*slowF*(P.ride?1.38:1);
+    if (!stuck) move(P, mx * speed * dt, my * speed * dt, "player");
   }
   P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.confT = (P.confT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
   if (P.pet) petTick(P, dt);
@@ -5803,7 +6595,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   { const fk = floorKind(P.x, P.y);
     if (fk === "rime" && !P.frostImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: _L("凍傷！"), c: "#9adfff", life: 0.7 }); hurtPlayer(1, "env"); }   // 12-07 二王大招冰封：站在結冰的外圈會一直受傷
     if ((fk === "frost" || fk === "rime") && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
-    if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: _L("灼燒！"), c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env"); } }
+    if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: _L("灼燒！"), c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env","flameward"); } }
   if (P.down) return;
   // aim: mouse on desktop, auto-aim on touch (or keyboard-only); guests send their own aim
   const tgt = P.inp.hasAim ? null : nearestEnemy();
@@ -5813,7 +6605,9 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   P.face = Math.cos(P.aim) >= 0 ? 1 : -1;
   // shield regen
   if (P.shield < P.maxShield) { P.shieldT -= dt * (hasSyn(P, "nofall") && lowHpP(P) ? 2 : 1);   /* 12-17 組合技「破釜沉舟」 */ if (P.shieldT <= 0) { P.shield++; P.shieldT = 1.2 * (P.armRegen ?? 1) / (P.enMend ?? 1); } }   /* 12-13 附魔「護盾修補」 */   /* 12-13 霜晶兩件：回復快 30% */
-  shoot(dt);
+  G.rig?.tick(P,dt);
+  G.forge?.tick(P,dt);
+  shoot(dt); P.grazeMul=1;
   tickOrbs(P, dt);
   tickSpins(P, dt);   /* 12-07 環星儀：近戰迴旋斬／激光繞身掃 */
   // room exit
@@ -5884,6 +6678,7 @@ function updateWorld(dt) {
     for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (G.R.mana && G.room.type !== "start") for (const q of alivePL()) { q.mp = Math.min(q.maxMp, (q.mp ?? 0) + DATA.mana.room); G.texts.push({ x: q.x, y: q.y - 34, t: _L`+${DATA.mana.room} MP（清房）`, c: "#7ab8ff", life: 1 }); }   // 12-01
     trialCleared(G.room);   // 12-05 試煉之間
+    G.variety?.offer();
     armRoomClear();   // 12-13 苔石守衛兩件：清房回血
     if (G.room.type === "normal") farmSeedRoll(false);   // 12-18 田園：清房有機率掉種子
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: _L`詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner(_L("☠ 詛咒房完成！打開寶箱")); }
@@ -5929,6 +6724,7 @@ function updateWorld(dt) {
       b.life = 0; if (b.own === "e") sprout(b); if (b.blast) explode(b.x, b.y, b.blast, b.dmg * 0.8, false, b.wid); else burst(b.x, b.y, b.color, 4); continue;
     }
     b.x = nx; b.y = ny;
+    if(b.own==="e")for(const p of G.PL)if(here(p))G.variety?.pass(b,p);
     if (G.room.anom) anomBullet(b);   // 12-15 失序世界：迴廊換邊、裂縫轉彎
     if (b.own === "p") {
       for (const e of G.enemies) {
@@ -5973,7 +6769,7 @@ function updateWorld(dt) {
     G.P = nearestPL(it) ?? G.ME; if (G.P.down) continue;
     const d = dist(G.P, it);
     // 12-06 主人（日本實況主建議）：清完房間金幣一律自動吸過來；金幣磁鐵改成戰鬥中也會吸
-    if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.kind === "coin" || it.pull) && (!locked() || it.pull || (G.P.magnet && it.kind === "coin"))) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
+    if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.kind === "coin" || it.pull) && (!locked() || it.pull || ((G.P.magnet || (G.P.en_lure && d<90*(1+G.P.en_lure))) && it.kind === "coin"))) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
     if (it.kind === "altar" && !it.used && d >= G.P.r + it.r) it.hold = 0;   // 12-02 離開祭壇就重來
     if (it.kind === "trialgo" && !it.gone) { if (d < G.P.r + it.r) { it.hold = (it.hold ?? 0) + dt; if (it.hold >= DATA.trial.hold) trialAccept(it); } else it.hold = Math.max(0, (it.hold ?? 0) - dt * 2); continue; }   // 12-05 試煉法陣
     if (d < G.P.r + it.r) {
@@ -5997,6 +6793,7 @@ function updateWorld(dt) {
   if (!G.R || !G.ME) return;   /* 12-04 測試發現：模組局打完 modEnd 會把 G.R／G.ME 清掉，這一格後面的程式不能再跑（以前會噴 TypeError） */
   if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way
   G.room.items = G.pickups = G.pickups.filter(validPickup);
+  if(G.R.sys&&G.room.bossLoot)G.restoreChests?.();
   // fx
   for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
   compactLive(G.parts); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
@@ -6007,6 +6804,7 @@ function updateWorld(dt) {
 }
 let hintColor = "";
 function updateHint(hint) {
+  if(!hint&&G.rig?.near(G.ME)){ $("bUse").classList.add("on"); updateUiText($("hintTxt"),isTouch?_L("互動騎乘霜狼"):_L("E · 騎乘霜狼"));return;}
   $("bUse").classList.toggle("on", !!hint);
   const rarity = hint && itemRarity(hint), el = $("hintTxt"), color = rarity ? rarity.col : "";
   updateUiText(el, hint ? (rarity ? _L`【${rarity.tag}】` : "") + itemLabel(hint) + (isTouch ? _L("　按「互動」") : _L("　按 E")) : "");
@@ -6020,7 +6818,12 @@ function itemLabel(it) {
   if (it.kind === "heart") return _L`回復 2 點生命${pr}`;
   if (it.kind === "chest") return _L("寶箱：三選一遺物");
   if (it.kind === "bless") { const B = DATA.trial.bless[it.id]; return B ? _L`${B.icon} ${B.name}：${B.desc}（全隊，到下一層結束）` : ""; }   // 12-05 試煉之間
-  if (it.kind === "reroll") { const RC = rerollCost(); return _L`🔄 刷新商店商品：花 ${RC.coins} 金幣＋${RC.crystals} 結晶（每刷一次下次翻倍；目前 💰${G.P.coins}、💎${Math.floor(G.R.crystals)}）`; }
+  if (it.kind === "reroll") {
+    const now = rerollCost(), next = rerollCost({rerollN: (G.room.rerollN ?? 0) + 1});
+    const coins = G.P.coins - now.coins, crystals = Math.floor(G.R.crystals - now.crystals);
+    const balance = coins < 0 || crystals < 0 ? _L`還缺 💰${Math.max(0, -coins)} 💎${Math.max(0, -crystals)}` : _L`剩餘 💰${coins} 💎${crystals}`;
+    return _L`刷新 💰${now.coins} 💎${now.crystals}　${balance}　下次 💰${next.coins} 💎${next.crystals}`;
+  }
   if (it.kind === "npc") { const L = npcLines(it.id); return it.id === "xh" ? _L("🔒 鎖匠學徒 小禾：說話") : it.id === "cat" ? _L("🐱 麻糬：摸摸看") : _L`${L?.who ?? _L("鄰居")}：聊天`; }
   if (it.kind === "portal" && G.R.sys) return sysPortalTxt();   // 12-09
   if (it.kind === "portal") return riftAvail() && !G.R.sys ? (G.R.endless ? _L("傳送門：撤離、繼續深入或進入失序世界") : _L("傳送門：通關或進入失序世界")) : G.R.floor === 3 && G.R.ghostAt !== G.R.depth ? (G.R.endless ? _L("傳送門：撤離、繼續深入或挑戰幽幽之王") : _L("傳送門：通關或挑戰幽幽之王")) : !G.R.endless && G.R.floor >= 3 ? _L("離開深淵（通關）") : _L("傳送門：撤離或繼續深入");
@@ -6662,6 +7465,25 @@ function drawBullets() {
   }
 }
 // ---------------------------------------------------------------- draw
+// 在已開啟的門旁標示下一間的風險，不蓋住門中間的玩家。
+function drawCurseDoor() {
+  if (!G.R.curseHint || G.R.depth !== 1 || !G.room.cleared || locked()) return;
+  for (const dir of Object.keys(G.room.doors)) {
+    const [dx, dy] = GEN.DIRS[dir];
+    const dest = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy));
+    if (!dest?.curse || dest.cleared) continue;
+    const x = dx ? (dx > 0 ? VW - 93 : 93) : VW / 2 + 112;
+    const y = dy ? (dy > 0 ? VH - 28 : 30) : VH / 2 - 72;
+    cx.save(); cx.translate(x, y);
+    cx.fillStyle = "#100e20"; cx.fillRect(-81,-16,162,32); cx.fillRect(-84,-13,168,26);
+    cx.fillStyle = "#cc8ef8"; cx.fillRect(-79,-14,158,2); cx.fillRect(-79,12,158,2);
+    cx.fillStyle = "#563373"; cx.fillRect(-81,-12,162,24);
+    cx.fillStyle = "#fff1ae"; cx.fillRect(-71,-8,4,10); cx.fillRect(-71,5,4,4);
+    cx.textAlign = "center"; cx.textBaseline = "middle"; cx.font = "14px Cubic11, sans-serif";
+    cx.fillStyle = "#fff2ff"; cx.fillText(_L("詛咒房 · 撐過三波得寶箱"), 7, 1, 136);
+    cx.restore();
+  }
+}
 function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
@@ -6677,6 +7499,7 @@ function draw() {
   // 撕裂只套用在背景，避免造成敵彈、投影位置、血量和地圖的視覺誤差。
   if (G.R.floor === 5 && !CTRL.dimFlash && !G.lowFx && G.state === "play") anomDrawScreen();
   drawTorches();
+  drawCurseDoor();
   anomDrawUnder();   // 12-15 失序世界：碎片、時間區、裂縫、迴廊邊界
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) drawAmbient(F);
@@ -6699,6 +7522,7 @@ function draw() {
   if (G.ME) withP(G.ME, drawPlayer);
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
   if (G.bloomK) courtLightPass();
+  G.forge?.draw(); G.titan?.rockets();
   drawFriendlyBullets();
   cx.shadowBlur = 0;
   anomDrawOver();   // 12-15 失序世界：迴廊影子、時間殘影
@@ -6741,7 +7565,7 @@ function draw() {
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
-  for (const e of G.enemies) drawEnemyWarning(e);
+  for (const e of G.enemies) {drawEnemyWarning(e);G.variety?.draw(e);}
   drawBullets();
   cx.restore();
   if (gfxOn()) gfxGrade();
@@ -7507,7 +8331,7 @@ function canEmitAmbient() {
 }
 function drawEnemy(e) {
   if (e.projG && !(e.spawn > 0)) { anomDrawProj(e); return; }   // 12-15 失序世界的王「不存在之物」：程式畫的四維立方體投影
-  if (e.spawn > 0) { cx.strokeStyle = "rgba(255,90,140,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r * (1.6 - e.spawn), 0, TAU); cx.stroke(); return; }
+  if (e.spawn > 0) { cx.strokeStyle = "rgba(255,90,140,0.8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(e.x, e.y, e.r * Math.max(.15,1.6 - e.spawn), 0, TAU); cx.stroke(); return; }
   const blink = (e.st === "wind" || e.st === "fuse" || e.st === "aim") && (CTRL.dimFlash || Math.floor(performance.now() / 80) % 2);
   const es = e.boss ? spr(`bosses/boss${G.R.floor}_${e.st === "move" || e.st === "idle" ? "idle" : "attack"}`) || spr(`bosses/boss${G.R.floor}_idle`) : spr("enemies/" + e.type);
   if (es) {
@@ -7601,7 +8425,7 @@ function drawSwingTrail(w, sw) {
 }
 function drawPlayer() {   /* 12-04 反重力推進器：跳起來時身體往上、地上留影子 */
   const jh = jumpH(G.P); if (jh > 0) { cx.fillStyle = "rgba(0,0,0,0.35)"; cx.beginPath(); cx.ellipse(G.P.x, G.P.y + 12, 13 * (1 - jh / 260), 5 * (1 - jh / 260), 0, 0, TAU); cx.fill(); cx.save(); cx.translate(0, -jh); artifactFX.wings(G.P); }
-  drawPlayerBody(); drawPlayerStatus(); if (jh > 0) cx.restore();
+  cx.save();if(!G.rig?.draw(G.P))drawPlayerBody();cx.restore();drawPlayerStatus(); if (jh > 0) cx.restore();
 }
 // 11-30 玩家身上的狀態：冰凍＝冰塊、灼燒＝火焰、被纏住＝藤蔓纏繞
 function drawPlayerStatus() {
@@ -7630,6 +8454,7 @@ function drawPlayerStatus() {
   if (P.grabId) { cx.strokeStyle = "#3f9a3a"; cx.lineWidth = 3; for (let i = 0; i < 3; i++) { const y0 = P.y - 12 + i * 10, ph = t * 3 + i; cx.beginPath(); cx.ellipse(P.x, y0, 15, 5, Math.sin(ph) * 0.2, 0, TAU); cx.stroke(); } cx.fillStyle = "#7ad45a"; for (let i = 0; i < 4; i++) cx.fillRect(Math.round(P.x - 14 + i * 9), Math.round(P.y - 14 + (i % 2) * 14), 3, 3); }
 }
 function drawHeldWeapon(w, ws, sw, moon = false) {
+    if (G.forge?.held(w,sw.off)) return;
     drawSwingTrail(w, sw);
     if (ws) { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim + sw.off); if (Math.cos(G.P.aim) < 0) cx.scale(1, -1); const small = G.P.weapons[G.P.wi] === "pistol", scale = small ? 1.5 : 2, ww = ws.w * scale, wh = ws.h * scale; if (w.melee) { cx.shadowColor = w === DATA.weapons.broom ? "#ffce68" : w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 10 : 0; } cx.drawImage(ws.img, 0, 0, ws.w, ws.h, (w.melee ? 2 : small ? 10 : 6) - (G.P.recoil ?? 0), -wh / 2, ww, wh); if (G.P.recoil > 0) G.P.recoil = Math.max(0, G.P.recoil * 0.75 - 0.2); cx.restore(); cx.shadowBlur = 0; }
     else { cx.save(); cx.translate(G.P.x, G.P.y + (moon ? -2 : 2)); cx.rotate(G.P.aim); cx.fillStyle = w.color; cx.shadowColor = w.color; cx.shadowBlur = G.bloomK ? G.bloomK * 8 : 0; cx.fillRect(6, -3, 20, 6); cx.restore(); cx.shadowBlur = 0; }
@@ -7786,7 +8611,8 @@ function moonRooms(c, ox, oy, S) {
         c.fillRect(Math.floor(X + S / 2 - d), Math.floor(Y + S / 2 - d), d * 2, d * 2);
       }
     }
-    if (icon) moonSeal(c, icon, X + S / 2, Y + S / 2, Math.min(n, Math.max(9, Math.round(n / 14) * 9)));
+    if(q.encounter&&!q.eventDone){c.save();c.fillStyle="#ffdb83";c.textAlign="center";c.textBaseline="middle";c.font="bold "+Math.max(10,n-2)+"px monospace";c.fillText("?",X+S/2,Y+S/2);c.restore();}
+    else if (icon) moonSeal(c, icon, X + S / 2, Y + S / 2, Math.min(n, Math.max(9, Math.round(n / 14) * 9)));
   }
   for (let i = 0; i < G.PL.length; i++) {
     const peer = G.PL[i], q = peer.rm || G.floorMap.get(peer.rk);
@@ -7924,7 +8750,7 @@ function drawHud() {
   for (const k of G.P.relics) if (DATA.relics[k]) counts.set(k, (counts.get(k) || 0) + 1);
   hudBegin("box");
   const HK = (isTouch ? 1.3 : 1) * hudK(); cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
-  const w = weapon(), weaponLabel = `${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * counts.get("piggy") * 100)}%` : ""}`;
+  const w = weapon(), weaponLabel = `${G.variety?.title(G.P)||w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * counts.get("piggy") * 100)}%` : ""}`;
   let panelW;
   { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; let x = 10;   // 先量遺物排幾行，底板才包得剛好
       for (const [k, n] of counts) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
@@ -7989,8 +8815,11 @@ function drawHud() {
   { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; fillTextIc(_L`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
   { const tw = NET.role === "guest" ? G.R.trialW : G.room.trial ? G.room.tw ?? 0 : 0, TT = { 1: _L("⚔ 試煉之間：第一波"), 2: _L("⚔ 拿武器結束，或站上法陣接受試煉"), 3: _L("⚔ 試煉之間：困難波（門已鎖）"), 4: _L("✨ 選一個祝福") }[tw]; if (TT) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#ffb07a"; fillTextIc(TT, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }   // 12-05 試煉之間
   { const B = G.R.bless && DATA.trial.bless[G.R.bless.id]; if (B) { cx.textAlign = "center"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ffe14a"; fillTextIc(_L`${B.icon} ${B.name}（到第 ${G.R.bless.until} 層結束）${(G.P.gold ?? 0) > 0 ? _L("　🛡×") + G.P.gold : ""}${G.P.phoenix ? _L("　🪶") : ""}`, VW / 2, 58, 12); cx.textAlign = "left"; } }   // 12-05 試煉祝福
-  { const c = DATA.chars[G.P.char]; if (c?.skill) { cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? _L`生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? _L`冷卻 ${G.P.skillCd.toFixed(1)}s` : _L("就緒！"); fillTextIc(_L`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? _L`　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
-    const sb = isTouch && $("bSkill"); if (sb) { const display = c?.skill ? "flex" : "none"; if (sb.style.display !== display) sb.style.display = display; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); const sk = sb.querySelector(".bsk"), tx = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : ""; if (sk && sk.textContent !== tx) sk.textContent = tx; } }   // 12-04 圖示＋冷卻秒數（不再寫技能名稱）
+  { const vehicle=G.rig?.status(G.P);
+    const c = DATA.chars[G.P.char]; if (vehicle) {cx.font="14px Cubic11, sans-serif";cx.fillStyle="#a6edff";cx.textAlign="left";cx.fillText(vehicle,10,VH-12);cx.font="12px Cubic11, sans-serif";}
+    if (c?.skill || vehicle) { if(!vehicle){cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? _L`生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? _L`冷卻 ${G.P.skillCd.toFixed(1)}s` : _L("就緒！"); fillTextIc(_L`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? _L`　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
+    }
+    const sb = isTouch && $("bSkill"); if (sb) { const display = c?.skill || G.P.ride || G.P.inMech ? "flex" : "none"; if (sb.style.display !== display) sb.style.display = display; sb.classList.toggle("cd", !G.P.ride && !G.P.inMech && G.P.skillCd > 0 && !(G.P.skillT > 0)); const sk = sb.querySelector(".bsk"), tx = !G.P.ride && !G.P.inMech && G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : ""; if (sk && sk.textContent !== tx) sk.textContent = tx; } }   // 12-04 圖示＋冷卻秒數（不再寫技能名稱）
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
   // 12-05 玩家：小地圖太小 → 框加大，而且照這層看得到的房間範圍自動放大、置中（以前固定 9×9 格，房間只擠在一角）
@@ -9827,6 +10656,7 @@ function glow(x, y, r, rgb, a) {
   moonGlow(x, y, r, rgb, a * 1.85);
 }
 function hubFurn(it) {
+  if(it.k==="ws_hologram"&&meta.forge?.made?.wolf)return;
   const s = spr("hub/" + it.k); if (!s) return;
   if (it.x * 2 > HUB.camX + VW || (it.x + s.w) * 2 < HUB.camX || it.y * 2 > HUB.camY + VH || (it.y + s.h) * 2 < HUB.camY) return;
   const f = it.fr ?? (it.f ? animF(it.f, it.x * 0.37) : 0), fi = ((f % s.frames) + s.frames) % s.frames;
@@ -9913,6 +10743,7 @@ function hubDraw() {
   // 發光物件（不受光影變暗）
   if (R === "farm") { const ws = spr("hub/farm_water"); if (ws) for (let x = 0; x < rm.w; x += 40) blit(ws, x + 20, 158, animF(3, x * 0.01), 40); }
   for (const it of list) if (it.em) hubFurn(it);
+  if(R==="work"){G.folio?.exhibit(cx,"wolf",980,263,3);G.folio?.exhibit(cx,"titan",1160,263,3);}
   if (R === "main") { const fs = spr("story/campfire"); if (fs) blit(fs, 480, 374, animF(8), 32); }
   cx.imageSmoothingEnabled = sm;
   for (const p of HUB.parts) { cx.globalAlpha = Math.min(1, p.life) * (p.ff ? 0.5 + 0.5 * Math.sin(t * 6 + p.x) : 1); cx.fillStyle = p.c; cx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } cx.globalAlpha = 1;
@@ -10110,7 +10941,7 @@ function hubOpen(id) {
   else if (id === "armor") { modal(_L("🚪 衣櫃"), _L("從前三大關的守護者身上掉下來的盔甲都收在這裡。每個部位挑一件穿，可以混搭；同一套穿 2 件、3 件有套裝效果。任何難度都能穿（每日挑戰除外）。")); HUB.modal.dataset.k = "armor"; armBody(); }   // 12-13
   else if (id === "ench") { modal(_L("✨ 附魔台"), _L("書頁上的字在發光。用結晶把附魔一級一級往上升，最高 255 級，每升一級效果都加一樣多；越後面越貴（第 1 級 1000、第 255 級 1000 萬）。附魔永久有效、任何難度都有（每日挑戰除外）。")); HUB.modal.dataset.k = "ench"; enchBody(); }   // 12-13 附魔第一批
   else if (id === "gard") farmOpen("gard");   // 12-18 階段 B 田園
-  else if (id === "craft") modal(_L("🔨 工匠"), _L("工匠：「熔爐剛生好火。等下次更新，就能在製圖桌畫藍圖、在組裝台組坐騎和機甲；Boss 掉的時之砂可以讓組裝快一點。」"));   // 12-18 R2：先只有招呼，製作是之後的階段
+  else if (id === "craft" || (id.startsWith("w_") && id !== "w_store")) G.forge?.open(id);
   else if (id === "f_seed" || id === "w_store") farmOpen("store");
   else if (id === "f_altar") farmOpen("altar");
   else if (id === "f_pot") farmOpen("pot");   // 12-18 階段 C 料理鍋
@@ -10231,7 +11062,7 @@ const FARM_HOW =_L("怎麼拿種子：在深淵清完房間有機會撿到這一
 function farmOpen(kind, i = -1) {
   if (kind === "plot" && i < farmState().open && farmPlotInfo(farmState().plots[i])?.ready) { farmHarvest(); return; }   // 走到長好的田按 E＝收全部長好的
   const T = { gard: [_L("🌱 園丁"), _L("園丁：「種子種下去，就算你去冒險、把網頁關掉，它也會照真實時間慢慢長。一般作物收成時會還你一顆種子，田不會斷種；靈花只能靠守護者掉的種子，長出來可以拿去祭壇換遺物。」")],
-    store: [HUB.room === "work" ? _L("📦 倉庫") : _L("🌱 種子櫃・倉庫"), _L("櫃子裡收著你的種子，旁邊的箱子放收成。作物之後可以拿去料理、做裝備（之後的更新）；靈花現在就能拿去祭壇換遺物。")],
+    store: [HUB.room === "work" ? _L("📦 倉庫") : _L("🌱 種子櫃・倉庫"), _L("作物可料理或製作裝備，靈花可換遺物。")],
     altar: [_L("🌸 靈花祭壇"), _L("把靈花放上祭壇，換一個遺物：它會放進流浪商人的包包，下一局開場帶著（用一次就沒了）。包包裡同時只能放一個祭壇換的遺物。")],
     plot: [_L("🌱 田地"), ""],
     pot: [_L("🍲 料理鍋"), _L("把倉庫裡的作物煮成料理。下一局開場可以帶 1 道，只在那一局有效，吃了就沒了（每日挑戰、連線當隊友時不會吃掉）。")] }[kind];
@@ -10256,7 +11087,7 @@ function farmBody(kind, i) {
     if (I) {   // 長大中
       const d = fEl("div", "artD"); d.appendChild(farmIcon(I.k, 96)); const tx = fEl("div");
       tx.append(fEl("b", "", I.c.name), fEl("p", "", _L`還要 ${farmTime(I.left)}（全部要 ${farmTime(I.c.grow)}）`), fEl("p", "", I.c.spirit ? _L("長好收成 1 朵靈花，可以拿去祭壇換遺物。") : _L`長好收成 ×${I.c.yield}，再還你 1 顆種子。`));
-      const bar = fEl("div", "hallBar"), fill = fEl("i"); fill.style.width = Math.round(I.p * 100) + "%"; bar.appendChild(fill); tx.appendChild(bar); d.appendChild(tx); b.appendChild(d);
+      const bar = fEl("div", "hallBar"), fill = fEl("i"); fill.style.width = Math.round(I.p * 100) + "%"; bar.appendChild(fill); tx.appendChild(bar); G.forge?.crop(tx, i); d.appendChild(tx); b.appendChild(d);
       if (ready) { const h = fEl("button", "hubBtn", _L`🧺 收成其他長好的（${ready} 塊）`); /** @type {any} */ (h).onclick = farmHarvest; b.appendChild(h); }
       return;
     }
@@ -10272,6 +11103,7 @@ function farmBody(kind, i) {
     b.appendChild(note(FARM_HOW)); return;
   }
   if (kind === "store") {
+    G.forge?.store(b);
     farmGiftBtn(b);
     b.appendChild(fEl("h4", "farmH", _L("🌱 種子")));
     if (seeds.length) { const g = grid(); for (const k of seeds) g.appendChild(farmCard(k, _L`${fs.seeds[k]} 顆・要長 ${farmTime(farmCrop(k).grow)}`, null)); b.appendChild(g); } else b.appendChild(note(_L("還沒有種子。") + FARM_HOW));
@@ -10483,12 +11315,12 @@ function armBody(note = "") {
     const box = document.createElement("div"); box.style.cssText = `border:2px solid ${S.dark};background:rgba(0,0,0,.25);padding:8px;margin-bottom:8px`;
     const h = document.createElement("div"); h.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px;flex-wrap:wrap";
     const own = AR_SLOTS.filter((k) => armOwned(sid, k)).length;
-    h.innerHTML = `<b style="color:${S.col};font-size:17px"></b><small style="color:#9aa0bc"></small>`; /** @type {any} */ (h.querySelector("b")).textContent = _L`${S.name}（${S.theme}）`; /** @type {any} */ (h.querySelector("small")).textContent = _L`第 ${S.floor} 大關的守護者掉落・已收集 ${own}/3`;
+    h.innerHTML = `<b style="color:${S.col};font-size:17px"></b><small style="color:#9aa0bc"></small>`; /** @type {any} */ (h.querySelector("b")).textContent = _L`${S.name}（${S.theme}）`; /** @type {any} */ (h.querySelector("small")).textContent = (S.mode?S.theme+" · ":"")+_L`第 ${S.floor} 大關的守護者掉落・已收集 ${own}/3`;
     const grid = document.createElement("div"); grid.className = "hubGrid"; grid.style.gridTemplateColumns = "repeat(3,1fr)";
     for (const k of AR_SLOTS) {
       const has = armOwned(sid, k), on = w[k] === sid, c = document.createElement("div"); c.className = "artC" + (has ? " own" : "") + (on ? " carry" : ""); if (on) c.style.cssText = `border-color:${S.col};box-shadow:inset 0 0 0 2px ${S.col}`;
       c.appendChild(armCanvas(sid, k, has)); const nm = document.createElement("b"); nm.style.color = has ? S.col : "#777"; nm.textContent = has ? S[k].name : _L`？？？（${A.slots[k]}）`;
-      const ds = document.createElement("small"); ds.style.display = "block"; ds.textContent = has ? S[k].desc : _L`在第 ${S.floor} 大關打倒守護者有機會掉落`;
+      const ds = document.createElement("small"); ds.style.display = "block"; ds.textContent = has ? S[k].desc : (S.mode?S.theme+" · ":"")+_L`在第 ${S.floor} 大關打倒守護者有機會掉落`;
       const st = document.createElement("small"); st.style.cssText = "display:block;margin-top:4px;color:" + (on ? "#7affc8" : "#c9b880"); st.textContent = !has ? "" : on ? _L`✔ 穿著（點一下脫下）` : _L`點一下穿上（${A.slots[k]}）`;
       c.append(nm, ds, st); if (has) c.onclick = () => { const nw = { ...(meta.wear || {}) }; for (const s of AR_SLOTS) if (!w[s]) delete nw[s]; if (on) delete nw[k]; else nw[k] = sid; save(nw); };
       else c.style.cursor = "default";

@@ -107,7 +107,7 @@ async function main() {
     await position(383,300)
     await view('work')
     await use(304,348,'craft')
-    await page.locator('.hubHead h3').filter({hasText:'工匠'}).waitFor()
+    await page.locator('.hubHead h3').filter({hasText:'藍圖工坊'}).waitFor()
     await close()
     await cross(51,332,'a','main')
     await cross(52,284,'a','farm')

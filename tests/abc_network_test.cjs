@@ -113,6 +113,16 @@ function session(floor, relics = [], players = 2, wire = direct) {
   }
   return {h,G,boss,peers,step}
 }
+function armorSync(){
+  const s=session(1,[],4)
+  for(const {c} of s.peers)c.G.receiveArmor=counts=>{if(counts)c.G.lastArmor=counts}
+  for(let i=0;i<8;i++)s.step()
+  s.G.R.armorClears=[1,0,0]
+  for(let i=0;i<12;i++)s.step()
+  for(const {c} of s.peers) assert.deepEqual(c.G.lastArmor,[1,0,0])
+  console.log('PASS host to three guest armor snapshots')
+}
+armorSync()
 function aimLaser({h,G,boss,peers}, cover) {
   assert.equal(boss.beam,true)
   // 快轉選招，讓幽幽之王從吸收天賦後的招式表選到光束。

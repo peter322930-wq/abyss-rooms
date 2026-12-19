@@ -1,0 +1,85 @@
+#dLab,#dBar{font:16px Cubic11,monospace;color:#efe8d3;position:fixed;z-index:2147483646;line-height:1.5}
+#dLab{inset:0;background:linear-gradient(#061619bb,#06171df5),url(art/moon/garden.webp) center/cover;display:flex;align-items:safe center;overflow:auto;padding:14px;touch-action:pan-y;box-sizing:border-box}
+#dLab *{box-sizing:border-box}
+#dLab article{width:min(900px,100%);margin:auto;background:#081e23f7;border:2px solid #54877e;padding:clamp(14px,2.4vw,30px);box-shadow:0 0 0 4px #061218,0 9px 0 #041216, inset 0 0 0 4px #123538;text-align:left}
+#dLab h1,#dLab h2,#dLab p{margin:0;color:inherit;font:inherit;text-align:left}
+#dLab h1{color:#ffebba;font-size:clamp(24px,3.4vw,32px);line-height:1.24}
+#dLab header,#dLab footer,#dLab .controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#dLab small,#dLab footer,#dLab .blurb{color:#a9ccc7;font-size:14px;display:block;line-height:1.5}
+#dLab header small,#dLab .label{color:#76e2c7;font-size:14px;letter-spacing:2px}
+#dLab button,#dBar button,#dLab a{font:inherit;line-height:1.4;text-decoration:none;background:#103338;color:#fff1cb;position:static;display:block;width:auto;height:auto;min-width:0;min-height:40px;white-space:normal;border-radius:2px;box-shadow:inset 0 -4px #071f25;border:2px solid #2c5e5b;padding:10px 14px;cursor:pointer;touch-action:manipulation;text-align:left;transition:none}
+#dLab button:hover,#dBar button:hover,#dLab button:focus-visible,#dLab a:hover,#dLab [aria-pressed="true"]{background:#18494a;border-color:#ebc379}
+#dLab button:disabled{opacity:.48}
+#dLab .looks,#dLab .paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+#dLab .looks button{display:flex;align-items:center;justify-content:center;gap:12px;padding:5px 4px 9px;color:#e6f9eb}
+#dLab .looks img{height:65px;width:65px;object-fit:contain;image-rendering:pixelated}
+#dLab .paths{grid-template-columns:1fr 1fr}
+#dLab .paths button{min-height:85px}
+#dLab b{font-size:19px;color:#ffe4a3;display:block;margin-bottom:3px}
+#dLab .paths img{width:34px;height:34px;float:left;margin:7px 14px 8px 0;image-rendering:pixelated}
+#dLab .paths .ghost{background:linear-gradient(115deg,#3a2856,#1d263f);border-color:#9368b4;display:flex;align-items:center;gap:16px;grid-column:1/-1}
+#dLab .ghost i{flex:0 0 84px;height:84px;background:url(art/claude/bosses/boss4_idle.png) left center/400% auto;image-rendering:pixelated}
+#dLab .ghost b{color:#ffe6bc;font-size:22px}
+#dLab .ghost small{color:#e3d5ee}
+#dLab .ghost em{font-style:normal;color:#f7cf91;margin-left:auto;white-space:nowrap}
+#dLab .ghost:hover{border-color:#f8d484}
+#dLab label{cursor:pointer;color:#c0e0d3;font-size:15px;display:flex;gap:6px;align-items:center}
+#dLab input{position:static;accent-color:#82e1bc;appearance:auto;height:18px;width:18px;cursor:pointer}
+#dLab #adventure{background:#16483f;border-color:#72b199}
+#dLab footer{margin-top:12px;font-size:13px}
+#dLab #status{color:#8ce7cf}
+#dBar{left:50%;bottom:6px;transform:translateX(-50%);display:flex;align-items:center;gap:5px;white-space:nowrap;max-width:98%;font-size:14px}
+#dBar span{padding:5px 10px;background:#0e1325ec;border:1px solid #8974aa;color:#ffe3ae}
+#dBar button{padding:5px 11px;min-height:34px;background:#092225ed}
+#dLab.review{background:#030b10ed;display:flex}
+#dLab.review article{width:min(820px,100%);padding:15px}
+#dLab .movie{display:block;margin:10px auto 0;max-width:100%;max-height:51vh;aspect-ratio:5/3;width:auto;height:auto;image-rendering:pixelated;border:1px solid #447473}
+#dLab #seek{width:100%;height:24px;display:block;margin:5px 0;touch-action:none}
+#dLab .reviewline{color:#b7ecda;font-size:15px}
+#dLab #again{background:#614424;border-color:#f5c277}
+#dLab .controls button{font-size:15px;padding:7px 11px}
+#dLab .controls{justify-content:flex-start}
+#dLab #again{margin-left:auto}
+@media(max-width:650px){
+ #dLab .looks button{flex-direction:column;gap:1px;font-size:14px}
+ #dLab .looks img{width:52px;height:52px}
+ #dLab .paths img,#dLab .ghost em{display:none}
+ #dLab .paths button{padding:9px}
+ #dLab .ghost i{flex-basis:58px;height:58px}
+ #dLab .paths .ghost{gap:8px}
+ #dLab .paths b{font-size:16px}
+ #dLab .paths small{font-size:13px}
+ #dBar span{font-size:12px}
+ #dLab #adventure{width:100%;text-align:center}
+}
+@media(max-height:510px){
+ #dLab{padding:7px}
+ #dLab article,#dLab.review article{padding:10px}
+ #dLab.review h1{font-size:19px}
+ #dLab .movie{max-height:46vh;margin-top:3px}
+ #dLab .looks img{width:40px;height:40px}
+ #dLab .looks,#dLab .paths{gap:6px;margin:7px 0}
+ #dLab .paths button{min-height:0;padding:7px 10px}
+ #dLab .ghost i{flex-basis:48px;height:48px}
+ #dLab .controls button{min-height:32px;padding:5px 8px}
+ #dLab #seek{margin:2px 0}
+}
+
+#dBar.scenes{top:7px;bottom:auto}
+#dBar.scenes #callout:empty{display:none}
+@media(max-width:720px),(max-height:480px){
+ #dBar.scenes{left:auto;right:8px;transform:none}
+ #dBar.scenes span{display:none}
+ #dBar button{padding:4px 8px}
+ #dLab.review .controls{gap:4px}
+ #dLab.review .controls button{font-size:13px;padding:6px}
+}
+
+#dLab .expedition i{float:left;display:grid;place-items:center;width:52px;height:52px;margin:3px 10px 0 0;background:#091f26;box-shadow:inset 0 0 0 2px #386061}
+#dLab .expedition i img{margin:0}
+#dLab .expedition b{color:#ffe4ad}
+#dLab .expedition button{background:linear-gradient(115deg,#193e3c,#112930);border-color:#467970}
+#dBar.compact{left:auto;right:6px;bottom:auto;top:4px;transform:none;max-width:96vw;flex-wrap:wrap;justify-content:end}
+#dBar.compact button{font-size:13px;padding:3px 7px;min-height:28px}
+#dBar span:empty{display:none}
+@media(max-width:660px){#dLab .expedition i{display:none}#dBar.compact span{display:none}}

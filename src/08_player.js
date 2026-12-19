@@ -67,7 +67,7 @@ function validPickup(it) {
 function itemOk(it) { return validPickup(it); }
 function nearItem() { let best = null, bd = 60; for (const it of G.pickups) { if (!validPickup(it) || !["weapon", "relic", "heart", "chest", "portal", "reroll", "npc", "mppot", "bless"].includes(it.kind)) continue; const d = dist(G.P, it); if (d < bd) { bd = d; best = it; } } return best; }
 function interact() {
-  if (!simOn() || G.P.down) return; const it = nearItem(); if (!it || !itemOk(it)) return;
+  if (!simOn() || G.P.down) return; const it = nearItem(); if(!it&&G.rig?.ride(G.P))return; if (!it || !itemOk(it)) return;
   if (it.kind === "npc") { if (G.P === G.ME) npcTalk(it); return; }
   if (it.kind === "reroll") { rerollShop(it); return; }
   if (it.price && G.P.coins < it.price) { G.texts.push({ x: it.x, y: it.y - 26, t: "金幣不足", c: "#ff6a6a", life: 0.8 }); beep(120, 0.1); return; }
@@ -90,13 +90,13 @@ function interact() {
   } else if (it.kind === "relic") { giveRelic(it.id); G.pickups.splice(G.pickups.indexOf(it), 1); }
   else if (it.kind === "heart") { healP(G.P, 2); G.pickups.splice(G.pickups.indexOf(it), 1); burst(G.P.x, G.P.y, "@pick", 1); SFX.pick(); }
   else if (it.kind === "mppot") { G.P.mp = Math.min(G.P.maxMp, (G.P.mp ?? 0) + DATA.mana.potion.amount); G.pickups.splice(G.pickups.indexOf(it), 1); G.room.potBought = (G.room.potBought ?? 0) + 1; stAdd("manaPotions"); G.texts.push({ x: G.P.x, y: G.P.y - 26, t: `+${DATA.mana.potion.amount} MP`, c: "#7ab8ff", life: 1 }); SFX.pick(); }   // 12-01
-  else if (it.kind === "chest") { G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
+  else if (it.kind === "chest") { if(it.bossBox){const d=G.room.bossLoot?.find(q=>q.id===it.bossBox);if(!d||d.opened)return;d.opened=true;} G.pickups.splice(G.pickups.indexOf(it), 1); stAdd("chests"); openChoice(); }
   else if (it.kind === "portal") { floorDone(); }
 }
 // ---------------------------------------------------------------- 11-29 characters: skill key (R / touch) and the druid's forest spirit
 function ownedChar(k) { return DATA.chars[k] && (DATA.chars[k].price === 0 || meta.chars?.[k]) ? k : "rookie"; }
 function useSkill() {
-  if (!simOn() || G.P.down) return; const c = DATA.chars[G.P.char]; if (!c?.skill) return;
+  if (!simOn() || G.P.down || G.rig?.skill(G.P)) return; const c = DATA.chars[G.P.char]; if (!c?.skill) return;
   if (G.P.skillCd > 0) { G.texts.push({ x: G.P.x, y: G.P.y - 28, t: `${c.skill} 冷卻中 ${G.P.skillCd.toFixed(1)}s`, c: "#aaa", life: 0.7 }); return; }
   G.P.skillCd = c.cd; G.P.skillT = c.dur;
   if (G.P.char === "druid") summonPet(G.P);

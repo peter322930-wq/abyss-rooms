@@ -41,7 +41,7 @@ function newPlayer(up = meta.up, slot = 0, name = "", ch = "rookie", skin = "exp
 }
 function makeDecks() {
   return { relicDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.relics).filter((k) => !DATA.relics[k].stage).map((k) => [k, DATA.relics[k].w ?? 2]))),
-           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon && !DATA.weapons[k].artifact && !DATA.weapons[k].mod).map((k) => [k, 2]))) };   // 12-02 神器不進商店／寶箱
+           weaponDeck: GEN.deck(Object.fromEntries(Object.keys(DATA.weapons).filter((k) => k !== DATA.start.weapon && !DATA.forge?.[k] && !DATA.weapons[k].artifact && !DATA.weapons[k].mod).map((k) => [k, 2]))) };   // 12-02 神器不進商店／寶箱
 }
 // ---------------------------------------------------------------- 11-29 run save (single player): leave mid-run, continue later from the lobby.
 // Saved only at safe moments (no living enemy, player standing): every few seconds, when the tab is hidden, and from the pause menu.
@@ -74,6 +74,7 @@ function resumeRun() {
     G.room = G.floorMap.get(s.room) ?? [...G.floorMap.values()].find((c) => c.type === "start");
     G.bullets = []; G.parts = []; G.texts = []; G.temps = []; G.lines = []; G.drones = []; G.atr = []; G.bholes = []; G.portals = []; G.enemies = []; G.pickups = G.room.items;   /* 12-15 修：上一局殘留的盔甲軌跡 */
     if (!G.room.cleared && !["start", "shop", "treasure"].includes(G.room.type)) G.room.cleared = true;   // saves are only taken with no enemy alive
+    G.restoreChests?.();
     G.runSaveT = 3; setState("play");
     banner(`▶ 繼續上一局：${G.R.endless ? "∞ " : ""}第 ${G.R.depth} 層　${DATA.floors[G.R.floor].name}`);
     sysResumeAfter();
@@ -149,6 +150,12 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (DF().ultra) { if (G.R.endless) G.R.ultraFree = true; else G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 主人：究極簡單一般模式結算帶回 5 成（死掉照樣再 ×30%）；無盡還是不帶回（複利疊加＋無盡深度會讓結晶爆掉）
   if (!daily && !(meta.runs > 0)) G.R.newbie = 1;   // 12-06 主人：第一次玩的那局，起始房間必定放光劍，新手比較好打
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
+  // 一般單人新局預設啟用；只有本機演練場能覆寫。舊局沿用原有存檔。
+  if (!daily && !modRun && !endless && !NET.role) {
+    const options=G.roomLab && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? G.roomLab : null;
+    if(options?.rhythm!==false)G.R.rhythm=1;
+    if(options?.hint!==false)G.R.curseHint=1;
+  }
   G.R.rng = GEN.rng(G.R.seed); G.R.mult = DF().crystals;
   G.R.mana = daily || modRun || DF().sys ? false : !NET.role || NET.role === "host" ? manaOn() : false; if (G.R.mana) { G.R.mult *= DATA.mana.crystals; G.R.npcMp = {}; }   // 12-01 藍量模式：結晶 ×1.5
   G.PL = [newPlayer(daily ? {} : meta.up, 0, NET.role ? NET.myName : "", ownedChar(meta.char), ownedSkin(meta.skin), daily ? {} : armWear(), daily ? {} : enRun())];   /* 12-13 主人：盔甲任何難度都能穿，每日挑戰不能 */
@@ -166,6 +173,7 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   const dishUsed = farmDishApply(daily, modRun);   // 12-18 階段 C：帶的料理   // 12-07 流浪商人的貨（每日挑戰比技術、模組測試都不帶；沒用掉的留在包包）
   if (!NET.role && !modRun) clearRunSave();   // a new solo run replaces the old save（模組測試不動玩家的存檔）
   for (const p of G.PL) for (let i = 0; i < (p.relicLv || 0) + (DF().relics ?? 0); i++) withP(p, () => giveRelic(G.R.relicDeck.draw(G.R.rng, [...relicBan(), ...Object.keys(DATA.relics).filter((k) => DATA.relics[k].noGift)]), true));   /* 12-07 noGift（環星儀）不會被開局隨機送到 */   // 12-03 究極簡單開局多送遺物
+  if (!modRun && !daily) G.forge?.equip();
   if (modRun) return;   // 12-03 模組測試：不記局數、不通知伺服器開局（伺服器那邊就不會有這局可以結算＝不給結晶）
   meta.runs++; saveSoon(); if (!G.R.sid) accRunStart(G.R.endless, G.R.diff, G.R.mana, !!G.R.daily, merchUsed, dishUsed);   /* 12-09 系統模式開局前就跟伺服器登記好了（sysGate） */ if (G.R.mana) stAdd("manaRuns"); if (G.R.diff === "doom") stAdd("doomRuns");
   enterFloor(1);
@@ -184,6 +192,25 @@ function scale() {
     boss: (1 + 0.8 * L) * g, spd: 1 + 0.08 * (D - 1), atk: 1 + 0.1 * (D - 1) };
 }
 
+// 房間拓撲和原始抽樣已定案。只改重複的普通房，優先讓相鄰房換一種走位方式。
+// 直線火力、掩體、繞行。詛咒與試煉保留原版型，避免改動後續波次。
+const layoutTempo = ["line", "cover", "detour", "cover", "detour", "line", "cover"];
+function varyLayouts(cells, trap) {
+  const normal = [...cells.values()].filter(c => c.type === "normal");
+  const fixed = new Set(normal.filter(c => c.curse || c.trial));
+  for (const c of normal.sort((a, b) => a.dist - b.dist)) {
+    if (fixed.has(c)) continue;
+    const near = Object.values(GEN.DIRS).map(([x, y]) => cells.get(GEN.key(c.x + x, c.y + y))).filter(o => o && o.type === "normal");
+    fixed.add(c);
+    if (!near.some(o => fixed.has(o) && o.layout === c.layout)) continue;
+    const candidates = layoutTempo.map((_, i) => (c.seed + i) % layoutTempo.length).filter(i => near.every(o => o.layout !== i));
+    const pick = candidates.find(i => near.every(o => layoutTempo[o.layout] !== layoutTempo[i])) ??
+      candidates.find(i => layoutTempo[i] !== layoutTempo[c.layout]) ?? candidates[0];
+    c.sampleLayout = c.layout;
+    c.layout = pick;
+    c.grid = GEN.roomGrid(pick, c.doors, trap, c.seed, c.type);
+  }
+}
 function enterFloor(depth) {
   G.R.depth = depth; G.R.loop = Math.floor((depth - 1) / 3); const n = ((depth - 1) % 3) + 1;
   G.R.floor = n; G.floorMap = GEN.floor(G.R.seed, depth, DATA.floors[n].rooms);
@@ -193,6 +220,8 @@ function enterFloor(depth) {
   if (G.R.mana && G.R.rng() < DATA.mana.spring) { const cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1); if (cand.length) { const c = cand[Math.floor(G.R.rng() * cand.length)]; c.items.push({ kind: "spring", x: VW / 2, y: VH / 2 + 50, r: 22 }); c.spring = true; } }   // 12-01 魔力泉
   if (!G.R.endless && depth === 1) { const ar = GEN.rng(G.R.seed + 777), cand = [...G.floorMap.values()].filter((c) => c.type === "normal" && c.dist >= 1 && !c.curse && !c.spring); if (cand.length) { const c = cand[Math.floor(ar() * cand.length)]; c.items.push({ kind: "altar", x: VW / 2, y: VH / 2 + 50, r: 24 }); c.altar = true; } }   // 12-02 貪婪祭壇（用自己的亂數，不影響這局其他隨機）
   trialPlan(depth); blessExpire(); sysMissionNew();   /* 12-09 系統模式：這關的系統任務 */   // 12-05 試煉之間（每層最多 1 間）；上一層拿的祝福到期就拿掉
+  if (G.R.rhythm && !G.R.daily && !G.R.endless && !G.R.modRun && !NET.role) varyLayouts(G.floorMap, DATA.floors[n].trap);
+  G.variety?.plan();
   const start = [...G.floorMap.values()].find((c) => c.type === "start");
   goRoom(start, null);
   const tr = DATA.floors[n].trap;

@@ -19,7 +19,7 @@ import { modEnd } from './16_mods.js';
 import { diffAsk, hubOnState, hubOpen, hubRefresh } from './17_hub.js';
 // ---------------------------------------------------------------- panels (choice / extraction / death / lobby)
 function setState(s) {
-  G.state = s;
+  G.state = s; G.titan?.ui();
   if (G.mapBig) { G.mapBig = false; const bm = document.getElementById("bigMap"); if (bm) bm.style.display = "none"; }   // 12-05 換畫面就關掉大地圖
   { const bt = document.getElementById("boot"); if (bt) { bt.classList.add("out"); setTimeout(() => bt.remove(), 260); } }   // 12-05 開場載入畫面：第一次切畫面就淡出
   if (NET.role === "host") {   // what guests see while the host's game is stopped for a decision
@@ -133,8 +133,31 @@ function openChoice() {
     NET.pick = { p: G.P, ids }; G.P.link.send({ t: "choice", ids, sn: NET.snapN, rn: NET.round }); return;   // 12-03 其他人不用停下來等（上方小字提示）
   }
   const box = $("choiceCards"); box.innerHTML = "";
-  for (const id of ids) { const d = DATA.relics[id], b = document.createElement("button"); b.className = "card"; const sw = synWould(id, G.ME ?? G.P); b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>${sw.length ? `<span style="color:#ffe07a">✨ 湊齊組合技：${sw.map(([, s]) => s.icon + s.name).join("、")}</span>` : ""}`; b.onclick = () => { giveRelic(id); setState("play"); };   /* 12-17 會湊齊組合技就標出來 */ box.appendChild(b); }
+  for (const id of ids) { const b = document.createElement("button"); choiceCard(b, id, G.ME ?? G.P); b.onclick = () => { giveRelic(id); setState("play"); };   /* 12-17 會湊齊組合技就標出來 */ box.appendChild(b); }
   setState("choice");
+}
+// 預覽與結算共用同一套取整順序。got 為本局結算，credit 才是帳號可增加的數量。
+function runPayout(run, win, extracted, balance, cost = 0) {
+  const amount = Math.max(0, run.crystals - cost);
+  const raw = run.ultraFree || run.sandbox ? 0 : run.sys ? (extracted ? Math.floor(amount) : 0) :
+    Math.floor(amount * (win || extracted ? 1 : 0.3) * (run.keepMul ?? 1));
+  const got = Math.min(raw, run.sys ? DATA.crystalCap.hold : DATA.crystalCap.run);
+  return { raw, got, credit: Math.min(got, Math.max(0, DATA.crystalCap.hold - (balance ?? 0))) };
+}
+function payoutLine(run, balance, finish = false) {
+  const cash = runPayout(run, finish, !finish, balance);
+  const loss = runPayout(run, false, false, balance);
+  const rule = run.sandbox ? "練習不結算" : run.ultraFree ? "此模式不帶回結晶" : run.keepMul ? "帶回比例 50%" : "";
+  const cap = cash.credit < cash.got ? "已計入帳號上限" : cash.raw > cash.got ? "已計入單局上限" : "";
+  const result = finish ? `現在通關 +${cash.credit}` : `現在撤離 +${cash.credit}`;
+  return [`本局 💎${Math.floor(run.crystals)}`, result, `若現在倒下 +${loss.credit}`, rule, cap].filter(Boolean).join("　·　");
+}
+function showPayout(finish, detail) {
+  const info = $("extractInfo"), line = document.createElement("strong");
+  info.textContent = "";
+  line.style.cssText = "display:block;color:#91f6d4;line-height:1.55;margin-bottom:5px";
+  line.textContent = payoutLine(G.R, meta.crystals, finish);
+  info.append(line, document.createTextNode(detail));
 }
 function floorDone() {
   if (riftMenu()) return;   // 12-15 打倒幽幽之王後：通關或進入失序世界（測試網址）
@@ -143,27 +166,28 @@ function floorDone() {
   if (!G.R.endless && G.R.floor >= 3 && !ghostOk) { endRun(true); return; }
   const ghostBtn = () => { const c = DATA.ghost.cost, have = Math.floor(G.R.crystals), b = document.createElement("button"); b.className = "card risk"; b.style.borderColor = "#b8a8ff";
     b.innerHTML = `<div class="ic">👑</div><b>挑戰幽幽之王（💎${c}）</b><span>${have >= c ? "會輪流使出三個王的招式、吸收你的天賦、奪走你的武器。打倒它多拿結晶" : `<b style="color:#ff8a8a">本局結晶不夠：要 💎${c}，你有 ${have}（還差 ${c - have}）</b>`}</span>`;
+    if (have >= c) {
+      const risk = document.createElement("span"); risk.style.color = "#f2b8ce";
+      risk.textContent = `付費後若倒下 +${runPayout(G.R, false, false, meta.crystals, c).credit} 結晶`;
+      b.appendChild(risk);
+    }
     if (have < c) b.disabled = true; else b.onclick = () => { G.R.crystals -= c; stAdd("ghostTries"); setState("play"); enterGhost(); };
     return b; };
   if (!G.R.endless && ghostOk) {
-    const box = $("extractBody"); box.innerHTML = ""; const bank = Math.floor(G.R.crystals * (G.R.keepMul ?? 1));   /* 12-06 究極簡單帶回 5 成：畫面寫的是「帶得走」的數量 */
-    $("extractInfo").textContent = `三層都打完了！本局結晶 ${bank}。可以直接通關帶走全部結晶，或花 ${DATA.ghost.cost} 結晶挑戰隱藏的第四關（死了只留 30%）。`;
-    if (G.R.ultraFree) $("extractInfo").textContent += "（究極簡單無盡：結晶只在這局用，結算不帶回）"; else if (G.R.keepMul) $("extractInfo").textContent += "（究極簡單：結晶帶回一半）";
+    const box = $("extractBody"); box.innerHTML = ""; const bank = runPayout(G.R, false, true, meta.crystals).credit;
+    showPayout(true, `三層已通關。挑戰幽幽之王需花 ${DATA.ghost.cost} 結晶。`);
     const w = document.createElement("button"); w.className = "card safe"; w.innerHTML = `<div class="ic">🏆</div><b>通關</b><span>帶走 ${bank} 結晶</span>`; w.onclick = () => endRun(true); box.appendChild(w);
     box.appendChild(ghostBtn()); setState("extract"); return;
   }
   const box = $("extractBody"); box.innerHTML = "";
-  const bank = Math.floor(G.R.crystals * (G.R.keepMul ?? 1));   // 12-06 究極簡單帶回 5 成
-  const lose = bank - Math.floor(bank * 0.3);   // 12-02 貪心賭注：把「賭上多少」直接寫出來
+  const bank = runPayout(G.R, false, true, meta.crystals).credit;
   const S0 = G.R.str | 0, strTxt = (S) => `怪物強度 ${S}（強度倍率 ${100 + Math.round(DATA.strength.per * 100 * S)}%，含難度共 ${Math.round(diffMulOf(G.R.diff, S) * 100)}%）`;   // 12-16 主人：強度＝點數、強度倍率＝換算後的百分比，兩個詞條分開
-  $("extractInfo").textContent = `本局結晶 ${bank}。撤離就全部帶走；繼續深入怪物會更強（現在${strTxt(S0)}），倒下會失去 ${lose} 結晶（只剩 30%）。`;
+  showPayout(false, (G.R.endless ? `無盡模式 · 第 ${G.R.depth} 層　` : "") + strTxt(S0));
   const go = document.createElement("button"); go.className = "card safe"; go.innerHTML = `<div class="ic">⇧</div><b>結算並返回大廳</b><span>穩穩帶走 ${bank} 結晶，結束這一局</span>`; go.onclick = () => endRun(false, true); box.appendChild(go);
   // 12-16 主人：進下一層的三個選項（1 結算＝上面那顆；2 目前狀態＋強度 1；3 精英狀態＋強度 2）。一般模式與無盡共用
-  const nextCard = (n, ic, name, extra) => { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = `<div class="ic">${ic}</div><b>${name}</b><span>怪物強度 +${n}：${S0} → ${S0 + n}（強度倍率 ${100 + Math.round(DATA.strength.per * 100 * (S0 + n))}%，含難度共 ${Math.round(diffMulOf(G.R.diff, S0 + n) * 100)}%）${extra}</span><span>結晶倍率 ×${(DATA.strength.crystal ** n).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}</span><span style="color:#ff9a9a">倒下只剩 ${Math.floor(bank * 0.3)} 結晶</span>`; c.onclick = () => { addStrength(n); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); };
+  const nextCard = (n, ic, name, extra) => { const c = document.createElement("button"); c.className = "card risk"; c.innerHTML = `<div class="ic">${ic}</div><b>${name}</b><span>怪物強度 +${n}：${S0} → ${S0 + n}（強度倍率 ${100 + Math.round(DATA.strength.per * 100 * (S0 + n))}%，含難度共 ${Math.round(diffMulOf(G.R.diff, S0 + n) * 100)}%）${extra}</span><span>結晶倍率 ×${(DATA.strength.crystal ** n).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}</span><span style="color:#ff9a9a">倒下只剩 ${runPayout(G.R, false, false, meta.crystals).credit} 結晶</span>`; c.onclick = () => { addStrength(n); setState("play"); enterFloor(G.R.depth + 1); }; box.appendChild(c); };
   nextCard(1, G.R.endless ? "∞" : "⇩", "以目前狀態進入下一層", G.R.endless && G.R.floor >= 3 ? `。前往第 ${G.R.depth + 1} 層：回到苔石地窖開始第 ${G.R.loop + 2} 輪（地圖重來、怪物更強，天賦和結晶都保留）` : G.R.endless ? `。前往第 ${G.R.depth + 1} 層` : "");   /* 12-04 換輪要先講，不然玩家以為重新開始 */
   nextCard(2, "☠", "以精英狀態進入下一層", "");
-  if (G.R.endless) $("extractInfo").textContent = `無盡模式：已經到第 ${G.R.depth} 層。撤離就帶走 ${bank} 結晶；繼續往下，敵人會更強（現在${strTxt(S0)}），你也會繼續成長。`;
-  if (G.R.ultraFree) $("extractInfo").textContent += "（究極簡單無盡：結晶只在這局用，結算不帶回）"; else if (G.R.keepMul) $("extractInfo").textContent += "（究極簡單：結晶帶回一半）";
   if (G.R.endless && ghostOk) $("extractBody").appendChild(ghostBtn());
   setState("extract");
 }
@@ -207,10 +231,10 @@ function endRun(win, extracted) {
   if (G.R) G.R.extracted = !!extracted;
   if (!NET.role) clearRunSave();
   const sys = !!G.R.sys; if (sys) sysEnd(!!extracted);   // 12-09 系統模式：撤離才帶得走，倒下全部歸零（扣押的帳號結晶也是）
-  const raw = G.R.ultraFree ? 0 : sys ? (extracted ? Math.floor(G.R.crystals) : 0) : Math.floor(G.R.crystals * (win || extracted ? 1 : 0.3) * (G.R.keepMul ?? 1)),   /* 12-06 究極簡單一般模式帶回 5 成 */ got = Math.min(raw, sys ? DATA.crystalCap.hold : DATA.crystalCap.run); G.R.got = got;   /* 12-05 每局最多帶回 10 億；12-09 主人：系統模式不設每局上限（輸了會歸零），只受帳號持有上限 */   // 12-03 究極簡單結算不帶回結晶   // 12-02 戰績卡用
+  const {raw, got} = runPayout(G.R, win, extracted, meta.crystals); G.R.got = got;
   G.R.win = !!win; const st = runStats(); G.R.statsDone = true;   // 11-29 achievements
   codexMerge();   // 12-02 收藏圖鑑
-  if (!ACC.on) { farmRunEndLocal(); statsMerge(st); meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + got); if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
+  if (!ACC.on) { farmRunEndLocal(); G.forge?.settle(); statsMerge(st); meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + got); if (DF().ultra) { /* 12-03 究極簡單不更新最佳紀錄 */ } else if (G.R.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, G.R.depth); else meta.best = Math.max(meta.best, G.R.floor); if (win) meta.wins++; saveNow(); }
   $("overTitle").textContent = sys ? (extracted ? `⇧ 系統模式：撤離成功（完成 ${G.R.sysLoops || 0} 輪）` : `☠ 系統模式：倒在第 ${G.R.depth} 層，結晶全部歸零`) : win ? "🏆 通關！" : extracted ? (G.R.endless ? `⇧ 結束無盡模式（第 ${G.R.depth} 層）` : "⇧ 成功撤離") : G.R.endless ? `☠ 無盡模式止步第 ${G.R.depth} 層` : "☠ 倒下了";
   if (G.R.mana) $("overTitle").textContent += "（💧 藍量模式）";
   if (G.R.daily) $("overTitle").textContent += "（📅 每日挑戰）";   // 12-01 主人：結算要看得出是藍量模式打的
@@ -220,7 +244,8 @@ function endRun(win, extracted) {
   $("overBody").insertAdjacentHTML("beforeend", dmgHtml());   // 12-16 傷害統計（總傷害、各武器、最高一擊、平均每秒）
   $("overBody").insertAdjacentHTML("beforeend", nextReasons(got, win, extracted));   // 12-03 死亡／結算畫面給「下一局的理由」
   setState("over");
-  if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "").replace(/<!--dmgS-->[\s\S]*?<!--\/dmgS-->/, "") });   /* 12-16 傷害統計是房主自己的，不送給房客 */
+  if (NET.role === "host" && NET.guests.length) netBroadcast({ t: "over", ac:G.R.armorClears, work:G.R.work, st, got, win: !!win, endless: !!G.R.endless, depth: G.R.depth, floor: G.R.floor, title: $("overTitle").textContent, seed: G.R.seed, info: runInfo(), body: $("overBody").innerHTML.replace(/<br>(遺物：|Relics: )[\s\S]*?(?=<br>(修飾|Modifiers)|<br><small>)/, "").replace(/<!--dmgS-->[\s\S]*?<!--\/dmgS-->/, "") });   /* 12-16 傷害統計是房主自己的，不送給房客 */
+  if (G.forge) $("overBody").insertAdjacentHTML("beforeend",G.forge.summary(G.R.work));
   if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got, depth: G.R.depth, floor: G.R.floor, win: !!win, endless: !!G.R.endless, st, ghostD: G.R.ghostD || 0, riftD: G.R.riftD || 0, info: runInfo(), codex: G.R.cx, seeds: farmRunSeeds() || undefined, ...(sys ? { sys: 1, loops: G.R.sysLoops || 0 } : {}) }); }
   achCheck();
   surveyOffer(win, extracted);
@@ -323,8 +348,27 @@ function synText(k, P) {
   return synOf(k).map(([id, s]) => { const other = s.need.filter((n) => !(Array.isArray(n) ? n.includes(k) : n === k)).map((n) => (Array.isArray(n) ? n : [n]).map((q) => DATA.relics[q].name).join("或"));
     return `✨ 組合技 ${s.icon}${s.name}（＋${other.join("＋") || "—"}）：${s.desc}${P && hasSyn(P, id) ? "（已啟動）" : ""}`; });
 }
-// 選遺物時：撿了這個會湊齊哪些組合技
-function synWould(k, P) { if (!P) return []; const rl = [...(P.relics || []), k]; return Object.entries(DATA.synergies || {}).filter(([id, s]) => !hasSyn(P, id) && s.need.some((n) => Array.isArray(n) ? n.includes(k) : n === k) && s.need.every((n) => Array.isArray(n) ? n.some((q) => rl.includes(q)) : rl.includes(n))); }
+function comboPreview(id, spec, player, item) {
+  const remaining = relics => spec.need.map(n => Array.isArray(n) ? n : [n]).filter(group => !group.some(k => relics.includes(k)));
+  const bag = player?.relics ?? [];
+  const active = hasSyn(player, id) || remaining(bag).length === 0;
+  const missing = remaining([...bag, item]).map(group => group.map(k => DATA.relics[k].name).join("或"));
+  return { active, missing, ready: !active && !missing.length };
+}
+function choiceCard(b, id, player) {
+  const d = DATA.relics[id];
+  b.className = "card";
+  b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`;
+  for (const [key, spec] of synOf(id)) {
+    const {active, missing, ready} = comboPreview(key, spec, player, id);
+    const hint = document.createElement("span");
+    hint.style.cssText = "border-top:1px solid #536865;padding-top:6px;line-height:1.45;color:" + (ready ? "#ffdf89" : active ? "#8be7bc" : "#abd9eb");
+    const status = active ? "已啟動" : ready ? "選取即啟動" : `還缺 ${missing.join("＋")}`;
+    hint.style.whiteSpace = "pre-line"; hint.textContent = `${spec.icon} ${spec.name}\n${status}`;
+    b.appendChild(hint);
+    if (ready) { b.style.borderColor = "#edbf62"; const detail = document.createElement("span"); detail.textContent = spec.desc; b.appendChild(detail); }
+  }
+}
 function showRelicInfo(k, n) { const d = DATA.relics[k]; $("riIcon").innerHTML = icHtml(d.icon); $("riName").textContent = d.name; $("riDesc").textContent = d.desc; $("riCount").innerHTML = [n > 1 ? `你有 ${n} 個（效果會疊加）` : "", ...synText(k, G.ME ?? G.P)].filter(Boolean).join("<br>"); $("relicInfo").hidden = false; }
 function hideRelicInfo() { if ($("relicInfo")) $("relicInfo").hidden = true; }
 if ($("riX")) { $("riX").onclick = hideRelicInfo; $("relicInfo").onclick = (e) => { if (e.target === $("relicInfo")) hideRelicInfo(); }; }
@@ -699,6 +743,7 @@ function shareCard() {
   x.fillStyle = "#2a3a2e"; x.fillRect(0, 0, W, 14); x.fillRect(0, H - 14, W, 14); x.fillRect(0, 0, 14, H); x.fillRect(W - 14, 0, 14, H);
   x.textAlign = "center"; x.fillStyle = "#f0ead0"; x.font = "72px Cubic11, sans-serif"; x.fillText("深淵房間", W / 2, 150);
   x.fillStyle = "#9aa6b8"; x.font = "36px Cubic11, sans-serif"; x.fillText("Abyss Rooms", W / 2, 205);
+  G.folio?.card(x);
   const ok = R.win || R.extracted;
   x.fillStyle = ok ? "#ffd25a" : "#ff8a8a"; x.font = "64px Cubic11, sans-serif"; x.fillText(R.win ? "🏆 通關！" : R.extracted ? "⇧ 撤離成功" : "☠ 倒下了", W / 2, 360);
   x.fillStyle = "#7ae8ff"; x.font = "120px Cubic11, sans-serif"; x.fillText(`💎 ${R.got ?? 0}`, W / 2, 520);
@@ -981,4 +1026,4 @@ onClick("bFrBack", () => { renderLobby(); setState("lobby"); });
 onClick("bFrAdd", () => { const n = /** @type {HTMLInputElement} */ ($("frName")).value.trim(); if (!n) { frMsg("請輸入朋友的玩家名稱"); return; } frDo("comm/fadd", n); });
 setTimeout(() => { frPing(); FR.timer = setInterval(frPing, 30000); }, 4000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) frPing(); });
-export { artLabel, buyOk, cxDesc, cxIcon, cxName, die, diffUnlocked, endRun, esc, floorDone, layoutBtnTut, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderDiff, renderJournal, renderLobby, setState, surveyOffer, toastTick, togglePause };
+export { choiceCard, payoutLine, artLabel, buyOk, cxDesc, cxIcon, cxName, die, diffUnlocked, endRun, esc, floorDone, layoutBtnTut, nextReasons, onClick, openChoice, openPanel, panelBack, quickStartMaybe, renderAch, renderDiff, renderJournal, renderLobby, setState, surveyOffer, toastTick, togglePause };

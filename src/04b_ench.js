@@ -8,6 +8,11 @@ function enClean(o) { const r = {}, src = o && typeof o === "object" ? o : {}; f
 function enVal(id, l) { return DATA.ench.list[id].per * l; }
 function enchApply(p, ench) {
   const src = ench && typeof ench === "object" ? ench : {}, L = (id) => enLv(id, src);
+  for(const key of ["thunder","shotward","blastward","flameward","ocean","lure","seek","tide","fate","evade"])if(L(key))p["en_"+key]=enVal(key,L(key));
+  if(L("flameward")===DATA.ench.max)p.lavaImmune=true;
+  p.coinMul*=1+(p.en_ocean||0);
+  p.homing+=p.en_seek||0;
+  p.rollScale=(p.rollScale||1)+(p.en_tide||0);
   p.sharp = 1 + enVal("sharp", L("sharp"));          // 鋒利：只算近戰（06b slash）
   p.prot = enVal("prot", L("prot"));                 // 保護：被打中時這個機率完全擋下（06c hurtPlayer）
   p.rateMul *= 1 + enVal("quick", L("quick"));       // 快速填充

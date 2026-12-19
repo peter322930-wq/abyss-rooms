@@ -177,7 +177,7 @@ function accRunStart(endless, diff, mana = false, daily = false, merch = false, 
   const register = () => {
     if (!ACC.ok || (pending.acct && pending.acct !== ACC.acct)) return null;
     pending.acct = ACC.acct;
-    return api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch, dish: !!dish }, true);
+    return api("start", { endless: !!endless, diff, mana: !!mana, daily: !!daily, merch: !!merch, dish: !!dish, mod: !!run.modRun }, true);
   };
   const request = ACC.ok ? register() : ACC.boot.then(register);
   request.then(j => typeof j?.run === "string" ? j.run : "", () => "")

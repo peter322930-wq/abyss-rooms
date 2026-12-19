@@ -24,7 +24,7 @@ import { modFire, modTick } from './16_mods.js';
 function remoteHit(q) { return NET.role === "host" && !!q.link && q !== G.ME; }
 function bulletHitPlayer(q, b) {
   b.life = 0;
-  if (!withP(q, () => hurtPlayer(b.dmg)) || q.down || q.hp <= 0) return;
+  if (!withP(q, () => hurtPlayer(b.dmg,"mob","shotward")) || q.down || q.hp <= 0) return;
   if (b.slow && !q.frostImmune) q.slowT = Math.max(q.slowT ?? 0, 1.6);
   if (b.freeze && !q.frostImmune && (q.freezeImmT ?? 0) <= 0) {
     q.frozenT = b.freeze; q.freezeImmT = b.freeze + DATA.status.freezeImmune;
@@ -109,7 +109,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
     if (P.rollT > 0 || P.lavaImmune) { P.burnT = 0; G.texts.push({ x: P.x, y: P.y - 26, t: "滅火！", c: "#7ad0ff", life: 0.7 }); } else if (P.burnTick <= 0) { P.burnTick = DATA.status.burnTick; hurtPlayer(1, "dot"); } }
   const stuck = P.frozenT > 0 || !!P.grabId;
   if (P.jumpT > 0) { jumpTick(P, dt); return; }   /* 12-04 反重力推進器：在空中不能移動、射擊，也不會被打 */
-  if (P.rollT > 0) { P.rollT -= dt; move(P, P.rx * 520 * dt, P.ry * 520 * dt, "player"); G.parts.push({ x: P.x, y: P.y, vx: 0, vy: 0, life: 0.2, c: blessOn("thunder") ? "#ffe14a" : "#7ad0ff", s: 5 });
+  if (P.rollT > 0) { P.rollT -= dt; move(P, P.rx * 520 * dt * (P.rollScale||1), P.ry * 520 * dt * (P.rollScale||1), "player"); G.parts.push({ x: P.x, y: P.y, vx: 0, vy: 0, life: 0.2, c: blessOn("thunder") ? "#ffe14a" : "#7ad0ff", s: 5 });
     if (blessOn("thunder") && NET.role !== "guest") {   // 12-05 雷霆步伐：翻滾撞到的敵人吃傷害（每次翻滾每隻只撞一次）
       P.rollHit = P.rollHit ?? []; const wd = DATA.weapons[P.weapons[P.wi]]?.dmg ?? 2;
       for (const e of G.enemies) if (!e.dead && e.spawn <= 0 && !P.rollHit.includes(e.id) && dist(e, P) < e.r + P.r + 8) { P.rollHit.push(e.id); G.lines.push({ x0: P.x, y0: P.y, x1: e.x, y1: e.y, life: 0.15, c: "#ffe14a" }); withP(P, () => damageEnemy(e, DATA.trial.rollDmg * wd * P.dmgMul, false, true)); }
@@ -117,7 +117,8 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   else {
     P.rollHit = null;
     const fk = floorKind(P.x, P.y), slowF = (!P.frostImmune && (fk === "frost" || fk === "rime") ? 0.4 : 1) * (!P.frostImmune && P.slowT > 0 ? 0.55 : 1);
-    if (!stuck) move(P, mx * P.speed * slowF * dt, my * P.speed * slowF * dt, "player");
+    const speed=P.speed*slowF*(P.ride?1.38:1);
+    if (!stuck) move(P, mx * speed * dt, my * speed * dt, "player");
   }
   P.slowT -= dt; P.curseT = (P.curseT ?? 0) - dt; P.confT = (P.confT ?? 0) - dt; P.skillT -= dt; P.skillCd -= dt; P.rollDmgT -= dt;
   if (P.pet) petTick(P, dt);
@@ -125,7 +126,7 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   { const fk = floorKind(P.x, P.y);
     if (fk === "rime" && !P.frostImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: "凍傷！", c: "#9adfff", life: 0.7 }); hurtPlayer(1, "env"); }   // 12-07 二王大招冰封：站在結冰的外圈會一直受傷
     if ((fk === "frost" || fk === "rime") && !P.frostImmune && Math.random() < 0.3) G.parts.push({ x: P.x + (Math.random() - 0.5) * 16, y: P.y + 10, vx: 0, vy: -20, life: 0.4, c: "#cfefff", s: 3 });
-    if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: "灼燒！", c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env"); } }
+    if (fk === "lava" && !P.lavaImmune && P.rollT <= 0) { if (P.inv <= 0) G.texts.push({ x: P.x, y: P.y - 26, t: "灼燒！", c: "#ff8a3a", life: 0.7 }); hurtPlayer(1, "env","flameward"); } }
   if (P.down) return;
   // aim: mouse on desktop, auto-aim on touch (or keyboard-only); guests send their own aim
   const tgt = P.inp.hasAim ? null : nearestEnemy();
@@ -135,7 +136,9 @@ function updatePlayer(P, dt) {   // P shadows the global on purpose: everything 
   P.face = Math.cos(P.aim) >= 0 ? 1 : -1;
   // shield regen
   if (P.shield < P.maxShield) { P.shieldT -= dt * (hasSyn(P, "nofall") && lowHpP(P) ? 2 : 1);   /* 12-17 組合技「破釜沉舟」 */ if (P.shieldT <= 0) { P.shield++; P.shieldT = 1.2 * (P.armRegen ?? 1) / (P.enMend ?? 1); } }   /* 12-13 附魔「護盾修補」 */   /* 12-13 霜晶兩件：回復快 30% */
-  shoot(dt);
+  G.rig?.tick(P,dt);
+  G.forge?.tick(P,dt);
+  shoot(dt); P.grazeMul=1;
   tickOrbs(P, dt);
   tickSpins(P, dt);   /* 12-07 環星儀：近戰迴旋斬／激光繞身掃 */
   // room exit
@@ -206,6 +209,7 @@ function updateWorld(dt) {
     for (const q of G.PL) if (q.pet) q.pet.hp = Math.min(q.pet.maxHp, q.pet.hp + Math.ceil(q.pet.maxHp / 2));
     if (G.R.mana && G.room.type !== "start") for (const q of alivePL()) { q.mp = Math.min(q.maxMp, (q.mp ?? 0) + DATA.mana.room); G.texts.push({ x: q.x, y: q.y - 34, t: `+${DATA.mana.room} MP（清房）`, c: "#7ab8ff", life: 1 }); }   // 12-01
     trialCleared(G.room);   // 12-05 試煉之間
+    G.variety?.offer();
     armRoomClear();   // 12-13 苔石守衛兩件：清房回血
     if (G.room.type === "normal") farmSeedRoll(false);   // 12-18 田園：清房有機率掉種子
     if (G.room.curse) { const n = Math.round(3 * G.R.mult); G.R.crystals += n; G.pickups.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); G.texts.push({ x: VW / 2, y: VH / 2 - 70, t: `詛咒解除！+${n}💎`, c: "#d8a8ff", life: 2 }); banner("☠ 詛咒房完成！打開寶箱"); }
@@ -251,6 +255,7 @@ function updateWorld(dt) {
       b.life = 0; if (b.own === "e") sprout(b); if (b.blast) explode(b.x, b.y, b.blast, b.dmg * 0.8, false, b.wid); else burst(b.x, b.y, b.color, 4); continue;
     }
     b.x = nx; b.y = ny;
+    if(b.own==="e")for(const p of G.PL)if(here(p))G.variety?.pass(b,p);
     if (G.room.anom) anomBullet(b);   // 12-15 失序世界：迴廊換邊、裂縫轉彎
     if (b.own === "p") {
       for (const e of G.enemies) {
@@ -295,7 +300,7 @@ function updateWorld(dt) {
     G.P = nearestPL(it) ?? G.ME; if (G.P.down) continue;
     const d = dist(G.P, it);
     // 12-06 主人（日本實況主建議）：清完房間金幣一律自動吸過來；金幣磁鐵改成戰鬥中也會吸
-    if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.kind === "coin" || it.pull) && (!locked() || it.pull || (G.P.magnet && it.kind === "coin"))) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
+    if ((it.kind === "coin" || it.kind === "crystal" || it.kind === "mp" || (it.pull && it.kind === "heartsmall")) && (G.P.magnet || d < 90 || it.kind === "crystal" || it.kind === "coin" || it.pull) && (!locked() || it.pull || ((G.P.magnet || (G.P.en_lure && d<90*(1+G.P.en_lure))) && it.kind === "coin"))) { const a = Math.atan2(G.P.y - it.y, G.P.x - it.x), s = G.P.magnet ? 420 : 300; it.x += Math.cos(a) * s * dt; it.y += Math.sin(a) * s * dt; }
     if (it.kind === "altar" && !it.used && d >= G.P.r + it.r) it.hold = 0;   // 12-02 離開祭壇就重來
     if (it.kind === "trialgo" && !it.gone) { if (d < G.P.r + it.r) { it.hold = (it.hold ?? 0) + dt; if (it.hold >= DATA.trial.hold) trialAccept(it); } else it.hold = Math.max(0, (it.hold ?? 0) - dt * 2); continue; }   // 12-05 試煉法陣
     if (d < G.P.r + it.r) {
@@ -319,6 +324,7 @@ function updateWorld(dt) {
   if (!G.R || !G.ME) return;   /* 12-04 測試發現：模組局打完 modEnd 會把 G.R／G.ME 清掉，這一格後面的程式不能再跑（以前會噴 TypeError） */
   if (G.room.cleared && G.room.lore && !G.room.lore.placed && !G.room.lore.tgt) loreRoomCleared(G.room);   // story note for a room cleared any way
   G.room.items = G.pickups = G.pickups.filter(validPickup);
+  if(G.R.sys&&G.room.bossLoot)G.restoreChests?.();
   // fx
   for (const p of G.parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
   compactLive(G.parts); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
@@ -329,6 +335,7 @@ function updateWorld(dt) {
 }
 let hintColor = "";
 function updateHint(hint) {
+  if(!hint&&G.rig?.near(G.ME)){ $("bUse").classList.add("on"); updateUiText($("hintTxt"),isTouch?"互動騎乘霜狼":"E · 騎乘霜狼");return;}
   $("bUse").classList.toggle("on", !!hint);
   const rarity = hint && itemRarity(hint), el = $("hintTxt"), color = rarity ? rarity.col : "";
   updateUiText(el, hint ? (rarity ? `【${rarity.tag}】` : "") + itemLabel(hint) + (isTouch ? "　按「互動」" : "　按 E") : "");
@@ -342,7 +349,12 @@ function itemLabel(it) {
   if (it.kind === "heart") return `回復 2 點生命${pr}`;
   if (it.kind === "chest") return "寶箱：三選一遺物";
   if (it.kind === "bless") { const B = DATA.trial.bless[it.id]; return B ? `${B.icon} ${B.name}：${B.desc}（全隊，到下一層結束）` : ""; }   // 12-05 試煉之間
-  if (it.kind === "reroll") { const RC = rerollCost(); return `🔄 刷新商店商品：花 ${RC.coins} 金幣＋${RC.crystals} 結晶（每刷一次下次翻倍；目前 💰${G.P.coins}、💎${Math.floor(G.R.crystals)}）`; }
+  if (it.kind === "reroll") {
+    const now = rerollCost(), next = rerollCost({rerollN: (G.room.rerollN ?? 0) + 1});
+    const coins = G.P.coins - now.coins, crystals = Math.floor(G.R.crystals - now.crystals);
+    const balance = coins < 0 || crystals < 0 ? `還缺 💰${Math.max(0, -coins)} 💎${Math.max(0, -crystals)}` : `剩餘 💰${coins} 💎${crystals}`;
+    return `刷新 💰${now.coins} 💎${now.crystals}　${balance}　下次 💰${next.coins} 💎${next.crystals}`;
+  }
   if (it.kind === "npc") { const L = npcLines(it.id); return it.id === "xh" ? "🔒 鎖匠學徒 小禾：說話" : it.id === "cat" ? "🐱 麻糬：摸摸看" : `${L?.who ?? "鄰居"}：聊天`; }
   if (it.kind === "portal" && G.R.sys) return sysPortalTxt();   // 12-09
   if (it.kind === "portal") return riftAvail() && !G.R.sys ? (G.R.endless ? "傳送門：撤離、繼續深入或進入失序世界" : "傳送門：通關或進入失序世界") : G.R.floor === 3 && G.R.ghostAt !== G.R.depth ? (G.R.endless ? "傳送門：撤離、繼續深入或挑戰幽幽之王" : "傳送門：通關或挑戰幽幽之王") : !G.R.endless && G.R.floor >= 3 ? "離開深淵（通關）" : "傳送門：撤離或繼續深入";

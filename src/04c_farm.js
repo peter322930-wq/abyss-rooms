@@ -56,6 +56,7 @@ function farmLocal(act, a) {
     for (const [k, v] of Object.entries(D.need)) { fs.bag[k] -= v * n; if (!fs.bag[k]) delete fs.bag[k]; } fs.dish[a.id] = (fs.dish[a.id] || 0) + n;
   } else if (act === "eat") { const id = a.id || ""; if (id && !(fs.dish[id] > 0)) return "沒有這道料理"; fs.eat = id; }
   else return "不認得的項目";
+  if (act === "cook") G.forge?.cooked(a.id);
   meta.farm = fs; saveNow(); return "";
 }
 // 田園動作：有帳號走伺服器，沒有就在本機算。成功回傳 { got }，失敗丟出錯誤（訊息給玩家看）
@@ -97,11 +98,11 @@ function farmDishApply(daily, modRun) {
   if (x.hp) { p.maxHp += x.hp; p.hp += x.hp; } if (x.shield) { p.maxShield += x.shield; p.shield += x.shield; } if (x.coins) p.coins += x.coins; if (x.auto) p.autoFire = true;   /* 12-18 主人：金穗麵包＝這局自動攻擊 */
   if (x.speed) p.speed *= 1 + x.speed; if (x.dmg) p.dmgMul *= 1 + x.dmg; if (x.rate) p.rateMul *= 1 + x.rate; if (x.seed) G.R.seedMul = x.seed;
   G.R.dish = id;
-  if (!ACC.on) { const fs = farmState(); fs.dish[id]--; if (!fs.dish[id]) { delete fs.dish[id]; fs.eat = ""; } meta.farm = fs; saveNow(); }   // 有帳號的：伺服器在「開局」那一步扣
+  if (!ACC.on) { G.forge?.cooked(id); const fs = farmState(); fs.dish[id]--; if (!fs.dish[id]) { delete fs.dish[id]; fs.eat = ""; } meta.farm = fs; saveNow(); }   // 有帳號的：伺服器在「開局」那一步扣
   else if (meta.farm?.dish) { meta.farm.dish[id] = Math.max(0, (meta.farm.dish[id] || 1) - 1); }   // 先在畫面上扣，伺服器回來會再蓋一次
   setTimeout(() => { if (G.R && G.state === "play") banner(`🍲 吃了${D.name}：${D.desc}`); }, 3200);
   return true;
 }
 // 伺服器回的訊息（放在這裡讓翻譯工具收得到）
 const FARM_MSG = ["新手種子已經領過了", "這塊田還沒開墾", "這塊田已經種了東西", "沒有這種種子了", "還沒長好", "田都開墾完了", "倉庫裡沒有這種靈花", "這朵靈花換不到這個遺物", "包包裡已經有一個祭壇換的遺物了，先去冒險用掉再來", "不認得的料理", "這道料理放滿了", "材料不夠", "沒有這道料理"]; void FARM_MSG;
-export { farmCrop, farmDish, farmDishApply, farmDishWill, farmDo, farmPlotInfo, farmPool, farmRunEndLocal, farmRunSeeds, farmSeedLine, farmSeedRoll, farmState, farmTime };
+export { farmNow, farmCrop, farmDish, farmDishApply, farmDishWill, farmDo, farmPlotInfo, farmPool, farmRunEndLocal, farmRunSeeds, farmSeedLine, farmSeedRoll, farmState, farmTime };

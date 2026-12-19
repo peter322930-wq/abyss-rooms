@@ -14,7 +14,7 @@ import { giveRelic, interact, nearItem, ownedChar, roll, swapWeapon, useSkill } 
 import { ST_KEYS, achCheck, codexMerge, loreGain, statsMerge } from './09_story.js';
 import { broomCast } from './14e_artifact_fx.js';
 import { SKINS, ownedSkin, playFx } from './10_skins.js';
-import { die, nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
+import { choiceCard, payoutLine, die, nextReasons, renderLobby, setState, surveyOffer } from './11_panels.js';
 import { bulletHitPlayer, readLocalInput, updateHint } from './13_update.js';
 import { BC } from './16b_mod_blockly.js';
 // ---------------------------------------------------------------- 11-29 co-op: room code + P2P (net.js / PeerJS)
@@ -183,8 +183,8 @@ function makeSnap(sub = false, noB = false) {   // 12-06 noB＝不打包子彈�
   const [wt, wf] = NET.pick ? [`等待 ${NET.pick.p.name} 選遺物…`, NET.pick.p.id] : G.state === "choice" ? [`等待 ${G.ME?.name ?? "P1"} 選遺物…`, G.ME?.id ?? ""] : G.state === "extract" ? [extractWaitTxt(), G.ME?.id ?? ""] : ["", ""];
   if (NET.pick && !sub) G.waitTxt = wt;
   let wt2 = wt, wf2 = wf; if (!wt && G.doorW) { wt2 = `${G.doorW.p.name} 要去下一間，靠過去集合… ${Math.ceil(G.doorW.t)}`; wf2 = G.doorW.p.id; }   /* 12-04 出門集合 */
-  const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, dw: G.doorCall || 0,
-    R: { f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0, bl: G.R.bless?.id ?? 0, bu: G.R.bless?.until ?? 0, tw: G.room.trial ? G.room.tw ?? 0 : 0, sg: G.R.str | 0 },
+  const s = { t: "s", lk: locked() ? 1 : 0, wt: wt2, wf: wf2, xp: G.state === "extract" && !NET.pick && !G.R.sys && !riftAvail() ? (G.R.floor === 3 && !G.R.endless ? 2 : 1) : undefined, dw: G.doorCall || 0,
+    R: { ac:G.R.armorClears, f: G.R.floor, d: G.R.depth, l: G.R.loop, e: G.R.endless ? 1 : 0, m: G.R.mult, c: G.R.crystals, t: rd(G.R.t), k: G.R.kills, df: G.R.diff, cw: G.room.curse ? G.room.wave : 0, so: G.R.stolen?.id ?? 0, mn: G.R.mana ? 1 : 0, bl: G.R.bless?.id ?? 0, bu: G.R.bless?.until ?? 0, tw: G.room.trial ? G.room.tw ?? 0 : 0, sg: G.R.str | 0 },
     rm: GEN.key(G.room.x, G.room.y), rr: G.room.rerollN || undefined, rn: NET.round || undefined,
     P: G.PL.map((p) => ({ id: p.id, n: p.name, c: p.col, kn: p.skin, x: rd(p.x), y: rd(p.y), hp: p.hp, mh: p.maxHp, sh: p.shield, ms: p.maxShield, iv: rd(p.inv), rt: rd(p.rollT), jt: p.jumpT > 0 ? rd(p.jumpT) : 0, hl: p.healUntil > performance.now() ? Math.round(p.healUntil - performance.now()) : 0, gd: p.gold || undefined, md: p.medOn ? 1 : 0, jd: p.jumpDur || 0,
       // 僅施放時補足畫面需要的座標。較早版本的房客仍可使用原欄位。
@@ -213,6 +213,7 @@ function packE(e) {
     o.aa = Math.round((e.aimA || 0) * 10000) / 10000;
     if (e.k === 1) o.bl = beamLength(e);
   }
+  if(e.hunt)o.hunt=1;
   if (e.bh) o.bh = 1;
   return o;
 }
@@ -391,20 +392,22 @@ function guestOnData(m) {
     if (!G.R || G.R.statsDone || !Array.isArray(m.ids)) return;
     NET.choiceSn = m.sn | 0;   // 12-05 比這張更早送出的快照不能把選單關掉（通道不照順序）
     const box = $("choiceCards"); box.innerHTML = "";
-    for (const id of m.ids) { const d = DATA.relics[id]; if (!d) continue; const b = document.createElement("button"); b.className = "card"; b.innerHTML = `<div class="ic">${icHtml(d.icon)}</div><b>${d.name}</b><span>${d.desc}</span>`; b.onclick = () => { netSend({ t: "pick", id }); setState("play"); }; box.appendChild(b); }
+    for (const id of m.ids) { const d = DATA.relics[id]; if (!d) continue; const b = document.createElement("button"); choiceCard(b, id, G.ME ?? G.P); b.onclick = () => { netSend({ t: "pick", id }); setState("play"); }; box.appendChild(b); }
     setState("choice"); return;
   }
   if (m.t === "lore") { if (Number.isInteger(m.id)) loreGain(m.id, false); return; }
   if (m.t === "over") {
     if (!G.R || G.R.statsDone) return;
+    if(m.rn===NET.round){G.R.depth=m.depth||G.R.depth;G.receiveArmor?.(m.ac);}
     const st = {}; for (const k of ST_KEYS) if (+m.st?.[k] > 0 && k !== "talkXh") st[k] = +m.st[k];   // the run as the host counted it + my own chats
     if (G.R?.st?.talkXh) st.talkXh = G.R.st.talkXh; if (G.R?.st?.gmask) st.gmask = G.R.st.gmask; st.time = Math.round(G.R?.t || 0); if (G.R) G.R.statsDone = true;
     codexMerge();   // 12-02 客人自己的收藏圖鑑
-    if (!ACC.on) statsMerge(st);
+    if (!ACC.on) {G.forge?.settle(m.work); statsMerge(st);}
     if (!ACC.on) { meta.crystals = Math.min(DATA.crystalCap.hold, meta.crystals + Math.min(m.got, DATA.crystalCap.run)); if (m.endless) meta.bestEndless = Math.max(meta.bestEndless ?? 0, m.depth); else meta.best = Math.max(meta.best, m.floor); if (m.win) meta.wins++; saveNow(); }
     $("overTitle").textContent = i18nAny(m.title); $("overBody").innerHTML = guestSummary(m.body) + `<br>你的遺物：${(G.ME?.relics ?? []).map((k) => DATA.relics[k] ? DATA.relics[k].icon + DATA.relics[k].name : "").join("、") || "無"}`;
     $("overBody").insertAdjacentHTML("beforeend", dmgHtml());   // 12-16 房客自己的總傷害（房主算好放在快照 dg）
     $("overBody").insertAdjacentHTML("beforeend", nextReasons(m.got, m.win, !!m.info?.extracted));   // 12-03 客人也看得到下一局的理由
+    if (G.forge) $("overBody").insertAdjacentHTML("beforeend",G.forge.summary(m.work));
     setState("over");
     if (ACC.on) { $("overBody").insertAdjacentHTML("beforeend", `<br><small id="overSrv">☁ 結算中…</small>`); accRunEnd({ got: m.got, depth: m.depth, floor: m.floor, win: !!m.win, endless: !!m.endless, st, info: m.info, codex: G.R?.cx }); }
     achCheck(); surveyOffer(!!m.win, !!m.info?.extracted); return;   // 12-05 新手問卷（房客也有）
@@ -462,6 +465,7 @@ function applySnap(s) {
   if (s.sn && s.sn <= (NET.lastSn || 0)) { staleSnap(s); return; }
   if (s.sn) NET.lastSn = s.sn;
   Object.assign(G.R, { floor: s.R.f, depth: s.R.d, loop: s.R.l, endless: !!s.R.e, mult: s.R.m, crystals: s.R.c, t: s.R.t, kills: s.R.k, diff: s.R.df, curseWave: s.R.cw, stolen: s.R.so ? { id: s.R.so } : null, mana: !!s.R.mn, bless: s.R.bl ? { id: s.R.bl, until: s.R.bu } : null, trialW: s.R.tw ?? 0, str: s.R.sg | 0 });
+  if(s.rn===NET.round)G.receiveArmor?.(s.R.ac);
   NET.curRm = s.rm;
   if (s.M) applyMap(s);
   if (!G.floorMap || NET.mapDepth !== s.R.d * 10 + s.R.f) { staleSnap(s); return; }
@@ -497,6 +501,7 @@ function applySnap(s) {
     // 混版時用舊的剩餘時間保守提示。新資料明確區分未鎖定、瞄準與已開火。
     e.k = q.st === "beam" ? (q.bk ?? (q.sT >= 0.8 ? 1 : 2)) : 0;
     e.beamLen = e.k === 1 ? q.bl : undefined;
+    e.hunt=!!q.hunt;
     e.bh = !!q.bh;
     if (e.k === 1 || newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
   if (newRoom || NET.eKnown.size > 400) { const live = new Set(s.E.map((q) => q.i)); for (const k of NET.eKnown.keys()) if (!live.has(k)) NET.eKnown.delete(k); }
@@ -511,7 +516,7 @@ function applySnap(s) {
   G.shake = Math.max(G.shake, s.sh); G.fade = Math.max(G.fade, s.fd); G.whiteFx = Math.max(G.whiteFx ?? 0, s.wx ?? 0);   /* 12-03 Boss 倒下白閃也同步給房客 */
   // shared pause for a decision someone else is making
   G.doorCall = s.dw || 0;
-  G.waitTxt = s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : s.dw && s.dw[1] === NET.myId ? i18nAny(`等隊友靠過來… ${Math.ceil(s.dw[2])}`) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
+  G.waitTxt = s.xp && s.wf !== NET.myId ? payoutLine(G.R, meta.crystals, s.xp === 2) : s.wt && s.wf !== NET.myId ? i18nAny(s.wt) : s.dw && s.dw[1] === NET.myId ? i18nAny(`等隊友靠過來… ${Math.ceil(s.dw[2])}`) : "";   // 12-03 別人在選：只顯示上方小字，照常移動
   if (G.state === "netwait" || (!s.wt && G.state === "choice" && !(s.sn <= (NET.choiceSn || 0)))) setState("play");
 }
 // ---- 12-04 卡頓優化（房客端）

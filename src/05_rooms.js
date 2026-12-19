@@ -65,7 +65,13 @@ function roomArrive(c) {
   if (!c.cleared) {
     if (c.type === "boss") spawnBoss(); else if (c.curse) { c.wave = 1; spawnWave(c, 1); banner("☠ 詛咒房：撐過 3 波敵人，獎勵寶箱！"); } else if (c.waves) { c.wave = 1; spawnWave(c, 1); }   /* 12-15 失序世界最後一間：好幾波 */ else if (c.trial && !c.tw) { c.tw = 1; spawnWave(c); banner("⚔ 試煉之間：先打倒這一波敵人"); } else spawnWave(c);
     if (first && c.type === "normal" && G.R.floor < 4 && !c.rift && !c.waves && !G.R.endless && !G.R.modRun && !G.R.sys && !G.R.daily) {
-      if (!placeWaveEnemies(c)) c.spawnFallback = true;
+      if (!placeWaveEnemies(c)) {
+        if (c.sampleLayout != null) {
+          c.layout = c.sampleLayout; delete c.sampleLayout;
+          c.grid = GEN.roomGrid(c.layout, c.doors, DATA.floors[G.R.floor].trap, c.seed, c.type);
+          if (!placeWaveEnemies(c)) c.spawnFallback = true;
+        } else c.spawnFallback = true;
+      }
     }
     if (G.enemies.length) SFX.door();
   }
@@ -79,15 +85,17 @@ function roomArrive(c) {
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {
   const r = GEN.rng(c.seed + wave * 977), F = DATA.floors[G.R.floor], n = Math.min(14, 3 + G.R.floor + r.int(3) + G.R.countBonus + scale().count + wave * 2);
+  // 用原版地形重現亂數消耗，再由 placeWaveEnemies 校正出生點。
+  const grid = c.sampleLayout == null || wave ? c.grid : GEN.roomGrid(c.sampleLayout, c.doors, F.trap, c.seed, c.type);
   for (let i = 0; i < n; i++) {
     let x, y, ok = false;
-    for (let t = 0; t < 40 && !ok; t++) { x = T * (2 + r.int(RW - 4)) + T / 2; y = T * (2 + r.int(RH - 4)) + T / 2; ok = c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 170; }
+    for (let t = 0; t < 40 && !ok; t++) { x = T * (2 + r.int(RW - 4)) + T / 2; y = T * (2 + r.int(RH - 4)) + T / 2; ok = grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 170; }
     if (ok) addEnemy(r.pick(F.pool), x, y, r, { eliteBonus: wave * 0.12, forceElite: wave >= 3 && i < 2 });
   }
   // 11-29: a support monster may join the wave (heal / war horn / alarm) - kill it first
   const sup = Object.keys(DATA.enemies).filter((k) => DATA.enemies[k].support);   // 11-30 敵人表有 support 欄位的就是支援怪
   for (let k = 0; k < (wave >= 2 ? 2 : 1); k++) if (r() < DF().support) {
-    for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (c.grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
+    for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
   }
 }
 // 只調整進房首波。保留原抽樣的順序、數量和菁英，並先替每格第一隻合規的怪保留位置。
@@ -159,7 +167,7 @@ function spawnBoss() {
   // 11-30 幽幽之王吸收全隊天賦（玩家當下有幾層它就吸幾層，連線時每種取隊上最多的那個人；巨彈模組不吸）
   const ab = {}; if (b.rotate) { for (const p of G.PL) { const m = {}; for (const k of p.relics) m[k] = (m[k] ?? 0) + 1; for (const k in m) if (k !== "big" && DATA.relics[k]) ab[k] = Math.max(ab[k] ?? 0, m[k]); } hp *= 1 + 0.2 * (ab.heart ?? 0); }
   // 12-09 系統模式：每關的王 1～3 隻（幽幽之王固定 1 隻），血量再 ×bossHp；多隻時左右排開、出招時間錯開
-  const bn = sysBossN(); if (G.R.sys) hp *= DF().bossHp ?? 1;
+  const bn = sysBossN(); if(G.R.sys)G.room.bossCount=bn; if (G.R.sys) hp *= DF().bossHp ?? 1;
   for (let i = 0; i < bn; i++) {
     G.enemies.push({ id: NET.eid++, type: "boss", boss: true, d: { name: b.name, color: b.color, touch: 2, coins: 12, freeze: b.freeze ?? 0 }, name: b.name, x: VW / 2 + (i - (bn - 1) / 2) * 150, y: VH / 2 - 60, r: b.r, hp, maxHp: hp, speed: 70 * (scale().spd ?? 1),
       spawn: 1.2, t: i * 1.7, flash: 0, burn: 0, burnT: 0, patterns: b.patterns, pi: i, st: "move", stT: 2 + i * 0.8, ang: 0, vx: 0, vy: 0 });

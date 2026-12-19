@@ -109,7 +109,8 @@ function moonRooms(c, ox, oy, S) {
         c.fillRect(Math.floor(X + S / 2 - d), Math.floor(Y + S / 2 - d), d * 2, d * 2);
       }
     }
-    if (icon) moonSeal(c, icon, X + S / 2, Y + S / 2, Math.min(n, Math.max(9, Math.round(n / 14) * 9)));
+    if(q.encounter&&!q.eventDone){c.save();c.fillStyle="#ffdb83";c.textAlign="center";c.textBaseline="middle";c.font="bold "+Math.max(10,n-2)+"px monospace";c.fillText("?",X+S/2,Y+S/2);c.restore();}
+    else if (icon) moonSeal(c, icon, X + S / 2, Y + S / 2, Math.min(n, Math.max(9, Math.round(n / 14) * 9)));
   }
   for (let i = 0; i < G.PL.length; i++) {
     const peer = G.PL[i], q = peer.rm || G.floorMap.get(peer.rk);
@@ -247,7 +248,7 @@ function drawHud() {
   for (const k of G.P.relics) if (DATA.relics[k]) counts.set(k, (counts.get(k) || 0) + 1);
   hudBegin("box");
   const HK = (isTouch ? 1.3 : 1) * hudK(); cx.save(); cx.scale(HK, HK);   // 12-01 主人：手機上 HUD 字太小 → 左上那塊放大
-  const w = weapon(), weaponLabel = `${w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * counts.get("piggy") * 100)}%` : ""}`;
+  const w = weapon(), weaponLabel = `${G.variety?.title(G.P)||w.name}${G.P.weapons.length > 1 ? `  (${G.P.wi + 1}/2)` : ""}${G.R?.mana ? `  ${manaCostTxt(w)}` : ""}${G.P.relics.includes("piggy") ? `  💰+${Math.round(Math.min(DATA.amp.piggy.cap, Math.floor((G.P.coins || 0) / DATA.amp.piggy.per) * DATA.amp.piggy.dmg) * counts.get("piggy") * 100)}%` : ""}`;
   let panelW;
   { let ry = 104 + MPO(), mx = 0; if (G.P.relics.length) { cx.font = "12px Cubic11, sans-serif"; let x = 10;   // 先量遺物排幾行，底板才包得剛好
       for (const [k, n] of counts) { const tw = relW(k, n); if (x > 10 && x + tw > 310) { x = 10; ry += 15; } x += tw + 7; mx = Math.max(mx, x); } }
@@ -312,8 +313,11 @@ function drawHud() {
   { const cw = NET.role === "guest" ? G.R.curseWave : G.room.curse && !G.room.cleared ? G.room.wave : 0; if (cw) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#d8a8ff"; fillTextIc(`☠ 詛咒房 第 ${cw} / 3 波`, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }
   { const tw = NET.role === "guest" ? G.R.trialW : G.room.trial ? G.room.tw ?? 0 : 0, TT = { 1: "⚔ 試煉之間：第一波", 2: "⚔ 拿武器結束，或站上法陣接受試煉", 3: "⚔ 試煉之間：困難波（門已鎖）", 4: "✨ 選一個祝福" }[tw]; if (TT) { cx.textAlign = "center"; cx.font = "14px Cubic11, sans-serif"; cx.fillStyle = "#ffb07a"; fillTextIc(TT, VW / 2, 40, 14); cx.textAlign = "left"; cx.font = "12px Cubic11, sans-serif"; } }   // 12-05 試煉之間
   { const B = G.R.bless && DATA.trial.bless[G.R.bless.id]; if (B) { cx.textAlign = "center"; cx.font = "12px Cubic11, sans-serif"; cx.fillStyle = "#ffe14a"; fillTextIc(`${B.icon} ${B.name}（到第 ${G.R.bless.until} 層結束）${(G.P.gold ?? 0) > 0 ? "　🛡×" + G.P.gold : ""}${G.P.phoenix ? "　🪶" : ""}`, VW / 2, 58, 12); cx.textAlign = "left"; } }   // 12-05 試煉祝福
-  { const c = DATA.chars[G.P.char]; if (c?.skill) { cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? `生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? `冷卻 ${G.P.skillCd.toFixed(1)}s` : "就緒！"; fillTextIc(`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? `　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
-    const sb = isTouch && $("bSkill"); if (sb) { const display = c?.skill ? "flex" : "none"; if (sb.style.display !== display) sb.style.display = display; sb.classList.toggle("cd", G.P.skillCd > 0 && !(G.P.skillT > 0)); const sk = sb.querySelector(".bsk"), tx = G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : ""; if (sk && sk.textContent !== tx) sk.textContent = tx; } }   // 12-04 圖示＋冷卻秒數（不再寫技能名稱）
+  { const vehicle=G.rig?.status(G.P);
+    const c = DATA.chars[G.P.char]; if (vehicle) {cx.font="14px Cubic11, sans-serif";cx.fillStyle="#a6edff";cx.textAlign="left";cx.fillText(vehicle,10,VH-12);cx.font="12px Cubic11, sans-serif";}
+    if (c?.skill || vehicle) { if(!vehicle){cx.font = "13px Cubic11, sans-serif"; cx.fillStyle = c.color; const st = G.P.skillT > 0 ? `生效中 ${G.P.skillT.toFixed(1)}s` : G.P.skillCd > 0 ? `冷卻 ${G.P.skillCd.toFixed(1)}s` : "就緒！"; fillTextIc(`${c.icon} ${c.skill}${isTouch ? "" : " [R]"}：${st}${G.P.pet ? `　森靈 ${Math.max(0, Math.ceil(G.P.pet.hp))}/${G.P.pet.maxHp}` : ""}`, 10, VH - 12); cx.font = "12px Cubic11, sans-serif"; }
+    }
+    const sb = isTouch && $("bSkill"); if (sb) { const display = c?.skill || G.P.ride || G.P.inMech ? "flex" : "none"; if (sb.style.display !== display) sb.style.display = display; sb.classList.toggle("cd", !G.P.ride && !G.P.inMech && G.P.skillCd > 0 && !(G.P.skillT > 0)); const sk = sb.querySelector(".bsk"), tx = !G.P.ride && !G.P.inMech && G.P.skillCd > 0 && !(G.P.skillT > 0) ? Math.ceil(G.P.skillCd) + "" : ""; if (sk && sk.textContent !== tx) sk.textContent = tx; } }   // 12-04 圖示＋冷卻秒數（不再寫技能名稱）
   // minimap（12-02 手機橫向縮小、半透明；直立時畫在上方空白）
   hudBegin("map");
   // 12-05 玩家：小地圖太小 → 框加大，而且照這層看得到的房間範圍自動放大、置中（以前固定 9×9 格，房間只擠在一角）

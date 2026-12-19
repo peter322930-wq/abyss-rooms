@@ -7,7 +7,11 @@ var ABYSS_MODW = { look: "pistol", name: "自訂武器", color: "#ffd25a", dmg: 
 const DATA = {
   // 11-29 owner: "not hard enough" - every hit the player takes is multiplied by this per stage (rounded up)
   enemyDmgMul: [1.5, 1.75, 2, 2, 2.2],   // 第 4 個＝幽幽之境、第 5 個＝失序世界（12-15 原型）
+  forge: {"halo":{"kind":"weapon","gear":12,"core":1,"grain":1,"sec":300},"mortar":{"kind":"weapon","gear":22,"core":2,"mush":1,"sec":600},"quake":{"kind":"weapon","gear":30,"core":3,"pepper":1,"sec":900},"wolf":{"kind":"mount","gear":35,"core":3,"frost":2,"sec":1200},"titan":{"kind":"mech","gear":60,"core":5,"crystal":2,"sec":1800}},
   weapons: {
+    halo: { name:"星環迴力鏢", color:"#87ffe3", dmg:10, rate:1, speed:510, spread:0, count:1, size:9, range:276, price:0, desc:"去回各傷害一次，接住立刻再擲" },
+    mortar: { name:"迫擊砲", color:"#ffac68", dmg:24, rate:0.95, speed:350, spread:0, count:1, size:8, range:470, price:0, desc:"越過掩體，在標記處爆炸" },
+    quake: { name:"震地巨槌", color:"#ffc575", dmg:19, rate:0.82, speed:0, spread:0, count:1, size:15, range:125, melee:125, arc:6.28, price:0, desc:"震暈近敵，消除範圍內的敵彈" },
     modgun: { mod: true, price: 0, get name() { return ABYSS_MODW.name; }, get color() { return ABYSS_MODW.color; }, get dmg() { return ABYSS_MODW.dmg; }, get rate() { return ABYSS_MODW.rate; }, get speed() { return ABYSS_MODW.speed; }, get spread() { return ABYSS_MODW.spread; }, get count() { return ABYSS_MODW.count; }, get size() { return ABYSS_MODW.size; }, get range() { return ABYSS_MODW.range; },
       get pierce() { return ABYSS_MODW.pierce || 0; }, get chill() { return ABYSS_MODW.fx === "ice" ? 1.2 : 0; }, get ignite() { return ABYSS_MODW.fx === "fire"; }, get blast() { return ABYSS_MODW.fx === "blast" ? 55 : 0; }, get homing() { return ABYSS_MODW.fx === "homing" ? 3 : 0; } },
     pistol:  { name: "星火手槍", color: "#ffd25a", dmg: 4, rate: 3.2, speed: 520, spread: 0.04, count: 1, size: 5, range: 740, price: 0 },
@@ -54,6 +58,10 @@ const DATA = {
     drop: { first: 1, chance: 0.25, ultra: 0.02 },
     slots: { head: "頭盔", chest: "胸甲", legs: "褲子" },
     sets: {
+      circuit:{floor:3,mode:"sys",name:"零域巡衛",col:"#60f7ee",dark:"#166083",theme:"系統限定",
+        head:{name:"稜鏡頭盔",desc:"子彈追蹤 +2"},chest:{name:"晶格胸甲",desc:"護盾上限 +1"},legs:{name:"光路護腿",desc:"翻滾距離 +10%"},two:"射速 +10%",three:"護盾上限 +2"},
+      night:{floor:3,mode:"doom",name:"終夜冥騎",col:"#dc9dff",dark:"#653990",theme:"終焉限定",
+        head:{name:"殘月冠",desc:"暴擊率 +5%"},chest:{name:"夜幕甲",desc:"最大生命 +1"},legs:{name:"踏影靴",desc:"移動速度 +8%"},two:"傷害 +10%",three:"每局一次，致命傷保留一顆心"},
       moss: { floor: 1, name: "苔石守衛", col: "#8ad07a", dark: "#3e6a36", theme: "回血、反擊",
         head: { name: "苔石面罩", desc: "最大生命 +1" }, chest: { name: "荊棘胸甲", desc: "被怪物打中時，反彈傷害給身邊的敵人" }, legs: { name: "藤蔓護腿", desc: "翻滾結束時留下一團孢子，讓附近敵人變慢" },
         two: "每清完一間戰鬥房，回 1 顆心", three: "站著不動 1.5 秒長出一層苔甲，擋下一次傷害（每間房一次）" },
@@ -117,6 +125,9 @@ const DATA = {
     blank:   { name: "空包彈", desc: "每間房第一次被打到時，清掉畫面上所有敵人子彈、把身邊的怪震開（多個＝每間房多觸發一次）", icon: "💨", apply: (p) => { p.blank = (p.blank || 0) + 1; } },
     chain:   { name: "殉爆火藥", desc: "打倒敵人時牠會小爆炸，傷到旁邊的怪（多個：爆炸傷害相加）", icon: "🧨", apply: (p) => { p.chainX = (p.chainX || 0) + 1; } },
     // rare＝主人 12-17：「可以做，但取得難度要大幅增加」→ 只能拿一次、不會開局送、牌堆權重低、每次抽還要再過一道機率（DATA.amp2.soul.gate）
+    mark: {name:"獵物標記",desc:"首擊標記目標，全隊對其傷害 +25%，擊殺後轉移至最近的敵人",icon:"🎯",noGift:true,apply:p=>{p.hunter=true;}},
+    graze: {name:"擦彈充能",desc:"擦過敵彈，下次攻擊傷害 +50%，最多三層",icon:"✦",noGift:true,apply:p=>{p.grazer=true;}},
+    reclaim: {name:"彈幕回收",desc:"翻滾穿過敵彈，將它化為追蹤彈",icon:"♻",noGift:true,apply:p=>{p.recycle=true;}},
     soul:    { name: "獵魂瓶", desc: "（稀有，只能拿一次）每打倒 1 隻敵人，這一局傷害永久 +0.5%（最多 +50%）", icon: "🏺", rare: true, noGift: true, w: 0.5, apply: (p) => { p.soul = 1; } },
   },
   // 12-17 主人：遺物組合技。need 裡每一格是「要有這個遺物」（陣列＝其中一個就行）；湊齊就跳橫幅、永久生效到這局結束。效果寫在 src 各處（用 hasSyn(p, id) 判斷），只改數值的在 apply
@@ -288,7 +299,7 @@ const DATA = {
   // 12-17 玩法多樣性第一批：metro 每次命中 +per、最多 cap；opener 血量 ≥hp 時 +dmg；steady 站 t 秒後 +dmg；blank 震開半徑 r、推開距離 push；
   // chain 爆炸半徑 r、傷害＝基礎傷害×k；soul 每殺 +per、最多 cap、gate＝牌堆抽到它時還要過的機率（越小越難拿）
   // syn：組合技數值；elite：新精英詞綴（twin 半血分身、分身血量比例；ember 每 every 秒留一格火、warn 預警、life 秒；storm 每 every 秒拉 pull 秒、範圍 r、速度 v；guard 範圍 r、旁邊的怪受到傷害 ×k）
-  amp2: { metro: { per: 0.02, cap: 0.4 }, opener: { hp: 0.9, dmg: 0.6 }, steady: { t: 0.6, dmg: 0.3 }, blank: { r: 170, push: 90 }, chain: { r: 58, k: 1.2 }, soul: { per: 0.005, cap: 0.5, gate: 0.12 },
+  amp2: { metro: { per: 0.02, cap: 0.4 }, opener: { hp: 0.9, dmg: 0.6 }, steady: { t: 0.6, dmg: 0.3 }, blank: { r: 170, push: 90 }, chain: { r: 58, k: 1.2 }, soul: { per: 0.005, cap: 0.5, gate: 0.04 },
     syn: { icefire: { r: 70, k: 2 }, allrange: 0.2, ricochet: 1.3, fortune: 0.15, phantom: 0.3 },
     elite: { twin: { at: 0.5, hp: 0.4 }, ember: { every: 0.35, warn: 0.35, life: 2.2, max: 70 }, storm: { every: 5, warn: 0.6, pull: 0.45, r: 360, v: 240 }, guard: { r: 160, k: 0.7 } } },
   fork: { per: 0.05, n: 2, dmg: 1, reach: 300, speed: 400, life: 1.1, homing: 14, backHoming: 30, color: "#ff9a5a" },
@@ -427,6 +438,16 @@ const DATA = {
   // 11-29 owner: every permanent upgrade goes 20x higher (max level x20); each level costs a bit more than the last
   // 12-13 主人：麥塊 255 級附魔第一批（大廳附魔台）。每級效果一樣多（線性、不遞減）；價格第 1 級 1000 → 第 255 級 1000 萬結晶（等比，伺服器 abyss_api.py ENCH 要一致）
   ench: { max: 255, base: 1000, top: 10000000, list: {
+    thunder: { name: "引雷", icon:"⚡", per:0.001,desc:"命中時連鎖雷擊機率",fmt:"pct" },
+    shotward: { name: "投射物保護", icon:"◈", per:0.002,desc:"抵擋敵彈機率",fmt:"pct" },
+    blastward: { name: "爆炸保護", icon:"✹", per:0.002,desc:"抵擋爆炸機率",fmt:"pct" },
+    flameward: { name: "火焰保護", icon:"♨", per:0.00392156862745098,desc:"抵擋燃燒與岩漿機率，滿級免疫",fmt:"pct" },
+    ocean: { name: "海之祝福", icon:"♒", per:0.004,desc:"金幣掉落量",fmt:"pct" },
+    lure: { name: "魚餌", icon:"⚓", per:0.012,desc:"戰鬥中吸金範圍",fmt:"pct" },
+    seek: { name: "追蹤", icon:"◎", per:0.02,desc:"子彈導引強度",fmt:"x" },
+    tide: { name: "激流", icon:"≋", per:0.001,desc:"翻滾距離",fmt:"pct" },
+    fate: { name: "名刀·司命", icon:"⚔", per:0.00392156862745098,desc:"致命傷保留一顆心機率，每局一次",fmt:"pct" },
+    evade: { name: "虛空閃避", icon:"✧", per:0.001,desc:"閃避直接傷害機率",fmt:"pct" },
     sharp: { name: "鋒利", icon: "🗡", per: 0.02, desc: "近戰武器傷害", fmt: "pct" },
     prot: { name: "保護", icon: "🛡", per: 0.002, desc: "被打中時完全擋下的機率", fmt: "pct" },
     quick: { name: "快速填充", icon: "⚡", per: 0.003, desc: "射速／出招速度", fmt: "pct" },

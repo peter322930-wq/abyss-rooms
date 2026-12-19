@@ -1,0 +1,56 @@
+// 先啟動本機演練場。指定 ABYSS_SHOTS 可留存截圖。
+const {launch}=require(require('path').resolve('tools/browser.js'))
+const assert=require('node:assert/strict'),path=require('node:path')
+const base='http://127.0.0.1:41849/',normal='http://127.0.0.1:41848/'
+;(async()=>{
+const browser=await launch(),errors=[]
+try{
+const page=await browser.newPage({viewport:{width:1136,height:700}})
+page.setDefaultTimeout(16000)
+page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,280))})
+page.on('response',r=>{if(r.status()>=400)console.error(r.status(),r.url().slice(0,90))})
+page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,140))})
+await page.route('**/*',r=>[base,normal].some(s=>r.request().url().startsWith(s))&&!r.request().url().includes('/api/')?r.continue():r.abort())
+const shot=n=>process.env.ABYSS_SHOTS&&page.screenshot({path:path.join(process.env.ABYSS_SHOTS,n+'.png')})
+
+const blocked=[]
+page.on('request',r=>{if(r.url().includes('/api/'))blocked.push(r.url())})
+page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+for(const origin of [normal,base])for(const route of ['server/abyss_api.py','api/account','src/04d_forge.js','.git/config']){
+ const res=await page.request.get(origin+route);assert.ok([400,403,404].includes(res.status()),route)
+}
+await page.goto(base+'?scene=forge')
+const craft=page.locator('[data-plan=halo] button')
+await craft.click()
+await page.getByRole('button',{name:/時之砂.*加速/}).click()
+await page.getByRole('button',{name:'領取成品'}).click()
+await page.waitForFunction(()=>__abyss.meta.forge.made.halo)
+await craft.click()
+await page.waitForFunction(()=>__abyss.meta.forge.weapon==='halo')
+console.log("PASS actual craft, rush, collect, equip")
+await page.goto(base+'?scene=ride')
+await page.waitForSelector('#home')
+await page.keyboard.press('e')
+await page.waitForFunction(()=>__abyss.P.ride)
+await page.keyboard.press('r')
+await page.waitForFunction(()=>!__abyss.P.ride)
+await page.keyboard.press('f')
+await page.waitForFunction(()=>__abyss.P.inMech)
+await page.keyboard.press('r')
+await page.waitForTimeout(200)
+console.log('PASS ride/dismount/mech',await page.evaluate(()=>__abyss.P.inMech?.ttl))
+await page.goto(base+'?scene=relic')
+await page.waitForSelector('#home')
+await page.mouse.move(822,218);await page.mouse.down()
+await page.waitForFunction(()=>__abyss.G.enemies.some(e=>e.hunt))
+await page.mouse.up();await shot('combat')
+console.log('PASS mark and evolution')
+await page.goto(normal)
+await page.waitForFunction(()=>window.__abyss?.sprites.total)
+assert.ok(await page.evaluate(()=>!__abyss.ACC.on&&!__abyss.meta.forge?.made?.halo&&__abyss.meta.crystals<30000000))
+assert.deepEqual(blocked,[])
+console.log('PASS isolated profile, no account requests, restricted routes')
+await page.close()
+assert.deepEqual(errors,[])
+}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

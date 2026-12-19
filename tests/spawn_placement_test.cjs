@@ -213,6 +213,46 @@ const expected = [
   'e080c8145eeb53d062241052a113da6d4afa034d203fb3c78c596be46eb72852',
   '27c797c0e1431ee763844c2260d6a10810d04795c98320a57983455163f40cb4'
 ]
+// 只切換新版型開關；房間圖、房種與原版抽樣逐房比對。
+function auditTempo () {
+  const stats = {floors:0, rooms:0, changed:0, mainPairs:0, repeatBefore:0, repeatAfter:0, returnSteps:0}
+  const graph = map => [...map.values()].map(c=>[c.x,c.y,c.dist,c.type,c.doors,c.seed,c.trial,c.curse,c.altar])
+  for(let seed=1001;seed<=(full?2000:1024);seed++) for(const depth of [1,2,3]) {
+    start(seed,depth,1)
+    const base=G.floorMap
+    const first=new Map()
+    for(const c of base.values()) if(c.type==='normal'){
+      enter(c,0)
+      first.set(c.seed,roster(G.enemies))
+    }
+    start(seed,depth,1)
+    G.R.rhythm=1
+    G.R.rng=GEN.rng(seed)
+    api.enterFloor(depth)
+    assert.deepEqual(graph(G.floorMap),graph(base))
+    stats.floors++
+    const boss=[...base.values()].find(c=>c.type==='boss')
+    stats.returnSteps+=base.size-1-boss.dist // 探完支線再往頭目的最少回程邊數
+    const parent=c=>Object.values(GEN.DIRS).map(([x,y])=>base.get(GEN.key(c.x+x,c.y+y))).find(o=>o&&o.dist===c.dist-1)
+    const match=c=>G.floorMap.get(GEN.key(c.x,c.y))
+    for(let c=parent(boss);c.dist>1;c=parent(c)){
+      stats.mainPairs++
+      const prev=parent(c)
+      if(c.layout===prev.layout)stats.repeatBefore++
+      if(match(c).layout===match(prev).layout)stats.repeatAfter++
+    }
+    for(const c of G.floorMap.values()) if(c.type==='normal'){
+      stats.rooms++
+      if(c.sampleLayout!=null){stats.changed++;assert.ok(!c.curse&&!c.trial)}
+      enter(c,0)
+      assert.deepEqual(roster(G.enemies),first.get(c.seed))
+      assert.ok(!c.spawnFallback && !G.enemies.some(e=>solid(e)||tooClose(e)))
+    }
+  }
+  assert.ok(stats.repeatAfter<stats.repeatBefore)
+  console.log('PASS tempo',JSON.stringify(stats))
+}
+if(process.argv.includes('--tempo'))auditTempo()
 cases()
 verifyCells()
 assert.equal(special(), 'c28cc99dda8a64ca67e256c0920fef3bc6172eef6d5e2bca3fb947cd4b463323')

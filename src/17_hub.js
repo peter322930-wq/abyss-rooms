@@ -447,6 +447,7 @@ function glow(x, y, r, rgb, a) {
   moonGlow(x, y, r, rgb, a * 1.85);
 }
 function hubFurn(it) {
+  if(it.k==="ws_hologram"&&meta.forge?.made?.wolf)return;
   const s = spr("hub/" + it.k); if (!s) return;
   if (it.x * 2 > HUB.camX + VW || (it.x + s.w) * 2 < HUB.camX || it.y * 2 > HUB.camY + VH || (it.y + s.h) * 2 < HUB.camY) return;
   const f = it.fr ?? (it.f ? animF(it.f, it.x * 0.37) : 0), fi = ((f % s.frames) + s.frames) % s.frames;
@@ -533,6 +534,7 @@ function hubDraw() {
   // 發光物件（不受光影變暗）
   if (R === "farm") { const ws = spr("hub/farm_water"); if (ws) for (let x = 0; x < rm.w; x += 40) blit(ws, x + 20, 158, animF(3, x * 0.01), 40); }
   for (const it of list) if (it.em) hubFurn(it);
+  if(R==="work"){G.folio?.exhibit(cx,"wolf",980,263,3);G.folio?.exhibit(cx,"titan",1160,263,3);}
   if (R === "main") { const fs = spr("story/campfire"); if (fs) blit(fs, 480, 374, animF(8), 32); }
   cx.imageSmoothingEnabled = sm;
   for (const p of HUB.parts) { cx.globalAlpha = Math.min(1, p.life) * (p.ff ? 0.5 + 0.5 * Math.sin(t * 6 + p.x) : 1); cx.fillStyle = p.c; cx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s); } cx.globalAlpha = 1;
@@ -730,7 +732,7 @@ function hubOpen(id) {
   else if (id === "armor") { modal("🚪 衣櫃", "從前三大關的守護者身上掉下來的盔甲都收在這裡。每個部位挑一件穿，可以混搭；同一套穿 2 件、3 件有套裝效果。任何難度都能穿（每日挑戰除外）。"); HUB.modal.dataset.k = "armor"; armBody(); }   // 12-13
   else if (id === "ench") { modal("✨ 附魔台", "書頁上的字在發光。用結晶把附魔一級一級往上升，最高 255 級，每升一級效果都加一樣多；越後面越貴（第 1 級 1000、第 255 級 1000 萬）。附魔永久有效、任何難度都有（每日挑戰除外）。"); HUB.modal.dataset.k = "ench"; enchBody(); }   // 12-13 附魔第一批
   else if (id === "gard") farmOpen("gard");   // 12-18 階段 B 田園
-  else if (id === "craft") modal("🔨 工匠", "工匠：「熔爐剛生好火。等下次更新，就能在製圖桌畫藍圖、在組裝台組坐騎和機甲；Boss 掉的時之砂可以讓組裝快一點。」");   // 12-18 R2：先只有招呼，製作是之後的階段
+  else if (id === "craft" || (id.startsWith("w_") && id !== "w_store")) G.forge?.open(id);
   else if (id === "f_seed" || id === "w_store") farmOpen("store");
   else if (id === "f_altar") farmOpen("altar");
   else if (id === "f_pot") farmOpen("pot");   // 12-18 階段 C 料理鍋
@@ -851,7 +853,7 @@ const FARM_HOW ="怎麼拿種子：在深淵清完房間有機會撿到這一關
 function farmOpen(kind, i = -1) {
   if (kind === "plot" && i < farmState().open && farmPlotInfo(farmState().plots[i])?.ready) { farmHarvest(); return; }   // 走到長好的田按 E＝收全部長好的
   const T = { gard: ["🌱 園丁", "園丁：「種子種下去，就算你去冒險、把網頁關掉，它也會照真實時間慢慢長。一般作物收成時會還你一顆種子，田不會斷種；靈花只能靠守護者掉的種子，長出來可以拿去祭壇換遺物。」"],
-    store: [HUB.room === "work" ? "📦 倉庫" : "🌱 種子櫃・倉庫", "櫃子裡收著你的種子，旁邊的箱子放收成。作物之後可以拿去料理、做裝備（之後的更新）；靈花現在就能拿去祭壇換遺物。"],
+    store: [HUB.room === "work" ? "📦 倉庫" : "🌱 種子櫃・倉庫", "作物可料理或製作裝備，靈花可換遺物。"],
     altar: ["🌸 靈花祭壇", "把靈花放上祭壇，換一個遺物：它會放進流浪商人的包包，下一局開場帶著（用一次就沒了）。包包裡同時只能放一個祭壇換的遺物。"],
     plot: ["🌱 田地", ""],
     pot: ["🍲 料理鍋", "把倉庫裡的作物煮成料理。下一局開場可以帶 1 道，只在那一局有效，吃了就沒了（每日挑戰、連線當隊友時不會吃掉）。"] }[kind];
@@ -876,7 +878,7 @@ function farmBody(kind, i) {
     if (I) {   // 長大中
       const d = fEl("div", "artD"); d.appendChild(farmIcon(I.k, 96)); const tx = fEl("div");
       tx.append(fEl("b", "", I.c.name), fEl("p", "", `還要 ${farmTime(I.left)}（全部要 ${farmTime(I.c.grow)}）`), fEl("p", "", I.c.spirit ? "長好收成 1 朵靈花，可以拿去祭壇換遺物。" : `長好收成 ×${I.c.yield}，再還你 1 顆種子。`));
-      const bar = fEl("div", "hallBar"), fill = fEl("i"); fill.style.width = Math.round(I.p * 100) + "%"; bar.appendChild(fill); tx.appendChild(bar); d.appendChild(tx); b.appendChild(d);
+      const bar = fEl("div", "hallBar"), fill = fEl("i"); fill.style.width = Math.round(I.p * 100) + "%"; bar.appendChild(fill); tx.appendChild(bar); G.forge?.crop(tx, i); d.appendChild(tx); b.appendChild(d);
       if (ready) { const h = fEl("button", "hubBtn", `🧺 收成其他長好的（${ready} 塊）`); /** @type {any} */ (h).onclick = farmHarvest; b.appendChild(h); }
       return;
     }
@@ -892,6 +894,7 @@ function farmBody(kind, i) {
     b.appendChild(note(FARM_HOW)); return;
   }
   if (kind === "store") {
+    G.forge?.store(b);
     farmGiftBtn(b);
     b.appendChild(fEl("h4", "farmH", "🌱 種子"));
     if (seeds.length) { const g = grid(); for (const k of seeds) g.appendChild(farmCard(k, `${fs.seeds[k]} 顆・要長 ${farmTime(farmCrop(k).grow)}`, null)); b.appendChild(g); } else b.appendChild(note("還沒有種子。" + FARM_HOW));
@@ -1103,12 +1106,12 @@ function armBody(note = "") {
     const box = document.createElement("div"); box.style.cssText = `border:2px solid ${S.dark};background:rgba(0,0,0,.25);padding:8px;margin-bottom:8px`;
     const h = document.createElement("div"); h.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;gap:8px;flex-wrap:wrap";
     const own = AR_SLOTS.filter((k) => armOwned(sid, k)).length;
-    h.innerHTML = `<b style="color:${S.col};font-size:17px"></b><small style="color:#9aa0bc"></small>`; /** @type {any} */ (h.querySelector("b")).textContent = `${S.name}（${S.theme}）`; /** @type {any} */ (h.querySelector("small")).textContent = `第 ${S.floor} 大關的守護者掉落・已收集 ${own}/3`;
+    h.innerHTML = `<b style="color:${S.col};font-size:17px"></b><small style="color:#9aa0bc"></small>`; /** @type {any} */ (h.querySelector("b")).textContent = `${S.name}（${S.theme}）`; /** @type {any} */ (h.querySelector("small")).textContent = (S.mode?S.theme+" · ":"")+`第 ${S.floor} 大關的守護者掉落・已收集 ${own}/3`;
     const grid = document.createElement("div"); grid.className = "hubGrid"; grid.style.gridTemplateColumns = "repeat(3,1fr)";
     for (const k of AR_SLOTS) {
       const has = armOwned(sid, k), on = w[k] === sid, c = document.createElement("div"); c.className = "artC" + (has ? " own" : "") + (on ? " carry" : ""); if (on) c.style.cssText = `border-color:${S.col};box-shadow:inset 0 0 0 2px ${S.col}`;
       c.appendChild(armCanvas(sid, k, has)); const nm = document.createElement("b"); nm.style.color = has ? S.col : "#777"; nm.textContent = has ? S[k].name : `？？？（${A.slots[k]}）`;
-      const ds = document.createElement("small"); ds.style.display = "block"; ds.textContent = has ? S[k].desc : `在第 ${S.floor} 大關打倒守護者有機會掉落`;
+      const ds = document.createElement("small"); ds.style.display = "block"; ds.textContent = has ? S[k].desc : (S.mode?S.theme+" · ":"")+`在第 ${S.floor} 大關打倒守護者有機會掉落`;
       const st = document.createElement("small"); st.style.cssText = "display:block;margin-top:4px;color:" + (on ? "#7affc8" : "#c9b880"); st.textContent = !has ? "" : on ? `✔ 穿著（點一下脫下）` : `點一下穿上（${A.slots[k]}）`;
       c.append(nm, ds, st); if (has) c.onclick = () => { const nw = { ...(meta.wear || {}) }; for (const s of AR_SLOTS) if (!w[s]) delete nw[s]; if (on) delete nw[k]; else nw[k] = sid; save(nw); };
       else c.style.cursor = "default";
@@ -1145,4 +1148,4 @@ function charBody() {
 }
 addEventListener("keydown", (e) => { if (!HUB.modal || HUB.modal.dataset.k !== "char") return; if (e.key === "ArrowLeft") { HUB.ci--; HUB.buyArm = ""; charBody(); } if (e.key === "ArrowRight") { HUB.ci++; HUB.buyArm = ""; charBody(); } });
 
-export { diffAsk, glow, hubActive, hubDraw, hubOnState, hubOpen, hubRefresh, hubTick };
+export { modal, hubToast, farmOpen, diffAsk, glow, hubActive, hubDraw, hubOnState, hubOpen, hubRefresh, hubTick };

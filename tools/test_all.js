@@ -12,7 +12,7 @@ const step = (name, fn) => { process.stdout.write(`▶ ${name} … `); try { con
 step('src/ 與 game.js 一致', () => { execFileSync(process.execPath, [path.join(R, 'tools', 'build.js'), '--check'], { cwd: R, stdio: 'pipe' }) })
 step('戰鬥、操控、連線、繪製及進度回歸', () => {
   for (const file of ['room_regression_test.js', 'spawn_placement_test.cjs', 'save_retry_test.js', 'registration_test.js', 'defense_test.js',
-    'combat_regression_test.js', 'controls_regression_test.js', 'network_regression_test.js', 'abc_network_test.cjs', 'progress_regression_test.js', 'render_cache_test.js']) {
+    'combat_regression_test.js', 'controls_regression_test.js', 'network_regression_test.js', 'abc_network_test.cjs', 'progress_regression_test.js', 'd_decisions.cjs', 'render_cache_test.js']) {
     execFileSync(process.execPath, [path.join(R, 'tests', file)], { cwd: R, stdio: 'inherit' })
   }
 })
@@ -30,6 +30,10 @@ step('美術 atlas 是最新的（art/claude/atlas.json）', () => {
   if (bad.length) throw new Error(`有 ${bad.length} 張圖改過或新增但沒拼進 atlas（例：${bad.slice(0, 3).join('、')}）→ 跑 python -I tools/build_atlas.py`)
 })
 step('地圖生成測試', () => { execFileSync(process.execPath, [path.join(R, 'tests', 'gen_test.js')], { cwd: R, stdio: 'pipe', timeout: 300000 }) })
+step('關卡節奏、詛咒房標記與清房對照', () => {
+  execFileSync(process.execPath, [path.join(R, 'tests', 'spawn_placement_test.cjs'), '--tempo'], {cwd:R, stdio:'pipe', timeout:60000})
+  execFileSync(process.execPath, [path.join(R, 'tests', 'd_tempo_browser.cjs')], {cwd:R, stdio:'inherit', timeout:90000})
+})
 step('瀏覽器介面與多指操作', () => {
   execFileSync(process.execPath, [path.join(R, 'tests', 'browser_test.js')], { cwd: R, stdio: 'inherit', timeout: 180000 })
   execFileSync(process.execPath, [path.join(R, 'tests', 'moon_test.js')], { cwd: R, stdio: 'inherit', timeout: 90000 })

@@ -139,6 +139,25 @@ function drawBullets() {
   }
 }
 // ---------------------------------------------------------------- draw
+// 在已開啟的門旁標示下一間的風險，不蓋住門中間的玩家。
+function drawCurseDoor() {
+  if (!G.R.curseHint || G.R.depth !== 1 || !G.room.cleared || locked()) return;
+  for (const dir of Object.keys(G.room.doors)) {
+    const [dx, dy] = GEN.DIRS[dir];
+    const dest = G.floorMap.get(GEN.key(G.room.x + dx, G.room.y + dy));
+    if (!dest?.curse || dest.cleared) continue;
+    const x = dx ? (dx > 0 ? VW - 93 : 93) : VW / 2 + 112;
+    const y = dy ? (dy > 0 ? VH - 28 : 30) : VH / 2 - 72;
+    cx.save(); cx.translate(x, y);
+    cx.fillStyle = "#100e20"; cx.fillRect(-81,-16,162,32); cx.fillRect(-84,-13,168,26);
+    cx.fillStyle = "#cc8ef8"; cx.fillRect(-79,-14,158,2); cx.fillRect(-79,12,158,2);
+    cx.fillStyle = "#563373"; cx.fillRect(-81,-12,162,24);
+    cx.fillStyle = "#fff1ae"; cx.fillRect(-71,-8,4,10); cx.fillRect(-71,5,4,4);
+    cx.textAlign = "center"; cx.textBaseline = "middle"; cx.font = "14px Cubic11, sans-serif";
+    cx.fillStyle = "#fff2ff"; cx.fillText("詛咒房 · 撐過三波得寶箱", 7, 1, 136);
+    cx.restore();
+  }
+}
 function draw() {
   const F = DATA.floors[G.R.floor];
   cx.save();
@@ -154,6 +173,7 @@ function draw() {
   // 撕裂只套用在背景，避免造成敵彈、投影位置、血量和地圖的視覺誤差。
   if (G.R.floor === 5 && !CTRL.dimFlash && !G.lowFx && G.state === "play") anomDrawScreen();
   drawTorches();
+  drawCurseDoor();
   anomDrawUnder();   // 12-15 失序世界：碎片、時間區、裂縫、迴廊邊界
   if (gfxOn()) gfxDark(); // 12-05 畫面升級 A：地板變暗、光源挖亮（畫在怪物和子彈底下，戰鬥時一樣看得清楚）
   if (!lowVisuals()) drawAmbient(F);
@@ -176,6 +196,7 @@ function draw() {
   if (G.ME) withP(G.ME, drawPlayer);
   for (const p of G.PL) if (p.pet && here(p)) drawPet(p.pet);
   if (G.bloomK) courtLightPass();
+  G.forge?.draw(); G.titan?.rockets();
   drawFriendlyBullets();
   cx.shadowBlur = 0;
   anomDrawOver();   // 12-15 失序世界：迴廊影子、時間殘影
@@ -218,7 +239,7 @@ function draw() {
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
-  for (const e of G.enemies) drawEnemyWarning(e);
+  for (const e of G.enemies) {drawEnemyWarning(e);G.variety?.draw(e);}
   drawBullets();
   cx.restore();
   if (gfxOn()) gfxGrade();

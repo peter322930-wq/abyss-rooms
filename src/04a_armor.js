@@ -19,6 +19,16 @@ function armClean(w) { const o = {}; if (w && typeof w === "object") for (const 
 function armCounts(w) { const c = {}; for (const s of AR_SLOTS) if (w?.[s]) c[w[s]] = (c[w[s]] ?? 0) + 1; return c; }
 function armApply(p, wear) {
   const N = DATA.gear.n, w = armClean(wear), c = armCounts(w); p.arm = w;
+  if(w.head==="circuit")p.homing+=2;
+  const shield=Number(w.chest==="circuit")+(c.circuit>=3?2:0);
+  if(shield){p.maxShield+=shield;p.shield=p.maxShield;}
+  if(w.legs==="circuit")p.rollScale=1.1;
+  if(c.circuit>=2)p.rateMul*=1.1;
+  if(w.head==="night")p.crit=Math.min(DATA.caps.chance,p.crit+.05);
+  if(w.chest==="night"){p.hp=++p.maxHp;p.baseMaxHp++;}
+  if(w.legs==="night")p.speed*=1.08;
+  if(c.night>=2)p.dmgMul*=1.1;
+  if(c.night>=3)p.nightLife=true;
   if (w.head === "moss") { p.maxHp += N.moss.hp; p.hp = p.maxHp; p.baseMaxHp = (p.baseMaxHp ?? p.maxHp) + N.moss.hp; }
   if (w.chest === "moss") p.thorns = N.moss.thorns;
   if (w.legs === "moss") p.armSpore = 1;
@@ -37,16 +47,33 @@ function armApply(p, wear) {
 }
 function armName(id) { const [s, k] = String(id).split("."), S = DATA.gear.sets[s]; return S && S[k] ? `${S.name}・${S[k].name}` : id; }
 // ---------------------------------------------------------------- 掉落（07_enemies bossDown：這間的王全倒時叫一次；只有房主／單人在算）
-function armDrop() {
-  const R = G.R; if (!R || R.modRun || R.sandbox || NET.role === "guest" || !(R.floor >= 1 && R.floor <= 3)) return;
-  const A = DATA.gear, set = Object.keys(A.sets).find((k) => A.sets[k].floor === R.floor); if (!set) return;
+// 房主只同步各大關已通關次數，房客依自己的收藏判定。快照重送或跳號都不重抽。
+G.receiveArmor=(counts)=>{
+  const r=G.R;
+  if(NET.role!=="guest"||!r||r.statsDone||!Array.isArray(counts))return;
+  const seen=r.armorSeen??=[0,0,0];
+  for(let i=0;i<3;i++){
+    const total=counts[i];
+    if(!Number.isSafeInteger(total)||total<0||total>Math.max(1,Math.ceil(r.depth/3)))continue;
+    while(seen[i]<total){seen[i]++;armDrop(i+1);}
+  }
+};
+function armDrop(grant=0) {
+  const R=G.R,guest=NET.role==="guest",floor=guest?grant:R?.floor;
+  if(!R||R.modRun||R.sandbox||!(floor>=1&&floor<=3))return;
+  if(NET.role==="host"){
+    const marks=R.armorClears??=[0,0,0];
+    marks[floor-1]++;
+  }
+  const A = DATA.gear, keys=Object.keys(A.sets).filter(k=>A.sets[k].floor===floor);
+  const set=keys.find(k=>A.sets[k].mode===R.diff&&AR_SLOTS.some(s=>!armOwned(k,s)))||keys.find(k=>!A.sets[k].mode); if (!set) return;
   const miss = AR_SLOTS.filter((s) => !armOwned(set, s)); if (!miss.length) return;
   const ch = DF().ultra ? A.drop.ultra : miss.length === 3 ? A.drop.first : A.drop.chance;
   if (Math.random() >= ch) return;
   const slot = miss[Math.floor(Math.random() * miss.length)], id = set + "." + slot, S = A.sets[set];
   armGrant(id);
   const x = VW / 2 - 70, y = VH / 2 + 10;
-  G.pickups.push({ kind: "armor", id, x, y, r: 20 });
+  if(!guest)G.pickups.push({ kind: "armor", id, x, y, r: 20 });
   burst(x, y, S.col, 40); burst(x, y, "#ffffff", 16); G.shake = Math.max(G.shake, 6); SFX.pick?.();
   banner(`🛡 掉落盔甲：${armName(id)}！永久擁有，回大廳打開「衣櫃」穿上`);
   anaEv("armor", { a: "drop", id, d: R.diff });
@@ -133,6 +160,8 @@ const ARM_PLATE = {
   legs: [".hgggwwgggg.", ".mmaggggamm.", ".gaaaddaaag.", ".amd....dma.", ".gma....amg.", ".aam....maa.", ".gmd....dmg.", "gaad....daag"],
 };
 const ARM_CREST = {
+  circuit:[".w...aa...w.",".aa.hwwh.aa."],
+  night:["g..h....h..g","ma..haah..am"],
   moss: ["..a......h..", ".amh....amg."],
   frost: [".a...ww...a.", ".mh.haah.hm."],
   lava: ["h..........h", "ga........ag"],
@@ -147,7 +176,7 @@ function drawArmIcon(g, set, slot, x, y, px, ghost = false) {
     const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
     const rows = [...(slot === "head" ? ARM_CREST[set] : ["",""]), ...base];
     const colors = ghost ? { h:"#696179",g:"#5a5068",a:"#4d425c",m:"#3f394e",d:"#261f36",w:"#766981" }
-      : { h:"#fff4cd", g:"#dda765", a:S.col, m:S.dark, d:"#25303e", w:({moss:"#ceff99",frost:"#e5ffff",lava:"#ffdd52"})[set] };
+      : { h:"#fff4cd", g:"#dda765", a:S.col, m:S.dark, d:"#25303e", w:({moss:"#ceff99",frost:"#e5ffff",lava:"#ffdd52",circuit:"#deffff",night:"#ffaeca"})[set] };
     ctx.fillStyle = "#0b101e";
     for (let j=0;j<rows.length;j++) for (let i=0;i<rows[j].length;i++) if(rows[j][i] !== ".") {
       ctx.fillRect(i, j+1, 3, 1); ctx.fillRect(i+1, j, 1, 3);

@@ -15,6 +15,7 @@ const aiCache = new WeakMap();
 function aiCfg(d) { let c = aiCache.get(d); if (!c) { c = Object.assign({}, DATA.ai[d.ai], d.aiCfg); aiCache.set(d, c); } return c; }
 function updateEnemy(e, dt) {
   if (e.spawn > 0) { e.spawn -= dt; return; }
+  if(e.quakeT>0){e.quakeT-=dt;return;}
   e.t += dt; e.flash -= dt;
   e.freezeCd = (e.freezeCd ?? 0) - dt; e.slowT = (e.slowT ?? 0) - dt; e.hasteT = (e.hasteT ?? 0) - dt; e.reflT = (e.reflT ?? 0) - dt;
   e.bz = e.berserk && e.hp < e.maxHp * 0.4 ? 1 : 0;
@@ -249,13 +250,38 @@ function ghostTick(e, dt) {
   if (e.maxShield > 0 && e.shield < e.maxShield) { e.shRegen = (e.shRegen ?? 8) - dt; if (e.shRegen <= 0) { e.shRegen = 8; e.shield = e.maxShield; burst(e.x, e.y, "#7ad0ff", 16); } }
   if (e.magnet && e.spawn <= 0) for (const p of alivePL()) if (p.rollT <= 0) { const a = Math.atan2(e.y - p.y, e.x - p.x); move(p, Math.cos(a) * e.magnet * dt, Math.sin(a) * e.magnet * dt, "player"); }
 }
+// 只記錄系統模式的守護者寶箱。任務、詛咒與寶物房獎勵各自獨立。
+G.restoreChests=()=>{
+  const c=G.room;
+  if(!G.R?.sys||!c?.bossCount||!c.bossLoot)return;
+  for(const drop of c.bossLoot){
+    if(drop.opened||G.pickups.some(it=>it.bossBox===drop.id&&!it.gone))continue;
+    let best=Infinity,x=VW/2,y=VH/2;
+    for(let j=1;j<c.grid.length-1;j++)for(let i=1;i<c.grid[j].length-1;i++){
+      if(c.grid[j][i]!==0)continue;
+      const px=(i+.5)*T,py=(j+.5)*T;
+      const blocked=G.pickups.some(it=>["chest","portal","relic","weapon"].includes(it.kind)&&Math.hypot(it.x-px,it.y-py)<60);
+      const score=Math.hypot(px-drop.x,py-drop.y)+(blocked?1e4:0)+(Math.hypot(px-VW/2,py-VH/2-110)<85?1e4:0);
+      if(score<best){x=px;y=py;best=score;}
+    }
+    G.pickups.push({kind:"chest",x,y,r:22,bossBox:drop.id});
+  }
+  c.items=G.pickups;
+};
 function bossDown(e) {
   // 12-09 系統模式一間有 1～3 隻王：每隻倒下都給結晶，全部倒下才算清房（開門、傳送門、成長）
   // 12-13 主人：有幾隻王就要有幾個寶箱 → 前面倒下的王也在倒下的位置掉一個寶箱（以前只有最後一隻掉）
   const bossLeft = G.enemies.filter((q) => q.boss && !q.dead).length;
+  const tracked=G.R.sys&&G.room.bossCount;
+  if(tracked){
+    const loot=G.room.bossLoot??=[];
+    const count=Math.min(3,G.room.bossCount-bossLeft);
+    while(loot.length<count)loot.push({id:loot.length+1,x:e.x,y:e.y});
+    G.restoreChests();
+  }
   if (bossLeft > 0) {
     stAdd("bosses");
-    { let x = clamp(e?.x ?? VW / 2, 2 * T, VW - 2 * T), y = clamp(e?.y ?? VH / 2, 2 * T, VH - 2 * T); if (Math.hypot(x - VW / 2, y - (VH / 2 + 110)) < 70) y -= 80;   /* 別壓在之後的傳送門上 */
+    if(!tracked){ let x = clamp(e?.x ?? VW / 2, 2 * T, VW - 2 * T), y = clamp(e?.y ?? VH / 2, 2 * T, VH - 2 * T); if (Math.hypot(x - VW / 2, y - (VH / 2 + 110)) < 70) y -= 80;   /* 別壓在之後的傳送門上 */
       const tx = Math.floor(x / T), ty = Math.floor(y / T); if (G.room.grid?.[ty]?.[tx] !== 0) { x = VW / 2 - 40 * bossLeft - 40; y = VH / 2; }   /* 倒在障礙物上就改放中間 */
       G.pickups.push({ kind: "chest", x, y, r: 22 }); }
     const n = Math.round((3 + G.R.floor * 2) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1));
@@ -264,12 +290,14 @@ function bossDown(e) {
     return;
   }
   G.room.cleared = true; stAdd("bosses"); if (G.R.diff === "doom") stAdd("doomBosses");   // 12-01 終焉成就
+  if(G.R.floor<=3)stAdd("guardRooms");
+  G.forge?.loot(e,true);
   farmSeedRoll(true);   // 12-18 田園：打倒大關的王必掉作物種子，有機率掉靈花種子
   if (G.room.lore?.where === "boss") lorePlace(G.room, VW / 2 - 110, VH / 2 + 110);   // 12-13 修：這行以前被上面的註解吃掉，Boss 房的傳說碎片（9、10 號）拿不到
   const n = Math.round((3 + G.R.floor * 2 + (G.R.floor === 4 ? DATA.ghost.reward : 0)) * G.R.mult * (G.R.endless ? 1 + 0.25 * G.R.loop : 1) * (altarOn() ? DATA.altar.bossCry : 1));   // 12-02 貪婪祭壇 Boss 結晶 ×2
   G.R.crystals += n; G.texts.push({ x: VW / 2, y: VH / 2 - 40, t: `+${n} 💎`, c: "#7ae8ff", life: 2 });
   if (CTRL.feel) { const F = DATA.feel.boss; G.shake = Math.max(G.shake, F.shake); G.hitstop = Math.max(G.hitstop, F.stop); G.whiteFx = F.white; }   /* 12-03 打擊感：Boss 倒下大震＋慢動作＋白閃 */
-  G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
+  if(!tracked)G.pickups.push({ kind: "chest", x: VW / 2 + 40, y: VH / 2, r: 22 });
   G.pickups.push({ kind: "portal", x: VW / 2, y: VH / 2 + 110, r: 26 });
   banner(`${DATA.bosses[G.R.floor].name} 被擊倒了！`);
   armDrop();   // 12-13 三套大關盔甲：一二三關的王倒下時判定掉落（掉了的話橫幅會蓋掉上面那行）

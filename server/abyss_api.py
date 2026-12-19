@@ -44,7 +44,23 @@ def _board_load():
     if b.get("week") != _week_key():
         b = {"week": _week_key(), "normal": {}, "endless": {}}
     b.setdefault("sys", {}); b.setdefault("sysl", {})   # 12-09 系統模式：結晶榜、輪數榜
+    b.setdefault("rift", {})   # 12-16 失序世界榜：打倒「不存在之物」時的層數
     return b
+
+
+def _rift_key(kv):   # 12-16 失序世界榜排序：層數深 → 難度高（DIFF_MUL）→ 這局花的時間短 → 早上榜
+    v = kv[1]
+    return (-v["depth"], -DIFF_MUL.get(v.get("diff"), 1.0), v.get("took", 0), v["at"])
+
+
+# 12-15 主人：本週「打倒最深的幽幽之王／不存在之物」紀錄被刷新時，全服廣播（玩家的遊戲每 15 秒問一次 news，畫面上淡入淡出）
+NEWS, NEWS_MAX, NEWS_TTL_MS = [], 30, 120000
+def _news_push(kind, name, depth):
+    now_ms = int(time.time() * 1000)
+    if NEWS and NEWS[-1]["id"] >= now_ms:
+        now_ms = NEWS[-1]["id"] + 1
+    NEWS.append({"id": now_ms, "kind": kind, "name": name, "depth": int(depth)})
+    NEWS[:] = NEWS[-NEWS_MAX:]
 
 
 def _board_save(b):
@@ -141,9 +157,176 @@ def _merch_state(m):
     s = m.get("merch") if isinstance(m.get("merch"), dict) else {}
     day = _day_key()
     got = [x for x in (s.get("got") or []) if isinstance(x, int)] if s.get("day") == day else []
-    bag = [{"k": x.get("k"), "id": x.get("id")} for x in (s.get("bag") or []) if isinstance(x, dict)][:MERCH_BAG_MAX]
+    bag = [dict({"k": x.get("k"), "id": x.get("id")}, **({"a": 1} if x.get("a") else {})) for x in (s.get("bag") or []) if isinstance(x, dict)][:MERCH_BAG_MAX]   # 12-18 a＝靈花祭壇換來的
     return {"day": day, "got": got, "bag": bag}
 
+
+# ---- 12-18 田園（階段 B）：種子只從打怪來（結算時依真的打到的層數設上限）；種下的時間記在這裡，收成時用伺服器的時鐘檢查長好了沒。
+# FARM 要跟 data.js 的 farm 一模一樣（node tools/check_data.js 會比對；寫成 JSON 能讀的樣子）
+FARM = {
+    "start": 4, "max": 10, "cost": [500, 800, 1200, 1800, 2500, 3500], "gift": {"bell": 2, "grain": 2}, "altarMax": 1,
+    "drop": {"room": 0.12, "boss": 1, "spirit": 0.3}, "runCap": {"crop": 4, "spirit": 1},
+    "crops": {
+        "bell": {"floor": 1, "grow": 600, "yield": 2}, "grain": {"floor": 1, "grow": 900, "yield": 2},
+        "crystal": {"floor": 2, "grow": 900, "yield": 2}, "frost": {"floor": 2, "grow": 1200, "yield": 2},
+        "mush": {"floor": 3, "grow": 1200, "yield": 2}, "pepper": {"floor": 3, "grow": 1500, "yield": 2},
+        "smoss": {"floor": 1, "grow": 1800, "yield": 1, "spirit": 1, "pool": [2]},
+        "sfrost": {"floor": 2, "grow": 2700, "yield": 1, "spirit": 1, "pool": [1]},
+        "slava": {"floor": 3, "grow": 3600, "yield": 1, "spirit": 1, "pool": [1, 2]}
+    },
+    "dishMax": 99,
+    "dishes": {
+        "soup": {"need": {"bell": 2, "grain": 1}}, "bread": {"need": {"grain": 3}}, "salad": {"need": {"crystal": 2, "bell": 1}},
+        "jelly": {"need": {"frost": 2, "crystal": 1}}, "stew": {"need": {"mush": 2, "grain": 1}}, "fry": {"need": {"pepper": 2, "mush": 1}},
+        "plate": {"need": {"bell": 1, "grain": 1, "crystal": 1, "frost": 1, "mush": 1, "pepper": 1}}
+    }
+}
+FARM_INV_MAX = 9999
+def _farm_state(m):
+    f = m.get("farm") if isinstance(m.get("farm"), dict) else {}
+    cr = FARM["crops"]
+    op_ = max(FARM["start"], min(FARM["max"], _int(f.get("open"), FARM["start"], FARM["max"])))
+    src = f.get("plots") if isinstance(f.get("plots"), list) else []
+    plots = []
+    for i in range(FARM["max"]):
+        p = src[i] if i < len(src) else None
+        ok_ = isinstance(p, dict) and p.get("c") in cr and i < op_ and isinstance(p.get("t"), int) and 0 < p["t"] < 2 ** 40   # 時間壞掉的不算（不然會變成馬上能收）
+        plots.append({"c": p["c"], "t": p["t"]} if ok_ else None)
+    inv = lambda d: {k: _int(v, 0, FARM_INV_MAX) for k, v in (d or {}).items() if k in cr and _int(v, 0, FARM_INV_MAX) > 0} if isinstance(d, dict) else {}
+    ds = FARM["dishes"]
+    dish = {k: _int(v, 0, FARM["dishMax"]) for k, v in (f.get("dish") or {}).items() if k in ds and _int(v, 0, FARM["dishMax"]) > 0} if isinstance(f.get("dish"), dict) else {}
+    eat = f.get("eat") if f.get("eat") in dish else ""   # 12-18 階段 C：下一局要帶的料理（沒有存貨就自動取消）
+    return {"open": op_, "plots": plots, "seeds": inv(f.get("seeds")), "bag": inv(f.get("bag")), "gift": 1 if f.get("gift") else 0, "dish": dish, "eat": eat}
+def _farm_add(inv, k, n):
+    inv[k] = min(FARM_INV_MAX, int(inv.get(k, 0)) + n)
+def _farm_harvest(fs, i, now):
+    p = fs["plots"][i]
+    if not p:
+        return False
+    c = FARM["crops"][p["c"]]
+    if now - p["t"] < c["grow"]:
+        return False
+    _farm_add(fs["bag"], p["c"], c["yield"])
+    if not c.get("spirit"):
+        _farm_add(fs["seeds"], p["c"], 1)   # 一般作物收成時還一顆種子（田不會斷種）；靈花只能再去打王拿
+    fs["plots"][i] = None
+    return True
+def _farm_run_seeds(sd, depth_ok, daily):
+    """結算帶回的種子：每打到 1 層最多 runCap.crop 顆作物＋runCap.spirit 朵靈花種子，種類只能是打到過的關卡的"""
+    if daily or not isinstance(sd, dict):
+        return {}
+    top, out, nc, ns = min(3, max(1, depth_ok)), {}, 0, 0
+    capc, caps = depth_ok * FARM["runCap"]["crop"], depth_ok * FARM["runCap"]["spirit"]
+    for k, v in sd.items():
+        c = FARM["crops"].get(k)
+        if not c or c["floor"] > top:
+            continue
+        v = _int(v, 0, 999)
+        if c.get("spirit"):
+            v = min(v, caps - ns); ns += v
+        else:
+            v = min(v, capc - nc); nc += v
+        if v > 0:
+            out[k] = v
+    return out
+
+
+# 工坊。配方與 data.js 校驗，動作只接受種類與索引。時間、庫存、首殺由帳號計算。
+FORGE = {"halo":{"kind":"weapon","gear":12,"core":1,"grain":1,"sec":300},"mortar":{"kind":"weapon","gear":22,"core":2,"mush":1,"sec":600},"quake":{"kind":"weapon","gear":30,"core":3,"pepper":1,"sec":900},"wolf":{"kind":"mount","gear":35,"core":3,"frost":2,"sec":1200},"titan":{"kind":"mech","gear":60,"core":5,"crystal":2,"sec":1800}}
+def _forge(m):
+    raw = m.get("forge")
+    raw = raw if isinstance(raw, dict) else {}
+    def owned(key, keys):
+        d = raw.get(key)
+        return {k: 1 for k in keys if isinstance(d, dict) and d.get(k)}
+    s = {k: _int(raw.get(k), 0, 9999) for k in ("gear", "core", "sand")}
+    s["plans"], s["made"] = owned("plans", FORGE), owned("made", FORGE)
+    s["plans"].update(s["made"])
+    s["cooked"] = owned("cooked", FARM["dishes"])
+    s["cooked"].update({k: 1 for k in _farm_state(m)["dish"]})
+    s["first"] = owned("first", ("1","2","3","4"))
+    j = raw.get("job")
+    s["job"] = j if isinstance(j,dict) and j.get("id") in FORGE and isinstance(j.get("end"),int) else None
+    for kind in ("weapon","mount","mech"):
+        k = raw.get(kind)
+        s[kind] = k if isinstance(k,str) and k in s["made"] and FORGE[k]["kind"] == kind else ""
+    return s
+
+def _forge_act(m, d, now):
+    now = int(now)
+    s, f = _forge(m), _farm_state(m)
+    op, k = d.get("act"), d.get("id")
+    if not isinstance(k, str) or (op != "grow" and k not in FORGE):
+        return False
+    j = s["job"]
+    if op == "craft":
+        if j or k not in s["plans"] or k in s["made"]:
+            return False
+        for c, n in FORGE[k].items():
+            if c in ("kind", "sec"):
+                continue
+            inv = s if c in ("gear", "core") else f["bag"]
+            if inv.get(c, 0) < n:
+                return False
+            inv[c] -= n
+            if not inv[c] and inv is f["bag"]:
+                del inv[c]
+        s["job"] = {"id": k, "end": now + FORGE[k]["sec"]}
+    elif op == "collect" and j and j["id"] == k and now >= j["end"]:
+        s["made"][k] = 1
+        s["job"] = None
+    elif op == "equip" and k in s["made"]:
+        kind = FORGE[k]["kind"]
+        s[kind] = "" if s[kind] == k else k
+    elif op == "rush" and s["sand"] and j and j["id"] == k and now < j["end"]:
+        s["sand"] -= 1
+        s["job"] = {"id":k, "end":max(now, j["end"]-300)}
+    elif op == "grow" and s["sand"]:
+        i = d.get("plot")
+        if type(i) is not int or not 0 <= i < f["open"] or not f["plots"][i]:
+            return False
+        p = f["plots"][i]
+        if now >= p["t"] + FARM["crops"][p["c"]]["grow"]:
+            return False
+        s["sand"] -= 1
+        p["t"] -= 300
+    else:
+        return False
+    m["forge"], m["farm"] = s, f
+    return True
+
+def _forge_rewards(m, r, st, took, depth, ghost):
+    if r.get("daily") or r.get("diff") == "ultra" or r.get("mod") or took < 8:
+        return
+    s = _forge(m)
+    depth = min(depth, 999 if r.get("endless") else 3)
+    # 不接受前端指定物資或已取得的藍圖。只取經局號、時間、樓層限制的戰績。
+    kills = _int(st.get("kills"), 0, min(depth*110, int(took)*6))
+    elite = _int(st.get("elites"), 0, min(kills, depth*18))
+    bosses = _int(st.get("bosses"), 0, min(depth + depth//3, int(took)//8))
+    # 同房的多隻守護者只結算一次。幽幽之王另計，不可充當下一層的守護者。
+    legacy_ghost = int(3 <= ghost <= depth and ghost%3 == 0 and bosses >= 4)
+    ghosts = _int(st.get("ghostKills", legacy_ghost), 0, min(depth//3, bosses//4))
+    fallback = min(depth-1, bosses-ghosts) if r.get("sys") else bosses-ghosts
+    cleared = _int(st.get("guardRooms", fallback), 0, min(depth, bosses-ghosts))
+    levels = [1+i%3 for i in range(cleared)]
+    levels += [4]*min(ghosts, cleared//3)
+    roll = lambda p: secrets.randbelow(10000) < p
+    n = min(kills-elite, depth*70)
+    s["gear"] = min(9999,s["gear"] + min(64*depth,5*len(levels)+3*elite+sum(roll(4200) for _ in range(n))))
+    s["core"] = min(9999,s["core"] + min(6*depth,len(levels)+sum(roll(2500) for _ in range(elite))))
+    s["sand"] = min(9999,s["sand"] + sum((0,1,2,3,5)[lv] for lv in levels))
+    if r.get("ordinal",0)>3:
+        count = 0
+        for lv in levels:
+            if str(lv) not in s["first"] or roll(3800):
+                count += 1
+            s["first"][str(lv)] = 1
+        count += sum(roll(450) for _ in range(elite)) + sum(roll(30) for _ in range(n))
+        pool = [k for k in FORGE if k not in s["plans"]]
+        for _ in range(min(len(pool),count,depth*2)):
+            s["plans"][pool.pop(secrets.randbelow(len(pool)))] = 1
+    m["forge"] = s
 
 def _board_view(b, acct=None):
     out = {"week": b["week"]}
@@ -158,6 +341,10 @@ def _board_view(b, acct=None):
         out[kind] = [{"name": _disp_name(k, DB["acct"].get(k)), "got": v["got"], "loops": v["loops"], "depth": v["depth"], "me": k == acct} for k, v in rows[:BOARD_TOP]]
         if acct:
             out[kind + "Rank"] = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
+    rows = sorted(b.get("rift", {}).items(), key=_rift_key)   # 12-16 失序世界榜
+    out["rift"] = [{"name": _disp_name(k, DB["acct"].get(k)), "depth": v["depth"], "diff": v.get("diff", ""), "took": v.get("took", 0), "me": k == acct} for k, v in rows[:BOARD_TOP]]
+    if acct:
+        out["riftRank"] = next((i + 1 for i, (k, _) in enumerate(rows) if k == acct), 0)
     out.update(_daily_view(acct))   # 12-03 每日挑戰
     return out
 LOG_FILE = os.environ.get("ABYSS_LOG", "/root/webmap/abyss_api.log")
@@ -205,6 +392,8 @@ def rubies_of(m):
               chars=sum(1 for k, v in (m.get("chars") or {}).items() if v and CHARS.get(k)), upTotal=sum(int(v) for v in (m.get("up") or {}).values()),
               gossip=bin(int(st.get("gmask", 0))).count("1"))
     st.update({"codex" + k.upper(): len((m.get("codex") or {}).get(k) or []) for k in CODEX_N})   # 12-02 收藏圖鑑成就
+    collection = _forge(m)
+    st.update(cookBook=len(collection["cooked"]), planBook=len(collection["plans"]))
     got =sum(1 for stat, need in _ach_defs() if st.get(stat, 0) >= need)
     return max(0, got - int(m.get("rubySpent", 0)))
 # per-run stat caps: lambda took_seconds, depth -> max the run can add (generous - only stops nonsense; rubies are not spent on anything yet)
@@ -219,16 +408,17 @@ STAT_CAP = {"time": lambda t, d: t + 30, "kills": lambda t, d: t * 6 + 50, "elit
             # 12-01 終焉難度成就
             "doomRuns": lambda t, d: 1, "doomBosses": lambda t, d: d + 1, "doomTps": lambda t, d: t + 10, "doomKills": lambda t, d: t * 6 + 50,
             "doomExtract": lambda t, d: 1, "doomWins": lambda t, d: 1, "doomMana": lambda t, d: 1, "doomDeep10": lambda t, d: 1, "doomGhost": lambda t, d: d // 3 + 1,
-            "sweeps": lambda t, d: t * 4 + 20}   # 12-02 sweeps＝神器•掃帚擊飛次數
+            "sweeps": lambda t, d: t * 4 + 20,
+            "riftEnters": lambda t, d: 1, "riftCores": lambda t, d: 1, "riftClears": lambda t, d: 1, "riftReal": lambda t, d: 1}   # 12-15 失序世界成就（一局最多進一次）   # 12-02 sweeps＝神器•掃帚擊飛次數
 CHARS = {"rookie": 0, "walker": 15, "firex": 15, "druid": 15, "priest": 15}   # 12-04 新增牧師
 ARTIFACTS = {"broom": 1000, "portalgun": 1000, "jetpack": 1000, "gravcannon": 1000, "wallgun": 1000}   # 12-07 加違建槍   # 12-05 加引力干涉炮   # 12-04 加傳送槍、反重力推進器   # 12-02 神器：大廳用結晶買斷（data.js artifacts 要同步）
 # 12-13 主人：附魔台第一批（data.js ench 要同步）。價格：第 l 級（0 起）升到 l+1 ＝ round(1000 × 10000^(l/254))，第 1 級 1000、第 255 級 1000 萬
-ENCH = ("sharp", "prot", "quick", "light", "mend", "smite", "bane", "crit", "fire", "thorns", "multi", "swift", "unbreak")   # 12-13 batch 2
+ENCH = ("sharp", "prot", "quick", "light", "mend", "smite", "bane", "crit", "fire", "thorns", "multi", "swift", "unbreak", "thunder", "shotward", "blastward", "flameward", "ocean", "lure", "seek", "tide", "fate", "evade")   # 12-13 batch 2
 ENCH_MAX, ENCH_BASE, ENCH_TOP = 255, 1000, 10000000
 def _ench_cost(l):
     return int(math.floor(ENCH_BASE * (ENCH_TOP / ENCH_BASE) ** (l / (ENCH_MAX - 1)) + 0.5))
 
-ARMOR = {"moss": 1, "frost": 2, "lava": 3}   # 12-13 三套大關盔甲：套裝 -> 哪一大關的王掉（data.js gear.sets.*.floor 要同步）
+ARMOR = {"circuit": 3, "night": 3, "moss": 1, "frost": 2, "lava": 3}   # 12-13 三套大關盔甲：套裝 -> 哪一大關的王掉（data.js gear.sets.*.floor 要同步）
 ARMOR_SLOTS = ("head", "chest", "legs")
 ARMOR_MIN_S = 10          # 打到第 f 大關的王最少要 f×這麼多秒（究極簡單很快，所以放很寬，只擋寫程式直接送）
 CODEX_N = {"w": 60, "a": 20, "r": 80, "e": 80, "b": 10}   # 12-02 收藏圖鑑每類最多記幾個（防灌爆）
@@ -321,6 +511,8 @@ def _public(a):
     out["sysHold"] = sum(int(v.get("hold", 0) or 0) for v in (a.get("runs") or {}).values() if v.get("sys"))   # 12-09 系統模式扣押中的結晶
     out["bestSys"] = int(m.get("bestSys", 0) or 0)
     out["merch"] = _merch_state(m)   # 12-07 流浪商人：今天買過哪幾樣、包包裡還沒用的貨
+    out["farm"] = dict(_farm_state(m), now=int(time.time()))   # 12-18 田園（now＝伺服器時間，畫面用它算還要多久長好）
+    out["forge"] = _forge(m)
     return out
 
 
@@ -339,7 +531,7 @@ def run_cap(depth, diff, endless):
         extra = 10 + 4 * (2 if diff in ("hell", "doom", "sys") else 1)      # elite crystals + curse rooms
         if diff == "sys":   # 12-09 系統模式：每關最多 3 隻王各掉一次、每輪必打幽幽之王、每關一個系統任務（最多 8 顆）
             extra += (2 * (3 + 2 * f) + 8 + (21 if f == 3 else 0)) * (1 + 0.25 * loop)
-        total += (rooms + extra) * mul * (1.4 ** (d - 1))
+        total += (rooms + extra) * mul * (1.7 ** (d - 1))
     # 12-01 主人同意：放寬成 3 倍。11-29 訂的公式沒算到後來加的結晶來源（菁英、幽幽之王、依強度加成、藍量…），
     # 正常玩家被砍到（記錄裡 5 局 got 比 cap 多 4%～25%）；3 倍仍擋得住灌幾百倍的作弊。
     return int(total * CAP_MUL) + 10
@@ -439,6 +631,11 @@ def handle(h, path):
                 v["myName"] = a0.get("name", "")
                 v["myDefault"] = _disp_name(acct0, None)
             return h.json_out(200, {"ok": True, **v})
+
+        if op == "news":   # 12-15 全服廣播：since＝上次拿到的 now；第一次（since=0）只回 now，不補舊的
+            since, now_ms = _int(d.get("since"), 0, 10 ** 15), int(time.time() * 1000)
+            ev = [e for e in NEWS if e["id"] > since and now_ms - e["id"] < NEWS_TTL_MS] if since else []
+            return h.json_out(200, {"ok": True, "now": now_ms, "ev": ev})
 
         if op == "profile":   # 12-04 玩家社區：用名字查公開的個人資料（不用帳號、不回帳號碼）
             key = _name_key(str(d.get("name", "")).strip())
@@ -578,6 +775,101 @@ def handle(h, path):
             _log("merch", ip, acct, slot, it["id"], it["price"], m["crystals"])
             return h.json_out(200, {"ok": True, "meta": _public(a)})
 
+        if op == "forge":
+            if _limited(acct, "forge", 400, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            if not _forge_act(m, d, now):
+                return h.json_out(400, {"error": "操作未完成，請確認材料與進度", "meta": _public(a)})
+            _save()
+            return h.json_out(200, {"ok": True, "meta": _public(a)})
+        if op == "farm":   # 12-18 田園：送來的只有「做什麼、第幾塊田、哪一種」，時間和數量都由這裡算
+            if _limited(acct, "farm", 400, 3600):
+                return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
+            fs, act, cr = _farm_state(m), d.get("act"), FARM["crops"]
+            i = _int(d.get("plot"), -1, FARM["max"])
+            c = d.get("c") if d.get("c") in cr else None
+            got = 0
+            if act == "gift":
+                if fs["gift"]:
+                    return h.json_out(400, {"error": "新手種子已經領過了", "meta": _public(a)})
+                for k_, v_ in FARM["gift"].items():
+                    _farm_add(fs["seeds"], k_, v_)
+                fs["gift"] = 1
+            elif act == "plant":
+                if not (0 <= i < fs["open"]) or not c:
+                    return h.json_out(400, {"error": "這塊田還沒開墾", "meta": _public(a)})
+                if fs["plots"][i]:
+                    return h.json_out(400, {"error": "這塊田已經種了東西", "meta": _public(a)})
+                if fs["seeds"].get(c, 0) < 1:
+                    return h.json_out(400, {"error": "沒有這種種子了", "meta": _public(a)})
+                fs["seeds"][c] -= 1
+                if not fs["seeds"][c]:
+                    del fs["seeds"][c]
+                fs["plots"][i] = {"c": c, "t": now}
+            elif act == "harvest":   # plot＝-1：收全部長好的
+                for j in (range(fs["open"]) if i < 0 else [i]):
+                    if 0 <= j < fs["open"] and _farm_harvest(fs, j, now):
+                        got += 1
+                if not got:
+                    return h.json_out(400, {"error": "還沒長好", "meta": _public(a)})
+            elif act == "open":
+                n_ = fs["open"] - FARM["start"]
+                if fs["open"] >= FARM["max"]:
+                    return h.json_out(400, {"error": "田都開墾完了", "meta": _public(a)})
+                cost = FARM["cost"][n_]
+                if m["crystals"] < cost:
+                    return h.json_out(400, {"error": "結晶不足", "meta": _public(a)})
+                m["crystals"] -= cost
+                fs["open"] += 1
+            elif act == "altar":   # 靈花換一個遺物，放進流浪商人的包包（下一局開場帶上）
+                rid_ = d.get("id")
+                if not c or not cr[c].get("spirit") or fs["bag"].get(c, 0) < 1:
+                    return h.json_out(400, {"error": "倉庫裡沒有這種靈花", "meta": _public(a)})
+                if not any(rid_ in MERCHANT[k_][2] for k_ in cr[c]["pool"] if MERCHANT[k_][0] == "r"):
+                    return h.json_out(400, {"error": "這朵靈花換不到這個遺物", "meta": _public(a)})
+                st_ = _merch_state(m)
+                if len(st_["bag"]) >= MERCH_BAG_MAX:
+                    return h.json_out(400, {"error": "包包滿了，先去冒險用掉再來", "meta": _public(a)})
+                if sum(1 for x in st_["bag"] if x.get("a")) >= FARM["altarMax"]:
+                    return h.json_out(400, {"error": "包包裡已經有一個祭壇換的遺物了，先去冒險用掉再來", "meta": _public(a)})
+                fs["bag"][c] -= 1
+                if not fs["bag"][c]:
+                    del fs["bag"][c]
+                st_["bag"].append({"k": "r", "id": rid_, "a": 1})
+                m["merch"] = st_
+            elif act == "cook":   # 12-18 階段 C 料理鍋：用倉庫的作物煮 n 份（一次最多 10 份）
+                dk = d.get("id") if d.get("id") in FARM["dishes"] else None
+                n_ = _int(d.get("n"), 1, 10)
+                if not dk:
+                    return h.json_out(400, {"error": "不認得的料理", "meta": _public(a)})
+                need = FARM["dishes"][dk]["need"]
+                n_ = min(n_, FARM["dishMax"] - fs["dish"].get(dk, 0))
+                if n_ < 1:
+                    return h.json_out(400, {"error": "這道料理放滿了", "meta": _public(a)})
+                if any(fs["bag"].get(k_, 0) < v_ * n_ for k_, v_ in need.items()):
+                    return h.json_out(400, {"error": "材料不夠", "meta": _public(a)})
+                for k_, v_ in need.items():
+                    fs["bag"][k_] -= v_ * n_
+                    if not fs["bag"][k_]:
+                        del fs["bag"][k_]
+                fs["dish"][dk] = fs["dish"].get(dk, 0) + n_
+                got = n_
+            elif act == "eat":   # 下一局要帶哪一道（空字串＝不帶）
+                dk = d.get("id") or ""
+                if dk and fs["dish"].get(dk, 0) < 1:
+                    return h.json_out(400, {"error": "沒有這道料理", "meta": _public(a)})
+                fs["eat"] = dk
+            else:
+                return h.json_out(400, {"error": "不認得的項目"})
+            if act == "cook":
+                collection = _forge(m)
+                collection["cooked"][dk] = 1
+                m["forge"] = collection
+            m["farm"] = fs
+            _save()
+            _log("farm", acct, act, i, c or d.get("id", ""), got, m["crystals"])
+            return h.json_out(200, {"ok": True, "got": got, "meta": _public(a)})
+
         if op == "survey":   # 12-05 新手問卷：答案只當紀錄；不管答什麼都送 SURVEY_GIFT（每個帳號一次）
             if _limited(ip, "survey", 6, 3600):
                 return h.json_out(429, {"error": "太頻繁了，請稍後再試"})
@@ -667,6 +959,9 @@ def handle(h, path):
                 if not dn or int(dn.get("depth", 0)) < ARMOR[st_]:
                     return h.json_out(400, {"error": "這一局沒有在伺服器登記", "meta": _public(a)})
                 took = int(dn.get("took", 0))
+            required_mode = {"circuit":"sys", "night":"doom"}.get(st_)
+            if required_mode and (r or dn).get("diff") != required_mode:
+                return h.json_out(400, {"error":"盔甲模式不符", "meta":_public(a)})
             if took < ARMOR_MIN_S * ARMOR[st_]:
                 _log("armor_fast", acct, "%s took=%d" % (pid, took))
                 return h.json_out(400, {"error": "這一局太快了，盔甲沒有登記", "meta": _public(a)})
@@ -695,7 +990,7 @@ def handle(h, path):
                 del runs[min(old_, key=lambda r: runs[r]["t"])]
             rid = secrets.token_hex(8)
             diff = d.get("diff") if diff_ok(m, d.get("diff")) else ("hell" if d.get("diff") not in DIFF_MUL or d.get("diff") in DIFF_UNLOCK else "normal")   # unknown (multiplayer guest) -> generous; 終焉沒解鎖的（例如當別人的隊友）照地獄算
-            runs[rid] = {"t": now, "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}   # 12-03 主人改：究極簡單可以開無盡（結算時不給結晶）
+            runs[rid] = {"t": now, "ordinal": m.get("runs",0)+1, "mod": bool(d.get("mod")), "diff": diff, "endless": bool(d.get("endless")), "mana": bool(d.get("mana"))}   # 12-03 主人改：究極簡單可以開無盡（結算時不給結晶）
             if d.get("daily") and diff == "normal" and not runs[rid]["endless"] and not runs[rid]["mana"]:   # 12-03 每日挑戰只認普通難度、非無盡、非藍量
                 runs[rid]["daily"] = _day_key(now)
             if d.get("merch") and not runs[rid].get("daily"):   # 12-07 流浪商人：包包裡的貨這一局用掉（每日挑戰不帶，所以不清）
@@ -703,6 +998,16 @@ def handle(h, path):
                 if isinstance(ms_, dict) and ms_.get("bag"):
                     runs[rid]["merch"] = len(ms_["bag"])
                     ms_["bag"] = []
+            if d.get("dish") and not runs[rid].get("daily"):   # 12-18 階段 C：帶的料理這一局吃掉（每日挑戰不帶）
+                fs_ = _farm_state(m)
+                if fs_["eat"] and fs_["dish"].get(fs_["eat"], 0) > 0:
+                    m["forge"] = _forge(m)
+                    runs[rid]["dish"] = fs_["eat"]
+                    fs_["dish"][fs_["eat"]] -= 1
+                    if not fs_["dish"][fs_["eat"]]:
+                        del fs_["dish"][fs_["eat"]]
+                        fs_["eat"] = ""
+                    m["farm"] = fs_
             hold = 0
             if diff == "sys":   # 12-09 系統模式：一定是無盡、不算藍量和每日；帳號現有的結晶先扣押，那一局成功撤離才還（倒下、放棄、過期都不還）
                 for old_rid in [r for r, v in runs.items() if v.get("sys") and r != rid]:   # 還有沒打完的系統局＝放棄它
@@ -757,6 +1062,13 @@ def handle(h, path):
                 if v:
                     ms[k] = ms.get(k, 0) + min(v, int(capf(took, depth_ok)))
             ms["gmask"] = ms.get("gmask", 0) | (_int(st.get("gmask"), 0, 255))
+            _forge_rewards(m, r, st, took, depth_ok, _int(d.get("ghostD"), 0, 999))
+            seeds_got = _farm_run_seeds(d.get("seeds"), depth_ok, bool(r.get("daily")))   # 12-18 田園：這局撿到的種子（依真的打到的層數設上限）
+            if seeds_got:
+                fs_ = _farm_state(m)
+                for k_, v_ in seeds_got.items():
+                    _farm_add(fs_["seeds"], k_, v_)
+                m["farm"] = fs_
             cxin = d.get("codex") if isinstance(d.get("codex"), dict) else {}   # 12-02 收藏圖鑑：只收合法格式的 id，每類有上限
             cx = m.setdefault("codex", {})
             for k, lim in CODEX_N.items():
@@ -803,6 +1115,33 @@ def handle(h, path):
                     sysl_rank = next((i + 1 for i, (k, _) in enumerate(r2) if k == acct), 0)
             except Exception as e:
                 _log("board_fail", acct, str(e)[:120])
+            rec_g = rec_r = False
+            rift_rank = 0
+            try:   # 12-15 本週打倒最深的幽幽之王／不存在之物（層數＝打倒那時的層數，一定是 3 的倍數且不超過這局的層數）；刷新就全服廣播
+                gd, rd = _int(d.get("ghostD"), 0, 999), _int(d.get("riftD"), 0, 999)
+                gd = gd if 3 <= gd <= depth_ok and gd % 3 == 0 else 0
+                rd = rd if 3 <= rd <= gd and rd % 3 == 0 else 0   # 不存在之物一定在幽幽之王之後
+                if (gd or rd) and not ultra:
+                    b = _board_load(); br = b.setdefault("bossRec", {})
+                    for kind, dep in (("ghost", gd), ("rift", rd)):
+                        old = br.get(kind)
+                        if dep and (not old or dep > old["depth"]):
+                            br[kind] = {"acct": acct, "depth": dep, "at": int(now)}
+                            _news_push(kind, _disp_name(acct, a), dep)
+                            if kind == "ghost":
+                                rec_g = True
+                            else:
+                                rec_r = True
+                    if rd:   # 12-16 失序世界榜：每個帳號每週留最好的一次（層數深 → 難度高 → 時間短）
+                        o3 = b["rift"].get(acct)
+                        nrec = {"depth": rd, "diff": r["diff"], "took": int(took), "at": int(now)}
+                        if not o3 or _rift_key((acct, nrec)) < _rift_key((acct, o3)):
+                            b["rift"][acct] = nrec
+                        rift_rank = next((i + 1 for i, (k, _) in enumerate(sorted(b["rift"].items(), key=_rift_key)) if k == acct), 0)
+                    if rec_g or rec_r or rd:
+                        _board_save(b)
+            except Exception as e:
+                _log("bossrec_fail", acct, str(e)[:120])
             daily_rank = 0
             try:   # 12-03 每日挑戰：記這個帳號當天最好的一局（通關時間越短越好；沒通關比層數）
                 if r.get("daily"):
@@ -836,7 +1175,7 @@ def handle(h, path):
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             except Exception as e:
                 _log("runlog_fail", acct, str(e)[:120])
-            return h.json_out(200, {"ok": True, "run": str(d.get("run", ""))[:40], "got": got, "capped": capped, "rank": rank, "dailyRank": daily_rank, "daily": bool(r.get("daily")), "endless": r["endless"], "hold": hold_back, "sysRank": sys_rank, "syslRank": sysl_rank, "meta": _public(a)})
+            return h.json_out(200, {"ok": True, "run": str(d.get("run", ""))[:40], "got": got, "capped": capped, "rank": rank, "dailyRank": daily_rank, "daily": bool(r.get("daily")), "endless": r["endless"], "hold": hold_back, "sysRank": sys_rank, "syslRank": sysl_rank, "recG": rec_g, "recR": rec_r, "riftRank": rift_rank, "seeds": seeds_got, "meta": _public(a)})
 
         if op == "name":   # 12-02 排行榜暱稱：1～12 字，中英數字底線；空字串＝改回匿名
             if _limited(acct, "name", 10, 86400):
