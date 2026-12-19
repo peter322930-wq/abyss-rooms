@@ -791,6 +791,9 @@ const CTL_OPTS = [
   { lab: "粒子特效", key: "particles", opts: [["auto", "自動"], ["low", "低"], ["mid", "中"], ["high", "高"]] },
   { lab: "動態光影", key: "gfx", opts: [[true, "開"], [false, "關"]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: "畫面震動", key: "shake", opts: [["mid", "中"], ["strong", "強"], ["off", "關"]] },
+  { lab: "危險提示加強", key: "alerts", opts: [[true,"開"],[false,"關"]] },
+  { lab: "自身特效亮度", key: "selfFX", opts: [[100,"100%"],[65,"65%"],[40,"40%"]] },
+  { lab: "隊友特效亮度", key: "teamFX", opts: [[100,"100%"],[65,"65%"],[40,"40%"]] },
   { lab: "高對比敵彈", key: "contrast", opts: [[false, "關"], [true, "開"]] },
   { lab: "減少閃光", key: "dimFlash", opts: [[false, "關"], [true, "開"]] },
   { lab: "畫質", key: "quality", opts: [["auto", "自動"], ["low", "效能"], ["balanced", "均衡"], ["high", "極致"]] },

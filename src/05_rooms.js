@@ -73,6 +73,7 @@ function roomArrive(c) {
         } else c.spawnFallback = true;
       }
     }
+    if (first && c.type === "normal" && G.R.waveSafety) G.waveGuard?.arrange(c);
     if (G.enemies.length) SFX.door();
   }
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
@@ -84,6 +85,7 @@ function roomArrive(c) {
 }
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {
+  const firstNew = G.enemies.length;
   const r = GEN.rng(c.seed + wave * 977), F = DATA.floors[G.R.floor], n = Math.min(14, 3 + G.R.floor + r.int(3) + G.R.countBonus + scale().count + wave * 2);
   // 用原版地形重現亂數消耗，再由 placeWaveEnemies 校正出生點。
   const grid = c.sampleLayout == null || wave ? c.grid : GEN.roomGrid(c.sampleLayout, c.doors, F.trap, c.seed, c.type);
@@ -97,6 +99,7 @@ function spawnWave(c, wave = 0) {
   for (let k = 0; k < (wave >= 2 ? 2 : 1); k++) if (r() < DF().support) {
     for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
   }
+  if (wave >= 2 && G.R.waveSafety) G.waveGuard?.arrange(c, firstNew);
 }
 // 只調整進房首波。保留原抽樣的順序、數量和菁英，並先替每格第一隻合規的怪保留位置。
 function placeWaveEnemies(c) {
@@ -322,4 +325,4 @@ function trialAccept(it) {   // 站滿法陣：開始困難波
   c.tw = 3; c.cleared = false; spawnWave(c, DATA.trial.hardWave);
   burst(it.x, it.y, "#ff5a3a", 40); G.shake = Math.max(G.shake, 8); SFX.door(); banner("⚔ 試煉開始！門已鎖上，打倒所有菁英");
 }
-export { DOOR, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, gatherTo, glazeFree, goRoom, hasRelic, inRoom, locked, relicBan, relicExclude, rerollCost, rerollShop, rmOf, roomsSplit, soloMove, spawnBoss, spawnWave, stageRelic, tombFree, trialAccept, trialCleared, trialPlan };
+export { DOOR, addEnemy, addTemp, altarOn, blessExpire, blessOn, blessSet, floorKind, gatherTo, glazeFree, goRoom, hasRelic, inRoom, locked, relicBan, relicExclude, rerollCost, rerollShop, rmOf, roomsSplit, soloMove, spawnBoss, spawnWave, stageRelic, tombFree, trialAccept, trialCleared, trialPlan, waveCellFits };

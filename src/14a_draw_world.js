@@ -31,8 +31,9 @@ function camUpdate() {
 function camApply(c) { const C = G.cam; if (C?.on) { c.scale(C.z, C.z); c.translate(-C.x, -C.y); } }
 // ---------------------------------------------------------------- 12-14 飄字快取（學 agar.io：名字先畫進小畫布，之後每幀只貼圖）
 // 傷害數字、「取得 XX」這些飄字以前每幀每個都重新排版、描黑邊、填字（打怪時同時幾十個）→ 現在同一段字＋顏色＋縮放只畫一次，
-// 之後用 drawImage 貼在「螢幕像素」整數位置上（1:1 不縮放，像素字不會糊）。快取最多 300 張，滿了丟最舊的 100 張。
+// 之後用 drawImage 貼在「螢幕像素」整數位置上（1:1 不縮放，像素字不會糊）。依畫質限制快取張數和總像素。
 const TXC = new Map(), TX_BASE = 17, TX_H = 24;
+let textPixels = 0;
 const TX_FONT = { ok: false };   // 像 agar.io 一樣：字型還沒載好時畫的字另外標記，載好後自動換新的（不會一直用備用字型）
 function txSprite(t, c, sc) {
   const key = t + "\u0001" + c + "\u0001" + sc + "\u0001" + (ART.ok[ART.mode] ? ART.done : -1) + (TX_FONT.ok ? "" : "\u0001f");
@@ -41,7 +42,14 @@ function txSprite(t, c, sc) {
   cv.width = Math.max(1, Math.ceil(w * sc)); cv.height = Math.ceil(TX_H * sc);
   const c2 = cv.getContext("2d"); c2.setTransform(sc, 0, 0, sc, 0, 0); c2.imageSmoothingEnabled = false; c2.font = cx.font; c2.textAlign = "center";
   setCx(c2); try { c2.fillStyle = "#000"; fillTextIc(t, w / 2 + 1, TX_BASE + 1, 14); c2.fillStyle = c; fillTextIc(t, w / 2, TX_BASE, 14); } finally { setCx(); }
-  if (TXC.size >= 300) { let n = 0; for (const k of TXC.keys()) { TXC.delete(k); if (++n >= 100) break; } }
+  // 除了張數也限制像素量，逐一退掉舊尺寸，避免同時重建一百張。
+  const pixels=cv.width*cv.height, limit=G.lowFx?196608:786432;
+  if(pixels>limit)return {cv,w};
+  while(TXC.size&&(TXC.size>=(G.lowFx?120:300)||textPixels+pixels>limit)){
+    const k=TXC.keys().next().value, old=TXC.get(k).cv;
+    textPixels-=old.width*old.height; TXC.delete(k);
+  }
+  textPixels+=pixels;
   s = { cv, w }; TXC.set(key, s); return s;
 }
 function drawTexts() {
@@ -55,6 +63,8 @@ function drawTexts() {
   const sc = Math.round(m.a * 20) / 20;
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
   for (const t of G.texts) {
+    const baseline=m.d*(t.y-TX_BASE)+m.f;
+    if(baseline>cx.canvas.height+2||baseline+TX_H*sc < -2)continue;
     const s = txSprite(String(t.t), t.c, sc);
     const x = Math.round(m.a * (t.x - s.w / 2) + m.e), y = Math.round(m.d * (t.y - TX_BASE) + m.f);
     if (x + s.cv.width <= 0 || y + s.cv.height <= 0 || x >= cx.canvas.width || y >= cx.canvas.height) continue;
@@ -89,7 +99,8 @@ function drawFriendlyBullets() {
   let mine = 0;
   for (const b of bullets) if (b.own !== "e" && ++mine > 40) break;
   if (mine) {
-    cx.globalAlpha = mine > 40 ? 0.5 : mine > 15 ? 0.62 : 0.75;
+    const baseAlpha = mine > 40 ? 0.5 : mine > 15 ? 0.62 : 0.75;
+    cx.globalAlpha=baseAlpha;
     for (const b of bullets) {
       if (b.own === "e") continue;
       // 客端快照原本只保留顏色、大小及速度。以這三件神器各自的彈體特徵辨識。
@@ -98,10 +109,12 @@ function drawFriendlyBullets() {
         : b.bhole || (b.color === W.gravcannon.color && b.r === W.gravcannon.size) ? 2
         : b.wall || (b.color === W.wallgun.color && b.r === W.wallgun.size) ? 3 : 0;
       if (outsideView(b.x, b.y, art ? 36 : b.r * playerScale)) continue;
+      const who=b.pp?.id??b.ownerId;
+      cx.globalAlpha=baseAlpha*(G.focusFX?.opacity(who==null||who===G.ME?.id,b.x,b.y)??1);
       if (art) { artifactFX.bolt(b, art); continue; }
       if (player) {
         bulletSprite(player, tinted(player, b.color), b.x, b.y, frame, b.r * 2.8);
-        bulletSprite(player, player.img, b.x, b.y, frame, b.r * 1.4);
+        if(!G.simpleShots)bulletSprite(player, player.img, b.x, b.y, frame, b.r * 1.4);
       } else { cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
     }
   }
@@ -113,7 +126,7 @@ function drawBullets() {
   if (!bullets.length) return;
   const enemy = spr("fx/bullet_enemy"), frost = spr("fx/bullet_frost") || enemy;
   const frame = animF(10);
-  let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][G.visualTier] : 0;
+  let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][Math.max(0,G.visualTier-(G.fxPressure||0))] : 0;
   if (!CTRL.contrast) { cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; }
   for (const b of bullets) {
     if (b.own !== "e") continue;
@@ -159,6 +172,8 @@ function drawCurseDoor() {
   }
 }
 function draw() {
+  G.frameBudget?.begin();
+  G.focusFX?.begin();
   const F = DATA.floors[G.R.floor];
   cx.save();
   camUpdate(); camApply(cx);
@@ -183,7 +198,7 @@ function draw() {
   drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
   // 同房隊友各自施法。演出置於角色、掉落物與彈幕下方。
   if (globalThis.window?.MoonSkins) for (const p of G.PL) {
-    if ((p.skillT > 0 || p.skillCd > 0) && here(p)) window.MoonSkins.spells.draw(cx, p, DATA.chars[p.char], G.bloomK, G.lowFx, G.particleTier, CTRL.dimFlash);
+    if ((p.skillT > 0 || p.skillCd > 0) && here(p)) window.MoonSkins.spells.draw(cx, p, DATA.chars[p.char], G.bloomK, G.lowFx, G.fxDetail??G.particleTier, CTRL.dimFlash,G.focusFX?.opacity(p===G.ME,p.x,p.y)??1);
   }
   for (const it of G.pickups) drawItem(it);
   artifactFX.portals(); artifactFX.holes();
@@ -218,8 +233,8 @@ function draw() {
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
   for (const l of G.lines) if (!l.w && !l.tg) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
-  let left = G.particleCap ?? 420;
-  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; if (--left < 0) break; cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  let left = G.drawParticleCap ?? G.particleCap ?? 420;
+  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; if (--left < 0) break; cx.globalAlpha = clamp(p.life * 3, 0, 1)*(G.focusFX?.dim(p.x,p.y)?.28:1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
   cx.globalAlpha = CTRL.dimFlash ? 0.55 : 1; pfxDraw(); cx.globalAlpha = 1;   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   drawTexts();
@@ -239,6 +254,7 @@ function draw() {
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
+  G.focusFX?.hazards(); G.focusFX?.marker(); G.focusFX?.trails();
   for (const e of G.enemies) {drawEnemyWarning(e);G.variety?.draw(e);}
   drawBullets();
   cx.restore();
@@ -427,8 +443,8 @@ function courtEtchings(n) {
   cx.restore();
 }
 function courtyardAir(n,t) {
-  if (CTRL.dimFlash || G.particleTier===0 || n>4 || !BGC.plate) return;
-  const speed=n===1?155:n===2?19:n===3?-29:11, count=G.particleTier===2?24:11;
+  if (CTRL.dimFlash || (G.fxDetail??G.particleTier)===0 || n>4 || !BGC.plate) return;
+  const speed=n===1?155:n===2?19:n===3?-29:11, count=(G.fxDetail??G.particleTier)===2?24:11;
   const color=n===1?"#b8f0ea":n===2?"#d6f7ff":n===3?"#ffc874":"#ffc4df";
   cx.fillStyle=color;
   for(let i=0;i<count;i++) {
@@ -857,7 +873,7 @@ function feelFx() {
     else { const g = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.62); g.addColorStop(0, "rgba(255,30,40,0)"); g.addColorStop(1, `rgba(255,30,40,${red})`); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH); }
   }
   if (G.whiteFx > 0) {
-    if (!CTRL.dimFlash) { cx.fillStyle = `rgba(255,255,255,${G.whiteFx})`; cx.fillRect(0, 0, VW, VH); }
+    if (!CTRL.dimFlash) { cx.fillStyle = `rgba(255,255,255,${G.focusFX?.risk?Math.min(.12,G.whiteFx):G.whiteFx})`; cx.fillRect(0, 0, VW, VH); }
     G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2);
   }
 }

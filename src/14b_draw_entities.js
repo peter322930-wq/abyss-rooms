@@ -216,6 +216,7 @@ function drawEnemyWarning(e) {
   if (e.dead || e.spawn > 0 || e.projG) return;
   if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
   if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
+  if((!e.boss&&e.st==="wind")||(e.boss&&e.st==="charge"&&e.stT>1.1))G.focusFX?.charge(e);
   if (e.boss && e.st === "beam" && e.k === 1) {
     const len = e.beamLen ?? beamLength(e);
     const alpha = CTRL.dimFlash || CTRL.contrast ? 1 : 0.78 + 0.18 * Math.sin(performance.now() / 95);

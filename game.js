@@ -97,7 +97,7 @@ function updateUiText(el, text) {
   return true;
 }
 // 11-30 操作設定（存在這台裝置）：按鈕大小、左手模式、受傷震動、畫質（auto 會在卡頓時自動降級）
-const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", bloom: /** @type {any} */ ("auto"), bloomPower: 65, particles: "auto", contrast: false, dimFlash: matchMedia("(prefers-reduced-motion: reduce)").matches, shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", hudA: 1, hudHide: false, dps: true, btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
+const CTRL = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem("abyss_ctrl") || "{}") || {}; } catch { } return Object.assign({ size: 1, left: false, vib: true, quality: "auto", bloom: /** @type {any} */ ("auto"), bloomPower: 65, particles: "auto", contrast: false, alerts:true, selfFX:100, teamFX:65, dimFlash: matchMedia("(prefers-reduced-motion: reduce)").matches, shake: "mid", feel: true, gfx: true, cam: "auto", dlg: "m", hud: "m", hudA: 1, hudHide: false, dps: true, btnA: 1, lay: /** @type {any} */ (null) }, o); })();   // 12-06 btnA：手機按鈕不透明度（玩家建議半透明）   // 12-03 shake：畫面震動 強／中／關
 // 12-06 主人：自訂按鍵位置。CTRL.lay = { l: 橫拿, p: 直拿 }，每顆按鈕存「中心點佔螢幕的比例」[x, y]，換手機／解析度不會跑掉
 // 舊版設定或遭截斷的本機偏好不應讓畫質、控制面板與實際繪圖狀態不一致。
 if (!["auto", false, true].includes(CTRL.bloom)) CTRL.bloom = "auto";
@@ -360,6 +360,55 @@ function courtLightPass() {
   }
   cx.restore();
 }
+
+// 只管畫面。保留彈體、判定、遊戲時間、網路快照與玩家指定的泛光強度。
+G.frameBudget = (() => {
+  const lowDevice = !!G.autoLow;
+  const samples = new Float32Array(360);
+  let crowd=0, count=0, cursor=0, avg=16.67, slow=0, calm=0, hot=0, level=0;
+  function reset(){
+    count=cursor=slow=calm=hot=0; avg=16.67;
+  }
+  function sample(ms){
+    const auto=CTRL.quality==="auto";
+    if(!auto){level=slow=calm=hot=0;}
+    if(G.state!=="play"||G.mapBig||document.hidden||ms<=0||ms>=250){
+      slow=calm=hot=0;return false;
+    }
+    samples[cursor]=ms;cursor=(cursor+1)%samples.length; count=Math.min(count+1,samples.length);
+    avg+=(Math.min(80,ms)-avg)*Math.min(.25,ms/240);
+    if(!auto)return false;
+    const load=G.bullets.length+G.parts.length*.45+G.texts.length*2;
+    const strained=avg>23||(avg>19&&load>240);
+    slow=strained?slow+ms:Math.max(0,slow-ms);
+    calm=avg<19&&load<210?calm+ms:0;
+    hot=avg>25?hot+ms:0;
+    // 快降慢升，兩段效果之後才降低自動解析度。低記憶體裝置維持原解析度上限。
+    if(slow>=450&&level<2){level++;slow=calm=0;}
+    if(hot>=2000&&!G.autoLow){G.autoLow=true;hot=calm=0;return true;}
+    if(calm>=3500&&level>0){level--;slow=calm=0;}
+    if(calm>=10000&&!level&&G.autoLow&&!lowDevice){G.autoLow=false;reset();return true;}
+    return false;
+  }
+  function begin(){
+    const auto=CTRL.quality==="auto", n=G.bullets.length;
+    crowd=n>=420||(crowd===2&&n>335)?2:n>=225||(crowd>0&&n>170)?1:0;
+    const pressure=auto?Math.max(level,crowd):0;
+    const particles=CTRL.particles==="auto"?pressure:0;
+    G.fxPressure=pressure;
+    G.fxDetail=Math.max(0,G.particleTier-particles);
+    G.drawParticleCap=Math.min(G.particleCap,particles===2?60:particles===1?155:Infinity);
+    G.simpleShots=pressure===2||(G.lowFx&&n>=90);
+  }
+  // 只在試玩儀表或測試讀取時才分配統計陣列。
+  function stats(){
+    const values=Array.from(samples.subarray(0,count)).sort((x,y)=>x-y);
+    const quantile=k=>Math.round(10*(values[Math.ceil(values.length*k)-1]||0))/10;
+    return {count,p50:quantile(.5),p95:quantile(.95),p99:quantile(.99),
+      long:values.filter(x=>x>50).length,pressure:G.fxPressure||0,limit:G.drawParticleCap,low:G.lowFx};
+  }
+  return {begin,sample,stats,reset};
+})();
 // ---------------------------------------------------------------- save (meta progression, localStorage, debounced like abyssal-walker's autosave)
 const SAVE_KEY = "abyss_rooms_v1";
 // 11-29 save check code: every save carries "_c" = hash(contents + salt). A save edited by hand (e.g. crystals typed in from the
@@ -1071,6 +1120,8 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (DF().ultra) { if (G.R.endless) G.R.ultraFree = true; else G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 主人：究極簡單一般模式結算帶回 5 成（死掉照樣再 ×30%）；無盡還是不帶回（複利疊加＋無盡深度會讓結晶爆掉）
   if (!daily && !(meta.runs > 0)) G.R.newbie = 1;   // 12-06 主人：第一次玩的那局，起始房間必定放光劍，新手比較好打
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
+  // 新局由房主選址。舊存檔、每日種子與模組自訂生成沿用原規則。
+  if (!daily && !modRun && !ENT.lv) G.R.waveSafety = 1;
   // 一般單人新局預設啟用；只有本機演練場能覆寫。舊局沿用原有存檔。
   if (!daily && !modRun && !endless && !NET.role) {
     const options=G.roomLab && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? G.roomLab : null;
@@ -1123,9 +1174,18 @@ function varyLayouts(cells, trap) {
     if (fixed.has(c)) continue;
     const near = Object.values(GEN.DIRS).map(([x, y]) => cells.get(GEN.key(c.x + x, c.y + y))).filter(o => o && o.type === "normal");
     fixed.add(c);
-    if (!near.some(o => fixed.has(o) && o.layout === c.layout)) continue;
+    // 多波戰鬥前後優先安排掩體。連著兩間同路線時讓第三間換個打法。
+    const pressure = o => o.curse || o.trial;
+    const rest = G.R.waveSafety && near.some(pressure);
+    const repeat = G.R.waveSafety && near.some(o => o.dist < c.dist && layoutTempo[o.layout] === layoutTempo[c.layout] &&
+      Object.values(GEN.DIRS).some(([dx, dy]) => {
+        const prev = cells.get(GEN.key(o.x + dx, o.y + dy));
+        return prev?.type === "normal" && prev.dist < o.dist && layoutTempo[prev.layout] === layoutTempo[o.layout];
+      }));
+    if (!near.some(o => fixed.has(o) && o.layout === c.layout) && !repeat && !(rest && layoutTempo[c.layout] !== "cover")) continue;
     const candidates = layoutTempo.map((_, i) => (c.seed + i) % layoutTempo.length).filter(i => near.every(o => o.layout !== i));
-    const pick = candidates.find(i => near.every(o => layoutTempo[o.layout] !== layoutTempo[i])) ??
+    const pick = (rest && !(repeat && layoutTempo[c.layout] === "cover") ? candidates.find(i => layoutTempo[i] === "cover") : undefined) ??
+      candidates.find(i => near.every(o => layoutTempo[o.layout] !== layoutTempo[i])) ??
       candidates.find(i => layoutTempo[i] !== layoutTempo[c.layout]) ?? candidates[0];
     c.sampleLayout = c.layout;
     c.layout = pick;
@@ -2864,6 +2924,7 @@ function roomArrive(c) {
         } else c.spawnFallback = true;
       }
     }
+    if (first && c.type === "normal" && G.R.waveSafety) G.waveGuard?.arrange(c);
     if (G.enemies.length) SFX.door();
   }
   if (first && c.type === "treasure") { c.items.push({ kind: "chest", x: VW / 2, y: VH / 2 - 30, r: 22 }); if (c.lore?.where === "chest") lorePlace(c, VW / 2 + 60, VH / 2 - 22); }
@@ -2875,6 +2936,7 @@ function roomArrive(c) {
 }
 function locked() { if (NET.role === "guest") return !!NET.lk; return !G.room.cleared && G.enemies.some((e) => !e.dead); }
 function spawnWave(c, wave = 0) {
+  const firstNew = G.enemies.length;
   const r = GEN.rng(c.seed + wave * 977), F = DATA.floors[G.R.floor], n = Math.min(14, 3 + G.R.floor + r.int(3) + G.R.countBonus + scale().count + wave * 2);
   // 用原版地形重現亂數消耗，再由 placeWaveEnemies 校正出生點。
   const grid = c.sampleLayout == null || wave ? c.grid : GEN.roomGrid(c.sampleLayout, c.doors, F.trap, c.seed, c.type);
@@ -2888,6 +2950,7 @@ function spawnWave(c, wave = 0) {
   for (let k = 0; k < (wave >= 2 ? 2 : 1); k++) if (r() < DF().support) {
     for (let t = 0; t < 30; t++) { const x = T * (2 + r.int(RW - 4)) + T / 2, y = T * (2 + r.int(RH - 4)) + T / 2; if (grid[Math.floor(y / T)][Math.floor(x / T)] === 0 && Math.hypot(x - G.P.x, y - G.P.y) > 220) { addEnemy(r.pick(sup), x, y, r); break; } }
   }
+  if (wave >= 2 && G.R.waveSafety) G.waveGuard?.arrange(c, firstNew);
 }
 // 只調整進房首波。保留原抽樣的順序、數量和菁英，並先替每格第一隻合規的怪保留位置。
 function placeWaveEnemies(c) {
@@ -3113,6 +3176,77 @@ function trialAccept(it) {   // 站滿法陣：開始困難波
   c.tw = 3; c.cleared = false; spawnWave(c, DATA.trial.hardWave);
   burst(it.x, it.y, "#ff5a3a", 40); G.shake = Math.max(G.shake, 8); SFX.door(); banner(_L("⚔ 試煉開始！門已鎖上，打倒所有菁英"));
 }
+
+// 抽樣完成後才分配位置。只修改這一波的座標，失敗時不留下半套移動。
+G.waveGuard = (() => {
+  let last = null;
+  function arrange(c, start = 0) {
+    const team = G.PL.filter(p => !p.down && rmOf(p) === c);
+    const fresh = G.enemies.slice(start);
+    if (!team.length || !fresh.length || c.type !== "normal" || !G.R.waveSafety || G.R.daily || G.R.modRun) return;
+    const hazards = (G.pickups || []).filter(i => !i.gone && ["warn","fuse","ebomb"].includes(i.kind));
+    const temps = (G.temps || []).filter(t => !t.gone && t.life > 0);
+    const walls = new Set(temps.filter(t => t.kind === "icewall" || t.kind === "pwall").map(t => t.ty * RW + t.tx));
+    const dist2 = (p,x,y) => {
+      const dy = Math.abs(p.y-y);
+      return (p.x-x)**2 + (c.wrapY ? Math.min(dy,VH-dy) : dy)**2;
+    };
+    // 從玩家腳下找連通區。上下相連的房間也從另一側量距。
+    const seen = new Uint8Array(RW * RH), queue = [], spots = [];
+    function visit(x,y) {
+      if (c.wrapY) y = (y+RH)%RH;
+      if (x<1 || x>=RW-1 || (!c.wrapY && (y<1 || y>=RH-1))) return;
+      const i=y*RW+x, v=c.grid[y][x];
+      if (seen[i] || walls.has(i) || v===1 || v===2 || v===3 || v===6) return;
+      seen[i]=1; queue.push(i);
+    }
+    for (const p of team) visit(Math.max(1,Math.min(RW-2,Math.floor(p.x/T))),Math.max(0,Math.min(RH-1,Math.floor(p.y/T))));
+    for (let n=0;n<queue.length;n++) {
+      const tx=queue[n]%RW,ty=Math.floor(queue[n]/RW);
+      visit(tx-1,ty);visit(tx+1,ty);visit(tx,ty-1);visit(tx,ty+1);
+    }
+    const doors=c.doors||{};
+    for (let ty=2;ty<RH-2;ty++) for (let tx=2;tx<RW-2;tx++) {
+      if (!seen[ty*RW+tx] || c.grid[ty][tx]!==0) continue;
+      if (Math.abs(tx+.5-RW/2)<1 && ((doors.n && ty<4)||(doors.s && ty>=RH-4))) continue;
+      if (Math.abs(ty+.5-RH/2)<1 && ((doors.w && tx<4)||(doors.e && tx>=RW-4))) continue;
+      const x=(tx+.5)*T,y=(ty+.5)*T;
+      const gap=Math.min(...team.map(p=>dist2(p,x,y)));
+      spots.push({tx,ty,x,y,gap});
+    }
+    const free = (s,e) => waveCellFits(c.grid,s.tx,s.ty,e) &&
+      !temps.some(t => (Math.max(0,Math.abs(s.tx-t.tx)-.5)**2+Math.max(0,Math.abs(s.ty-t.ty)-.5)**2)*T*T < e.r**2) &&
+      !hazards.some(t => dist2(t,s.x,s.y)<((t.r||0)+e.r)**2);
+    // 大型菁英與支援怪較難擺，優先選擇。四人分散時才逐級縮短距離。
+    const order = fresh.slice().sort((a,b)=> Number(!!b.d.support)-Number(!!a.d.support) || b.r-a.r);
+    for (const [radius,support] of [[170,220],[150,185],[125,150],[100,120]]) {
+      const used=G.enemies.slice(0,start).filter(e=>!e.dead), moves=[];
+      for (const e of order) {
+        let best=null, cost=Infinity;
+        for (const s of spots) {
+          if (s.gap <= (e.d.support?support:radius)**2) continue;
+          const d=dist2(e,s.x,s.y);
+          if (d>=cost || !free(s,e) || used.some(p=>dist2(p,s.x,s.y)<(p.r+e.r)**2 || (p.x===s.x&&p.y===s.y))) continue;
+          best=s; cost=d;
+          if (!cost) break;
+        }
+        if (!best) break;
+        used.push({x:best.x,y:best.y,r:e.r});moves.push({e,s:best});
+      }
+      if (moves.length!==order.length) continue;
+      let shifted=0, min=Infinity;
+      for (const {e,s} of moves) {
+        if (e.x!==s.x || e.y!==s.y) shifted++;
+        e.x=s.x;e.y=s.y;min=Math.min(min,s.gap);
+      }
+      last={radius,support,shifted,min:Math.floor(Math.sqrt(min)),count:fresh.length};
+      return true;
+    }
+    last={failed:true,count:fresh.length};
+    return false;
+  }
+  return {arrange,stats:()=>last};
+})();
 // ---------------------------------------------------------------- collision
 function tileAt(x, y) { const tx = Math.floor(x / T), ty = Math.floor(y / T); if (tx < 0 || ty < 0 || tx >= RW || ty >= RH) return 1; return G.room.grid[ty][tx]; }
 function isDoorTile(tx, ty) { return (ty === 0 || ty === RH - 1) && (tx === 9 || tx === 10) || (tx === 0 || tx === RW - 1) && (ty === 5 || ty === 6); }
@@ -5605,6 +5739,9 @@ const CTL_OPTS = [
   { lab: _L("粒子特效"), key: "particles", opts: [["auto", _L("自動")], ["low", _L("低")], ["mid", _L("中")], ["high", _L("高")]] },
   { lab: _L("動態光影"), key: "gfx", opts: [[true, _L("開")], [false, _L("關")]] },   /* 12-05 畫面升級 A：動態光影、影子、灰塵 */
     { lab: _L("畫面震動"), key: "shake", opts: [["mid", _L("中")], ["strong", _L("強")], ["off", _L("關")]] },
+  { lab: _L("危險提示加強"), key: "alerts", opts: [[true,_L("開")],[false,_L("關")]] },
+  { lab: _L("自身特效亮度"), key: "selfFX", opts: [[100,"100%"],[65,"65%"],[40,"40%"]] },
+  { lab: _L("隊友特效亮度"), key: "teamFX", opts: [[100,"100%"],[65,"65%"],[40,"40%"]] },
   { lab: _L("高對比敵彈"), key: "contrast", opts: [[false, _L("關")], [true, _L("開")]] },
   { lab: _L("減少閃光"), key: "dimFlash", opts: [[false, _L("關")], [true, _L("開")]] },
   { lab: _L("畫質"), key: "quality", opts: [["auto", _L("自動")], ["low", _L("效能")], ["balanced", _L("均衡")], ["high", _L("極致")]] },
@@ -6050,6 +6187,8 @@ function packB() {
   const col = (c) => { let i = pi.get(c); if (i === undefined) { i = pal.length; pal.push(c); pi.set(c, i); } return i; };
   const add = (b, own) => { const a = [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), own, col(b.color), b.slow ? 1 : 0];
     if (own) a.push(b.dmg === 1 ? 0 : b.dmg, rd(b.freeze || 0), rd(b.burnE || 0), b.curse ? 1 : 0, b.src || 0);   /* 12-04 敵人子彈多帶傷害和效果，房客自己判定中彈用 */
+    // 友彈不傳送傷害，使用尾端選填欄傳送玩家代號。舊封包沒有代號時維持原亮度。
+    if(!own&&b.pp?.id)a.push(b.pp.id);
     while (a.length > 7 && !a[a.length - 1]) a.pop(); out.push(a); };
   let en = 0, mine = 0; for (const b of G.bullets) if (b.own === "e") en++; else mine++;
   const step = mine > B_MINE_CAP ? mine / B_MINE_CAP : 1; let acc = 0, ei = 0;
@@ -6067,6 +6206,7 @@ NET.bid = 0;
 function bulletEnc(b) {
   const own = b.own === "e" ? 1 : 0, a = [b.nid, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), own, b.color, b.slow ? 1 : 0];
   if (own) a.push(b.dmg === 1 ? 0 : b.dmg, rd(b.freeze || 0), rd(b.burnE || 0), b.curse ? 1 : 0, b.src || 0);
+  if(!own&&b.pp?.id)a.push(b.pp.id);
   while (a.length > 9 && !a[a.length - 1]) a.pop(); return a;
 }
 function bulletDelta(g, bullets) {
@@ -6079,7 +6219,7 @@ function bulletDelta(g, bullets) {
     if (!b.nid) b.nid = ++NET.bid;
     if (b.own !== "e" && b.nid % step) continue;   // 自己人的子彈太多：只送一部分（只是畫面）
     cur.add(b); const k = K.get(b), r = rd(b.r);
-    if (!k || Math.abs(k[1] - b.vx) + Math.abs(k[2] - b.vy) > 2 || k[3] !== r || now - k[4] > 2.5) { n.push(bulletEnc(b)); K.set(b, [b.nid, b.vx, b.vy, r, now]); }
+    if (!k || Math.abs(k[1] - b.vx) + Math.abs(k[2] - b.vy) > 2 || k[3] !== r || k[5]!==b.own || k[6]!==b.pp?.id || now - k[4] > 2.5) { n.push(bulletEnc(b)); K.set(b, [b.nid, b.vx, b.vy, r, now,b.own,b.pp?.id]); }
   }
   for (const [b, k] of K) if (!cur.has(b)) { x.push(k[0]); K.delete(b); }
   /** @type {any} */ const o = {}; if (n.length) o.n = n; if (x.length) o.x = x; if (clr) o.c = 1; return o;
@@ -6093,7 +6233,7 @@ function applyBd(s) {
     for (const a of D.n || []) {
       const [id, x, y, vx, vy, r, e, col, slow, dm, fz, bn, cu, src] = a; const tb = T.get(id); if (tb !== undefined && tb >= sn) continue;
       const old = M.get(id); if (old && old.sn > sn) continue;
-      const b = old?.b ?? {}; Object.assign(b, { x, y, vx, vy, r, own: e ? "e" : "p", color: col, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 });
+      const b = old?.b ?? {}; Object.assign(b, { x, y, vx, vy, r, own: e ? "e" : "p", color: col, slow, life: 1, ownerId: !e&&typeof dm==="string"?dm:undefined, dmg: e&&dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 });
       M.set(id, { b, sn, at: now });
     }
   }
@@ -6329,7 +6469,7 @@ function applySnap(s) {
     if (e.k === 1 || newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
   if (newRoom || NET.eKnown.size > 400) { const live = new Set(s.E.map((q) => q.i)); for (const k of NET.eKnown.keys()) if (!live.has(k)) NET.eKnown.delete(k); }
   const BC = s.BC ?? [];
-  if (s.Bd) applyBd(s); else if (s.B) { NET.bMap = new Map(); G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 })); }
+  if (s.Bd) applyBd(s); else if (s.B) { NET.bMap = new Map(); G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, ownerId: !e&&typeof dm==="string"?dm:undefined, dmg: e&&dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 })); }
   if (s.A || G.room.anom) anomUnpack(G.room, s.A);   // 12-15 失序世界
   NET.lastSnap = performance.now(); NET.hostAway = !!s.aw;
   G.pickups = s.I.map((q) => ({ kind: q.k, x: q.x, y: q.y, r: q.r, id: q.id, price: q.pr, t: q.t, lava: q.lv, n: q.n, t0: q.t0, sx: q.sx, sy: q.sy, used: !!q.u, hold: q.h }));
@@ -6836,7 +6976,7 @@ const artifactFX = (() => {
   const { cos, sin, PI, floor, round, abs, max, min, sqrt } = Math;
   const dim = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   const quiet = () => !!(CTRL.dimFlash || dim?.matches);
-  const sparse = () => G.lowFx || G.particleTier === 0 || quiet();
+  const sparse = () => G.lowFx || (G.fxDetail??G.particleTier) === 0 || quiet();
   const count = (n) => sparse() ? Math.ceil(n / 3) : G.particleTier === 1 ? Math.ceil(n * .67) : n;
   const clock = () => G.R?.t || 0;
   const unit = x => min(1, max(0, x));
@@ -7341,6 +7481,117 @@ const artifactFX = (() => {
 })();
 // 僅記住顯示所需的出手方向、半徑、角度與揮擊數，不寫入角色存檔。
 const broomCast = new WeakMap();
+
+// 畫面提示只依當下可見的資訊繪製。不預測命中、不改碰撞半徑或封包的傷害欄位。
+G.focusFX=(()=>{
+  const stride=Math.ceil(VW/24)+2,field=new Uint8Array(stride*(Math.ceil(VH/24)+2));
+  let on=false,risk=false,nearby=false;
+  const index=(x,y)=>(Math.floor(y/24)+1)*stride+Math.floor(x/24)+1;
+  const alpha=(n)=>n===40?.4:n===65?.65:1;
+  function begin(){
+    field.fill(0);risk=nearby=false;
+    const p=G.ME;
+    on=!!p&&!p.down&&CTRL.alerts!==false;
+    if(!on)return;
+    for(const q of G.PL)if(q!==p&&!q.down&&(!q.rm||q.rm===G.room)&&(q.x-p.x)**2+(q.y-p.y)**2<65**2)nearby=true;
+    for(const b of G.bullets){
+      if(b.own!=="e"||b.x<0||b.x>=VW||b.y<0||b.y>=VH)continue;
+      const d=(b.x-p.x)**2+(b.y-p.y)**2;
+      if(d>175**2)continue;
+      if(d<94**2)risk=true;
+      const i=index(b.x,b.y);
+      for(let j=i-stride;j<=i+stride;j+=stride){field[j-1]=field[j]=field[j+1]=1;}
+    }
+    for(const it of G.pickups)if((it.kind==="ebomb"||it.kind==="warn"||it.kind==="fuse")&&
+      (it.x-p.x)**2+(it.y-p.y)**2<(it.r+p.r+30)**2)risk=true;
+  }
+  function dim(x,y){return on&&field[index(x,y)]===1;}
+  function opacity(mine,x,y){
+    return alpha(mine?CTRL.selfFX:CTRL.teamFX)*(dim(x,y)?.39:1);
+  }
+  const ink="#160e24";
+  function outline(color,w){
+    cx.strokeStyle=ink;cx.lineWidth=w+2;cx.stroke();
+    cx.strokeStyle=color;cx.lineWidth=w;cx.stroke();
+  }
+  // 只給逼近的高速彈加尾跡，方向與目前速度一致。冰彈的四角在靜止時也能辨認。
+  function trails(){
+    if(!on)return;
+    const p=G.ME;
+    cx.save();cx.lineCap="butt";cx.beginPath();
+    let fast=false;
+    for(const b of G.bullets){
+      if(b.own!=="e")continue;
+      const dx=p.x-b.x,dy=p.y-b.y,v=b.vx*b.vx+b.vy*b.vy;
+      if(!(v>210*210)||dx*dx+dy*dy>190**2||dx*b.vx+dy*b.vy<=0)continue;
+      const s=Math.sqrt(v),start=(b.r*1.3+1)/s,end=start+Math.min(17,s*.036)/s;
+      cx.moveTo(b.x-b.vx*start,b.y-b.vy*start);cx.lineTo(b.x-b.vx*end,b.y-b.vy*end);fast=true;
+    }
+    if(fast)outline(CTRL.contrast?"#fff368":"#ffaf74",1.6);
+    cx.beginPath();let frost=false;
+    for(const b of G.bullets)if(b.own==="e"&&(b.slow||b.freeze)){
+      const x=b.x,y=b.y,r=b.r*1.3+5;
+      if((p.x-x)**2+(p.y-y)**2>220**2)continue;
+      cx.moveTo(x-r,y);cx.lineTo(x+r,y);cx.moveTo(x,y-r);cx.lineTo(x,y+r);frost=true;
+    }
+    if(frost)outline("#9ffaff",2);
+    cx.restore();
+  }
+  function hazards(){
+    if(!on)return;
+    cx.save();cx.lineCap="butt";
+    for(const it of G.pickups){
+      const safe=it.kind==="safe";
+      if(it.gone||(!safe&&it.kind!=="ebomb"&&it.kind!=="warn"&&it.kind!=="fuse"))continue;
+      const {x,y,r}=it;
+      const fill=safe?1:Math.min(1,Math.max(0,1-it.t/(it.t0||.9)));
+      cx.beginPath();cx.arc(x,y,r,0,TAU);
+      outline(safe?"#55ffcf":CTRL.contrast?"#fff368":"#ff6454",1.5);
+      if(!safe){
+        cx.beginPath();cx.arc(x,y,Math.max(1,r-4),-TAU/4,TAU*(fill-.25));
+        outline("#ffe39c",2);
+      }
+      cx.beginPath();
+      for(const d of [-1,1]){
+        cx.moveTo(x+d*(r-6),y);cx.lineTo(x+d*(r+4),y);
+        cx.moveTo(x,y+d*(r-6));cx.lineTo(x,y+d*(r+4));
+      }
+      outline(safe?"#dffff0":"#fff2cd",2);
+    }
+    for(const t of G.temps)if(t.kind==="lava"&&t.warn>0&&t.tx>=0){
+      const x=t.tx*T+T/2,y=t.ty*T+T/2;
+      cx.beginPath();cx.moveTo(x-6,y-6);cx.lineTo(x+6,y+6);cx.moveTo(x+6,y-6);cx.lineTo(x-6,y+6);
+      outline("#ffca75",2);
+    }
+    cx.restore();
+  }
+  function charge(e){
+    if(!on||!Number.isFinite(e.aimA))return;
+    cx.save();cx.translate(e.x,e.y);cx.rotate(e.aimA);
+    cx.beginPath();
+    for(let i=0;i<3;i++){
+      const x=e.r+14+i*19;
+      cx.moveTo(x-6,-6);cx.lineTo(x,0);cx.lineTo(x-6,6);
+    }
+    outline(CTRL.contrast?"#fff368":"#ffbc84",2.4);cx.restore();
+  }
+  function marker(){
+    if(!on||!nearby&&!risk)return;
+    const p=G.ME,r=p.inMech?32:24;
+    cx.save();cx.translate(Math.round(p.x),Math.round(p.y));
+    cx.beginPath();
+    for(const x of [-1,1])for(const y of [-1,1]){
+      cx.moveTo(x*(r-6),y*r);cx.lineTo(x*r,y*r);cx.lineTo(x*r,y*(r-6));
+    }
+    outline("#92ffdc",2);
+    if(nearby){
+      cx.beginPath();cx.moveTo(-5,-r-6);cx.lineTo(0,-r-1);cx.lineTo(5,-r-6);
+      outline("#ffeda2",3);
+    }
+    cx.restore();
+  }
+  return {begin,dim,opacity,hazards,charge,trails,marker,get risk(){return risk;}};
+})();
 // ---------------------------------------------------------------- 12-05 鏡頭跟隨（玩家：畫面能不能跟著角色動）
 // 手機直拿時房間要縮到符合手機寬度、東西很小 → 放大 1.45 倍、鏡頭跟著自己的角色，碰到房間邊緣就停。
 // 設定「鏡頭」：自動（手機跟隨：直拿 1.45、橫拿 1.3；電腦整間房）／跟隨角色／整間房。畫面外的怪物在邊緣畫箭頭（14c camArrows）。
@@ -7357,8 +7608,9 @@ function camUpdate() {
 function camApply(c) { const C = G.cam; if (C?.on) { c.scale(C.z, C.z); c.translate(-C.x, -C.y); } }
 // ---------------------------------------------------------------- 12-14 飄字快取（學 agar.io：名字先畫進小畫布，之後每幀只貼圖）
 // 傷害數字、「取得 XX」這些飄字以前每幀每個都重新排版、描黑邊、填字（打怪時同時幾十個）→ 現在同一段字＋顏色＋縮放只畫一次，
-// 之後用 drawImage 貼在「螢幕像素」整數位置上（1:1 不縮放，像素字不會糊）。快取最多 300 張，滿了丟最舊的 100 張。
+// 之後用 drawImage 貼在「螢幕像素」整數位置上（1:1 不縮放，像素字不會糊）。依畫質限制快取張數和總像素。
 const TXC = new Map(), TX_BASE = 17, TX_H = 24;
+let textPixels = 0;
 const TX_FONT = { ok: false };   // 像 agar.io 一樣：字型還沒載好時畫的字另外標記，載好後自動換新的（不會一直用備用字型）
 function txSprite(t, c, sc) {
   const key = t + "\u0001" + c + "\u0001" + sc + "\u0001" + (ART.ok[ART.mode] ? ART.done : -1) + (TX_FONT.ok ? "" : "\u0001f");
@@ -7367,7 +7619,14 @@ function txSprite(t, c, sc) {
   cv.width = Math.max(1, Math.ceil(w * sc)); cv.height = Math.ceil(TX_H * sc);
   const c2 = cv.getContext("2d"); c2.setTransform(sc, 0, 0, sc, 0, 0); c2.imageSmoothingEnabled = false; c2.font = cx.font; c2.textAlign = "center";
   setCx(c2); try { c2.fillStyle = "#000"; fillTextIc(t, w / 2 + 1, TX_BASE + 1, 14); c2.fillStyle = c; fillTextIc(t, w / 2, TX_BASE, 14); } finally { setCx(); }
-  if (TXC.size >= 300) { let n = 0; for (const k of TXC.keys()) { TXC.delete(k); if (++n >= 100) break; } }
+  // 除了張數也限制像素量，逐一退掉舊尺寸，避免同時重建一百張。
+  const pixels=cv.width*cv.height, limit=G.lowFx?196608:786432;
+  if(pixels>limit)return {cv,w};
+  while(TXC.size&&(TXC.size>=(G.lowFx?120:300)||textPixels+pixels>limit)){
+    const k=TXC.keys().next().value, old=TXC.get(k).cv;
+    textPixels-=old.width*old.height; TXC.delete(k);
+  }
+  textPixels+=pixels;
   s = { cv, w }; TXC.set(key, s); return s;
 }
 function drawTexts() {
@@ -7381,6 +7640,8 @@ function drawTexts() {
   const sc = Math.round(m.a * 20) / 20;
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
   for (const t of G.texts) {
+    const baseline=m.d*(t.y-TX_BASE)+m.f;
+    if(baseline>cx.canvas.height+2||baseline+TX_H*sc < -2)continue;
     const s = txSprite(String(t.t), t.c, sc);
     const x = Math.round(m.a * (t.x - s.w / 2) + m.e), y = Math.round(m.d * (t.y - TX_BASE) + m.f);
     if (x + s.cv.width <= 0 || y + s.cv.height <= 0 || x >= cx.canvas.width || y >= cx.canvas.height) continue;
@@ -7415,7 +7676,8 @@ function drawFriendlyBullets() {
   let mine = 0;
   for (const b of bullets) if (b.own !== "e" && ++mine > 40) break;
   if (mine) {
-    cx.globalAlpha = mine > 40 ? 0.5 : mine > 15 ? 0.62 : 0.75;
+    const baseAlpha = mine > 40 ? 0.5 : mine > 15 ? 0.62 : 0.75;
+    cx.globalAlpha=baseAlpha;
     for (const b of bullets) {
       if (b.own === "e") continue;
       // 客端快照原本只保留顏色、大小及速度。以這三件神器各自的彈體特徵辨識。
@@ -7424,10 +7686,12 @@ function drawFriendlyBullets() {
         : b.bhole || (b.color === W.gravcannon.color && b.r === W.gravcannon.size) ? 2
         : b.wall || (b.color === W.wallgun.color && b.r === W.wallgun.size) ? 3 : 0;
       if (outsideView(b.x, b.y, art ? 36 : b.r * playerScale)) continue;
+      const who=b.pp?.id??b.ownerId;
+      cx.globalAlpha=baseAlpha*(G.focusFX?.opacity(who==null||who===G.ME?.id,b.x,b.y)??1);
       if (art) { artifactFX.bolt(b, art); continue; }
       if (player) {
         bulletSprite(player, tinted(player, b.color), b.x, b.y, frame, b.r * 2.8);
-        bulletSprite(player, player.img, b.x, b.y, frame, b.r * 1.4);
+        if(!G.simpleShots)bulletSprite(player, player.img, b.x, b.y, frame, b.r * 1.4);
       } else { cx.fillStyle = b.color; cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, TAU); cx.fill(); }
     }
   }
@@ -7439,7 +7703,7 @@ function drawBullets() {
   if (!bullets.length) return;
   const enemy = spr("fx/bullet_enemy"), frost = spr("fx/bullet_frost") || enemy;
   const frame = animF(10);
-  let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][G.visualTier] : 0;
+  let glowBudget = G.bloomK && !CTRL.contrast ? [24, 72, 150][Math.max(0,G.visualTier-(G.fxPressure||0))] : 0;
   if (!CTRL.contrast) { cx.strokeStyle = "rgba(10,0,6,0.85)"; cx.lineWidth = 2; }
   for (const b of bullets) {
     if (b.own !== "e") continue;
@@ -7485,6 +7749,8 @@ function drawCurseDoor() {
   }
 }
 function draw() {
+  G.frameBudget?.begin();
+  G.focusFX?.begin();
   const F = DATA.floors[G.R.floor];
   cx.save();
   camUpdate(); camApply(cx);
@@ -7509,7 +7775,7 @@ function draw() {
   drawArmTrails();   // 12-13 盔甲翻滾痕跡（畫在地上、物品下面）
   // 同房隊友各自施法。演出置於角色、掉落物與彈幕下方。
   if (globalThis.window?.MoonSkins) for (const p of G.PL) {
-    if ((p.skillT > 0 || p.skillCd > 0) && here(p)) window.MoonSkins.spells.draw(cx, p, DATA.chars[p.char], G.bloomK, G.lowFx, G.particleTier, CTRL.dimFlash);
+    if ((p.skillT > 0 || p.skillCd > 0) && here(p)) window.MoonSkins.spells.draw(cx, p, DATA.chars[p.char], G.bloomK, G.lowFx, G.fxDetail??G.particleTier, CTRL.dimFlash,G.focusFX?.opacity(p===G.ME,p.x,p.y)??1);
   }
   for (const it of G.pickups) drawItem(it);
   artifactFX.portals(); artifactFX.holes();
@@ -7544,8 +7810,8 @@ function draw() {
     cx.globalAlpha = 1; cx.shadowBlur = 0;
   }
   for (const l of G.lines) if (!l.w && !l.tg) { cx.strokeStyle = l.c; cx.lineWidth = 3; cx.globalAlpha = Math.min(1, l.life * 6); cx.beginPath(); cx.moveTo(l.x0, l.y0); const mx = (l.x0 + l.x1) / 2 + (Math.random() - 0.5) * 20, my = (l.y0 + l.y1) / 2 + (Math.random() - 0.5) * 20; cx.lineTo(mx, my); cx.lineTo(l.x1, l.y1); cx.stroke(); cx.globalAlpha = 1; }
-  let left = G.particleCap ?? 420;
-  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; if (--left < 0) break; cx.globalAlpha = clamp(p.life * 3, 0, 1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  let left = G.drawParticleCap ?? G.particleCap ?? 420;
+  for (const p of G.parts) { if (!p.sh && outsideView(p.x, p.y, p.s / 2)) continue; if (--left < 0) break; cx.globalAlpha = clamp(p.life * 3, 0, 1)*(G.focusFX?.dim(p.x,p.y)?.28:1); cx.fillStyle = p.c; if (p.sh) drawPart(p); else cx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
   cx.globalAlpha = CTRL.dimFlash ? 0.55 : 1; pfxDraw(); cx.globalAlpha = 1;   // 12-07 pixelfx 測試版特效（06c_damage.js）
   cx.font = "14px Cubic11, sans-serif"; cx.textAlign = "center";
   drawTexts();
@@ -7565,6 +7831,7 @@ function draw() {
     cx.globalAlpha = al; cx.lineWidth = l.w; cx.stroke(); cx.strokeStyle = "#fff"; cx.lineWidth = Math.max(2, l.w * 0.35); cx.stroke();
     cx.globalAlpha = 1; cx.lineCap = "butt";
   }
+  G.focusFX?.hazards(); G.focusFX?.marker(); G.focusFX?.trails();
   for (const e of G.enemies) {drawEnemyWarning(e);G.variety?.draw(e);}
   drawBullets();
   cx.restore();
@@ -7753,8 +8020,8 @@ function courtEtchings(n) {
   cx.restore();
 }
 function courtyardAir(n,t) {
-  if (CTRL.dimFlash || G.particleTier===0 || n>4 || !BGC.plate) return;
-  const speed=n===1?155:n===2?19:n===3?-29:11, count=G.particleTier===2?24:11;
+  if (CTRL.dimFlash || (G.fxDetail??G.particleTier)===0 || n>4 || !BGC.plate) return;
+  const speed=n===1?155:n===2?19:n===3?-29:11, count=(G.fxDetail??G.particleTier)===2?24:11;
   const color=n===1?"#b8f0ea":n===2?"#d6f7ff":n===3?"#ffc874":"#ffc4df";
   cx.fillStyle=color;
   for(let i=0;i<count;i++) {
@@ -8183,7 +8450,7 @@ function feelFx() {
     else { const g = cx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.62); g.addColorStop(0, "rgba(255,30,40,0)"); g.addColorStop(1, `rgba(255,30,40,${red})`); cx.fillStyle = g; cx.fillRect(0, 0, VW, VH); }
   }
   if (G.whiteFx > 0) {
-    if (!CTRL.dimFlash) { cx.fillStyle = `rgba(255,255,255,${G.whiteFx})`; cx.fillRect(0, 0, VW, VH); }
+    if (!CTRL.dimFlash) { cx.fillStyle = `rgba(255,255,255,${G.focusFX?.risk?Math.min(.12,G.whiteFx):G.whiteFx})`; cx.fillRect(0, 0, VW, VH); }
     G.whiteFx = Math.max(0, G.whiteFx - dt * 1.2);
   }
 }
@@ -8390,6 +8657,7 @@ function drawEnemyWarning(e) {
   if (e.dead || e.spawn > 0 || e.projG) return;
   if (e.st === "wind" && !e.boss) { cx.strokeStyle = "rgba(255,80,80,0.5)"; cx.lineWidth = e.r; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 200, e.y + Math.sin(e.aimA) * 200); cx.stroke(); }
   if (e.boss && e.st === "charge" && e.stT > 1.1) { cx.strokeStyle = "rgba(255,80,80,0.4)"; cx.lineWidth = e.r * 1.5; cx.beginPath(); cx.moveTo(e.x, e.y); cx.lineTo(e.x + Math.cos(e.aimA) * 600, e.y + Math.sin(e.aimA) * 600); cx.stroke(); }
+  if((!e.boss&&e.st==="wind")||(e.boss&&e.st==="charge"&&e.stT>1.1))G.focusFX?.charge(e);
   if (e.boss && e.st === "beam" && e.k === 1) {
     const len = e.beamLen ?? beamLength(e);
     const alpha = CTRL.dimFlash || CTRL.contrast ? 1 : 0.78 + 0.18 * Math.sin(performance.now() / 95);
@@ -11427,10 +11695,10 @@ function hudLayout(s, dpr) {
 addEventListener("resize", resize); resize();
 // 畫面排程和已消耗的時間要分開。掉幀時排程落後，不能把同一段時間再算進下一幀。
 let renderedAt = performance.now();
-const perf = { avg: 16, slow: 0 };
+
 document.addEventListener("visibilitychange", () => {
   renderedAt = performance.now(); rafAt = 0; rafN = 0; rafIv = 1000 / 60;
-  perf.avg = 16; perf.slow = 0;
+  G.frameBudget.reset();
 });
 // 12-04 發熱與耗電：很多手機螢幕 120Hz，requestAnimationFrame 會每秒叫 120 次 → 最多畫 60 格；
 // 大廳、選單、暫停這些靜態畫面只畫 30 格（連線房主要幫房客跑遊戲，維持 60）
@@ -11447,8 +11715,7 @@ function frame(now) {
   const raw = Math.max(0, now - renderedAt), dt = Math.min(0.05, raw / 1000);
   renderedAt = now;
 
-  // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
-  if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && !G.mapBig && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
+  if(G.frameBudget.sample(raw))resize();
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
   if (raw > 0 && raw < 1000) NET.fps += (1000 / raw - NET.fps) * 0.05;   // 12-05 連線狀態用的本機 FPS（平滑）
   if (G.state === "play" && !G.mapBig && raw < 1000) { PF.f++; PF.ms += raw; if (raw > 33) PF.s33++; if (raw > 50) PF.s50++; }   // 12-03 玩家裝置效能（只算遊戲中）

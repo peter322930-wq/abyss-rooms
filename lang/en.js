@@ -2235,3 +2235,8 @@ Object.assign(window.ABYSS_EN, {
   "傷害 +10%": "Damage +10%",
   "每局一次，致命傷保留一顆心": "Survive at 1 HP once per run"
 });
+Object.assign(window.ABYSS_EN, {
+  "危險提示加強": "Enhanced warnings",
+  "自身特效亮度": "My effects",
+  "隊友特效亮度": "Ally effects"
+});

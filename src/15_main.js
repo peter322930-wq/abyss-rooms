@@ -91,10 +91,10 @@ function hudLayout(s, dpr) {
 addEventListener("resize", resize); resize();
 // 畫面排程和已消耗的時間要分開。掉幀時排程落後，不能把同一段時間再算進下一幀。
 let renderedAt = performance.now();
-const perf = { avg: 16, slow: 0 };
+
 document.addEventListener("visibilitychange", () => {
   renderedAt = performance.now(); rafAt = 0; rafN = 0; rafIv = 1000 / 60;
-  perf.avg = 16; perf.slow = 0;
+  G.frameBudget.reset();
 });
 // 12-04 發熱與耗電：很多手機螢幕 120Hz，requestAnimationFrame 會每秒叫 120 次 → 最多畫 60 格；
 // 大廳、選單、暫停這些靜態畫面只畫 30 格（連線房主要幫房客跑遊戲，維持 60）
@@ -111,8 +111,7 @@ function frame(now) {
   const raw = Math.max(0, now - renderedAt), dt = Math.min(0.05, raw / 1000);
   renderedAt = now;
 
-  // 11-30 畫質自動：遊戲中平均每幀超過 24 毫秒（低於約 40 FPS）連續 2 秒 → 改成省電畫質（解析度 1 倍、粒子減半），這一次開著就不再切回
-  if (CTRL.quality === "auto" && !G.autoLow && G.state === "play" && !G.mapBig && raw < 100) { perf.avg += (raw - perf.avg) * 0.1; perf.slow = perf.avg > 24 ? perf.slow + raw : 0; if (perf.slow > 2000) { G.autoLow = true; resize(); } }
+  if(G.frameBudget.sample(raw))resize();
   // 11-30 最後一道保險：某一幀出錯（例如畫到壞掉的物件）也要繼續跑下一幀，不能整個遊戲卡死、玩家和東西全部消失
   if (raw > 0 && raw < 1000) NET.fps += (1000 / raw - NET.fps) * 0.05;   // 12-05 連線狀態用的本機 FPS（平滑）
   if (G.state === "play" && !G.mapBig && raw < 1000) { PF.f++; PF.ms += raw; if (raw > 33) PF.s33++; if (raw > 50) PF.s50++; }   // 12-03 玩家裝置效能（只算遊戲中）

@@ -113,6 +113,18 @@ function session(floor, relics = [], players = 2, wire = direct) {
   }
   return {h,G,boss,peers,step}
 }
+function teamShots(){
+  for(const delta of [true,false]){
+    const s=session(1,[],2)
+    s.h.NET.guests[0].bd=delta
+    const {c,p}=s.peers[0]
+    s.G.bullets.push({x:300,y:230,vx:0,vy:0,r:4,life:5,color:'#74bafa',own:'p',pp:p,hit:new Set(),dmg:1})
+    for(let i=0;i<8;i++){s.h.advance(dt);c.advance(dt);s.h.hostNet(dt);c.guestTick(dt)}
+    assert.ok(c.G.bullets.some(b=>b.ownerId===p.id&&b.own==='p'))
+  }
+  console.log('PASS full and incremental allied shot ownership')
+}
+teamShots()
 function armorSync(){
   const s=session(1,[],4)
   for(const {c} of s.peers)c.G.receiveArmor=counts=>{if(counts)c.G.lastArmor=counts}

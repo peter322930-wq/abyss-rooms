@@ -470,7 +470,7 @@
  }
  moon.spells={
   names,tones,
-  draw(ctx,player,character,light,weak,tier,dim){
+  draw(ctx,player,character,light,weak,tier,dim,opacity=1){
     if(!player||player.down||!character)return
     const id=moon.index(player.skin)
     if(id<0)return
@@ -482,7 +482,7 @@
     ctx.save()
     try{
       ctx.imageSmoothingEnabled=false
-      ctx.globalAlpha=(dim || reduce?.matches) ? .6 : .88
+      ctx.globalAlpha=((dim || reduce?.matches) ? .6 : .88)*opacity
       ctx.drawImage(sheet,round(player.x)-160,round(player.y)-160)
     } finally {ctx.restore()}
   }

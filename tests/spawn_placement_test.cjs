@@ -28,6 +28,7 @@ const code = [
   run.match(/^function threat\(\) .*$/m)[0],
   moduleBody('src/06a_collision.js'),
   moduleBody(override > 0 ? process.argv[override + 1] : 'src/05_rooms.js'),
+  ...(process.argv.includes('--efg') ? [moduleBody('src/05b_wave_safety.js')] : []),
   'return {enterFloor,goRoom,spawnWave,hits,trialAccept,placeWaveEnemies,waveCellFits}'
 ].join('\n')
 const api = new Function('GEN', 'DATA', 'G', 'NET', code)(GEN, DATA, G, NET)
@@ -252,6 +253,75 @@ function auditTempo () {
   assert.ok(stats.repeatAfter<stats.repeatBefore)
   console.log('PASS tempo',JSON.stringify(stats))
 }
+function verifyGuard () {
+  const stats={waves:0,moved:0,relaxed:0,fallback:0,coverBefore:0,coverAfter:0,doors:new Set()}
+  function check (c,wave) {
+    const st=G.waveGuard.stats()
+    assert.deepEqual(roster(G.enemies),roster(sample(c,wave)))
+    stats.waves++
+    if(st.failed){if(!stats.fallback)console.log(c.layout,wave,G.PL.map(xy),st);stats.fallback++;return}
+    if(st.radius<170)stats.relaxed++
+    stats.moved+=st.shifted
+    assert.equal(st.count,G.enemies.length)
+    for(const e of G.enemies){
+      assert.ok(!solid(e))
+      for(const p of G.PL){
+        const dy=Math.abs(p.y-e.y)
+        assert.ok(Math.hypot(p.x-e.x,c.wrapY?Math.min(dy,480-dy):dy)>(e.d.support?st.support:st.radius))
+      }
+      assert.ok(!G.enemies.some(o=>o!==e&&Math.hypot(o.x-e.x,o.y-e.y)<o.r+e.r))
+      const d=c.doors
+      assert.ok(!(Math.abs(e.x-400)<40 && ((d.n&&e.y<160)||(d.s&&e.y>320))))
+      assert.ok(!(Math.abs(e.y-240)<40 && ((d.w&&e.x<160)||(d.e&&e.x>640))))
+    }
+  }
+  function nearCover(){
+    return [...G.floorMap.values()].filter(c=>c.type==='normal'&&!c.curse&&!c.trial&&[1,3,6].includes(c.layout)&&
+      Object.values(GEN.DIRS).some(([x,y])=>{const n=G.floorMap.get(GEN.key(c.x+x,c.y+y));return n?.curse||n?.trial})).length
+  }
+  for(let seed=1;seed<=(full?150:10);seed++)for(const party of [1,4]){
+    const depth=seed%3+1
+    start(seed,depth,party)
+    G.R.rhythm=1;api.enterFloor(depth)
+    if(party===1)stats.coverBefore+=nearCover()
+    start(seed,depth,party)
+    G.R.rhythm=1; G.R.waveSafety=1;api.enterFloor(depth)
+    if(party===1)stats.coverAfter+=nearCover()
+    const rooms=[...G.floorMap.values()].filter(c=>c.type==='normal')
+    for(const c of rooms){
+      const door=Object.keys(c.doors).find(d=>{const [x,y]=GEN.DIRS[d];return G.floorMap.get(GEN.key(c.x+x,c.y+y)).dist===c.dist-1})
+      stats.doors.add(door)
+      enter(c,seed%party)
+      check(c,c.wave||0)
+    }
+    const c=rooms.at(-1)
+    G.PL.forEach((p,i)=>{
+      const cells=c.grid.flatMap((row,y)=>row.map((v,x)=>({v,x:x*40+20,y:y*40+20}))).filter(s=>!s.v&&s.x>=100&&s.x<=700&&s.y>=100&&s.y<=380)
+      const cost=s=>Math.hypot(s.x-200-(i%2)*400,s.y-140-Math.floor(i/2)*200)
+      const s=cells.sort((a,b)=>cost(a)-cost(b))[0]
+      p.x=s.x;p.y=s.y
+    })
+    G.temps=[{tx:8,ty:7,kind:'pwall',warn:0,life:5}]
+    for(const mode of ['curse','trial','endless','rift']){
+      c.wrapY=mode==='rift';G.R.endless=mode==='endless';G.R.floor=c.wrapY?5:depth
+      for(const wave of mode==='trial'?[3]:[2,3]){
+        G.enemies=[]
+        if(mode==='trial')api.trialAccept({x:400,y:240})
+        else api.spawnWave(c,wave)
+        check(c,wave)
+      }
+    }
+  }
+  const c=G.room, old=G.enemies.map(xy)
+  c.grid=c.grid.map(row=>row.map(()=>1))
+  assert.equal(G.waveGuard.arrange(c),false)
+  assert.deepEqual(old,G.enemies.map(xy))
+  console.log('G',stats)
+  assert.equal(stats.doors.size,4)
+  assert.equal(stats.fallback,0)
+  assert.ok(stats.coverAfter>stats.coverBefore)
+}
+if(process.argv.includes('--efg'))verifyGuard()
 if(process.argv.includes('--tempo'))auditTempo()
 cases()
 verifyCells()

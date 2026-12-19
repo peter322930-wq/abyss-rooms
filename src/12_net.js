@@ -227,6 +227,8 @@ function packB() {
   const col = (c) => { let i = pi.get(c); if (i === undefined) { i = pal.length; pal.push(c); pi.set(c, i); } return i; };
   const add = (b, own) => { const a = [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), own, col(b.color), b.slow ? 1 : 0];
     if (own) a.push(b.dmg === 1 ? 0 : b.dmg, rd(b.freeze || 0), rd(b.burnE || 0), b.curse ? 1 : 0, b.src || 0);   /* 12-04 敵人子彈多帶傷害和效果，房客自己判定中彈用 */
+    // 友彈不傳送傷害，使用尾端選填欄傳送玩家代號。舊封包沒有代號時維持原亮度。
+    if(!own&&b.pp?.id)a.push(b.pp.id);
     while (a.length > 7 && !a[a.length - 1]) a.pop(); out.push(a); };
   let en = 0, mine = 0; for (const b of G.bullets) if (b.own === "e") en++; else mine++;
   const step = mine > B_MINE_CAP ? mine / B_MINE_CAP : 1; let acc = 0, ei = 0;
@@ -244,6 +246,7 @@ NET.bid = 0;
 function bulletEnc(b) {
   const own = b.own === "e" ? 1 : 0, a = [b.nid, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), rd(b.r), own, b.color, b.slow ? 1 : 0];
   if (own) a.push(b.dmg === 1 ? 0 : b.dmg, rd(b.freeze || 0), rd(b.burnE || 0), b.curse ? 1 : 0, b.src || 0);
+  if(!own&&b.pp?.id)a.push(b.pp.id);
   while (a.length > 9 && !a[a.length - 1]) a.pop(); return a;
 }
 function bulletDelta(g, bullets) {
@@ -256,7 +259,7 @@ function bulletDelta(g, bullets) {
     if (!b.nid) b.nid = ++NET.bid;
     if (b.own !== "e" && b.nid % step) continue;   // 自己人的子彈太多：只送一部分（只是畫面）
     cur.add(b); const k = K.get(b), r = rd(b.r);
-    if (!k || Math.abs(k[1] - b.vx) + Math.abs(k[2] - b.vy) > 2 || k[3] !== r || now - k[4] > 2.5) { n.push(bulletEnc(b)); K.set(b, [b.nid, b.vx, b.vy, r, now]); }
+    if (!k || Math.abs(k[1] - b.vx) + Math.abs(k[2] - b.vy) > 2 || k[3] !== r || k[5]!==b.own || k[6]!==b.pp?.id || now - k[4] > 2.5) { n.push(bulletEnc(b)); K.set(b, [b.nid, b.vx, b.vy, r, now,b.own,b.pp?.id]); }
   }
   for (const [b, k] of K) if (!cur.has(b)) { x.push(k[0]); K.delete(b); }
   /** @type {any} */ const o = {}; if (n.length) o.n = n; if (x.length) o.x = x; if (clr) o.c = 1; return o;
@@ -270,7 +273,7 @@ function applyBd(s) {
     for (const a of D.n || []) {
       const [id, x, y, vx, vy, r, e, col, slow, dm, fz, bn, cu, src] = a; const tb = T.get(id); if (tb !== undefined && tb >= sn) continue;
       const old = M.get(id); if (old && old.sn > sn) continue;
-      const b = old?.b ?? {}; Object.assign(b, { x, y, vx, vy, r, own: e ? "e" : "p", color: col, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 });
+      const b = old?.b ?? {}; Object.assign(b, { x, y, vx, vy, r, own: e ? "e" : "p", color: col, slow, life: 1, ownerId: !e&&typeof dm==="string"?dm:undefined, dmg: e&&dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 });
       M.set(id, { b, sn, at: now });
     }
   }
@@ -506,7 +509,7 @@ function applySnap(s) {
     if (e.k === 1 || newRoom || !e.sm || Math.hypot(e.x - q.x, e.y - q.y) > 120) { e.x = q.x; e.y = q.y; e.sm = null; } pushSample(e, q.x, q.y); return e; }).filter((e) => e.d);   // 還沒收到種類的怪（極少數：快照被跳過）先不畫
   if (newRoom || NET.eKnown.size > 400) { const live = new Set(s.E.map((q) => q.i)); for (const k of NET.eKnown.keys()) if (!live.has(k)) NET.eKnown.delete(k); }
   const BC = s.BC ?? [];
-  if (s.Bd) applyBd(s); else if (s.B) { NET.bMap = new Map(); G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, dmg: dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 })); }
+  if (s.Bd) applyBd(s); else if (s.B) { NET.bMap = new Map(); G.bullets = s.B.map(([x, y, vx, vy, r, e, ci, slow, dm, fz, bn, cu, src]) => ({ x, y, vx, vy, r, own: e ? "e" : "p", color: BC[ci] ?? ci, slow, life: 1, ownerId: !e&&typeof dm==="string"?dm:undefined, dmg: e&&dm || 1, freeze: fz || 0, burnE: bn || 0, curse: cu || 0, src: src || 0 })); }
   if (s.A || G.room.anom) anomUnpack(G.room, s.A);   // 12-15 失序世界
   NET.lastSnap = performance.now(); NET.hostAway = !!s.aw;
   G.pickups = s.I.map((q) => ({ kind: q.k, x: q.x, y: q.y, r: q.r, id: q.id, price: q.pr, t: q.t, lava: q.lv, n: q.n, t0: q.t0, sx: q.sx, sy: q.sy, used: !!q.u, hold: q.h }));

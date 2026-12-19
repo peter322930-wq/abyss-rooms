@@ -4,6 +4,7 @@
   "order": [
     "00_setup.js",
     "00a_moon.js",
+    "00b_frame_budget.js",
     "01_save.js",
     "02_audio.js",
     "03_input.js",
@@ -17,6 +18,7 @@
     "04s_sys.js",
     "04x_anomaly.js",
     "05_rooms.js",
+    "05b_wave_safety.js",
     "06a_collision.js",
     "06b_weapons.js",
     "06c_damage.js",
@@ -28,6 +30,7 @@
     "12_net.js",
     "13_update.js",
     "14e_artifact_fx.js",
+    "14f_focus.js",
     "14a_draw_world.js",
     "14b_draw_entities.js",
     "14c_draw_hud.js",

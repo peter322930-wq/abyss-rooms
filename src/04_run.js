@@ -150,6 +150,8 @@ function startRun(endless = false, daily = false, modRun = false) {   // 12-03 m
   if (DF().ultra) { if (G.R.endless) G.R.ultraFree = true; else G.R.keepMul = DF().keep ?? 0.5; }   // 12-06 主人：究極簡單一般模式結算帶回 5 成（死掉照樣再 ×30%）；無盡還是不帶回（複利疊加＋無盡深度會讓結晶爆掉）
   if (!daily && !(meta.runs > 0)) G.R.newbie = 1;   // 12-06 主人：第一次玩的那局，起始房間必定放光劍，新手比較好打
   if (daily) { G.R.daily = dailyDay(); G.R.seed = dailySeed(G.R.daily); }   // 12-03 每日挑戰（普通難度、不套永久升級和神器，比的是技術）
+  // 新局由房主選址。舊存檔、每日種子與模組自訂生成沿用原規則。
+  if (!daily && !modRun && !ENT.lv) G.R.waveSafety = 1;
   // 一般單人新局預設啟用；只有本機演練場能覆寫。舊局沿用原有存檔。
   if (!daily && !modRun && !endless && !NET.role) {
     const options=G.roomLab && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? G.roomLab : null;
@@ -202,9 +204,18 @@ function varyLayouts(cells, trap) {
     if (fixed.has(c)) continue;
     const near = Object.values(GEN.DIRS).map(([x, y]) => cells.get(GEN.key(c.x + x, c.y + y))).filter(o => o && o.type === "normal");
     fixed.add(c);
-    if (!near.some(o => fixed.has(o) && o.layout === c.layout)) continue;
+    // 多波戰鬥前後優先安排掩體。連著兩間同路線時讓第三間換個打法。
+    const pressure = o => o.curse || o.trial;
+    const rest = G.R.waveSafety && near.some(pressure);
+    const repeat = G.R.waveSafety && near.some(o => o.dist < c.dist && layoutTempo[o.layout] === layoutTempo[c.layout] &&
+      Object.values(GEN.DIRS).some(([dx, dy]) => {
+        const prev = cells.get(GEN.key(o.x + dx, o.y + dy));
+        return prev?.type === "normal" && prev.dist < o.dist && layoutTempo[prev.layout] === layoutTempo[o.layout];
+      }));
+    if (!near.some(o => fixed.has(o) && o.layout === c.layout) && !repeat && !(rest && layoutTempo[c.layout] !== "cover")) continue;
     const candidates = layoutTempo.map((_, i) => (c.seed + i) % layoutTempo.length).filter(i => near.every(o => o.layout !== i));
-    const pick = candidates.find(i => near.every(o => layoutTempo[o.layout] !== layoutTempo[i])) ??
+    const pick = (rest && !(repeat && layoutTempo[c.layout] === "cover") ? candidates.find(i => layoutTempo[i] === "cover") : undefined) ??
+      candidates.find(i => near.every(o => layoutTempo[o.layout] !== layoutTempo[i])) ??
       candidates.find(i => layoutTempo[i] !== layoutTempo[c.layout]) ?? candidates[0];
     c.sampleLayout = c.layout;
     c.layout = pick;

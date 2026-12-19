@@ -6,7 +6,7 @@ const artifactFX = (() => {
   const { cos, sin, PI, floor, round, abs, max, min, sqrt } = Math;
   const dim = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   const quiet = () => !!(CTRL.dimFlash || dim?.matches);
-  const sparse = () => G.lowFx || G.particleTier === 0 || quiet();
+  const sparse = () => G.lowFx || (G.fxDetail??G.particleTier) === 0 || quiet();
   const count = (n) => sparse() ? Math.ceil(n / 3) : G.particleTier === 1 ? Math.ceil(n * .67) : n;
   const clock = () => G.R?.t || 0;
   const unit = x => min(1, max(0, x));
